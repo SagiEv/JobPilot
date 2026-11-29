@@ -49,6 +49,30 @@ describe('applications.service', () => {
             expect(applicationRepository.findAll).toHaveBeenCalledWith('user-123', supabaseClient);
         });
 
+        it('should derive applied_date from Application Added event even if app.date was overwritten by Ignored update', async () => {
+            const apps = [
+                buildApplication({ id: 1, status: 'Ignored', date: '2026-11-29' }),
+                buildApplication({ id: 2, status: 'Ignored', date: '2026-11-29', created_at: '2026-08-10T10:00:00Z' }),
+            ];
+            applicationRepository.findAll.mockResolvedValue({ data: apps, error: null });
+            applicationHistoryRepo.findLatestDatesByAppIds.mockResolvedValue({
+                data: [
+                    { application_id: 1, event_type: 'Application Added', event_date: '2026-09-15T00:00:00Z' },
+                    { application_id: 1, event_type: 'Status Change', event_date: '2026-11-29T00:00:00Z' },
+                    // Legacy app 2 has no 'Application Added' event, only the Ignored update
+                    { application_id: 2, event_type: 'Status Change', event_date: '2026-11-29T00:00:00Z' },
+                ],
+                error: null,
+            });
+
+            const result = await applicationService.getAllApplications('user-123', supabaseClient);
+
+            expect(result[0].applied_date).toBe('2026-09-15');
+            expect(result[0].last_activity_date).toBe('2026-11-29T00:00:00Z');
+            expect(result[1].applied_date).toBe('2026-08-10');
+            expect(result[1].last_activity_date).toBe('2026-11-29T00:00:00Z');
+        });
+
         it('should throw on repo error', async () => {
             // Arrange
             applicationRepository.findAll.mockResolvedValue({

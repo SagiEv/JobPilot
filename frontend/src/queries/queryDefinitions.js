@@ -25,6 +25,7 @@ export const fromDbApplication = (row) => ({
     COMPANY: row.company || '',
     ROLE_ID: row.role_id || '',
     DATE: row.date || '',
+    APPLIED_DATE: row.applied_date || row.date || '',
     STATUS: row.status || '',
     STAGE: row.stage || '',
     LOCATION: row.location || '',
