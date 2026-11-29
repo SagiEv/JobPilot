@@ -49,6 +49,9 @@ const getAllApplications = async (userId, supabaseClient) => {
                 app.applied_date = normalizeDateToDay(rawApplied) || app.date || null;
             });
         } else {
+            if (histError) {
+                console.error('Failed to fetch application_history for enrichment:', histError);
+            }
             data.forEach(app => {
                 app.last_activity_date = app.date || app.created_at;
                 app.applied_date = normalizeDateToDay(app.date || app.created_at) || app.date || null;

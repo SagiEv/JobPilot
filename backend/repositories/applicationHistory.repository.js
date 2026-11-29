@@ -39,25 +39,61 @@ const update = async (id, historyData, client) => {
         .single();
 };
 
+const PAGE_SIZE = 1000;
+
+const fetchAllPages = async (buildQuery) => {
+    const allRows = [];
+    for (let from = 0; ; from += PAGE_SIZE) {
+        const query = buildQuery();
+        const result = typeof query.range === 'function'
+            ? await query.range(from, from + PAGE_SIZE - 1)
+            : await query;
+
+        if (result.error) {
+            return { data: null, error: result.error };
+        }
+
+        const chunk = result.data || [];
+        allRows.push(...chunk);
+
+        if (typeof query.range !== 'function' || chunk.length < PAGE_SIZE) {
+            break;
+        }
+    }
+    return { data: allRows, error: null };
+};
+
 /**
- * Fetch lightweight history for multiple applications (for last_activity_date calculation).
+ * Fetch lightweight history for multiple applications (for applied_date and last_activity_date calculation).
  */
 const findLatestDatesByAppIds = async (appIds, client) => {
-    return await client
-        .from('application_history')
-        .select('application_id, event_date, created_at, event_type')
-        .in('application_id', appIds);
+    if (!appIds || appIds.length === 0) {
+        return { data: [], error: null };
+    }
+    return await fetchAllPages(() =>
+        client
+            .from('application_history')
+            .select('application_id, event_date, event_type')
+            .in('application_id', appIds)
+            .order('id', { ascending: true })
+    );
 };
 
 /**
  * Fetch full history for multiple applications (for analytics metrics).
  */
 const findByAppIds = async (appIds, client) => {
-    return await client
-        .from('application_history')
-        .select('*')
-        .in('application_id', appIds)
-        .order('event_date', { ascending: true });
+    if (!appIds || appIds.length === 0) {
+        return { data: [], error: null };
+    }
+    return await fetchAllPages(() =>
+        client
+            .from('application_history')
+            .select('*')
+            .in('application_id', appIds)
+            .order('event_date', { ascending: true })
+            .order('id', { ascending: true })
+    );
 };
 
 /**
