@@ -87,10 +87,15 @@ const AnalyticsPage = () => {
         const oneWeekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
 
         // --- time-based ---
-        const thisWeek = applications.filter(a => new Date(a.DATE) >= oneWeekAgo).length;
+        const getAppliedDate = (a) => a.APPLIED_DATE || a.DATE || '';
+        const thisWeek = applications.filter(a => {
+            const d = getAppliedDate(a);
+            return d && new Date(d) >= oneWeekAgo;
+        }).length;
 
         const monthlyGroups = applications.reduce((acc, a) => {
-            const m = a.DATE ? a.DATE.substring(0, 7) : 'Unknown';
+            const d = getAppliedDate(a);
+            const m = d ? d.substring(0, 7) : 'Unknown';
             acc[m] = (acc[m] || 0) + 1;
             return acc;
         }, {});

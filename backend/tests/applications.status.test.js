@@ -192,4 +192,26 @@ describe('applications.service - updateApplication', () => {
             undefined // token
         );
     });
+
+    it('should not overwrite application date when updating status to Ignored', async () => {
+        applicationRepository.findById.mockResolvedValue({
+            data: { id: 1, status: 'Applied', stage: null, date: '2026-09-15' }
+        });
+        applicationRepository.update.mockImplementation((userId, id, data) => Promise.resolve({ data: { date: '2026-09-15', ...data, id } }));
+        applicationHistoryService.logChange.mockResolvedValue({});
+
+        applicationHistoryService.getHistoryByApplicationId.mockResolvedValue([
+            { id: 2, event_date: '2026-11-29T00:00:00Z', new_status: 'Ignored', new_stage: null },
+            { id: 1, event_date: '2026-09-15T00:00:00Z', new_status: 'Applied', new_stage: null }
+        ]);
+
+        await applicationService.updateApplication('user123', 1, {
+            status: 'Ignored',
+            event_date: '2026-11-29'
+        });
+
+        const updatePayload = applicationRepository.update.mock.calls[0][2];
+        expect(updatePayload.status).toBe('Ignored');
+        expect(updatePayload.date).toBeUndefined();
+    });
 });

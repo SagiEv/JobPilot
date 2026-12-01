@@ -14,18 +14,47 @@ const getAllApplications = async (userId, supabaseClient) => {
             
         if (!histError && history) {
             const latestDates = {};
+            const addedDates = {};
+            const earliestDates = {};
             history.forEach(h => {
                 const dateToUse = h.event_date || h.created_at;
-                if (!latestDates[h.application_id] || new Date(dateToUse) > new Date(latestDates[h.application_id])) {
+                if (!dateToUse) return;
+                const ts = new Date(dateToUse).getTime();
+                if (isNaN(ts)) return;
+
+                if (!latestDates[h.application_id] || ts > new Date(latestDates[h.application_id]).getTime()) {
                     latestDates[h.application_id] = dateToUse;
+                }
+                if (!earliestDates[h.application_id] || ts < new Date(earliestDates[h.application_id]).getTime()) {
+                    earliestDates[h.application_id] = dateToUse;
+                }
+                if (h.event_type === 'Application Added') {
+                    if (!addedDates[h.application_id] || ts < new Date(addedDates[h.application_id]).getTime()) {
+                        addedDates[h.application_id] = dateToUse;
+                    }
                 }
             });
             data.forEach(app => {
                 app.last_activity_date = latestDates[app.id] || app.date || app.created_at;
+
+                let rawApplied = addedDates[app.id];
+                if (!rawApplied) {
+                    const candidates = [earliestDates[app.id], app.date, app.created_at]
+                        .filter(Boolean)
+                        .map(d => ({ raw: d, ts: new Date(d).getTime() }))
+                        .filter(c => !isNaN(c.ts))
+                        .sort((a, b) => a.ts - b.ts);
+                    rawApplied = candidates[0]?.raw || app.date || app.created_at;
+                }
+                app.applied_date = normalizeDateToDay(rawApplied) || app.date || null;
             });
         } else {
+            if (histError) {
+                console.error('Failed to fetch application_history for enrichment:', histError);
+            }
             data.forEach(app => {
                 app.last_activity_date = app.date || app.created_at;
+                app.applied_date = normalizeDateToDay(app.date || app.created_at) || app.date || null;
             });
         }
     }
@@ -208,7 +237,6 @@ const updateApplication = async (userId, id, data, supabaseClient) => {
         if (latestEvent.new_stage !== undefined) {
             updateData.stage = latestEvent.new_stage;
         }
-        updateData.date = new Date(latestEvent.event_date || latestEvent.created_at || 0).toISOString().split('T')[0];
     } else {
         // Fallback to input if no history exists (e.g. legacy apps)
         updateData.status = inputStatus;

@@ -113,10 +113,12 @@ describe('analyticsCalculations', () => {
         });
 
         it('classifies old applications as ghosted and calculates rejection and ghosted rates', () => {
+            const recentDate = new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString();
+            const oldDate = new Date(Date.now() - 66 * 24 * 60 * 60 * 1000).toISOString();
             const apps = [
-                { id: 1, COMPANY: 'ActiveRecent', STATUS: 'Applied', DATE: '2026-11-01T12:00:00Z' }, // 5 days -> pending
-                { id: 2, COMPANY: 'GhostedOld', STATUS: 'Applied', DATE: '2026-09-01T12:00:00Z' },    // 66 days -> ghosted
-                { id: 3, COMPANY: 'GhostedIgnored', STATUS: 'Ignored', DATE: '2026-11-04T12:00:00Z' }, // ignored -> ghosted
+                { id: 1, COMPANY: 'ActiveRecent', STATUS: 'Applied', DATE: recentDate },               // 5 days -> pending
+                { id: 2, COMPANY: 'GhostedOld', STATUS: 'Applied', DATE: oldDate },                    // 66 days -> ghosted
+                { id: 3, COMPANY: 'GhostedIgnored', STATUS: 'Ignored', DATE: recentDate },             // ignored -> ghosted
                 { id: 4, COMPANY: 'ScreeningReject', STATUS: 'Rejected', STAGE: '' },                  // rejected -> rejected
                 { id: 5, COMPANY: 'InterviewedReject', STATUS: 'Rejected', STAGE: 'Technical Interview' } // post-interview -> interviewed rejected
             ];
@@ -176,6 +178,32 @@ describe('analyticsCalculations', () => {
             expect(res.monthlyInterviewCounts[monthStr]).toBe(1);
             expect(res.monthlyInterviewCompanies[monthStr]).toEqual(['Google']);
             expect(res.companiesInterviewedThisYear).toBe(1);
+        });
+
+        it('counts Ignored applications in their original APPLIED_DATE month, not the status update month', () => {
+            const apps = [
+                {
+                    id: 1,
+                    COMPANY: 'OldGhostCorp',
+                    DATE: '2026-11-29',
+                    APPLIED_DATE: '2026-09-15',
+                    LAST_ACTIVITY_DATE: '2026-11-29',
+                    STATUS: 'Ignored',
+                    STAGE: ''
+                },
+                {
+                    id: 2,
+                    COMPANY: 'NewCorp',
+                    DATE: '2026-11-10',
+                    APPLIED_DATE: '2026-11-10',
+                    STATUS: 'Applied',
+                    STAGE: ''
+                }
+            ];
+
+            const res = calculateMonthlyVolume(apps, [], []);
+            expect(res.monthlyApplied['2026-09']).toBe(1);
+            expect(res.monthlyApplied['2026-11']).toBe(1);
         });
     });
 

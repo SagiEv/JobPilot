@@ -259,7 +259,7 @@ export const calculateMonthlyVolume = (
     const monthSet = new Set();
 
     (applications || []).forEach(a => {
-        const d = (a.DATE || a.date || '').substring(0, 7);
+        const d = (a.APPLIED_DATE || a.applied_date || a.DATE || a.date || '').substring(0, 7);
         if (d && /^\d{4}-\d{2}$/.test(d)) monthSet.add(d);
     });
 
@@ -287,7 +287,7 @@ export const calculateMonthlyVolume = (
 
     // Count applications applied per month
     (applications || []).forEach(a => {
-        const m = (a.DATE || a.date || '').substring(0, 7);
+        const m = (a.APPLIED_DATE || a.applied_date || a.DATE || a.date || '').substring(0, 7);
         if (m && monthlyApplied[m] !== undefined) {
             monthlyApplied[m]++;
         }
