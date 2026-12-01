@@ -10,16 +10,18 @@ export const authService = {
 
     async login(email, password) {
         const res = await apiClient.post('/auth/login', { email, password });
-        
-        // Sync the session to Supabase so it manages it going forward
-        await supabase.auth.setSession({
-            access_token: res.data.access_token,
-            refresh_token: res.data.refresh_token
-        });
 
         setAccessToken(res.data.access_token);
-        // console.log("access_token", res.data.access_token);
         localStorage.setItem('refresh_token', res.data.refresh_token);
+
+        // Sync session to Supabase in the background for future token refreshes
+        void supabase.auth.setSession({
+            access_token: res.data.access_token,
+            refresh_token: res.data.refresh_token
+        }).catch((err) => {
+            console.error('Failed to sync Supabase session after login', err);
+        });
+
         return res.data.user;
     },
 
@@ -79,9 +81,11 @@ export const restoreSession = async () => {
                 if (res.ok) {
                     const sessionData = await res.json();
                     if (sessionData && sessionData.access_token) {
-                        await supabase.auth.setSession({
+                        void supabase.auth.setSession({
                             access_token: sessionData.access_token,
                             refresh_token: sessionData.refresh_token
+                        }).catch((err) => {
+                            console.error('Failed to sync Supabase session after refresh', err);
                         });
                         data = { session: sessionData };
                     }

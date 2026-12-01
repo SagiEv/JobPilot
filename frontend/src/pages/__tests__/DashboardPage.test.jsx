@@ -179,4 +179,21 @@ describe('DashboardPage quick application search', () => {
         dispatchSpy.mockRestore();
         vi.useRealTimers();
     });
+
+    it('renders loading placeholders for daily stats while dailyStats is fetching', () => {
+        useDailyStats.mockReturnValue({ data: undefined, isLoading: true });
+        useApplications.mockReturnValue({
+            applications: [],
+            loading: true,
+            updateApplication: vi.fn(),
+            conflict: null,
+            handleConflictResolution: vi.fn(),
+            dismissedGhostings: {},
+            dismissGhosting: vi.fn()
+        });
+
+        const { container } = render(<DashboardPage />);
+        const statsCard = container.querySelector('.dashboard-header').children[2];
+        expect(statsCard).toHaveTextContent('—Applied Today—Rejected Today');
+    });
 });

@@ -43,7 +43,12 @@ describe('prefetchInitialData', () => {
             http.get(`${API_URL}/api/search-settings/scraped-jobs`, () => HttpResponse.json([]))
         );
 
+        const prefetchSpy = vi.spyOn(queryClient, 'prefetchQuery');
         await prefetchInitialData(queryClient);
+
+        // Core queries are queued before background feeds
+        const calledKeys = prefetchSpy.mock.calls.map(([q]) => q.queryKey[0]);
+        expect(calledKeys.slice(0, 4)).toEqual(['applications', 'events', 'dailyStats', 'settings']);
 
         // Core queries are populated in cache with exact hook shapes
         expect(queryClient.getQueryData(['applications'])).toEqual([

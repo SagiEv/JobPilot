@@ -6,21 +6,24 @@ import {
 } from '../queries/queryDefinitions';
 
 /**
- * Prefetches core Dashboard and Applications data right after authentication
- * so the initial screen renders populated without a secondary PageLoader flash.
+ * Prefetches core Dashboard/Applications queries first, followed by secondary
+ * dashboard feeds. Auth callers invoke this without awaiting so the Dashboard
+ * renders immediately while React Query deduplicates in-flight fetches.
  */
 export const prefetchInitialData = async (queryClient) => {
     if (!queryClient || !getAccessToken()) return;
 
-    // Warm secondary dashboard feeds in the background without blocking paint
-    Promise.allSettled(
+    // Prioritize core dashboard & tracker queries first in the browser connection queue
+    const corePromise = Promise.allSettled(
+        CORE_INITIAL_QUERIES.map((query) => queryClient.prefetchQuery(query))
+    );
+
+    // Warm secondary dashboard feeds right behind them without blocking callers
+    void Promise.allSettled(
         BACKGROUND_INITIAL_QUERIES.map((query) => queryClient.prefetchQuery(query))
     );
 
-    // Await core dashboard & tracker queries so initial render is immediately populated
-    await Promise.allSettled(
-        CORE_INITIAL_QUERIES.map((query) => queryClient.prefetchQuery(query))
-    );
+    await corePromise;
 };
 
 /**
