@@ -151,7 +151,9 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
     const { events } = useEvents();
     const { interviews = [] } = useInterviews();
     const linkedInsights = useMemo(
-        () => (interviews || []).filter(i => i.application_id != null && Number(i.application_id) === Number(app.id)),
+        () => (interviews || [])
+            .filter(i => i.application_id != null && Number(i.application_id) === Number(app.id))
+            .sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0)),
         [interviews, app.id]
     );
 
@@ -466,8 +468,20 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
                                                 const diffDays = prevEvt ? calculateDaysDifference(evt.event_date, prevEvt.event_date) : 0;
                                                 
                                                 // Handling interview details state
+                                                const isLinkedInsightEvt = evt.interview_id != null;
                                                 const isMostRecentInterview = evt.event_type === 'Interview Scheduled' && idx === combinedHistory.findIndex(e => e.event_type === 'Interview Scheduled');
-                                                const hasDetails = evt.isEvent || evt.interviews || evt.notes || evt.with_who;
+                                                const displayTitle = evt.event_type === 'Application Added' || evt.event_type === 'Initial Import'
+                                                    ? 'Application Submitted'
+                                                    : (isLinkedInsightEvt && evt.event_type === 'Interview'
+                                                        ? 'Interview Insight Added'
+                                                        : evt.event_type);
+                                                const displayNotes = (evt.notes && !evt.notes.includes('Migrated to new status') && !evt.notes.includes('Application created') && !(isLinkedInsightEvt && evt.notes === 'Interview insight added'))
+                                                    ? evt.notes
+                                                    : null;
+                                                const displayWithWho = (evt.with_who && !(isLinkedInsightEvt && (evt.with_who === evt.interviews?.company || evt.with_who === app.COMPANY)))
+                                                    ? evt.with_who
+                                                    : null;
+                                                const hasDetails = Boolean(displayNotes || displayWithWho);
                                                 const isExpanded = expandedEvents[evt.id] !== undefined ? expandedEvents[evt.id] : (isMostRecentInterview || evt.event_type === 'Note');
                                                 
                                                 const today = new Date();
@@ -490,7 +504,7 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
                                                                         style={{ fontWeight: '600', fontSize: '12px', color: 'var(--text-main)', cursor: hasDetails ? 'pointer' : 'default', display: 'flex', alignItems: 'center', gap: '4px' }}
                                                                         onClick={() => hasDetails && toggleEvent(evt.id)}
                                                                     >
-                                                                        {evt.event_type === 'Application Added' || evt.event_type === 'Initial Import' ? 'Application Submitted' : evt.event_type} {evt.title ? `- ${evt.title}` : ''} {evt.interviews?.stage ? `- ${evt.interviews.stage}` : ''}
+                                                                        {displayTitle} {evt.title ? `- ${evt.title}` : ''} {evt.interviews?.stage ? `- ${evt.interviews.stage}` : ''}
                                                                         {isFuture && <span style={{ marginLeft: '6px', padding: '2px 6px', background: 'rgba(139, 92, 246, 0.15)', color: 'var(--accent)', fontSize: '9px', borderRadius: '4px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Upcoming</span>}
                                                                         {hasDetails && (
                                                                             <span style={{ fontSize: '9px', color: 'var(--text-muted)', transform: isExpanded ? 'rotate(180deg)' : 'rotate(0deg)', transition: 'transform 0.2s' }}>▼</span>
@@ -500,10 +514,10 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
                                                                         {evt.new_status && <span>Status: {evt.new_status} </span>}
                                                                         {evt.new_stage && <span>• Stage: {evt.new_stage}</span>}
                                                                     </div>
-                                                                    {isExpanded && (
+                                                                    {isExpanded && hasDetails && (
                                                                         <div style={{ marginTop: '4px' }}>
-                                                                            {evt.notes && !evt.notes.includes('Migrated to new status') && !evt.notes.includes('Application created') && (() => {
-                                                                                const noteDir = getTextDirection(evt.notes);
+                                                                            {displayNotes && (() => {
+                                                                                const noteDir = getTextDirection(displayNotes);
                                                                                 return (
                                                                                     <div
                                                                                         dir={noteDir}
@@ -520,13 +534,13 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
                                                                                             lineHeight: '1.5'
                                                                                         }}
                                                                                     >
-                                                                                        {evt.notes}
+                                                                                        {displayNotes}
                                                                                     </div>
                                                                                 );
                                                                             })()}
-                                                                            {evt.with_who && (
+                                                                            {displayWithWho && (
                                                                                 <div style={{ fontSize: '11px', color: 'var(--accent)' }}>
-                                                                                    👤 Interviewer(s): {evt.with_who}
+                                                                                    👤 Interviewer(s): {displayWithWho}
                                                                                 </div>
                                                                             )}
                                                                         </div>

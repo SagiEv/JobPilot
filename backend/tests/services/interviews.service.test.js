@@ -30,9 +30,9 @@ describe('interviews.service', () => {
     });
 
     describe('createInterview', () => {
-        it('should log history when application_id is present', async () => {
+        it('should log history as Interview Insight Added without company as interviewer when application_id is present', async () => {
             // Arrange
-            const interview = buildInterview({ id: 10, application_id: 5, stage: 'Technical' });
+            const interview = buildInterview({ id: 10, application_id: 5, stage: 'Technical', decision: 'passed', company: 'Dell' });
             interviewRepository.create.mockResolvedValue({ data: interview, error: null });
             applicationHistoryService.logChange.mockResolvedValue({});
 
@@ -43,14 +43,14 @@ describe('interviews.service', () => {
             // Assert
             expect(result).toEqual(interview);
             expect(applicationHistoryService.logChange).toHaveBeenCalledWith(
-                5, 'Interview', null, null, null, null,
-                expect.stringContaining('Technical'),
-                expect.any(String), 10, null, mockClient
+                5, 'Interview Insight Added', null, null, null, null,
+                'Decision: Passed',
+                null, 10, null, mockClient
             );
         });
 
-        it('should log fallback note when application_id is present without stage', async () => {
-            const interview = buildInterview({ id: 12, application_id: 7, stage: null, company: 'Acme' });
+        it('should log Interview Insight Added with null notes when no decision is set', async () => {
+            const interview = buildInterview({ id: 12, application_id: 7, stage: null, decision: null, company: 'Acme' });
             interviewRepository.create.mockResolvedValue({ data: interview, error: null });
             applicationHistoryService.logChange.mockResolvedValue({});
 
@@ -58,9 +58,9 @@ describe('interviews.service', () => {
             await interviewService.createInterview('user-123', { application_id: 7, company: 'Acme' }, mockClient);
 
             expect(applicationHistoryService.logChange).toHaveBeenCalledWith(
-                7, 'Interview', null, null, null, null,
-                'Interview insight added',
-                'Acme', 12, null, mockClient
+                7, 'Interview Insight Added', null, null, null, null,
+                null,
+                null, 12, null, mockClient
             );
         });
 
@@ -104,9 +104,9 @@ describe('interviews.service', () => {
             expect(mockClient.from).toHaveBeenCalledWith('application_history');
             expect(eqMock).toHaveBeenCalledWith('interview_id', 1);
             expect(applicationHistoryService.logChange).toHaveBeenCalledWith(
-                9, 'Interview', null, null, null, null,
-                'Interview insight added',
-                'Stripe', 1, null, mockClient
+                9, 'Interview Insight Added', null, null, null, null,
+                null,
+                null, 1, null, mockClient
             );
         });
 
@@ -184,7 +184,7 @@ describe('interviews.service', () => {
         it('should call AI service and save result', async () => {
             // Arrange
             interviewRepository.findAll.mockResolvedValue({
-                data: [buildInterview()], error: null,
+                data: [buildInterview({ stage: 'Technical 2', decision: 'passed' })], error: null,
             });
             settingsService.getAllAiConfigs.mockResolvedValue({
                 groq_token: 'gsk_test',
@@ -208,7 +208,17 @@ describe('interviews.service', () => {
 
             // Assert
             expect(result).toEqual({ id: 1 });
-            expect(axios.post).toHaveBeenCalled();
+            expect(axios.post).toHaveBeenCalledWith(
+                'http://127.0.0.1:8001/analyze-interviews',
+                expect.objectContaining({
+                    interviews_data: [
+                        expect.objectContaining({
+                            stage: 'Technical 2',
+                            decision: 'passed',
+                        }),
+                    ],
+                })
+            );
             expect(interviewRepository.saveAnalysisReport).toHaveBeenCalled();
         });
 

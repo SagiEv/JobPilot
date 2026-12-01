@@ -28,8 +28,8 @@ class TestInterviewAnalyzerEndpoint:
 
             response = client.post("/analyze-interviews", json={
                 "interviews_data": [
-                    {"company": "Google", "feedback": "Good coding skills, needs system design practice"},
-                    {"company": "Meta", "feedback": "Strong React knowledge, good communication"},
+                    {"company": "Google", "stage": "Technical", "decision": "passed", "feedback": "Good coding skills, needs system design practice"},
+                    {"company": "Meta", "stage": "Technical 2", "decision": "failed", "feedback": "Strong React knowledge, good communication"},
                 ],
                 "api_keys": {"groq_token": "test-key"},
             })

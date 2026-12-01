@@ -5,27 +5,88 @@ import { useInterviews } from '../hooks/useInterviews';
 import { useApplications } from '../hooks/useApplications';
 import { useSettings } from '../hooks/useSettings';
 import { formatDate, getTextDirection, statusBadgeClass } from '../utils/helpers';
+import { INTERVIEW_STAGES } from '../utils/constants';
 import ApplicationSearchPicker from '../components/ApplicationSearchPicker';
 import PageLoader from '../components/PageLoader';
 import ProviderBadge from '../components/ProviderBadge';
 
-const InterviewInsightsPage = ({ initialInsightId = null, onInitialInsightConsumed }) => {
+const STAGE_SUGGESTIONS = Array.from(new Set([
+    'HR Screen',
+    'Technical',
+    'Technical 2',
+    'Technical 3',
+    'System Design',
+    'Behavioral',
+    'Hiring Manager',
+    'Final / On-site',
+    ...INTERVIEW_STAGES
+]));
+
+const EMPTY_FORM = {
+    company: '',
+    stage: '',
+    date: '',
+    decision: null,
+    keep: '',
+    improve: '',
+    application_id: null
+};
+
+const getTodayDateStr = () => {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+};
+
+const formatDecisionLabel = (decision) => {
+    if (decision === 'passed') return 'Passed';
+    if (decision === 'failed') return 'Failed';
+    return 'Pending';
+};
+
+const DecisionBadge = ({ decision }) => {
+    const state = decision === 'passed' || decision === 'failed' ? decision : 'pending';
+    const icon = state === 'passed' ? '✓' : state === 'failed' ? '✕' : '○';
+    return (
+        <span className={`insight-decision-badge insight-decision-badge--${state}`}>
+            <span aria-hidden="true">{icon}</span>
+            {formatDecisionLabel(decision)}
+        </span>
+    );
+};
+
+const InterviewInsightsPage = ({
+    initialInsightId = null,
+    onInitialInsightConsumed,
+    initialNewInsightDraft = null,
+    onInitialNewInsightDraftConsumed
+}) => {
     const { addToast } = useToast();
     const confirm = useConfirm();
-    const { 
+    const {
         interviews, loading, addInterview, updateInterview, deleteInterview,
         aiReports, loadingReports, generateAiReport, isGeneratingReport
     } = useInterviews();
     const { applications = [] } = useApplications();
     const { settings } = useSettings();
-    
+
     const [viewMode, setViewMode] = useState('all'); // all, keep, improve
+    const [decisionFilter, setDecisionFilter] = useState('all'); // all, passed, failed, pending
     const [sortOrder, setSortOrder] = useState('desc'); // desc, asc
+    const [activeRoundByGroup, setActiveRoundByGroup] = useState({});
     const [showModal, setShowModal] = useState(false);
     const [editingId, setEditingId] = useState(null);
-    const [formData, setFormData] = useState({ company: '', date: '', keep: '', improve: '', application_id: null });
+    const [formData, setFormData] = useState(EMPTY_FORM);
     const [highlightedInsightId, setHighlightedInsightId] = useState(null);
     const [consumedInitialId, setConsumedInitialId] = useState(null);
+    const [consumedInitialDraft, setConsumedInitialDraft] = useState(null);
+
+    const appById = useMemo(
+        () => new Map((applications || []).map(a => [Number(a.id), a])),
+        [applications]
+    );
 
     const hasPendingInsight =
         initialInsightId != null &&
@@ -35,9 +96,38 @@ const InterviewInsightsPage = ({ initialInsightId = null, onInitialInsightConsum
 
     if (hasPendingInsight) {
         const targetId = Number(initialInsightId);
+        const targetInsight = interviews.find(i => Number(i.id) === targetId);
         setConsumedInitialId(initialInsightId);
         setViewMode('all');
+        setDecisionFilter('all');
+        if (targetInsight?.application_id != null) {
+            const gKey = `app-${Number(targetInsight.application_id)}`;
+            setActiveRoundByGroup(prev => ({ ...prev, [gKey]: targetId }));
+        }
         setHighlightedInsightId(targetId);
+    }
+
+    const hasPendingDraft =
+        initialNewInsightDraft != null &&
+        initialNewInsightDraft !== consumedInitialDraft;
+
+    if (hasPendingDraft) {
+        const draftAppId = initialNewInsightDraft.application_id != null
+            ? Number(initialNewInsightDraft.application_id)
+            : null;
+        const draftLinkedApp = draftAppId != null ? appById.get(draftAppId) : null;
+        setConsumedInitialDraft(initialNewInsightDraft);
+        setEditingId(null);
+        setFormData({
+            company: initialNewInsightDraft.company || draftLinkedApp?.COMPANY || '',
+            stage: initialNewInsightDraft.stage || '',
+            date: initialNewInsightDraft.date || getTodayDateStr(),
+            decision: null,
+            keep: '',
+            improve: '',
+            application_id: draftAppId
+        });
+        setShowModal(true);
     }
 
     useEffect(() => {
@@ -45,6 +135,12 @@ const InterviewInsightsPage = ({ initialInsightId = null, onInitialInsightConsum
             onInitialInsightConsumed?.();
         }
     }, [initialInsightId, consumedInitialId, onInitialInsightConsumed]);
+
+    useEffect(() => {
+        if (initialNewInsightDraft != null && consumedInitialDraft === initialNewInsightDraft) {
+            onInitialNewInsightDraftConsumed?.();
+        }
+    }, [initialNewInsightDraft, consumedInitialDraft, onInitialNewInsightDraftConsumed]);
 
     useEffect(() => {
         if (highlightedInsightId == null) return;
@@ -73,11 +169,6 @@ const InterviewInsightsPage = ({ initialInsightId = null, onInitialInsightConsum
         };
     }, [highlightedInsightId]);
 
-    const appById = useMemo(
-        () => new Map((applications || []).map(a => [Number(a.id), a])),
-        [applications]
-    );
-
     const linkedModalApp = formData.application_id ? appById.get(Number(formData.application_id)) : null;
 
     // AI Reports state
@@ -88,25 +179,91 @@ const InterviewInsightsPage = ({ initialInsightId = null, onInitialInsightConsum
     const [showFlashcards, setShowFlashcards] = useState(false);
     const [flashcardIndex, setFlashcardIndex] = useState(0);
 
+    const filteredInterviews = useMemo(() => {
+        return (interviews || []).filter(int => {
+            if (decisionFilter === 'all') return true;
+            if (decisionFilter === 'passed') return int.decision === 'passed';
+            if (decisionFilter === 'failed') return int.decision === 'failed';
+            if (decisionFilter === 'pending') return !int.decision;
+            return true;
+        });
+    }, [interviews, decisionFilter]);
+
     const sortedInterviews = useMemo(() => {
-        return [...interviews].sort((a, b) => {
+        return [...filteredInterviews].sort((a, b) => {
             const dateA = new Date(a.date || 0).getTime();
             const dateB = new Date(b.date || 0).getTime();
             return sortOrder === 'desc' ? dateB - dateA : dateA - dateB;
         });
-    }, [interviews, sortOrder]);
+    }, [filteredInterviews, sortOrder]);
+
+    const groupedInsights = useMemo(() => {
+        const groupsMap = new Map();
+        filteredInterviews.forEach(int => {
+            const hasApp = int.application_id != null;
+            const key = hasApp ? `app-${Number(int.application_id)}` : `single-${int.id}`;
+            if (!groupsMap.has(key)) {
+                groupsMap.set(key, {
+                    key,
+                    applicationId: hasApp ? Number(int.application_id) : null,
+                    company: int.company || '',
+                    rounds: []
+                });
+            }
+            const group = groupsMap.get(key);
+            group.rounds.push(int);
+            if (!group.company && int.company) {
+                group.company = int.company;
+            }
+        });
+
+        const groups = Array.from(groupsMap.values()).map(group => {
+            const orderedRounds = [...group.rounds].sort((a, b) => {
+                const diff = new Date(a.date || 0).getTime() - new Date(b.date || 0).getTime();
+                if (diff !== 0) return diff;
+                return Number(a.id || 0) - Number(b.id || 0);
+            });
+            const timestamps = orderedRounds.map(r => new Date(r.date || 0).getTime());
+            return {
+                ...group,
+                rounds: orderedRounds,
+                latestTimestamp: Math.max(...timestamps),
+                earliestTimestamp: Math.min(...timestamps)
+            };
+        });
+
+        return groups.sort((a, b) => {
+            return sortOrder === 'desc'
+                ? b.latestTimestamp - a.latestTimestamp
+                : a.earliestTimestamp - b.earliestTimestamp;
+        });
+    }, [filteredInterviews, sortOrder]);
 
     const allFlashcards = useMemo(() => {
         const cards = [];
         sortedInterviews.forEach(int => {
             if (viewMode === 'all' || viewMode === 'keep') {
                 (Array.isArray(int.keep) ? int.keep : []).forEach(pt => {
-                    cards.push({ type: 'keep', text: pt, company: int.company, date: int.date });
+                    cards.push({
+                        type: 'keep',
+                        text: pt,
+                        company: int.company,
+                        stage: int.stage,
+                        decision: int.decision,
+                        date: int.date
+                    });
                 });
             }
             if (viewMode === 'all' || viewMode === 'improve') {
                 (Array.isArray(int.improve) ? int.improve : []).forEach(pt => {
-                    cards.push({ type: 'improve', text: pt, company: int.company, date: int.date });
+                    cards.push({
+                        type: 'improve',
+                        text: pt,
+                        company: int.company,
+                        stage: int.stage,
+                        decision: int.decision,
+                        date: int.date
+                    });
                 });
             }
         });
@@ -117,6 +274,8 @@ const InterviewInsightsPage = ({ initialInsightId = null, onInitialInsightConsum
         e.preventDefault();
         const payload = {
             ...formData,
+            stage: formData.stage?.trim() || null,
+            decision: formData.decision === 'passed' || formData.decision === 'failed' ? formData.decision : null,
             application_id: formData.application_id ? Number(formData.application_id) : null
         };
         if (editingId) {
@@ -124,7 +283,7 @@ const InterviewInsightsPage = ({ initialInsightId = null, onInitialInsightConsum
         } else {
             addInterview(payload);
         }
-        setFormData({ company: '', date: '', keep: '', improve: '', application_id: null });
+        setFormData(EMPTY_FORM);
         setShowModal(false);
         setEditingId(null);
     };
@@ -132,12 +291,29 @@ const InterviewInsightsPage = ({ initialInsightId = null, onInitialInsightConsum
     const handleEdit = (int) => {
         setFormData({
             company: int.company || '',
+            stage: int.stage || '',
             date: int.date ? new Date(int.date).toISOString().split('T')[0] : '',
+            decision: int.decision === 'passed' || int.decision === 'failed' ? int.decision : null,
             keep: Array.isArray(int.keep) ? int.keep.join('\n') : '',
             improve: Array.isArray(int.improve) ? int.improve.join('\n') : '',
             application_id: int.application_id ? Number(int.application_id) : null
         });
         setEditingId(int.id);
+        setShowModal(true);
+    };
+
+    const handleQuickDecision = (int, nextDecision) => {
+        updateInterview(int.id, { decision: nextDecision });
+    };
+
+    const handleAddRoundForGroup = (group, linkedApp) => {
+        setFormData({
+            ...EMPTY_FORM,
+            company: linkedApp?.COMPANY || group.company || '',
+            date: getTodayDateStr(),
+            application_id: group.applicationId
+        });
+        setEditingId(null);
         setShowModal(true);
     };
 
@@ -206,6 +382,94 @@ const InterviewInsightsPage = ({ initialInsightId = null, onInitialInsightConsum
         setTouchStartX(null);
     };
 
+    const renderInsightBody = (int) => (
+        <div className="insight-body">
+            {(viewMode === 'all' || viewMode === 'keep') && (
+                <div className="insight-section keep">
+                    {viewMode === 'all' && <h4 style={{ color: 'var(--success-color, #28a745)' }}>Good Points</h4>}
+                    <div className="insight-points-list">
+                        {(Array.isArray(int.keep) ? int.keep : []).map((pt, i) => {
+                            const ptDir = getTextDirection(pt);
+                            return (
+                                <div
+                                    key={i}
+                                    dir={ptDir}
+                                    className="insight-point insight-point--keep"
+                                    style={{ textAlign: ptDir === 'rtl' ? 'right' : 'left' }}
+                                >
+                                    {pt}
+                                </div>
+                            );
+                        })}
+                    </div>
+                </div>
+            )}
+            {(viewMode === 'all' || viewMode === 'improve') && (
+                <div className="insight-section improve">
+                    {viewMode === 'all' && <h4 style={{ color: 'var(--danger-color, #dc3545)' }}>To Improve</h4>}
+                    <div className="insight-points-list">
+                        {(Array.isArray(int.improve) ? int.improve : []).map((pt, i) => {
+                            const ptDir = getTextDirection(pt);
+                            return (
+                                <div
+                                    key={i}
+                                    dir={ptDir}
+                                    className="insight-point insight-point--improve"
+                                    style={{ textAlign: ptDir === 'rtl' ? 'right' : 'left' }}
+                                >
+                                    {pt}
+                                </div>
+                            );
+                        })}
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+
+    const renderDatePill = (date) => {
+        if (!date) return null;
+        return (
+            <span className="insight-card__date-pill">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                    <line x1="16" y1="2" x2="16" y2="6"></line>
+                    <line x1="8" y1="2" x2="8" y2="6"></line>
+                    <line x1="3" y1="10" x2="21" y2="10"></line>
+                </svg>
+                {formatDate(date, settings?.timezone) || new Date(date).toLocaleDateString()}
+            </span>
+        );
+    };
+
+    const renderDecisionControl = (int) => (
+        <>
+            <DecisionBadge decision={int.decision} />
+            {!int.decision && (
+                <span className="insight-decision-quick">
+                    <button
+                        type="button"
+                        className="insight-decision-quick__btn insight-decision-quick__btn--pass"
+                        onClick={() => handleQuickDecision(int, 'passed')}
+                        aria-label="Mark as Passed"
+                        title="Mark round as Passed"
+                    >
+                        ✓ Pass
+                    </button>
+                    <button
+                        type="button"
+                        className="insight-decision-quick__btn insight-decision-quick__btn--fail"
+                        onClick={() => handleQuickDecision(int, 'failed')}
+                        aria-label="Mark as Failed"
+                        title="Mark round as Failed"
+                    >
+                        ✕ Fail
+                    </button>
+                </span>
+            )}
+        </>
+    );
+
     if (loading) return <PageLoader label="Loading interview insights…" />;
 
     return (
@@ -225,7 +489,7 @@ const InterviewInsightsPage = ({ initialInsightId = null, onInitialInsightConsum
                         Flashcards
                     </button>
                     <button className="btn btn-primary" onClick={() => {
-                        setFormData({ company: '', date: '', keep: '', improve: '', application_id: null });
+                        setFormData(EMPTY_FORM);
                         setEditingId(null);
                         setShowModal(true);
                     }}>
@@ -241,122 +505,223 @@ const InterviewInsightsPage = ({ initialInsightId = null, onInitialInsightConsum
                     <button className={`btn ${viewMode === 'improve' ? 'active-filter' : ''}`} onClick={() => setViewMode('improve')}>Improve Only</button>
                 </div>
 
+                <div className="btn-group" role="group" aria-label="Filter by decision">
+                    <button className={`btn ${decisionFilter === 'all' ? 'active-filter' : ''}`} onClick={() => setDecisionFilter('all')}>All Outcomes</button>
+                    <button className={`btn ${decisionFilter === 'passed' ? 'active-filter' : ''}`} onClick={() => setDecisionFilter('passed')}>Passed</button>
+                    <button className={`btn ${decisionFilter === 'failed' ? 'active-filter' : ''}`} onClick={() => setDecisionFilter('failed')}>Failed</button>
+                    <button className={`btn ${decisionFilter === 'pending' ? 'active-filter' : ''}`} onClick={() => setDecisionFilter('pending')}>Pending</button>
+                </div>
+
                 <div className="btn-group">
                     <button className={`btn ${sortOrder === 'desc' ? 'active-filter' : ''}`} onClick={() => setSortOrder('desc')}>Newest First</button>
                     <button className={`btn ${sortOrder === 'asc' ? 'active-filter' : ''}`} onClick={() => setSortOrder('asc')}>Oldest First</button>
                 </div>
             </div>
 
-            {/* Insight Entries List */}
+            {/* Insight Entries List (Grouped by Application when linked) */}
             <div className="insights-list">
-                {sortedInterviews.map((int) => {
-                    const linkedApp = int.application_id ? appById.get(Number(int.application_id)) : null;
+                {groupedInsights.map((group) => {
+                    const linkedApp = group.applicationId != null ? appById.get(group.applicationId) : null;
+                    const isMultiRound = group.rounds.length > 1;
+                    const latestRound = group.rounds[group.rounds.length - 1];
+                    const selectedKey = activeRoundByGroup[group.key];
+                    const isAllRoundsView = isMultiRound && selectedKey === 'all';
+                    const activeRound = isMultiRound
+                        ? (group.rounds.find(r => Number(r.id) === Number(selectedKey)) || latestRound)
+                        : group.rounds[0];
+
+                    const isGroupHighlighted = highlightedInsightId != null &&
+                        group.rounds.some(r => Number(r.id) === Number(highlightedInsightId));
+                    const cardDomId = isAllRoundsView
+                        ? `insight-group-${group.key}`
+                        : `insight-card-${activeRound.id}`;
+
+                    const passedCount = group.rounds.filter(r => r.decision === 'passed').length;
+                    const failedCount = group.rounds.filter(r => r.decision === 'failed').length;
+
                     return (
-                    <div
-                        key={int.id}
-                        id={`insight-card-${int.id}`}
-                        className={`card insight-card${Number(highlightedInsightId) === Number(int.id) ? ' insight-card--highlighted' : ''}`}
-                    >
-                        <div className="insight-card__header">
-                            {viewMode === 'all' ? (
-                                <div className="insight-card__identity">
-                                    <div className="insight-card__title-row">
-                                        <h3 className="insight-card__company" dir={getTextDirection(int.company)}>{int.company}</h3>
-                                        {int.date && (
-                                            <span className="insight-card__date-pill">
+                        <div
+                            key={group.key}
+                            id={cardDomId}
+                            className={`card insight-card${isGroupHighlighted ? ' insight-card--highlighted' : ''}`}
+                        >
+                            <div className={`insight-card__header${isMultiRound ? ' insight-card__header--grouped' : ''}`}>
+                                {viewMode === 'all' ? (
+                                    <div className="insight-card__identity">
+                                        <div className="insight-card__title-row">
+                                            <h3 className="insight-card__company" dir={getTextDirection(group.company)}>
+                                                {group.company || linkedApp?.COMPANY}
+                                            </h3>
+                                            {!isMultiRound ? (
+                                                <>
+                                                    {activeRound.stage && (
+                                                        <span className="insight-stage-pill">{activeRound.stage}</span>
+                                                    )}
+                                                    {renderDatePill(activeRound.date)}
+                                                    {renderDecisionControl(activeRound)}
+                                                </>
+                                            ) : (
+                                                <>
+                                                    <span className="insight-rounds-count-pill">
+                                                        {group.rounds.length} Rounds
+                                                    </span>
+                                                    {passedCount > 0 && (
+                                                        <span className="insight-decision-badge insight-decision-badge--passed">
+                                                            ✓ {passedCount} Passed
+                                                        </span>
+                                                    )}
+                                                    {failedCount > 0 && (
+                                                        <span className="insight-decision-badge insight-decision-badge--failed">
+                                                            ✕ {failedCount} Failed
+                                                        </span>
+                                                    )}
+                                                </>
+                                            )}
+                                        </div>
+                                        {linkedApp && (
+                                            <button
+                                                type="button"
+                                                className="insight-linked-app-chip"
+                                                onClick={() => window.dispatchEvent(new CustomEvent('jobpilot:navigate', { detail: { tab: 'applications', appId: linkedApp.id } }))}
+                                                title={`Open linked application: ${linkedApp.COMPANY}${linkedApp.ROLE_ID ? ` - ${linkedApp.ROLE_ID}` : ''}`}
+                                            >
                                                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                                                    <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-                                                    <line x1="16" y1="2" x2="16" y2="6"></line>
-                                                    <line x1="8" y1="2" x2="8" y2="6"></line>
-                                                    <line x1="3" y1="10" x2="21" y2="10"></line>
+                                                    <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+                                                    <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
                                                 </svg>
-                                                {formatDate(int.date, settings?.timezone) || new Date(int.date).toLocaleDateString()}
-                                            </span>
+                                                <span className="insight-linked-app-chip__label">
+                                                    {linkedApp.COMPANY}{linkedApp.ROLE_ID ? ` — ${linkedApp.ROLE_ID}` : ''}
+                                                </span>
+                                                {linkedApp.STATUS && (
+                                                    <span className={`badge ${statusBadgeClass(linkedApp.STATUS)}`}>
+                                                        {linkedApp.STATUS}
+                                                    </span>
+                                                )}
+                                            </button>
                                         )}
                                     </div>
-                                    {linkedApp && (
+                                ) : <div style={{ flex: 1 }}></div>}
+
+                                <div className="insight-card__actions">
+                                    {group.applicationId != null && (
                                         <button
                                             type="button"
-                                            className="insight-linked-app-chip"
-                                            onClick={() => window.dispatchEvent(new CustomEvent('jobpilot:navigate', { detail: { tab: 'applications', appId: linkedApp.id } }))}
-                                            title={`Open linked application: ${linkedApp.COMPANY}${linkedApp.ROLE_ID ? ` - ${linkedApp.ROLE_ID}` : ''}`}
+                                            className="insight-card__btn-add-round"
+                                            onClick={() => handleAddRoundForGroup(group, linkedApp)}
+                                            title="Add another interview round for this application"
                                         >
-                                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                                                <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
-                                                <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
-                                            </svg>
-                                            <span className="insight-linked-app-chip__label">
-                                                {linkedApp.COMPANY}{linkedApp.ROLE_ID ? ` — ${linkedApp.ROLE_ID}` : ''}
-                                            </span>
-                                            {linkedApp.STATUS && (
-                                                <span className={`badge ${statusBadgeClass(linkedApp.STATUS)}`}>
-                                                    {linkedApp.STATUS}
-                                                </span>
-                                            )}
+                                            + Add Round
                                         </button>
                                     )}
+                                    {!isMultiRound && (
+                                        <>
+                                            <button className="insight-card__btn-edit" onClick={() => handleEdit(activeRound)} title="Edit">Edit</button>
+                                            <button className="insight-card__btn-delete" onClick={() => handleDelete(activeRound.id)} title="Delete">Delete</button>
+                                        </>
+                                    )}
                                 </div>
-                            ) : <div style={{ flex: 1 }}></div>}
-                            <div className="insight-card__actions">
-                                <button className="insight-card__btn-edit" onClick={() => handleEdit(int)} title="Edit">Edit</button>
-                                <button className="insight-card__btn-delete" onClick={() => handleDelete(int.id)} title="Delete">Delete</button>
                             </div>
-                        </div>
-                        <div className="insight-body">
-                            {(viewMode === 'all' || viewMode === 'keep') && (
-                                <div className="insight-section keep">
-                                    {viewMode === 'all' && <h4 style={{ color: 'var(--success-color, #28a745)' }}>Good Points</h4>}
-                                    <div className="insight-points-list">
-                                        {(Array.isArray(int.keep) ? int.keep : []).map((pt, i) => {
-                                            const ptDir = getTextDirection(pt);
+
+                            {isMultiRound ? (
+                                <>
+                                    <div className="insight-rounds-bar" role="tablist" aria-label={`${group.company} interview rounds`}>
+                                        {group.rounds.map((round, idx) => {
+                                            const isSelected = !isAllRoundsView && Number(activeRound.id) === Number(round.id);
+                                            const decState = round.decision === 'passed' || round.decision === 'failed' ? round.decision : 'pending';
+                                            const dotIcon = decState === 'passed' ? '✓' : decState === 'failed' ? '✕' : '•';
+                                            const label = round.stage || `Round ${idx + 1}`;
                                             return (
-                                                <div
-                                                    key={i}
-                                                    dir={ptDir}
-                                                    className="insight-point insight-point--keep"
-                                                    style={{ textAlign: ptDir === 'rtl' ? 'right' : 'left' }}
+                                                <button
+                                                    key={round.id}
+                                                    type="button"
+                                                    role="tab"
+                                                    aria-selected={isSelected}
+                                                    className={`insight-round-tab${isSelected ? ' insight-round-tab--active' : ''}`}
+                                                    onClick={() => setActiveRoundByGroup(prev => ({ ...prev, [group.key]: round.id }))}
                                                 >
-                                                    {pt}
-                                                </div>
+                                                    <span className={`insight-round-tab__dot insight-round-tab__dot--${decState}`} aria-hidden="true">
+                                                        {dotIcon}
+                                                    </span>
+                                                    <span>{label}</span>
+                                                    {round.date && (
+                                                        <span className="insight-round-tab__date">
+                                                            {formatDate(round.date, settings?.timezone) || new Date(round.date).toLocaleDateString()}
+                                                        </span>
+                                                    )}
+                                                </button>
                                             );
                                         })}
+                                        <button
+                                            type="button"
+                                            role="tab"
+                                            aria-selected={isAllRoundsView}
+                                            className={`insight-round-tab insight-round-tab--all${isAllRoundsView ? ' insight-round-tab--active' : ''}`}
+                                            onClick={() => setActiveRoundByGroup(prev => ({ ...prev, [group.key]: 'all' }))}
+                                        >
+                                            All Rounds
+                                        </button>
                                     </div>
-                                </div>
-                            )}
-                            {(viewMode === 'all' || viewMode === 'improve') && (
-                                <div className="insight-section improve">
-                                    {viewMode === 'all' && <h4 style={{ color: 'var(--danger-color, #dc3545)' }}>To Improve</h4>}
-                                    <div className="insight-points-list">
-                                        {(Array.isArray(int.improve) ? int.improve : []).map((pt, i) => {
-                                            const ptDir = getTextDirection(pt);
-                                            return (
+
+                                    {isAllRoundsView ? (
+                                        <div className="insight-rounds-stack">
+                                            {group.rounds.map((round, idx) => (
                                                 <div
-                                                    key={i}
-                                                    dir={ptDir}
-                                                    className="insight-point insight-point--improve"
-                                                    style={{ textAlign: ptDir === 'rtl' ? 'right' : 'left' }}
+                                                    key={round.id}
+                                                    id={`insight-card-${round.id}`}
+                                                    className={`insight-round-panel insight-round-panel--stacked${Number(highlightedInsightId) === Number(round.id) ? ' insight-card--highlighted' : ''}`}
                                                 >
-                                                    {pt}
+                                                    <div className="insight-round-subheader">
+                                                        <div className="insight-round-subheader__meta">
+                                                            <span className="insight-stage-pill">{round.stage || `Round ${idx + 1}`}</span>
+                                                            {renderDatePill(round.date)}
+                                                            {renderDecisionControl(round)}
+                                                        </div>
+                                                        <div className="insight-card__actions">
+                                                            <button className="insight-card__btn-edit" onClick={() => handleEdit(round)} title="Edit">Edit</button>
+                                                            <button className="insight-card__btn-delete" onClick={() => handleDelete(round.id)} title="Delete">Delete</button>
+                                                        </div>
+                                                    </div>
+                                                    {renderInsightBody(round)}
                                                 </div>
-                                            );
-                                        })}
-                                    </div>
-                                </div>
+                                            ))}
+                                        </div>
+                                    ) : (
+                                        <div className="insight-round-panel">
+                                            <div className="insight-round-subheader">
+                                                <div className="insight-round-subheader__meta">
+                                                    <span className="insight-stage-pill">
+                                                        {activeRound.stage || `Round ${group.rounds.findIndex(r => r.id === activeRound.id) + 1}`}
+                                                    </span>
+                                                    {renderDatePill(activeRound.date)}
+                                                    {renderDecisionControl(activeRound)}
+                                                </div>
+                                                <div className="insight-card__actions">
+                                                    <button className="insight-card__btn-edit" onClick={() => handleEdit(activeRound)} title="Edit">Edit</button>
+                                                    <button className="insight-card__btn-delete" onClick={() => handleDelete(activeRound.id)} title="Delete">Delete</button>
+                                                </div>
+                                            </div>
+                                            {renderInsightBody(activeRound)}
+                                        </div>
+                                    )}
+                                </>
+                            ) : (
+                                renderInsightBody(activeRound)
                             )}
                         </div>
-                    </div>
                     );
                 })}
-                {sortedInterviews.length === 0 && (
+                {groupedInsights.length === 0 && (
                     <div style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '40px' }}>
-                        No interview insights found. Add one to get started!
+                        {interviews.length === 0
+                            ? 'No interview insights found. Add one to get started!'
+                            : 'No interview insights match the selected outcome filter.'}
                     </div>
                 )}
             </div>
 
             {/* Flashcards Overlay */}
             {showFlashcards && (
-                <div className="modal-overlay" 
+                <div className="modal-overlay"
                      style={{ zIndex: 1000, display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center' }}
                      onTouchStart={handleTouchStart}
                      onTouchEnd={handleTouchEnd}
@@ -364,11 +729,11 @@ const InterviewInsightsPage = ({ initialInsightId = null, onInitialInsightConsum
                     <div style={{ position: 'absolute', top: '20px', right: '30px' }}>
                         <button className="btn" style={{ fontSize: '24px', background: 'transparent', color: 'white', border: 'none', cursor: 'pointer' }} onClick={() => setShowFlashcards(false)}>✕</button>
                     </div>
-                    
+
                     <h2 style={{ color: 'white', marginBottom: '30px', fontWeight: '500' }}>
                         Flashcards ({flashcardIndex + 1} / {allFlashcards.length})
                     </h2>
-                    
+
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '100%', maxWidth: '800px', padding: '0 10px', gap: '15px' }}>
                         <button className="btn" onClick={prevFlashcard} style={{ fontSize: '24px', padding: '10px 15px', background: 'rgba(255,255,255,0.2)', color: 'white', border: 'none', borderRadius: '50%', cursor: 'pointer', flexShrink: 0 }}>❮</button>
 
@@ -405,8 +770,16 @@ const InterviewInsightsPage = ({ initialInsightId = null, onInitialInsightConsum
                                 <h3 dir="auto" style={{ fontSize: '28px', color: '#1f2937', lineHeight: '1.4', margin: '0 0 30px 0', fontWeight: '600', wordBreak: 'break-word', width: '100%', flexShrink: 0 }}>
                                     "{allFlashcards[flashcardIndex].text}"
                                 </h3>
-                                <div style={{ color: '#4b5563', fontSize: '15px', fontWeight: '500', flexShrink: 0 }}>
-                                    {allFlashcards[flashcardIndex].company} • {allFlashcards[flashcardIndex].date ? new Date(allFlashcards[flashcardIndex].date).toLocaleDateString() : 'No date'}
+                                <div style={{ color: '#4b5563', fontSize: '15px', fontWeight: '500', flexShrink: 0, display: 'flex', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'center', gap: '8px' }}>
+                                    <span>
+                                        {allFlashcards[flashcardIndex].company}
+                                        {allFlashcards[flashcardIndex].stage ? ` • ${allFlashcards[flashcardIndex].stage}` : ''}
+                                        {' • '}
+                                        {allFlashcards[flashcardIndex].date ? new Date(allFlashcards[flashcardIndex].date).toLocaleDateString() : 'No date'}
+                                    </span>
+                                    {allFlashcards[flashcardIndex].decision && (
+                                        <DecisionBadge decision={allFlashcards[flashcardIndex].decision} />
+                                    )}
                                 </div>
                             </div>
                         </div>
@@ -441,8 +814,9 @@ const InterviewInsightsPage = ({ initialInsightId = null, onInitialInsightConsum
                                     />
                                 </div>
                                 <div className="modal-section">
-                                    <label>Company Name</label>
+                                    <label htmlFor="insight-company">Company Name</label>
                                     <input
+                                        id="insight-company"
                                         className="field-input"
                                         value={formData.company}
                                         onChange={e => setFormData({ ...formData, company: e.target.value })}
@@ -452,14 +826,56 @@ const InterviewInsightsPage = ({ initialInsightId = null, onInitialInsightConsum
                                     />
                                 </div>
                                 <div className="modal-section">
-                                    <label>Date</label>
+                                    <label htmlFor="insight-stage">Interview Round / Stage</label>
                                     <input
+                                        id="insight-stage"
+                                        className="field-input"
+                                        list="interview-stage-suggestions"
+                                        value={formData.stage}
+                                        onChange={e => setFormData({ ...formData, stage: e.target.value })}
+                                        placeholder="e.g. HR Screen, Technical, Technical 2"
+                                        dir="auto"
+                                    />
+                                    <datalist id="interview-stage-suggestions">
+                                        {STAGE_SUGGESTIONS.map(stage => (
+                                            <option key={stage} value={stage} />
+                                        ))}
+                                    </datalist>
+                                </div>
+                                <div className="modal-section">
+                                    <label htmlFor="insight-date">Date</label>
+                                    <input
+                                        id="insight-date"
                                         className="field-input"
                                         type="date"
                                         value={formData.date}
                                         onChange={e => setFormData({ ...formData, date: e.target.value })}
                                         required
                                     />
+                                </div>
+                                <div className="modal-section">
+                                    <label>Decision</label>
+                                    <div className="insight-decision-selector" role="group" aria-label="Interview decision">
+                                        {[
+                                            { value: null, label: 'Pending', icon: '○', key: 'pending' },
+                                            { value: 'passed', label: 'Passed', icon: '✓', key: 'passed' },
+                                            { value: 'failed', label: 'Failed', icon: '✕', key: 'failed' }
+                                        ].map(opt => {
+                                            const isSelected = (formData.decision ?? null) === opt.value;
+                                            return (
+                                                <button
+                                                    key={opt.key}
+                                                    type="button"
+                                                    aria-pressed={isSelected}
+                                                    className={`insight-decision-option insight-decision-option--${opt.key}${isSelected ? ' is-selected' : ''}`}
+                                                    onClick={() => setFormData({ ...formData, decision: opt.value })}
+                                                >
+                                                    <span aria-hidden="true">{opt.icon}</span>
+                                                    {opt.label}
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
                                 </div>
                                 <div className="modal-section">
                                     <label>Keep (What went well?)</label>
@@ -492,6 +908,7 @@ const InterviewInsightsPage = ({ initialInsightId = null, onInitialInsightConsum
                     </div>
                 </div>
             )}
+
             {/* AI Reports Modal */}
             {showAiModal && (
                 <div className="modal-overlay" onClick={() => setShowAiModal(false)}>
@@ -511,7 +928,7 @@ const InterviewInsightsPage = ({ initialInsightId = null, onInitialInsightConsum
                                 <button className="modal-close" onClick={() => setShowAiModal(false)}>✕</button>
                             </div>
                         </div>
-                        
+
                         <div className="modal-body" style={{ flex: 1, display: 'flex', padding: 0, overflow: 'hidden' }}>
                             {loadingReports ? (
                                 <div style={{ flex: 1, display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
@@ -527,12 +944,12 @@ const InterviewInsightsPage = ({ initialInsightId = null, onInitialInsightConsum
                                     {/* Sidebar: List of Reports */}
                                     <div style={{ width: '250px', borderRight: '1px solid var(--border-color)', overflowY: 'auto', background: 'var(--bg-secondary)' }}>
                                         {aiReports.map((report, idx) => (
-                                            <div 
-                                                key={report.id} 
+                                            <div
+                                                key={report.id}
                                                 onClick={() => setSelectedAiReportIndex(idx)}
-                                                style={{ 
-                                                    padding: '15px', 
-                                                    borderBottom: '1px solid var(--border-color)', 
+                                                style={{
+                                                    padding: '15px',
+                                                    borderBottom: '1px solid var(--border-color)',
                                                     cursor: 'pointer',
                                                     background: selectedAiReportIndex === idx ? 'var(--bg-card)' : 'transparent',
                                                     borderLeft: selectedAiReportIndex === idx ? '4px solid var(--primary-color)' : '4px solid transparent',
@@ -546,7 +963,7 @@ const InterviewInsightsPage = ({ initialInsightId = null, onInitialInsightConsum
                                             </div>
                                         ))}
                                     </div>
-                                    
+
                                     {/* Main Content: Selected Report */}
                                     <div style={{ flex: 1, overflowY: 'auto', padding: '24px', background: 'var(--bg-card)' }}>
                                         {aiReports[selectedAiReportIndex] && (
@@ -567,7 +984,7 @@ const InterviewInsightsPage = ({ initialInsightId = null, onInitialInsightConsum
                                                             ))}
                                                         </ul>
                                                     </div>
-                                                    
+
                                                     <div className="insight-section improve" style={{ marginTop: 0 }}>
                                                         <h4 style={{ color: 'var(--danger-color, #dc3545)', marginBottom: '15px', borderBottom: '1px solid rgba(220, 53, 69, 0.2)', paddingBottom: '8px' }}>To Improve</h4>
                                                         <ul style={{ paddingLeft: '20px', margin: 0, color: 'var(--text-color)', lineHeight: '1.6' }}>

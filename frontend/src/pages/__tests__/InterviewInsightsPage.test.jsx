@@ -129,4 +129,150 @@ describe('InterviewInsightsPage application linking', () => {
         const card = container.querySelector('#insight-card-1');
         expect(card).toHaveClass('insight-card--highlighted');
     });
+
+    it('saves stage and pass/fail decision when creating an insight', () => {
+        render(<InterviewInsightsPage />);
+
+        fireEvent.click(screen.getByText('+ Add Insights'));
+        fireEvent.change(screen.getByLabelText('Company Name'), { target: { value: 'Datadog' } });
+        fireEvent.change(screen.getByLabelText('Interview Round / Stage'), { target: { value: 'Technical 2' } });
+        fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-06-15' } });
+        fireEvent.click(screen.getByRole('button', { name: /Passed/i, pressed: false }));
+        fireEvent.click(screen.getByText('Save Insights'));
+
+        expect(mockAddInterview).toHaveBeenCalledWith(
+            expect.objectContaining({
+                company: 'Datadog',
+                stage: 'Technical 2',
+                date: '2026-06-15',
+                decision: 'passed'
+            })
+        );
+    });
+
+    it('allows quick-setting decision on a pending round without opening the modal', () => {
+        render(<InterviewInsightsPage />);
+
+        fireEvent.click(screen.getByLabelText('Mark as Failed'));
+        expect(mockUpdateInterview).toHaveBeenCalledWith(1, { decision: 'failed' });
+    });
+
+    it('groups multiple rounds for the same application into one card with round tabs and + Add Round', () => {
+        useInterviews.mockReturnValue({
+            interviews: [
+                {
+                    id: 10,
+                    company: 'Stripe',
+                    stage: 'HR Screen',
+                    date: '2026-06-01',
+                    decision: 'passed',
+                    keep: ['Clear intro'],
+                    improve: [],
+                    application_id: 101
+                },
+                {
+                    id: 11,
+                    company: 'Stripe',
+                    stage: 'Technical',
+                    date: '2026-06-05',
+                    decision: 'passed',
+                    keep: ['Clean algorithms'],
+                    improve: ['Check edge cases'],
+                    application_id: 101
+                },
+                {
+                    id: 12,
+                    company: 'Stripe',
+                    stage: 'Technical 2',
+                    date: '2026-06-10',
+                    decision: 'failed',
+                    keep: ['Good questions'],
+                    improve: ['Distributed locking depth'],
+                    application_id: 101
+                }
+            ],
+            loading: false,
+            addInterview: mockAddInterview,
+            updateInterview: mockUpdateInterview,
+            deleteInterview: mockDeleteInterview,
+            aiReports: [],
+            loadingReports: false,
+            generateAiReport: vi.fn(),
+            isGeneratingReport: false
+        });
+
+        const { container } = render(<InterviewInsightsPage />);
+
+        // Grouped into a single card for Stripe (application_id 101)
+        expect(container.querySelectorAll('.insight-card')).toHaveLength(1);
+        expect(screen.getByText('3 Rounds')).toBeInTheDocument();
+
+        // Defaults to latest round (Technical 2)
+        expect(screen.getByText('Distributed locking depth')).toBeInTheDocument();
+        expect(screen.queryByText('Clear intro')).not.toBeInTheDocument();
+
+        // Switch to HR Screen tab
+        fireEvent.click(screen.getByRole('tab', { name: /HR Screen/i }));
+        expect(screen.getByText('Clear intro')).toBeInTheDocument();
+        expect(screen.queryByText('Distributed locking depth')).not.toBeInTheDocument();
+
+        // Switch to All Rounds tab to see all rounds stacked
+        fireEvent.click(screen.getByRole('tab', { name: 'All Rounds' }));
+        expect(screen.getByText('Clear intro')).toBeInTheDocument();
+        expect(screen.getByText('Clean algorithms')).toBeInTheDocument();
+        expect(screen.getByText('Distributed locking depth')).toBeInTheDocument();
+
+        // Click + Add Round opens modal pre-linked to Stripe application 101
+        fireEvent.click(screen.getByText('+ Add Round'));
+        expect(screen.getByText('New Interview Insight')).toBeInTheDocument();
+        expect(screen.getByLabelText('Company Name')).toHaveValue('Stripe');
+        expect(screen.getByLabelText('Unlink application')).toBeInTheDocument();
+    });
+
+    it('filters insights by decision outcome', () => {
+        useInterviews.mockReturnValue({
+            interviews: [
+                { id: 1, company: 'Stripe', stage: 'HR', date: '2026-06-01', decision: 'passed', keep: ['Good'], improve: [], application_id: 101 },
+                { id: 2, company: 'Figma', stage: 'Tech', date: '2026-06-02', decision: 'failed', keep: [], improve: ['Missed edge case'], application_id: 102 }
+            ],
+            loading: false,
+            addInterview: mockAddInterview,
+            updateInterview: mockUpdateInterview,
+            deleteInterview: mockDeleteInterview,
+            aiReports: [],
+            loadingReports: false,
+            generateAiReport: vi.fn(),
+            isGeneratingReport: false
+        });
+
+        render(<InterviewInsightsPage />);
+
+        const filterGroup = screen.getByRole('group', { name: 'Filter by decision' });
+        fireEvent.click(filterGroup.querySelectorAll('button')[2]); // Failed
+
+        expect(screen.getByText('Missed edge case')).toBeInTheDocument();
+        expect(screen.queryByText('Good')).not.toBeInTheDocument();
+    });
+
+    it('auto-opens New Insight modal pre-linked to application when initialNewInsightDraft is provided', () => {
+        const onDraftConsumed = vi.fn();
+        render(
+            <InterviewInsightsPage
+                initialNewInsightDraft={{
+                    application_id: 101,
+                    company: 'Stripe',
+                    stage: 'System Design',
+                    date: '2026-06-20'
+                }}
+                onInitialNewInsightDraftConsumed={onDraftConsumed}
+            />
+        );
+
+        expect(onDraftConsumed).toHaveBeenCalledTimes(1);
+        expect(screen.getByText('New Interview Insight')).toBeInTheDocument();
+        expect(screen.getByLabelText('Company Name')).toHaveValue('Stripe');
+        expect(screen.getByLabelText('Interview Round / Stage')).toHaveValue('System Design');
+        expect(screen.getByLabelText('Date')).toHaveValue('2026-06-20');
+        expect(screen.getByLabelText('Unlink application')).toBeInTheDocument();
+    });
 });
