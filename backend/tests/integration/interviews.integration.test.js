@@ -89,4 +89,32 @@ describe('Integration: Interviews API ↔ Database', () => {
 
         expect(resUnlink.body.application_id).toBeNull();
     });
+
+    it('should accept valid decision values (passed, failed, null) and reject invalid values', async () => {
+        const passedInterview = buildInterview({ id: 3, stage: 'Technical 2', decision: 'passed' });
+        sandbox.onTable('interviews').forInsert({ data: passedInterview, error: null });
+
+        const resPassed = await request(app)
+            .post('/api/interviews')
+            .set('Authorization', AUTH_HEADER)
+            .send({ company: 'Stripe', stage: 'Technical 2', date: '2026-06-05', decision: 'passed' })
+            .expect(200);
+        expect(resPassed.body.decision).toBe('passed');
+
+        const failedInterview = buildInterview({ id: 3, decision: 'failed' });
+        sandbox.onTable('interviews').forUpdate({ data: failedInterview, error: null });
+
+        const resFailed = await request(app)
+            .put('/api/interviews/3')
+            .set('Authorization', AUTH_HEADER)
+            .send({ decision: 'failed' })
+            .expect(200);
+        expect(resFailed.body.decision).toBe('failed');
+
+        await request(app)
+            .put('/api/interviews/3')
+            .set('Authorization', AUTH_HEADER)
+            .send({ decision: 'maybe' })
+            .expect(400);
+    });
 });

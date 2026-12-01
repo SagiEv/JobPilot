@@ -19,6 +19,7 @@ async def analyze_interview_feedback(payload: InterviewAnalysisRequest) -> dict:
 
     system_prompt = """You are an expert career coach and psychological/technical evaluator. 
 Your task is to analyze a candidate's past interview feedback to find recurring patterns, positive traits to keep doing, areas to improve, and overall trends/lack of knowledge.
+Entries may include interview round `stage` (e.g., HR, Technical, Technical 2) and `decision` (`passed`, `failed`, or null/pending) — use these to compare strengths from passed rounds against recurring gaps in failed rounds.
 You MUST return your answer ONLY as a valid JSON object with the following structure:
 {
   "keep_report": ["point 1", "point 2"],

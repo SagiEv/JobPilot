@@ -6,6 +6,7 @@ const interviewBaseFields = {
     role: z.string().optional().nullable(),
     stage: z.string().optional().nullable(),
     date: z.string().optional().nullable(),
+    decision: z.enum(['passed', 'failed']).optional().nullable(),
     keep: z.union([z.array(z.string()), z.string()]).optional().nullable(),
     improve: z.union([z.array(z.string()), z.string()]).optional().nullable(),
     questions: z.string().optional().nullable(),

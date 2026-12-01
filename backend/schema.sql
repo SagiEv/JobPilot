@@ -59,6 +59,7 @@ CREATE TABLE IF NOT EXISTS interviews (
   role TEXT,
   stage TEXT,
   date DATE,
+  decision TEXT CHECK (decision IS NULL OR decision IN ('passed', 'failed')),
   questions TEXT,
   keep JSONB,
   improve JSONB,

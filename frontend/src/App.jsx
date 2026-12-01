@@ -19,6 +19,7 @@ function App() {
     const [activeTab, setActiveTab] = useState('dashboard');
     const [pendingAppId, setPendingAppId] = useState(null);
     const [pendingInsightId, setPendingInsightId] = useState(null);
+    const [pendingInsightDraft, setPendingInsightDraft] = useState(null);
     const [backendStatus, setBackendStatus] = useState('checking');
     const { isAuthenticated, setIsAuthenticated, isInitialising } = useAuthSession();
 
@@ -36,10 +37,12 @@ function App() {
             const nextTab = typeof detail === 'string' ? detail : detail?.tab;
             const nextAppId = typeof detail === 'object' ? (detail?.appId ?? null) : null;
             const nextInsightId = typeof detail === 'object' ? (detail?.insightId ?? null) : null;
+            const nextInsightDraft = typeof detail === 'object' ? (detail?.newInsightDraft ?? null) : null;
             if (!nextTab) return;
             setActiveTab(nextTab);
             setPendingAppId(nextAppId);
             setPendingInsightId(nextInsightId);
+            setPendingInsightDraft(nextInsightDraft);
             if (nextTab !== 'login') {
                 setIsAuthenticated(true);
             }
@@ -76,6 +79,8 @@ function App() {
                     key={contentKey}
                     initialInsightId={pendingInsightId}
                     onInitialInsightConsumed={() => setPendingInsightId(null)}
+                    initialNewInsightDraft={pendingInsightDraft}
+                    onInitialNewInsightDraftConsumed={() => setPendingInsightDraft(null)}
                 />
             );
             case 'projects': return <ExperiencePage key={contentKey} />;

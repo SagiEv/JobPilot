@@ -75,32 +75,47 @@ export function useInterviews() {
         return generateAiReportMutation.mutateAsync();
     };
 
+    const normalizeDecision = (val) => (val === 'passed' || val === 'failed' ? val : null);
+    const normalizeStage = (val) => (typeof val === 'string' ? (val.trim() || null) : (val ?? null));
+
     const addInterview = async (newInt) => {
         const interview = {
             ...newInt, // Spread first so it provides the company and date
             application_id: newInt.application_id ? Number(newInt.application_id) : null,
+            stage: normalizeStage(newInt.stage),
+            decision: normalizeDecision(newInt.decision),
             // Then define the arrays so they override the strings in newInt
             keep: typeof newInt.keep === 'string'
                 ? newInt.keep.split('\n').filter(line => line.trim())
-                : [],
+                : (Array.isArray(newInt.keep) ? newInt.keep : []),
             improve: typeof newInt.improve === 'string'
                 ? newInt.improve.split('\n').filter(line => line.trim())
-                : []
+                : (Array.isArray(newInt.improve) ? newInt.improve : [])
         };
         return addInterviewMutation.mutateAsync(interview);
     };
 
     const updateInterview = async (id, updatedInt) => {
-        const interview = {
-            ...updatedInt,
-            application_id: updatedInt.application_id ? Number(updatedInt.application_id) : null,
-            keep: typeof updatedInt.keep === 'string'
+        const interview = { ...updatedInt };
+        if (Object.prototype.hasOwnProperty.call(updatedInt, 'application_id')) {
+            interview.application_id = updatedInt.application_id ? Number(updatedInt.application_id) : null;
+        }
+        if (Object.prototype.hasOwnProperty.call(updatedInt, 'stage')) {
+            interview.stage = normalizeStage(updatedInt.stage);
+        }
+        if (Object.prototype.hasOwnProperty.call(updatedInt, 'decision')) {
+            interview.decision = normalizeDecision(updatedInt.decision);
+        }
+        if (Object.prototype.hasOwnProperty.call(updatedInt, 'keep')) {
+            interview.keep = typeof updatedInt.keep === 'string'
                 ? updatedInt.keep.split('\n').filter(line => line.trim())
-                : updatedInt.keep,
-            improve: typeof updatedInt.improve === 'string'
+                : updatedInt.keep;
+        }
+        if (Object.prototype.hasOwnProperty.call(updatedInt, 'improve')) {
+            interview.improve = typeof updatedInt.improve === 'string'
                 ? updatedInt.improve.split('\n').filter(line => line.trim())
-                : updatedInt.improve
-        };
+                : updatedInt.improve;
+        }
         return updateInterviewMutation.mutateAsync({ id, interview });
     };
 

@@ -11,18 +11,21 @@ const getAllInterviews = async (userId, supabaseClient) => {
 
 const logLinkedInterviewHistory = async (interview, supabaseClient) => {
     if (!interview?.application_id) return;
-    const historyNote = interview.stage
-        ? `Scheduled interview: ${interview.stage}`
-        : 'Interview insight added';
+    const decisionLabel = interview.decision === 'passed'
+        ? 'Passed'
+        : interview.decision === 'failed'
+            ? 'Failed'
+            : null;
+    const historyNote = decisionLabel ? `Decision: ${decisionLabel}` : null;
     await applicationHistoryService.logChange(
         interview.application_id,
-        'Interview',
+        'Interview Insight Added',
         null,
         null,
         null,
         null,
         historyNote,
-        interview.company,
+        null,
         interview.id,
         null,
         supabaseClient
@@ -78,7 +81,9 @@ const generateAiReport = async (userId, supabaseClient) => {
     // Extract relevant data
     const interviewsData = interviews.map(i => ({
         company: i.company,
+        stage: i.stage || null,
         date: i.date,
+        decision: i.decision || null,
         keep: i.keep,
         improve: i.improve
     }));

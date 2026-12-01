@@ -118,4 +118,65 @@ describe('DashboardPage quick application search', () => {
         expect(screen.getByText('Welcome back, Job Hunter!')).toBeInTheDocument();
         expect(screen.getByText('Loading interviews…')).toBeInTheDocument();
     });
+
+    it('replaces Get Ready with Fill Insights after scheduled interview time passes on the same day and dispatches auto-linked draft', () => {
+        vi.useFakeTimers();
+        // Fixed local time: 2026-06-15 14:30
+        const fixedNow = new Date(2026, 5, 15, 14, 30, 0);
+        vi.setSystemTime(fixedNow);
+
+        const passedToday = new Date(2026, 5, 15, 11, 0, 0).toISOString();
+        const upcomingToday = new Date(2026, 5, 15, 17, 0, 0).toISOString();
+
+        useEvents.mockReturnValue({
+            events: [
+                {
+                    id: 50,
+                    type: 'interview',
+                    title: 'Technical 2',
+                    company: 'Stripe',
+                    date: passedToday,
+                    application_id: 1
+                },
+                {
+                    id: 51,
+                    type: 'interview',
+                    title: 'HR Screen',
+                    company: 'Linear',
+                    date: upcomingToday,
+                    application_id: 2
+                }
+            ],
+            loading: false,
+            addEvent: vi.fn()
+        });
+
+        const dispatchSpy = vi.spyOn(window, 'dispatchEvent');
+        render(<DashboardPage />);
+
+        const fillBtn = screen.getByRole('button', { name: 'Fill Insights' });
+        const readyBtn = screen.getByRole('button', { name: 'Get Ready' });
+        expect(fillBtn).toBeInTheDocument();
+        expect(readyBtn).toBeInTheDocument();
+
+        fireEvent.click(fillBtn);
+
+        expect(dispatchSpy).toHaveBeenCalledWith(
+            expect.objectContaining({
+                type: 'jobpilot:navigate',
+                detail: {
+                    tab: 'interview',
+                    newInsightDraft: {
+                        application_id: 1,
+                        company: 'Stripe',
+                        stage: 'Technical 2',
+                        date: '2026-06-15'
+                    }
+                }
+            })
+        );
+
+        dispatchSpy.mockRestore();
+        vi.useRealTimers();
+    });
 });

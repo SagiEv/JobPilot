@@ -1,5 +1,5 @@
 import { useToast } from '../components/ToastProvider';
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useApplications } from '../hooks/useApplications';
 import { useDailyStats } from '../hooks/useDailyStats';
 import { useEvents } from '../hooks/useEvents';
@@ -73,6 +73,12 @@ const DashboardPage = () => {
     // Calendar state
     const [currentDate, setCurrentDate] = useState(new Date());
     const [hoveredDay, setHoveredDay] = useState(null);
+    const [now, setNow] = useState(() => new Date());
+
+    useEffect(() => {
+        const timerId = setInterval(() => setNow(new Date()), 30000);
+        return () => clearInterval(timerId);
+    }, []);
 
     // Modals state
     const [isEventModalOpen, setIsEventModalOpen] = useState(false);
@@ -206,8 +212,10 @@ const DashboardPage = () => {
     const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
     // Filter events
+    const startOfToday = new Date(now);
+    startOfToday.setHours(0, 0, 0, 0);
     const upcomingInterviews = (events || [])
-        .filter(e => e.type === 'interview' && new Date(e.date) >= new Date(new Date().setHours(0,0,0,0)))
+        .filter(e => e.type === 'interview' && new Date(e.date) >= startOfToday)
         .sort((a, b) => new Date(a.date) - new Date(b.date));
 
     const handleEventSubmit = async (e) => {
@@ -587,19 +595,76 @@ const DashboardPage = () => {
                         </div>
                     ) : upcomingInterviews.slice(0,3).length > 0 ? (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                            {upcomingInterviews.slice(0,3).map((interview, idx) => (
-                                <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '1rem', border: '1px solid #eaeaea', borderRadius: '8px' }}>
-                                    <div>
-                                        <div style={{ fontWeight: 600 }}>{interview.title || interview.company}</div>
-                                        <div style={{ fontSize: '0.9rem', color: '#666' }}>{interview.company} • {interview.type}</div>
+                            {upcomingInterviews.slice(0,3).map((interview, idx) => {
+                                const interviewDateObj = new Date(interview.date);
+                                const isSameDay = localDateStr(interviewDateObj) === localDateStr(now);
+                                const hasPassedToday = isSameDay && !isNaN(interviewDateObj.getTime()) && now.getTime() >= interviewDateObj.getTime();
+                                return (
+                                    <div
+                                        key={interview.id ?? idx}
+                                        style={{
+                                            display: 'flex',
+                                            justifyContent: 'space-between',
+                                            alignItems: 'center',
+                                            padding: '1rem',
+                                            border: hasPassedToday ? '1px solid rgba(26, 108, 245, 0.35)' : '1px solid #eaeaea',
+                                            backgroundColor: hasPassedToday ? 'rgba(26, 108, 245, 0.04)' : 'transparent',
+                                            borderRadius: '8px'
+                                        }}
+                                    >
+                                        <div>
+                                            <div style={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                                                <span>{interview.title || interview.company}</span>
+                                                {hasPassedToday && (
+                                                    <span style={{
+                                                        fontSize: '0.7rem',
+                                                        fontWeight: 600,
+                                                        padding: '2px 7px',
+                                                        borderRadius: '999px',
+                                                        backgroundColor: 'rgba(26, 108, 245, 0.12)',
+                                                        color: '#1a6cf5'
+                                                    }}>
+                                                        Time passed
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <div style={{ fontSize: '0.9rem', color: '#666' }}>{interview.company} • {interview.type}</div>
+                                            {hasPassedToday && (
+                                                <div style={{ fontSize: '0.78rem', color: '#1a6cf5', marginTop: '0.2rem' }}>
+                                                    Done with this interview? Capture your insights while fresh.
+                                                </div>
+                                            )}
+                                        </div>
+                                        <div style={{ textAlign: 'right', display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.25rem' }}>
+                                            <div style={{ color: '#0f6e56', fontWeight: 500 }}>{formatDate(interview.date, settings?.timezone)}</div>
+                                            <div style={{ fontSize: '0.85rem', color: '#888' }}>{interviewDateObj.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
+                                            {hasPassedToday ? (
+                                                <button
+                                                    type="button"
+                                                    className="btn btn-sm btn-primary"
+                                                    onClick={() => window.dispatchEvent(new CustomEvent('jobpilot:navigate', {
+                                                        detail: {
+                                                            tab: 'interview',
+                                                            newInsightDraft: {
+                                                                application_id: interview.application_id ? Number(interview.application_id) : null,
+                                                                company: interview.company || '',
+                                                                stage: interview.title || '',
+                                                                date: localDateStr(interview.date)
+                                                            }
+                                                        }
+                                                    }))}
+                                                    style={{ marginTop: '4px', padding: '3px 10px', fontSize: '0.8rem', backgroundColor: '#1a6cf5', borderColor: '#1a6cf5' }}
+                                                    title="Fill in interview insights for this interview"
+                                                >
+                                                    Fill Insights
+                                                </button>
+                                            ) : (
+                                                <button className="btn btn-sm btn-primary" onClick={() => window.dispatchEvent(new CustomEvent('jobpilot:navigate', { detail: 'interview' }))} style={{ marginTop: '4px', padding: '2px 8px', fontSize: '0.8rem' }}>Get Ready</button>
+                                            )}
+                                        </div>
                                     </div>
-                                    <div style={{ textAlign: 'right', display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.25rem' }}>
-                                        <div style={{ color: '#0f6e56', fontWeight: 500 }}>{formatDate(interview.date, settings?.timezone)}</div>
-                                        <div style={{ fontSize: '0.85rem', color: '#888' }}>{new Date(interview.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
-                                        <button className="btn btn-sm btn-primary" onClick={() => window.dispatchEvent(new CustomEvent('jobpilot:navigate', { detail: 'interview' }))} style={{ marginTop: '4px', padding: '2px 8px', fontSize: '0.8rem' }}>Get Ready</button>
-                                    </div>
-                                </div>
-                            ))}
+                                );
+                            })}
                         </div>
                     ) : (
                         <div style={{ textAlign: 'center', padding: '1rem 0', color: '#888' }}>

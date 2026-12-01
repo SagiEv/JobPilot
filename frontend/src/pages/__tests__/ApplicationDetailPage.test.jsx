@@ -252,4 +252,30 @@ describe('ApplicationDetailPage', () => {
         );
         dispatchSpy.mockRestore();
     });
+
+    it('renders linked interview insight history as Interview Insight Added without company as interviewer', () => {
+        useApplicationHistory.mockReturnValue({
+            history: [
+                {
+                    id: 'legacy-insight-evt',
+                    event_type: 'Interview',
+                    event_date: '2026-06-05',
+                    notes: 'Interview insight added',
+                    with_who: 'Google',
+                    interview_id: 77,
+                    interviews: { id: 77, company: 'Google', stage: 'Technical' }
+                }
+            ],
+            isLoading: false,
+            addNote: mockAddNote
+        });
+
+        render(<ApplicationDetailPage app={mockApp} onBack={mockOnBack} onUpdate={mockOnUpdate} />);
+
+        fireEvent.click(screen.getByText('Activity Log'));
+
+        expect(screen.getByText(/Interview Insight Added\s*-\s*Technical/)).toBeInTheDocument();
+        expect(screen.queryByText(/Interviewer\(s\): Google/)).not.toBeInTheDocument();
+        expect(screen.queryByText('Interview insight added')).not.toBeInTheDocument();
+    });
 });
