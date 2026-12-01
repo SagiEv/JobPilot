@@ -152,4 +152,45 @@ describe('ApplicationsPage Integration Test', () => {
         expect(screen.getByText('↑ Lowest')).toBeInTheDocument();
         expect(getRowCompanies()).toEqual(['LowFitCo', 'MidFitCo', 'HighAiCo', 'UnscoredCo']);
     });
+
+    it('pre-fills CV File Applied from profile.cv by default and allows overriding it', async () => {
+        const submittedBodies = [];
+        server.use(
+            http.get(`${API_URL}/api/profile`, () => {
+                return HttpResponse.json({
+                    name: 'Jane Doe',
+                    cv: 'Jane_Default_CV.pdf',
+                    experiences: [],
+                    cvData: {},
+                });
+            }),
+            http.post(`${API_URL}/api/applications`, async ({ request }) => {
+                const body = await request.json();
+                submittedBodies.push(body);
+                return HttpResponse.json({ id: 99, ...body });
+            })
+        );
+
+        renderWithProviders(<ApplicationsPage />);
+
+        await waitFor(() => {
+            expect(screen.getByText('Google')).toBeInTheDocument();
+        });
+
+        // Open modal and confirm CV File Applied is pre-filled with profile.cv
+        fireEvent.click(screen.getByText('+ New Application'));
+        const cvInput = await screen.findByDisplayValue('Jane_Default_CV.pdf');
+        expect(cvInput).toBeInTheDocument();
+
+        // Override CV file name and submit
+        fireEvent.change(screen.getByPlaceholderText('e.g. Google'), { target: { value: 'Stripe' } });
+        fireEvent.change(screen.getByPlaceholderText('e.g. Frontend Engineer'), { target: { value: 'Backend' } });
+        fireEvent.change(cvInput, { target: { value: 'Jane_Stripe_Tailored.pdf' } });
+        fireEvent.click(screen.getByText('Save Application'));
+
+        await waitFor(() => {
+            expect(screen.queryByText('New Application')).not.toBeInTheDocument();
+        });
+        expect(submittedBodies[0].cv_file).toBe('Jane_Stripe_Tailored.pdf');
+    });
 });

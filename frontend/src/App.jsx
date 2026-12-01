@@ -2,14 +2,13 @@ import { useState, useEffect } from 'react';
 import Layout from './components/layout/Layout';
 import LoginPage from './pages/LoginPage';
 import DashboardPage from './pages/DashboardPage';
-import ProfilePage from './pages/ProfilePage';
+import CVEditorPage from './pages/CVEditorPage';
+import CandidateDataPage from './pages/CandidateDataPage';
 import ApplicationsPage from './pages/ApplicationsPage';
 import NetworkPage from './pages/NetworkPage';
 import SearchPage from './pages/SearchPage';
 import TailorPage from './pages/TailorPage';
 import InterviewInsightsPage from './pages/InterviewInsightsPage';
-import ExperiencePage from './pages/ExperiencePage';
-import SkillsPage from './pages/SkillsPage';
 import AnalyticsPage from './pages/AnalyticsPage';
 import SettingsPage from './pages/SettingsPage';
 import { checkBackendHealth } from './services/apiService';
@@ -20,6 +19,7 @@ function App() {
     const [pendingAppId, setPendingAppId] = useState(null);
     const [pendingInsightId, setPendingInsightId] = useState(null);
     const [pendingInsightDraft, setPendingInsightDraft] = useState(null);
+    const [pendingCandidateSubTab, setPendingCandidateSubTab] = useState(null);
     const [backendStatus, setBackendStatus] = useState('checking');
     const { isAuthenticated, setIsAuthenticated, isInitialising } = useAuthSession();
 
@@ -38,11 +38,13 @@ function App() {
             const nextAppId = typeof detail === 'object' ? (detail?.appId ?? null) : null;
             const nextInsightId = typeof detail === 'object' ? (detail?.insightId ?? null) : null;
             const nextInsightDraft = typeof detail === 'object' ? (detail?.newInsightDraft ?? null) : null;
+            const nextSubTab = typeof detail === 'object' ? (detail?.subTab ?? null) : null;
             if (!nextTab) return;
             setActiveTab(nextTab);
             setPendingAppId(nextAppId);
             setPendingInsightId(nextInsightId);
             setPendingInsightDraft(nextInsightDraft);
+            setPendingCandidateSubTab(nextSubTab);
             if (nextTab !== 'login') {
                 setIsAuthenticated(true);
             }
@@ -63,7 +65,14 @@ function App() {
         const contentKey = `${activeTab}-${isAuthenticated}`;
         switch (activeTab) {
             case 'dashboard': return <DashboardPage key={contentKey} />;
-            case 'profile': return <ProfilePage key={contentKey} />;
+            case 'cv-editor': return <CVEditorPage key={contentKey} />;
+            case 'candidate-data': return (
+                <CandidateDataPage
+                    key={contentKey}
+                    initialSubTab={pendingCandidateSubTab}
+                    onInitialSubTabConsumed={() => setPendingCandidateSubTab(null)}
+                />
+            );
             case 'applications': return (
                 <ApplicationsPage
                     key={contentKey}
@@ -83,8 +92,6 @@ function App() {
                     onInitialNewInsightDraftConsumed={() => setPendingInsightDraft(null)}
                 />
             );
-            case 'projects': return <ExperiencePage key={contentKey} />;
-            case 'skills-matrix': return <SkillsPage key={contentKey} />;
             case 'analytics': return <AnalyticsPage key={contentKey} />;
             case 'settings': return <SettingsPage key={contentKey} />;
             default: return <DashboardPage key={contentKey} />;

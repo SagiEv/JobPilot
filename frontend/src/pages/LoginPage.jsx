@@ -20,8 +20,8 @@ const LoginPage = () => {
         const checkSession = async () => {
             const user = await handleRedirectSession();
             if (user && isMounted) {
-                await prefetchInitialData(queryClient);
-                // Signal App.jsx to unlock and go to dashboard
+                void prefetchInitialData(queryClient);
+                // Signal App.jsx to unlock and go to dashboard immediately
                 window.dispatchEvent(new CustomEvent('jobpilot:navigate', { detail: 'dashboard' }));
             }
         };
@@ -40,8 +40,8 @@ const LoginPage = () => {
                 addToast("Check your email for verification!", 'info');
             } else {
                 await authService.login(email, password);
-                await prefetchInitialData(queryClient);
-                // Signal App.jsx to unlock and go to dashboard
+                void prefetchInitialData(queryClient);
+                // Signal App.jsx to unlock and go to dashboard immediately
                 window.dispatchEvent(new CustomEvent('jobpilot:navigate', { detail: 'dashboard' }));
             }
         } catch (err) {

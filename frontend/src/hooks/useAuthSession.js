@@ -18,7 +18,7 @@ export function useAuthSession() {
         const initAuth = async () => {
             const session = await restoreSession();
             if (session) {
-                await prefetchInitialData(queryClient);
+                void prefetchInitialData(queryClient);
                 setIsAuthenticated(true);
             }
             setIsInitialising(false);

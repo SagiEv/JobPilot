@@ -5,9 +5,7 @@ import { useProfile } from '../hooks/useProfile';
 import { useLocalStorage } from '../hooks/useLocalStorage';
 import ReactQuill from 'react-quill';
 import 'react-quill/dist/quill.snow.css';
-// import api from '../api';
 import PageLoader from '../components/PageLoader';
-import ExperienceEditor from '../components/ExperienceEditor';
 
 const EditableCVField = ({ title, value, onChange }) => {
     const confirm = useConfirm();
@@ -67,7 +65,7 @@ const EditableCVField = ({ title, value, onChange }) => {
     );
 };
 
-const ProfilePage = () => {
+const CVEditorPage = () => {
     const { addToast } = useToast();
     const { profile, loading, error, handleProfileChange, handleMakeCV, handlePreviewCV, handleDownloadJSONResumeCV, isGeneratingCV } = useProfile();
     const [showPreviewModal, setShowPreviewModal] = useState(false);
@@ -76,7 +74,6 @@ const ProfilePage = () => {
     const [isPreviewLoading, setIsPreviewLoading] = useState(false);
 
     const [isPersonalMin, setIsPersonalMin] = useLocalStorage('profile_personal_minimized', false);
-    const [isCvMin, setIsCvMin] = useLocalStorage('profile_cv_minimized', false);
 
     const themes = [
         { id: 'claude',                name: 'Claude',               desc: 'Clean & minimal',     accent: '#6c8ebf' },
@@ -114,37 +111,7 @@ const ProfilePage = () => {
         }
     };
 
-    // const handleMakeCV = async () => {
-    //     setIsGenerating(true);
-    //     try {
-    //         const response = await api.post('/api/cv/generate', {
-    //             cvData: profile.cvData,
-    //             personalInfo: {
-    //                 name: profile.name,
-    //                 email: profile.email,
-    //                 roles: profile.roles,
-    //                 phone: profile.phone,
-    //                 linkedin: profile.linkedin,
-    //                 github: profile.github || profile.website
-    //             }
-    //         }, { responseType: 'arraybuffer' });
-
-    //         const url = window.URL.createObjectURL(new Blob([response.data], { type: 'application/pdf' }));
-    //         const link = document.createElement('a');
-    //         link.href = url;
-    //         link.setAttribute('download', `${(profile.name || 'CV').replace(/\s+/g, '_')}_CV.pdf`);
-    //         document.body.appendChild(link);
-    //         link.click();
-    //         link.parentNode.removeChild(link);
-    //     } catch (error) {
-    //         console.error("Failed to generate CV", error);
-    //         addToast("Failed to generate CV", 'error');
-    //     } finally {
-    //         setIsGenerating(false);
-    //     }
-    // };
-
-    if (loading) return <PageLoader label="Loading profile…" />;
+    if (loading) return <PageLoader label="Loading CV editor…" />;
 
     if (error) {
         return (
@@ -160,7 +127,7 @@ const ProfilePage = () => {
     return (
         <div className="section profile-grid">
             <div className="toolbar profile-span" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
-                <h2 className="section-title desktop-only" style={{ margin: 0 }}>My Profile</h2>
+                <h2 className="section-title desktop-only" style={{ margin: 0 }}>CV Editor</h2>
                 <div style={{ display: 'flex', gap: '10px', marginLeft: 'auto' }}>
                     <button className="btn btn-primary" onClick={openPreview} disabled={isGeneratingCV}>
                         CV Designs
@@ -171,9 +138,9 @@ const ProfilePage = () => {
                 </div>
             </div>
 
-            <div className="card">
-                <div 
-                    className="card-title collapsible-header" 
+            <div className="card profile-span">
+                <div
+                    className="card-title collapsible-header"
                     onClick={() => setIsPersonalMin(!isPersonalMin)}
                     style={{ marginBottom: isPersonalMin ? 0 : '14px', transition: 'margin 0.3s ease' }}
                 >
@@ -184,63 +151,38 @@ const ProfilePage = () => {
                 </div>
                 <div className={`collapsible-content ${isPersonalMin ? 'collapsed' : ''}`}>
                     <div className="collapsible-content-inner">
-                        <div className="field-group">
-                            <div className="field-label">Full Name</div>
-                            <input className="field-input" value={profile.name || ''} onChange={(e) => handleProfileChange('name', e.target.value)} />
+                        <div className="personal-info-grid">
+                            <div className="field-group">
+                                <div className="field-label">Full Name</div>
+                                <input className="field-input" value={profile.name || ''} onChange={(e) => handleProfileChange('name', e.target.value)} />
+                            </div>
+                            <div className="field-group">
+                                <div className="field-label">Email Address</div>
+                                <input className="field-input" type="email" value={profile.email || ''} onChange={(e) => handleProfileChange('email', e.target.value)} />
+                            </div>
+                            <div className="field-group">
+                                <div className="field-label">Phone</div>
+                                <input className="field-input" value={profile.phone || ''} onChange={(e) => handleProfileChange('phone', e.target.value)} />
+                            </div>
+                            <div className="field-group">
+                                <div className="field-label">LinkedIn URL</div>
+                                <input className="field-input" value={profile.linkedin || ''} onChange={(e) => handleProfileChange('linkedin', e.target.value)} />
+                            </div>
+                            <div className="field-group">
+                                <div className="field-label">GitHub URL</div>
+                                <input className="field-input" value={profile.github || profile.website || ''} onChange={(e) => handleProfileChange('github', e.target.value)} />
+                            </div>
+                            <div className="field-group">
+                                <div className="field-label">CV File Name</div>
+                                <input
+                                    className="field-input"
+                                    aria-label="CV File Name"
+                                    placeholder="e.g. John_Doe_CV.pdf"
+                                    value={profile.cv || ''}
+                                    onChange={(e) => handleProfileChange('cv', e.target.value)}
+                                />
+                            </div>
                         </div>
-                        <div className="field-group">
-                            <div className="field-label">Email Address</div>
-                            <input className="field-input" type="email" value={profile.email || ''} onChange={(e) => handleProfileChange('email', e.target.value)} />
-                        </div>
-                        <div className="field-group">
-                            <div className="field-label">Phone</div>
-                            <input className="field-input" value={profile.phone || ''} onChange={(e) => handleProfileChange('phone', e.target.value)} />
-                        </div>
-                        <div className="field-group">
-                            <div className="field-label">LinkedIn URL</div>
-                            <input className="field-input" value={profile.linkedin || ''} onChange={(e) => handleProfileChange('linkedin', e.target.value)} />
-                        </div>
-                        <div className="field-group" style={{ marginBottom: 0 }}>
-                            <div className="field-label">GitHub URL</div>
-                            <input className="field-input" value={profile.github || profile.website || ''} onChange={(e) => handleProfileChange('github', e.target.value)} />
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <div className="card">
-                <div 
-                    className="card-title collapsible-header" 
-                    onClick={() => setIsCvMin(!isCvMin)}
-                    style={{ marginBottom: isCvMin ? 0 : '14px', transition: 'margin 0.3s ease' }}
-                >
-                    Career & Goals
-                    <svg className={`collapsible-icon ${isCvMin ? 'collapsed' : ''}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                        <polyline points="18 15 12 9 6 15"></polyline>
-                    </svg>
-                </div>
-                <div className={`collapsible-content ${isCvMin ? 'collapsed' : ''}`}>
-                    <div className="collapsible-content-inner">
-                        <div className="field-group">
-                            <div className="field-label">Active CV</div>
-                            <div className="cv-badge">{profile.cv || 'None'}</div>
-                        </div>
-                        <div className="field-group">
-                            <div className="field-label">Target Roles</div>
-                            <input className="field-input" value={profile.roles || ''} onChange={(e) => handleProfileChange('roles', e.target.value)} />
-                        </div>
-
-                        <ExperienceEditor 
-                            experiences={profile.experiences || []} 
-                            onChange={(newExps) => handleProfileChange('experiences', newExps)} 
-                            status="current" 
-                        />
-
-                        <ExperienceEditor 
-                            experiences={profile.experiences || []} 
-                            onChange={(newExps) => handleProfileChange('experiences', newExps)} 
-                            status="previous" 
-                        />
                     </div>
                 </div>
             </div>
@@ -251,7 +193,7 @@ const ProfilePage = () => {
             <EditableCVField title="Projects" value={profile.cvData?.projects} onChange={(val) => handleProfileChange('cvData.projects', val)} />
             <EditableCVField title="Experience" value={profile.cvData?.experience} onChange={(val) => handleProfileChange('cvData.experience', val)} />
             <EditableCVField title="Additional Information" value={profile.cvData?.additionalInformation} onChange={(val) => handleProfileChange('cvData.additionalInformation', val)} />
-            
+
             {showPreviewModal && (
                 <div style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', backgroundColor: 'rgba(0,0,0,0.6)', zIndex: 1000, display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
                     <div className="card" style={{ width: '90%', maxWidth: '900px', height: '90vh', display: 'flex', flexDirection: 'column', padding: '20px' }}>
@@ -333,9 +275,9 @@ const ProfilePage = () => {
                                     <span>Loading preview...</span>
                                 </div>
                             ) : (
-                                <iframe 
-                                    srcDoc={previewHtml} 
-                                    style={{ width: '100%', height: '100%', border: 'none' }} 
+                                <iframe
+                                    srcDoc={previewHtml}
+                                    style={{ width: '100%', height: '100%', border: 'none' }}
                                     title="CV Preview"
                                 />
                             )}
@@ -347,4 +289,4 @@ const ProfilePage = () => {
     );
 };
 
-export default ProfilePage;
+export default CVEditorPage;

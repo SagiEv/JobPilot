@@ -183,13 +183,12 @@ export const BACKGROUND_INITIAL_QUERIES = [
 
 export const TAB_PREFETCH_QUERIES = {
     dashboard: CORE_INITIAL_QUERIES,
-    applications: [applicationsQuery, settingsQuery],
+    applications: [applicationsQuery, settingsQuery, profileQuery],
     analytics: [applicationsQuery],
-    profile: [profileQuery],
+    'cv-editor': [profileQuery],
+    'candidate-data': [profileQuery, experienceQuery, skillsQuery],
     network: [contactsQuery],
     search: [rssFeedsQuery, rssJobsQuery, scrapedJobsQuery, contactsQuery],
-    projects: [experienceQuery],
-    'skills-matrix': [skillsQuery],
     interview: [interviewsQuery, aiReportsQuery, applicationsQuery],
     settings: [settingsQuery],
 };

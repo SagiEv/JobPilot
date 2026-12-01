@@ -4010,3 +4010,99 @@ td:nth-child(3) {
 .an-cohort-stats-row:last-child {
   border-bottom: none;
 }
+
+/* ── CV Editor Personal Info Grid ─────────────────────────── */
+.personal-info-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 18px;
+}
+
+.personal-info-grid .field-group:nth-last-child(-n+2) {
+  margin-bottom: 0;
+}
+
+/* ── Candidate Data Hub ──────────────────────────────────── */
+.candidate-data-body {
+  padding: 16px 22px 24px;
+}
+
+.candidate-tabs {
+  display: flex;
+  gap: 8px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 20px;
+  overflow-x: auto;
+}
+
+.candidate-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: none;
+  border: none;
+  padding: 10px 16px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--t2);
+  cursor: pointer;
+  border-bottom: 3px solid transparent;
+  white-space: nowrap;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.candidate-tab:hover {
+  color: var(--t1);
+}
+
+.candidate-tab.active {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+
+.candidate-tab__count {
+  background: var(--bg2);
+  color: var(--t2);
+  border: 1px solid var(--border);
+  border-radius: 99px;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 7px;
+  line-height: 1.4;
+}
+
+.candidate-tab.active .candidate-tab__count {
+  background: var(--accent-light);
+  color: var(--accent);
+  border-color: transparent;
+}
+
+.candidate-section-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 14px;
+}
+
+.candidate-section-card {
+  max-width: 820px;
+}
+
+@media (max-width: 768px) {
+  .personal-info-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .personal-info-grid .field-group:nth-last-child(2) {
+    margin-bottom: 12px;
+  }
+
+  .candidate-data-body {
+    padding: 12px 14px 20px;
+  }
+
+  .skills-input-wrapper {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

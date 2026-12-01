@@ -43,7 +43,12 @@ describe('prefetchInitialData', () => {
             http.get(`${API_URL}/api/search-settings/scraped-jobs`, () => HttpResponse.json([]))
         );
 
+        const prefetchSpy = vi.spyOn(queryClient, 'prefetchQuery');
         await prefetchInitialData(queryClient);
+
+        // Core queries are queued before background feeds
+        const calledKeys = prefetchSpy.mock.calls.map(([q]) => q.queryKey[0]);
+        expect(calledKeys.slice(0, 4)).toEqual(['applications', 'events', 'dailyStats', 'settings']);
 
         // Core queries are populated in cache with exact hook shapes
         expect(queryClient.getQueryData(['applications'])).toEqual([
@@ -66,6 +71,29 @@ describe('prefetchInitialData', () => {
 
         await vi.waitFor(() => {
             expect(queryClient.getQueryData(['contacts'])).toEqual([{ id: 1, name: 'Ada', company: 'Stripe' }]);
+        });
+    });
+
+    it('prefetches profile, experience, and skills for candidate-data tab', async () => {
+        setAccessToken('valid-token');
+        server.use(
+            http.get(`${API_URL}/api/profile`, () =>
+                HttpResponse.json({ name: 'Ada', cv: 'Ada_CV.pdf' })
+            ),
+            http.get(`${API_URL}/api/experience/projects`, () =>
+                HttpResponse.json([{ id: 1, name: 'Engine' }])
+            ),
+            http.get(`${API_URL}/api/skills`, () =>
+                HttpResponse.json([{ id: 1, name: 'Python', category: 'Languages' }])
+            )
+        );
+
+        prefetchTabData(queryClient, 'candidate-data');
+
+        await vi.waitFor(() => {
+            expect(queryClient.getQueryData(['profile'])).toEqual({ name: 'Ada', cv: 'Ada_CV.pdf' });
+            expect(queryClient.getQueryData(['experience'])).toEqual({ projects: [{ id: 1, name: 'Engine' }] });
+            expect(queryClient.getQueryData(['skills'])).toEqual([{ id: 1, name: 'Python', category: 'Languages' }]);
         });
     });
 });

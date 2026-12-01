@@ -14,6 +14,15 @@ export const restHandlers = [
   http.post(`${API_URL}/api/applications`, async ({ request }) => {
     const data = await request.json();
     return HttpResponse.json({ id: 2, ...data })
+  }),
+  http.get(`${API_URL}/api/profile`, () => {
+    return HttpResponse.json({
+      name: 'Jane Doe',
+      cv: 'Jane_Doe_CV.pdf',
+      roles: '',
+      experiences: [],
+      cvData: {},
+    });
   })
 ]
 

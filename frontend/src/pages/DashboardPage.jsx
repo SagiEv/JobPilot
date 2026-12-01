@@ -31,7 +31,7 @@ const DashboardPage = () => {
         dismissedGhostings,
         dismissGhosting
     } = useApplications();
-    const { data: dailyStats } = useDailyStats();
+    const { data: dailyStats, isLoading: dailyStatsLoading } = useDailyStats();
     const { events, loading: eventsLoading, addEvent } = useEvents();
     const { jobs: rssJobs, jobsLoading: rssLoading } = useRss();
     const { scrapedJobs, loading: scrapedJobsLoading, toggleBookmark, markAsSeen, removeJob } = useScrapedJobs();
@@ -57,13 +57,15 @@ const DashboardPage = () => {
     };
 
     const stats = useMemo(() => {
-        if (appsLoading || !applications) return { active: 0, rejected: 0, appliedToday: 0, rejectedToday: 0 };
+        const appliedToday = dailyStats?.appliedToday || 0;
+        const rejectedToday = dailyStats?.rejectedToday || 0;
+        if (appsLoading || !applications) return { active: 0, rejected: 0, appliedToday, rejectedToday };
         const apps = applications;
         return {
             active: apps.filter(a => isActiveStatus(a.STATUS)).length,
             rejected: apps.filter(a => a.STATUS === 'Rejected').length,
-            appliedToday: dailyStats?.appliedToday || 0,
-            rejectedToday: dailyStats?.rejectedToday || 0
+            appliedToday,
+            rejectedToday
         };
     }, [applications, appsLoading, dailyStats]);
 
@@ -336,12 +338,16 @@ const DashboardPage = () => {
 
                 <div style={{ display: 'flex', gap: '1.5rem', backgroundColor: '#fff', padding: '1rem', borderRadius: '12px', boxShadow: '0 4px 15px rgba(0,0,0,0.05)' }}>
                     <div style={{ textAlign: 'center' }}>
-                        <div style={{ fontSize: '1.5rem', fontWeight: 'bold', color: '#0f6e56' }}>{stats.appliedToday}</div>
+                        <div style={{ fontSize: '1.5rem', fontWeight: 'bold', color: dailyStatsLoading ? '#94a3b8' : '#0f6e56' }}>
+                            {dailyStatsLoading ? '—' : stats.appliedToday}
+                        </div>
                         <div style={{ fontSize: '0.85rem', color: '#666' }}>Applied Today</div>
                     </div>
                     <div style={{ width: '1px', backgroundColor: '#eee' }}></div>
                     <div style={{ textAlign: 'center' }}>
-                        <div style={{ fontSize: '1.5rem', fontWeight: 'bold', color: '#e63946' }}>{stats.rejectedToday}</div>
+                        <div style={{ fontSize: '1.5rem', fontWeight: 'bold', color: dailyStatsLoading ? '#94a3b8' : '#e63946' }}>
+                            {dailyStatsLoading ? '—' : stats.rejectedToday}
+                        </div>
                         <div style={{ fontSize: '0.85rem', color: '#666' }}>Rejected Today</div>
                     </div>
                 </div>

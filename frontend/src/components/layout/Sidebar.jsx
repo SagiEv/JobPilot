@@ -8,14 +8,13 @@ const Sidebar = ({ activeTab, setActiveTab, backendStatus, isOpen, onClose }) =>
     const { unreadCount } = useNotifications(0);
     const tabs = [
         { id: 'dashboard', label: 'Dashboard' },
-        { id: 'profile', label: 'Profile' },
         { id: 'applications', label: 'Applications' },
+        { id: 'cv-editor', label: 'CV Editor' },
+        { id: 'tailor', label: 'CV Tailoring' },
+        { id: 'interview', label: 'Interview Insights' },
         { id: 'network', label: 'Network Edge' },
         { id: 'search', label: 'Auto Search' },
-        { id: 'tailor', label: 'CV Tailoring' },
-        { id: 'projects', label: 'Portfolio' },
-        { id: 'skills-matrix', label: 'Skills Matrix' },
-        { id: 'interview', label: 'Interview Insights' },
+        { id: 'candidate-data', label: 'Candidate Data' },
         { id: 'analytics', label: 'Analytics' },
     ];
 
