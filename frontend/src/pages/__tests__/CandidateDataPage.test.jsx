@@ -1,0 +1,168 @@
+import React from 'react';
+import { render, screen, fireEvent } from '@testing-library/react';
+import { vi, describe, beforeEach, it, expect } from 'vitest';
+import CandidateDataPage from '../CandidateDataPage';
+import { useProfile } from '../../hooks/useProfile';
+import { useRolesBank } from '../../hooks/useRolesBank';
+import { useSkills } from '../../hooks/useSkills';
+import { useExperience } from '../../hooks/useExperience';
+
+vi.mock('../../hooks/useProfile');
+vi.mock('../../hooks/useRolesBank');
+vi.mock('../../hooks/useSkills');
+vi.mock('../../hooks/useExperience');
+vi.mock('../../components/ToastProvider', () => ({
+    useToast: () => ({ addToast: vi.fn() }),
+}));
+vi.mock('../../components/ConfirmProvider', () => ({
+    useConfirm: () => vi.fn().mockResolvedValue(true),
+}));
+
+describe('CandidateDataPage', () => {
+    const mockHandleProfileChange = vi.fn();
+    const mockAddSkill = vi.fn();
+    const mockDeleteSkill = vi.fn();
+    const mockAddProject = vi.fn();
+    const mockUpdateProject = vi.fn();
+    const mockDeleteProject = vi.fn();
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        useRolesBank.mockReturnValue({
+            data: [{ id: 1, name: 'Software Engineer' }, { id: 2, name: 'UI' }],
+            isLoading: false,
+        });
+        useProfile.mockReturnValue({
+            profile: {
+                roles: 'Senior Software Engineer',
+                experiences: [],
+            },
+            loading: false,
+            error: null,
+            handleProfileChange: mockHandleProfileChange,
+        });
+        useSkills.mockReturnValue({
+            skills: [
+                { id: 10, name: 'TypeScript', category: 'Languages' },
+                { id: 11, name: 'React', category: 'Frameworks' },
+            ],
+            loading: false,
+            addSkill: mockAddSkill,
+            deleteSkill: mockDeleteSkill,
+        });
+        useExperience.mockReturnValue({
+            projects: [
+                {
+                    id: 100,
+                    name: 'JobPilot',
+                    tech: 'React, Node.js',
+                    bullets: ['Built AI career hub'],
+                    link: 'https://github.com/example/jobpilot',
+                },
+            ],
+            loading: false,
+            addProject: mockAddProject,
+            updateProject: mockUpdateProject,
+            deleteProject: mockDeleteProject,
+        });
+    });
+
+    it('renders current experience and calculates months dynamically (Sunny Day)', () => {
+        useProfile.mockReturnValue({
+            profile: {
+                experiences: [
+                    { status: 'current', role_id: 1, years: null, start_date: '2023-01-01' },
+                ],
+            },
+            loading: false,
+            error: null,
+            handleProfileChange: mockHandleProfileChange,
+        });
+
+        render(<CandidateDataPage />);
+
+        expect(screen.getByText('Current Position')).toBeInTheDocument();
+        expect(screen.getByDisplayValue('Software Engineer')).toBeInTheDocument();
+        expect(screen.getByText(/Dynamic duration:/)).toBeInTheDocument();
+    });
+
+    it('allows adding 0 years of experience (Sunny Day Junior Case)', () => {
+        useProfile.mockReturnValue({
+            profile: {
+                experiences: [
+                    { status: 'current', role_id: 2, years: 0, start_date: null },
+                ],
+            },
+            loading: false,
+            error: null,
+            handleProfileChange: mockHandleProfileChange,
+        });
+
+        render(<CandidateDataPage />);
+        const inputs = screen.getAllByPlaceholderText('e.g. 0');
+        expect(inputs[0].value).toBe('0');
+    });
+
+    it('displays warning if end date is before start date (Rainy Day)', () => {
+        useProfile.mockReturnValue({
+            profile: {
+                experiences: [
+                    { status: 'previous', role_id: 1, start_date: '2023-01-01', end_date: '2022-01-01' },
+                ],
+            },
+            loading: false,
+            error: null,
+            handleProfileChange: mockHandleProfileChange,
+        });
+
+        render(<CandidateDataPage />);
+        expect(screen.getByText('End date cannot be before start date.')).toBeInTheDocument();
+    });
+
+    it('switches to Skills sub-tab and supports adding and deleting skills', () => {
+        render(<CandidateDataPage />);
+
+        const skillsTab = screen.getByRole('tab', { name: /Skills/i });
+        expect(skillsTab).toHaveTextContent('2');
+        fireEvent.click(skillsTab);
+
+        expect(screen.getByText('TypeScript')).toBeInTheDocument();
+        expect(screen.getByText('React')).toBeInTheDocument();
+
+        const skillInput = screen.getByPlaceholderText('Type skill and press Enter...');
+        fireEvent.change(skillInput, { target: { value: 'PostgreSQL' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+        expect(mockAddSkill).toHaveBeenCalledWith('PostgreSQL', 'Languages');
+
+        fireEvent.click(screen.getByLabelText('Delete TypeScript'));
+        expect(mockDeleteSkill).toHaveBeenCalledWith(10);
+    });
+
+    it('switches to Portfolio sub-tab and supports adding projects', () => {
+        render(<CandidateDataPage />);
+
+        const portfolioTab = screen.getByRole('tab', { name: /Portfolio/i });
+        expect(portfolioTab).toHaveTextContent('1');
+        fireEvent.click(portfolioTab);
+
+        expect(screen.getByText('JobPilot')).toBeInTheDocument();
+        expect(screen.getByText('Built AI career hub')).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: '+ Add Project' }));
+        expect(screen.getByRole('heading', { name: 'Add Project' })).toBeInTheDocument();
+
+        const inputs = document.querySelectorAll('.modal .field-input');
+        fireEvent.change(inputs[0], { target: { value: 'Resume AI' } });
+        fireEvent.change(inputs[1], { target: { value: 'Python, FastAPI' } });
+        fireEvent.change(inputs[2], { target: { value: 'https://example.com' } });
+        fireEvent.change(document.querySelector('.modal textarea'), { target: { value: 'Tailors resumes automatically' } });
+
+        fireEvent.click(screen.getByRole('button', { name: 'Save Project' }));
+        expect(mockAddProject).toHaveBeenCalledWith({
+            name: 'Resume AI',
+            tech: 'Python, FastAPI',
+            link: 'https://example.com',
+            summary: 'Tailors resumes automatically',
+        });
+    });
+});

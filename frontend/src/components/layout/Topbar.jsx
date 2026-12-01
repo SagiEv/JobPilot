@@ -3,14 +3,13 @@ import React from 'react';
 const Topbar = ({ activeTab, onMenuClick }) => {
     const titles = {
         dashboard: 'Dashboard',
-        profile: 'My Profile',
+        'cv-editor': 'CV Editor',
+        'candidate-data': 'Candidate Data',
         applications: 'Application Tracker',
         network: 'Network Edge',
         search: 'Automated Job Search',
         tailor: 'CV Tailoring',
         settings: 'Settings',
-        projects: 'Projects',
-        'skills-matrix': 'Skills Matrix',
         interview: 'Interview Insights',
         analytics: 'Analytics'
     };

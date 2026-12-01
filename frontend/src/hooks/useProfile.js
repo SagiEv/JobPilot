@@ -4,6 +4,15 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import apiClient, { getAccessToken } from '../services/apiClient';
 import { QUERY_KEYS, profileQuery } from '../queries/queryDefinitions';
 
+export function resolveCvFilename(cvName, fallback) {
+    const cleaned = (cvName || '')
+        .trim()
+        .replace(/[\\/:*?"<>|]+/g, '_')
+        .trim();
+    const base = cleaned || fallback;
+    return /\.pdf$/i.test(base) ? base : `${base}.pdf`;
+}
+
 export function useProfile() {
     const { addToast } = useToast();
     const queryClient = useQueryClient();
@@ -65,9 +74,10 @@ export function useProfile() {
             );
             const link = document.createElement('a');
             link.href = url;
+            const fallbackName = `${(profile.name || 'CV').replace(/\s+/g, '_')}_CV.pdf`;
             link.setAttribute(
                 'download',
-                `${(profile.name || 'CV').replace(/\s+/g, '_')}_CV.pdf`
+                resolveCvFilename(profile.cv, fallbackName)
             );
             document.body.appendChild(link);
             link.click();
@@ -129,9 +139,10 @@ export function useProfile() {
             );
             const link = document.createElement('a');
             link.href = url;
+            const fallbackName = `${(profile.name || 'CV').replace(/\s+/g, '_')}_${themeId}_CV.pdf`;
             link.setAttribute(
                 'download',
-                `${(profile.name || 'CV').replace(/\s+/g, '_')}_${themeId}_CV.pdf`
+                resolveCvFilename(profile.cv, fallbackName)
             );
             document.body.appendChild(link);
             link.click();

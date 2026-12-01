@@ -2,6 +2,7 @@ import { useToast } from '../components/ToastProvider';
 import React, { useState, useMemo, useEffect } from 'react';
 import { useApplications } from '../hooks/useApplications';
 import { useSettings } from '../hooks/useSettings';
+import { useProfile } from '../hooks/useProfile';
 import ApplicationDetailPage from './ApplicationDetailPage';
 import { statusBadgeClass, formatDate, isActiveStatus, isArchivedStatus } from '../utils/helpers';
 import PageLoader from '../components/PageLoader';
@@ -9,10 +10,24 @@ import RejectModal from '../components/RejectModal';
 import ConflictModal from '../components/ConflictModal';
 import { GHOSTING_THRESHOLD_DAYS, APPLICATION_STATUSES, INTERVIEW_STAGES } from '../utils/constants';
 
+const createInitialAppForm = (defaultCv = '') => ({
+    COMPANY: '',
+    ROLE_ID: '',
+    STATUS: 'Applied',
+    STAGE: '',
+    LINK: '',
+    INFO: '',
+    DATE: new Date().toISOString().split('T')[0],
+    CV_FILE: defaultCv,
+    REFERAL: '',
+    LOCATION: '',
+});
+
 const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
     const { addToast } = useToast();
     const { applications, stats, status, handleUpload, updateApplication, addApplication, isAdding, loading, conflict, handleConflictResolution, dismissedGhostings, dismissGhosting } = useApplications();
     const { settings } = useSettings();
+    const { profile } = useProfile();
 
     // UI State
     const [viewingAppId, setViewingAppId] = useState(initialAppId);
@@ -34,7 +49,15 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
     }, [initialAppId, onInitialAppConsumed]);
 
 
-    const [newAppForm, setNewAppForm] = useState({ COMPANY: '', ROLE_ID: '', STATUS: 'Applied', STAGE: '', LINK: '', INFO: '', DATE: new Date().toISOString().split('T')[0], CV_FILE: '', REFERAL: '', LOCATION: '' });
+    const [newAppForm, setNewAppForm] = useState(() => createInitialAppForm(''));
+    const [cvFileOverride, setCvFileOverride] = useState(null);
+    const effectiveCvFile = cvFileOverride !== null ? cvFileOverride : (profile?.cv || '');
+
+    const openAddModal = () => {
+        setCvFileOverride(null);
+        setNewAppForm(createInitialAppForm(''));
+        setIsAddModalOpen(true);
+    };
 
     // Sorting State
     const [sortBy, setSortBy] = useState('date');
@@ -175,7 +198,7 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                 </div>
 
                 <div style={{ display: 'flex', gap: '8px' }}>
-                    <button className="btn btn-primary btn-sm" onClick={() => setIsAddModalOpen(true)}>
+                    <button className="btn btn-primary btn-sm" onClick={openAddModal}>
                         + New Application
                     </button>
                     <label className="btn btn-primary btn-sm" htmlFor="app-csv" style={{ cursor: 'pointer', margin: 0, display: 'inline-block', lineHeight: 'normal' }}>
@@ -349,9 +372,10 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                             e.preventDefault();
                             if (isAdding) return;
                             try {
-                                await addApplication(newAppForm);
+                                await addApplication({ ...newAppForm, CV_FILE: effectiveCvFile });
                                 setIsAddModalOpen(false);
-                                setNewAppForm({ COMPANY: '', ROLE_ID: '', STATUS: 'Applied', STAGE: '', LINK: '', INFO: '', DATE: new Date().toISOString().split('T')[0], CV_FILE: '', REFERAL: '', LOCATION: '' });
+                                setCvFileOverride(null);
+                                setNewAppForm(createInitialAppForm(''));
                             } catch (error) {
                                 addToast(`Failed to create application: ${error.response?.data?.error || error.message || 'Unknown error'}`, 'error');
                             }
@@ -459,8 +483,8 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                                     <label>CV File Applied</label>
                                     <input
                                         className="field-input"
-                                        value={newAppForm.CV_FILE}
-                                        onChange={e => setNewAppForm({...newAppForm, CV_FILE: e.target.value})}
+                                        value={effectiveCvFile}
+                                        onChange={e => setCvFileOverride(e.target.value)}
                                         placeholder="e.g. John_Doe_Resume_Backend.pdf"
                                         dir="auto"
                                     />
