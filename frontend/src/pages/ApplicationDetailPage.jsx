@@ -179,7 +179,11 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
     const dismissRejectionPrompt = (appId) => {
         setDismissedRejectionPrompts(prev => {
             const next = { ...prev, [appId]: true };
-            localStorage.setItem('dismissedRejectionReasonPrompts', JSON.stringify(next));
+            try {
+                localStorage.setItem('dismissedRejectionReasonPrompts', JSON.stringify(next));
+            } catch {
+                // ignore storage write errors
+            }
             return next;
         });
         addToast('Reminder dismissed for this application', 'info');
