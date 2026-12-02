@@ -278,4 +278,76 @@ describe('ApplicationDetailPage', () => {
         expect(screen.queryByText(/Interviewer\(s\): Google/)).not.toBeInTheDocument();
         expect(screen.queryByText('Interview insight added')).not.toBeInTheDocument();
     });
+
+    it('shows sticky rejection reason suggestion bar for non-automatic rejected apps without a reason and saves via modal', () => {
+        localStorage.removeItem('dismissedRejectionReasonPrompts');
+        const rejectedApp = {
+            ...mockApp,
+            id: 42,
+            STATUS: 'Rejected',
+            REJECTION_REASON: '',
+            AUTOMATIC_REJECTION: false
+        };
+
+        render(<ApplicationDetailPage app={rejectedApp} onBack={mockOnBack} onUpdate={mockOnUpdate} />);
+
+        expect(screen.getByText('Missing rejection reason')).toBeInTheDocument();
+
+        // Open modal via Add Reason button
+        fireEvent.click(screen.getByRole('button', { name: 'Add Reason' }));
+        expect(screen.getByText('Rejection Reason: Google')).toBeInTheDocument();
+
+        const textarea = screen.getByLabelText('Rejection Reason / Comments');
+        fireEvent.change(textarea, { target: { value: 'Wanted more distributed systems experience' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Save Reason' }));
+
+        expect(mockOnUpdate).toHaveBeenCalledWith(
+            42,
+            'Rejected',
+            '',
+            null,
+            'Wanted more distributed systems experience',
+            false
+        );
+    });
+
+    it('hides rejection reason suggestion bar for automatic rejections, apps with a reason, or after dismiss', () => {
+        localStorage.removeItem('dismissedRejectionReasonPrompts');
+
+        const autoRejectedApp = { ...mockApp, id: 43, STATUS: 'Rejected', REJECTION_REASON: '', AUTOMATIC_REJECTION: true };
+        const { rerender } = render(<ApplicationDetailPage app={autoRejectedApp} onBack={mockOnBack} onUpdate={mockOnUpdate} />);
+        expect(screen.queryByText('Missing rejection reason')).not.toBeInTheDocument();
+
+        const rejectedWithReason = { ...mockApp, id: 44, STATUS: 'Rejected', REJECTION_REASON: 'Role frozen', AUTOMATIC_REJECTION: false };
+        rerender(<ApplicationDetailPage app={rejectedWithReason} onBack={mockOnBack} onUpdate={mockOnUpdate} />);
+        expect(screen.queryByText('Missing rejection reason')).not.toBeInTheDocument();
+
+        const nonAutoEmpty = { ...mockApp, id: 45, STATUS: 'Rejected', REJECTION_REASON: '', AUTOMATIC_REJECTION: false };
+        rerender(<ApplicationDetailPage app={nonAutoEmpty} onBack={mockOnBack} onUpdate={mockOnUpdate} />);
+        expect(screen.getByText('Missing rejection reason')).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+        expect(screen.queryByText('Missing rejection reason')).not.toBeInTheDocument();
+        expect(JSON.parse(localStorage.getItem('dismissedRejectionReasonPrompts'))).toEqual({ 45: true });
+    });
+
+    it('displays LAST_ACTIVITY_DATE in the Last Updated chip instead of stale DATE and shows Applied subtitle when different', () => {
+        useSettings.mockReturnValue({ settings: { timezone: 'Asia/Jerusalem' } });
+        const rejectedApp = {
+            ...mockApp,
+            id: 50,
+            COMPANY: 'IBI',
+            STATUS: 'Rejected',
+            DATE: '2026-11-08',
+            APPLIED_DATE: '2026-11-01',
+            LAST_ACTIVITY_DATE: '2026-11-18',
+            REJECTION_REASON: 'Not moving forward',
+            AUTOMATIC_REJECTION: false
+        };
+
+        render(<ApplicationDetailPage app={rejectedApp} onBack={mockOnBack} onUpdate={mockOnUpdate} />);
+
+        expect(screen.getByText('18-11-2026')).toBeInTheDocument();
+        expect(screen.getByText('Applied 01-11-2026')).toBeInTheDocument();
+    });
 });

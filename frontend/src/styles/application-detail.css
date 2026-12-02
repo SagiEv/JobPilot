@@ -80,6 +80,15 @@
   flex-shrink: 0;
 }
 
+.adp-ghosting-bar--rejection {
+  border-left-color: var(--danger-c);
+}
+
+.adp-ghosting-bar--rejection .adp-ghosting-bar__icon {
+  background: rgba(239, 68, 68, 0.12);
+  color: var(--danger-c);
+}
+
 .adp-ghosting-bar__text {
   min-width: 0;
 }

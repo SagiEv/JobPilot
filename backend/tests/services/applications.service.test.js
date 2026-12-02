@@ -73,6 +73,24 @@ describe('applications.service', () => {
             expect(result[1].last_activity_date).toBe('2026-11-29T00:00:00Z');
         });
 
+        it('should ignore future scheduled Interview events when computing last_activity_date', async () => {
+            const futureDate = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+            const apps = [buildApplication({ id: 1, status: 'Interviewing', date: '2026-11-01' })];
+            applicationRepository.findAll.mockResolvedValue({ data: apps, error: null });
+            applicationHistoryRepo.findLatestDatesByAppIds.mockResolvedValue({
+                data: [
+                    { application_id: 1, event_type: 'Application Added', event_date: '2026-11-01T00:00:00Z' },
+                    { application_id: 1, event_type: 'Status Change', event_date: '2026-11-18T00:00:00Z' },
+                    { application_id: 1, event_type: 'Interview', event_date: futureDate },
+                ],
+                error: null,
+            });
+
+            const result = await applicationService.getAllApplications('user-123', supabaseClient);
+
+            expect(result[0].last_activity_date).toBe('2026-11-18T00:00:00Z');
+        });
+
         it('should throw on repo error', async () => {
             // Arrange
             applicationRepository.findAll.mockResolvedValue({
@@ -180,6 +198,31 @@ describe('applications.service', () => {
             expect(applicationRepository.create).toHaveBeenCalledTimes(1);
             expect(applicationHistoryService.logChange).toHaveBeenCalledTimes(1);
         });
+
+        it('should stamp current server time when date is today and default midnight UTC when date is retro-filled', async () => {
+            const fixedNow = new Date('2026-12-02T16:45:12.000Z');
+            expect(applicationService.resolveTimestamp('2026-12-02', fixedNow)).toBe('2026-12-02T16:45:12.000Z');
+            expect(applicationService.resolveTimestamp('2026-11-18', fixedNow)).toBe('2026-11-18T00:00:00.000Z');
+            expect(applicationService.resolveTimestamp('2026-11-18T14:30:00Z', fixedNow)).toBe('2026-11-18T14:30:00.000Z');
+            expect(applicationService.resolveTimestamp(null, fixedNow)).toBe('2026-12-02T16:45:12.000Z');
+
+            const createdRetro = buildApplication({ id: 55, company: 'RetroCo', role_id: 'SWE', date: '2026-11-18T00:00:00.000Z' });
+            applicationRepository.findDuplicate.mockResolvedValue({ data: null, error: null });
+            applicationRepository.create.mockResolvedValue({ data: createdRetro, error: null });
+            applicationHistoryService.logChange.mockResolvedValue({});
+
+            await applicationService.createApplication('user-123', {
+                company: 'RetroCo',
+                role_id: 'SWE',
+                date: '2026-11-18',
+            }, supabaseClient);
+
+            expect(applicationRepository.create).toHaveBeenCalledWith(
+                'user-123',
+                expect.objectContaining({ date: '2026-11-18T00:00:00.000Z' }),
+                supabaseClient
+            );
+        });
     });
 
     describe('deleteApplication', () => {
@@ -257,6 +300,29 @@ describe('applications.service', () => {
                     stage: null,
                 }, supabaseClient)
             ).rejects.toThrow('Conflicting event on this date');
+        });
+
+        it('should preserve Rejected status and save rejection_reason when retro-filling without status change', async () => {
+            const oldApp = buildApplication({ id: 7, status: 'Rejected', stage: null, rejection_reason: null, automatic_rejection: false });
+            applicationRepository.findById.mockResolvedValue({ data: oldApp });
+            applicationRepository.update.mockImplementation((uid, id, d) =>
+                Promise.resolve({ data: { ...oldApp, ...d, id } })
+            );
+            // Simulate legacy app whose history only contains an Applied entry
+            applicationHistoryService.getHistoryByApplicationId.mockResolvedValue([
+                buildHistoryEntry({ id: 1, event_type: 'Application Added', new_status: 'Applied', new_stage: null }),
+            ]);
+
+            const result = await applicationService.updateApplication('user-123', 7, {
+                status: 'Rejected',
+                stage: null,
+                rejection_reason: 'Position filled internally',
+                automatic_rejection: false,
+            }, supabaseClient);
+
+            expect(result.status).toBe('Rejected');
+            expect(result.rejection_reason).toBe('Position filled internally');
+            expect(applicationHistoryService.logChange).not.toHaveBeenCalled();
         });
     });
 

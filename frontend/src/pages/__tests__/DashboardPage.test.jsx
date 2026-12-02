@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import DashboardPage from '../DashboardPage';
 import { useApplications } from '../../hooks/useApplications';
@@ -195,5 +195,79 @@ describe('DashboardPage quick application search', () => {
         const { container } = render(<DashboardPage />);
         const statsCard = container.querySelector('.dashboard-header').children[2];
         expect(statsCard).toHaveTextContent('—Applied Today—Rejected Today');
+    });
+
+    it('shows full untruncated event details on calendar hover and interview action buttons on click', () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date(2026, 5, 10, 9, 0, 0));
+
+        const longTitle = 'Deep Dive System Architecture & Distributed Consensus Round with Principal Engineers';
+        const longDetails = 'Bring whiteboard examples of multi-region replication and caching invalidation strategies.';
+        const interviewDate = new Date(2026, 5, 18, 15, 0, 0).toISOString();
+
+        useEvents.mockReturnValue({
+            events: [
+                {
+                    id: 77,
+                    type: 'interview',
+                    title: longTitle,
+                    company: 'Stripe',
+                    date: interviewDate,
+                    details: longDetails,
+                    interviewers: ['Dana', 'Eli'],
+                    application_id: 1
+                }
+            ],
+            loading: false,
+            addEvent: vi.fn()
+        });
+
+        const dispatchSpy = vi.spyOn(window, 'dispatchEvent');
+        render(<DashboardPage />);
+
+        // Hover day 18 on the calendar
+        const dayCell = screen.getByText('18');
+        fireEvent.mouseEnter(dayCell.parentElement);
+
+        const popover = screen.getByRole('dialog');
+
+        // Full title and details visible without ellipsis truncation
+        const titleEl = within(popover).getByText(longTitle);
+        const detailsEl = within(popover).getByText(new RegExp(longDetails));
+        expect(titleEl).toBeInTheDocument();
+        expect(detailsEl).toBeInTheDocument();
+        expect(titleEl).not.toHaveStyle({ textOverflow: 'ellipsis' });
+        expect(detailsEl).not.toHaveStyle({ textOverflow: 'ellipsis' });
+
+        // Click interview item inside popover to reveal actions
+        fireEvent.click(titleEl);
+
+        const seeAppBtn = within(popover).getByRole('button', { name: 'See Application Details' });
+        const prepareBtn = within(popover).getByRole('button', { name: 'Prepare' });
+        expect(seeAppBtn).toBeInTheDocument();
+        expect(prepareBtn).toBeInTheDocument();
+
+        // Click See Application Details -> navigates to application detail page
+        fireEvent.click(seeAppBtn);
+        expect(dispatchSpy).toHaveBeenCalledWith(
+            expect.objectContaining({
+                type: 'jobpilot:navigate',
+                detail: { tab: 'applications', appId: 1 }
+            })
+        );
+
+        // Re-open by clicking calendar day (single interview auto-selects) and click Prepare
+        fireEvent.click(dayCell);
+        const pinnedPopover = screen.getByRole('dialog');
+        fireEvent.click(within(pinnedPopover).getByRole('button', { name: 'Prepare' }));
+        expect(dispatchSpy).toHaveBeenCalledWith(
+            expect.objectContaining({
+                type: 'jobpilot:navigate',
+                detail: 'interview'
+            })
+        );
+
+        dispatchSpy.mockRestore();
+        vi.useRealTimers();
     });
 });

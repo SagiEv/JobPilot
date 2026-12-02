@@ -32,7 +32,14 @@ const findDuplicate = async (userId, { company, role_id, date }, client) => {
 
     if (date) {
         const dayStr = String(date).trim().slice(0, 10);
-        query = query.eq('date', dayStr);
+        if (/^\d{4}-\d{2}-\d{2}$/.test(dayStr)) {
+            const dayStart = `${dayStr}T00:00:00.000Z`;
+            const nextDay = new Date(dayStart);
+            nextDay.setUTCDate(nextDay.getUTCDate() + 1);
+            query = query.gte('date', dayStart).lt('date', nextDay.toISOString());
+        } else {
+            query = query.eq('date', dayStr);
+        }
     }
 
     return await query.limit(1).maybeSingle();

@@ -55,3 +55,21 @@ export const formatDate = (dateStr, timezone) => {
     
     return d.format(format);
 };
+
+export const getApplicationSortTimestamp = (app) => {
+    if (!app?.DATE) return 0;
+    const raw = String(app.DATE).trim();
+    if (!raw) return 0;
+    const normalized = /^\d{4}-\d{2}-\d{2}\s+\d{1,2}:\d{2}/.test(raw)
+        ? raw.replace(/\s+/, 'T')
+        : raw;
+    const ms = Date.parse(normalized);
+    return Number.isNaN(ms) ? 0 : ms;
+};
+
+export const compareApplicationsByDate = (a, b) => {
+    const tsA = getApplicationSortTimestamp(a);
+    const tsB = getApplicationSortTimestamp(b);
+    if (tsB !== tsA) return tsB - tsA;
+    return (Number(b?.id) || 0) - (Number(a?.id) || 0);
+};
