@@ -1,13 +1,15 @@
 import { useToast } from '../components/ToastProvider';
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useDeferredValue } from 'react';
 import { useApplications } from '../hooks/useApplications';
 import { useSettings } from '../hooks/useSettings';
 import { useProfile } from '../hooks/useProfile';
+import { useContacts } from '../hooks/useContacts';
 import ApplicationDetailPage from './ApplicationDetailPage';
-import { statusBadgeClass, formatDate, isActiveStatus, isArchivedStatus } from '../utils/helpers';
+import { statusBadgeClass, formatDate, isActiveStatus, isArchivedStatus, getApplicationSortTimestamp } from '../utils/helpers';
 import PageLoader from '../components/PageLoader';
 import RejectModal from '../components/RejectModal';
 import ConflictModal from '../components/ConflictModal';
+import ContactAutocompleteInput from '../components/ContactAutocompleteInput';
 import { GHOSTING_THRESHOLD_DAYS, APPLICATION_STATUSES, INTERVIEW_STAGES } from '../utils/constants';
 
 const createInitialAppForm = (defaultCv = '') => ({
@@ -28,6 +30,22 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
     const { applications, stats, status, handleUpload, updateApplication, addApplication, isAdding, loading, conflict, handleConflictResolution, dismissedGhostings, dismissGhosting } = useApplications();
     const { settings } = useSettings();
     const { profile } = useProfile();
+    const { contacts = [] } = useContacts();
+
+    const networkCompanies = useMemo(() => {
+        const seen = new Set();
+        const result = [];
+        for (const c of contacts) {
+            const name = (c?.company || '').trim();
+            if (!name) continue;
+            const key = name.toLowerCase();
+            if (!seen.has(key)) {
+                seen.add(key);
+                result.push(name);
+            }
+        }
+        return result.sort((a, b) => a.localeCompare(b));
+    }, [contacts]);
 
     // UI State
     const [viewingAppId, setViewingAppId] = useState(initialAppId);
@@ -66,52 +84,66 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
     const currentApp = applications.find(a => a.id === viewingAppId);
 
     const getFitScore = (app) => app.fit_analysis_ai?.ai_score ?? app.fit_score_deterministic ?? null;
+    const deferredSearchTerm = useDeferredValue(searchTerm);
 
-    // Filtering & Sorting Logic
+    // Pre-sort once per applications/sort change (O(N) timestamp extraction; 0 sorting on search keystrokes)
+    const sortedApplications = useMemo(() => {
+        const decorated = applications.map((app) => ({
+            app,
+            sortTs: getApplicationSortTimestamp(app),
+            fitScore: getFitScore(app),
+            idNum: Number(app.id) || 0,
+        }));
+
+        decorated.sort((a, b) => {
+            if (sortBy === 'fit') {
+                if (a.fitScore == null && b.fitScore == null) {
+                    return b.sortTs !== a.sortTs ? b.sortTs - a.sortTs : b.idNum - a.idNum;
+                }
+                if (a.fitScore == null) return 1;
+                if (b.fitScore == null) return -1;
+                const diff = sortOrder === 'desc' ? b.fitScore - a.fitScore : a.fitScore - b.fitScore;
+                if (diff !== 0) return diff;
+                return b.sortTs !== a.sortTs ? b.sortTs - a.sortTs : b.idNum - a.idNum;
+            }
+            let comparison = 0;
+            if (sortBy === 'date') {
+                comparison = b.sortTs !== a.sortTs ? b.sortTs - a.sortTs : b.idNum - a.idNum;
+            } else {
+                comparison = (a.app.STATUS || '').localeCompare(b.app.STATUS || '');
+            }
+            return sortOrder === 'desc' ? comparison : -comparison;
+        });
+
+        return decorated.map((item) => item.app);
+    }, [applications, sortBy, sortOrder]);
+
+    // Filtering Logic (runs cheaply over already-sorted array)
     const filteredApplications = useMemo(() => {
-        return applications
-            .filter(app => {
-                const matchesSearch = app.COMPANY.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                    app.ROLE_ID.toLowerCase().includes(searchTerm.toLowerCase());
-                if (searchTerm) return matchesSearch;
+        const query = deferredSearchTerm.trim().toLowerCase();
+        if (query) {
+            return sortedApplications.filter(
+                (app) =>
+                    (app.COMPANY || '').toLowerCase().includes(query) ||
+                    (app.ROLE_ID || '').toLowerCase().includes(query)
+            );
+        }
 
-                const status = (app.STATUS || '').toLowerCase();
-
-                switch (filterType) {
-                    case 'active':
-                        return isActiveStatus(app.STATUS);
-                    case 'interview':
-                        return status.includes('interview') || status.includes('phone') || status.includes('tech');
-                    case 'archived':
-                        return isArchivedStatus(app.STATUS);
-                    case 'all':
-                    default:
-                        // 'all' view shows everything including rejected
-                        return true;
-                }
-            })
-            .sort((a, b) => {
-                if (sortBy === 'fit') {
-                    const scoreA = getFitScore(a);
-                    const scoreB = getFitScore(b);
-                    if (scoreA == null && scoreB == null) {
-                        return new Date(b.DATE || 0) - new Date(a.DATE || 0);
-                    }
-                    if (scoreA == null) return 1;
-                    if (scoreB == null) return -1;
-                    const diff = sortOrder === 'desc' ? scoreB - scoreA : scoreA - scoreB;
-                    if (diff !== 0) return diff;
-                    return new Date(b.DATE || 0) - new Date(a.DATE || 0);
-                }
-                let comparison = 0;
-                if (sortBy === 'date') {
-                    comparison = new Date(b.DATE || 0) - new Date(a.DATE || 0);
-                } else {
-                    comparison = (a.STATUS || '').localeCompare(b.STATUS || '');
-                }
-                return sortOrder === 'desc' ? comparison : -comparison;
-            });
-    }, [applications, searchTerm, filterType, sortBy, sortOrder]);
+        return sortedApplications.filter((app) => {
+            const status = (app.STATUS || '').toLowerCase();
+            switch (filterType) {
+                case 'active':
+                    return isActiveStatus(app.STATUS);
+                case 'interview':
+                    return status.includes('interview') || status.includes('phone') || status.includes('tech');
+                case 'archived':
+                    return isArchivedStatus(app.STATUS);
+                case 'all':
+                default:
+                    return true;
+            }
+        });
+    }, [sortedApplications, deferredSearchTerm, filterType]);
 
     if (loading) return <PageLoader label="Loading applications…" />;
 
@@ -385,12 +417,20 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                                     <label>Company *</label>
                                     <input
                                         className="field-input"
+                                        list={networkCompanies.length > 0 ? 'network-company-suggestions' : undefined}
                                         value={newAppForm.COMPANY}
                                         onChange={e => setNewAppForm({...newAppForm, COMPANY: e.target.value})}
                                         placeholder="e.g. Google"
                                         dir="auto"
                                         required
                                     />
+                                    {networkCompanies.length > 0 && (
+                                        <datalist id="network-company-suggestions">
+                                            {networkCompanies.map(company => (
+                                                <option key={company} value={company} />
+                                            ))}
+                                        </datalist>
+                                    )}
                                 </div>
                                 <div className="modal-section">
                                     <label>Role ID / Title *</label>
@@ -460,13 +500,22 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                                     />
                                 </div>
                                 <div className="modal-section">
-                                    <label>Referral Name <span style={{ opacity: 0.5, fontWeight: 400 }}>(optional)</span></label>
-                                    <input
-                                        className="field-input"
+                                    <label htmlFor="new-app-referral">Referral Name <span style={{ opacity: 0.5, fontWeight: 400 }}>(optional — type or pick from network)</span></label>
+                                    <ContactAutocompleteInput
+                                        id="new-app-referral"
+                                        contacts={contacts}
                                         value={newAppForm.REFERAL}
-                                        onChange={e => setNewAppForm({...newAppForm, REFERAL: e.target.value})}
+                                        companyContext={newAppForm.COMPANY}
+                                        onChange={(val) => setNewAppForm(prev => ({ ...prev, REFERAL: val }))}
+                                        onSelectContact={(contact) => {
+                                            setNewAppForm(prev => ({
+                                                ...prev,
+                                                REFERAL: contact.name || prev.REFERAL,
+                                                COMPANY: prev.COMPANY.trim() ? prev.COMPANY : (contact.company || prev.COMPANY),
+                                            }));
+                                        }}
                                         placeholder="e.g. Jane Smith"
-                                        dir="auto"
+                                        ariaLabel="Referral Name"
                                     />
                                 </div>
                                 <div className="modal-section">

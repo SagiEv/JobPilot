@@ -193,4 +193,89 @@ describe('ApplicationsPage Integration Test', () => {
         });
         expect(submittedBodies[0].cv_file).toBe('Jane_Stripe_Tailored.pdf');
     });
+
+    it('sorts same-day applications by hour when timestamps are present (both Newest and Oldest)', async () => {
+        server.use(
+            http.get(`${API_URL}/api/applications`, () => {
+                return HttpResponse.json([
+                    { id: 1, company: 'MorningCo', role_id: 'Dev', status: 'Applied', date: '2026-06-15T08:30:00Z' },
+                    { id: 2, company: 'EveningCo', role_id: 'Dev', status: 'Applied', date: '2026-06-15T19:45:00Z' },
+                    { id: 3, company: 'NoonCo', role_id: 'Dev', status: 'Applied', date: '2026-06-15 12:15:00Z' },
+                    { id: 4, company: 'YesterdayCo', role_id: 'Dev', status: 'Applied', date: '2026-06-14T23:00:00Z' }
+                ]);
+            })
+        );
+
+        renderWithProviders(<ApplicationsPage />);
+
+        await waitFor(() => {
+            expect(screen.getByText('EveningCo')).toBeInTheDocument();
+        });
+
+        const getRowCompanies = () =>
+            Array.from(document.querySelectorAll('tbody tr')).map(row => row.querySelector('td')?.textContent);
+
+        // Default is Date Desc (Newest): most recent hour first
+        expect(getRowCompanies()).toEqual(['EveningCo', 'NoonCo', 'MorningCo', 'YesterdayCo']);
+
+        // Toggle to Oldest (Asc): earliest day and earliest hour first
+        fireEvent.click(screen.getByText('↓ Newest'));
+        expect(screen.getByText('↑ Oldest')).toBeInTheDocument();
+        expect(getRowCompanies()).toEqual(['YesterdayCo', 'MorningCo', 'NoonCo', 'EveningCo']);
+    });
+
+    it('supports network contact autocomplete and free text in Add Application modal', async () => {
+        const submittedBodies = [];
+        server.use(
+            http.get(`${API_URL}/api/contacts`, () => {
+                return HttpResponse.json([
+                    { id: 1, name: 'Alice Cohen', company: 'Stripe', relation: 'Colleague' },
+                    { id: 2, name: 'Bob Levi', company: 'Meta', relation: 'Friend' }
+                ]);
+            }),
+            http.post(`${API_URL}/api/applications`, async ({ request }) => {
+                const body = await request.json();
+                submittedBodies.push(body);
+                return HttpResponse.json({ id: 101, ...body });
+            })
+        );
+
+        renderWithProviders(<ApplicationsPage />);
+
+        await waitFor(() => {
+            expect(screen.getByText('Google')).toBeInTheDocument();
+        });
+
+        // 1. Open modal and autocomplete Referral from network contacts (also fills empty Company)
+        fireEvent.click(screen.getByText('+ New Application'));
+        const referralInput = screen.getByLabelText('Referral Name');
+        fireEvent.focus(referralInput);
+
+        const aliceOption = await screen.findByRole('option', { name: /Alice Cohen/i });
+        fireEvent.click(aliceOption);
+
+        expect(referralInput).toHaveValue('Alice Cohen');
+        expect(screen.getByPlaceholderText('e.g. Google')).toHaveValue('Stripe');
+
+        fireEvent.change(screen.getByPlaceholderText('e.g. Frontend Engineer'), { target: { value: 'Platform Eng' } });
+        fireEvent.click(screen.getByText('Save Application'));
+
+        await waitFor(() => {
+            expect(screen.queryByText('New Application')).not.toBeInTheDocument();
+        });
+        expect(submittedBodies[0].company).toBe('Stripe');
+        expect(submittedBodies[0].referal).toBe('Alice Cohen');
+
+        // 2. Open modal again and submit arbitrary free-text referral not in network
+        fireEvent.click(screen.getByText('+ New Application'));
+        fireEvent.change(screen.getByPlaceholderText('e.g. Google'), { target: { value: 'CustomCorp' } });
+        fireEvent.change(screen.getByPlaceholderText('e.g. Frontend Engineer'), { target: { value: 'SWE' } });
+        fireEvent.change(screen.getByLabelText('Referral Name'), { target: { value: 'External Referrer' } });
+        fireEvent.click(screen.getByText('Save Application'));
+
+        await waitFor(() => {
+            expect(screen.queryByText('New Application')).not.toBeInTheDocument();
+        });
+        expect(submittedBodies[1].referal).toBe('External Referrer');
+    });
 });

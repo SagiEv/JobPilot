@@ -4,6 +4,25 @@ const applicationHistoryRepo = require('../repositories/applicationHistory.repos
 const applicationHistoryService = require('./applicationHistory.service');
 const eventsRepository = require('../repositories/events.repository');
 
+const computeLatestActivityDate = (historyRows = [], fallbackDate = null, nowMs = Date.now()) => {
+    let latestDate = null;
+    let latestTs = -Infinity;
+
+    for (const h of historyRows || []) {
+        const dateToUse = h.event_date || h.created_at;
+        if (!dateToUse) continue;
+        const ts = new Date(dateToUse).getTime();
+        if (Number.isNaN(ts)) continue;
+        if (h.event_type === 'Interview' && ts > nowMs) continue;
+        if (ts > latestTs) {
+            latestTs = ts;
+            latestDate = dateToUse;
+        }
+    }
+
+    return latestDate || fallbackDate || null;
+};
+
 const getAllApplications = async (userId, supabaseClient) => {
     const { data, error } = await applicationRepository.findAll(userId, supabaseClient);
     if (error) throw new AppError(error.message, error.status || 400, error.code);
@@ -13,6 +32,7 @@ const getAllApplications = async (userId, supabaseClient) => {
         const { data: history, error: histError } = await applicationHistoryRepo.findLatestDatesByAppIds(appIds, supabaseClient);
             
         if (!histError && history) {
+            const nowMs = Date.now();
             const latestDates = {};
             const addedDates = {};
             const earliestDates = {};
@@ -22,8 +42,10 @@ const getAllApplications = async (userId, supabaseClient) => {
                 const ts = new Date(dateToUse).getTime();
                 if (isNaN(ts)) return;
 
-                if (!latestDates[h.application_id] || ts > new Date(latestDates[h.application_id]).getTime()) {
-                    latestDates[h.application_id] = dateToUse;
+                if (!(h.event_type === 'Interview' && ts > nowMs)) {
+                    if (!latestDates[h.application_id] || ts > new Date(latestDates[h.application_id]).getTime()) {
+                        latestDates[h.application_id] = dateToUse;
+                    }
                 }
                 if (!earliestDates[h.application_id] || ts < new Date(earliestDates[h.application_id]).getTime()) {
                     earliestDates[h.application_id] = dateToUse;
@@ -64,6 +86,8 @@ const getAllApplications = async (userId, supabaseClient) => {
 
 const inFlightCreations = new Map();
 
+const HAS_TIME_COMPONENT_REGEX = /(?:T|\s)\d{1,2}:\d{2}/;
+
 const normalizeDateToDay = (dateVal) => {
     if (!dateVal) return '';
     const str = String(dateVal).trim();
@@ -72,6 +96,41 @@ const normalizeDateToDay = (dateVal) => {
     }
     const parsed = new Date(str);
     return !isNaN(parsed.getTime()) ? parsed.toISOString().split('T')[0] : str;
+};
+
+/**
+ * Resolve an incoming date/datetime value into a canonical UTC ISO timestamp:
+ * - Missing date -> current server timestamp
+ * - Explicit time component -> preserve exact timestamp as ISO string
+ * - Date-only matching today (UTC) -> current server timestamp
+ * - Retro-filled non-today date -> default midnight UTC (YYYY-MM-DDT00:00:00.000Z)
+ */
+const resolveTimestamp = (dateVal, now = new Date()) => {
+    if (!dateVal) return now.toISOString();
+    const str = String(dateVal).trim();
+    if (!str) return now.toISOString();
+
+    if (HAS_TIME_COMPONENT_REGEX.test(str)) {
+        const normalized = /^\d{4}-\d{2}-\d{2}\s+\d{1,2}:\d{2}/.test(str)
+            ? str.replace(/\s+/, 'T')
+            : str;
+        const parsed = new Date(normalized);
+        if (!Number.isNaN(parsed.getTime())) {
+            return parsed.toISOString();
+        }
+    }
+
+    const dayStr = normalizeDateToDay(str);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dayStr)) {
+        return now.toISOString();
+    }
+
+    const todayStr = now.toISOString().slice(0, 10);
+    if (dayStr === todayStr) {
+        return now.toISOString();
+    }
+
+    return `${dayStr}T00:00:00.000Z`;
 };
 
 const buildCreationKey = (userId, data = {}) => {
@@ -96,7 +155,7 @@ const markDeduplicated = (app) => {
 const createApplication = async (userId, data = {}, supabaseClient) => {
     const payload = { ...data };
     if (payload.date) {
-        payload.date = normalizeDateToDay(payload.date);
+        payload.date = resolveTimestamp(payload.date);
     }
 
     const key = buildCreationKey(userId, payload);
@@ -160,16 +219,18 @@ const updateApplication = async (userId, id, data, supabaseClient) => {
     const isStatusChange = oldApp.status !== inputStatus;
     const isStageChange = oldApp.stage !== inputStage;
 
-    // 1. Fetch history to detect conflicts
-    const history = await applicationHistoryService.getHistoryByApplicationId(id, supabaseClient);
+    let latestActivityDate = null;
 
-    // 2. Log the change FIRST if status or stage changed
+    // 1. Fetch history & log the change FIRST if status or stage changed
     if (isStatusChange || isStageChange) {
+        const history = await applicationHistoryService.getHistoryByApplicationId(id, supabaseClient);
+
         let eventType = 'Status Change';
         if (isStatusChange && isStageChange) eventType = 'Status & Stage Change';
         else if (isStageChange) eventType = 'Stage Change';
 
-        const targetDate = event_date ? new Date(event_date).toISOString().split('T')[0] : new Date().toISOString().split('T')[0];
+        const resolvedEventDate = event_date ? resolveTimestamp(event_date) : null;
+        const targetDate = resolvedEventDate ? resolvedEventDate.slice(0, 10) : new Date().toISOString().split('T')[0];
         const existingEvent = history.find(h => {
             if (!h.event_date) return false;
             const hDate = new Date(h.event_date).toISOString().split('T')[0];
@@ -188,7 +249,7 @@ const updateApplication = async (userId, id, data, supabaseClient) => {
                         inputStatus,
                         oldApp.stage,
                         inputStage,
-                        notes || '', with_who || '', null, event_date || null, supabaseClient
+                        notes || '', with_who || '', null, resolvedEventDate, supabaseClient
                     );
                 } else if (conflict_resolution === 'overwrite') {
                     await applicationHistoryService.updateHistory(existingEvent.id, {
@@ -213,34 +274,39 @@ const updateApplication = async (userId, id, data, supabaseClient) => {
                 inputStatus,
                 oldApp.stage,
                 inputStage,
-                notes || '', with_who || '', null, event_date || null, supabaseClient
+                notes || '', with_who || '', null, resolvedEventDate, supabaseClient
             );
         }
-    }
-    
-    // 3. Recalculate latest status and stage from history
-    const updatedHistory = await applicationHistoryService.getHistoryByApplicationId(id, supabaseClient);
-    const statusEvents = updatedHistory
-        .filter(h => h.new_status != null)
-        .sort((a, b) => {
-            const dateA = new Date(a.event_date || a.created_at || 0).toISOString().split('T')[0];
-            const dateB = new Date(b.event_date || b.created_at || 0).toISOString().split('T')[0];
-            if (dateB !== dateA) {
-                return dateB.localeCompare(dateA);
+
+        // 2. Recalculate latest status and stage from history
+        const updatedHistory = await applicationHistoryService.getHistoryByApplicationId(id, supabaseClient);
+        latestActivityDate = computeLatestActivityDate(updatedHistory, oldApp.date || oldApp.created_at);
+        const statusEvents = updatedHistory
+            .filter(h => h.new_status != null)
+            .sort((a, b) => {
+                const tsA = new Date(a.event_date || a.created_at || 0).getTime();
+                const tsB = new Date(b.event_date || b.created_at || 0).getTime();
+                if (tsB !== tsA) {
+                    return tsB - tsA;
+                }
+                return b.id - a.id;
+            });
+
+        if (statusEvents.length > 0) {
+            const latestEvent = statusEvents[0];
+            updateData.status = latestEvent.new_status;
+            if (latestEvent.new_stage !== undefined) {
+                updateData.stage = latestEvent.new_stage;
             }
-            return b.id - a.id;
-        });
-        
-    if (statusEvents.length > 0) {
-        const latestEvent = statusEvents[0];
-        updateData.status = latestEvent.new_status;
-        if (latestEvent.new_stage !== undefined) {
-            updateData.stage = latestEvent.new_stage;
+        } else {
+            // Fallback to input if no history exists (e.g. legacy apps)
+            updateData.status = inputStatus;
+            updateData.stage = inputStage;
         }
     } else {
-        // Fallback to input if no history exists (e.g. legacy apps)
-        updateData.status = inputStatus;
-        updateData.stage = inputStage;
+        // Non-status/stage metadata update (e.g. retro-filling rejection reason): preserve current status/stage
+        updateData.status = oldApp.status;
+        updateData.stage = oldApp.stage;
     }
 
     // 3. Update the applications table with the true latest state
@@ -251,6 +317,10 @@ const updateApplication = async (userId, id, data, supabaseClient) => {
 
     const { data: updatedApp, error } = await applicationRepository.update(userId, id, updateData, supabaseClient);
     if (error) throw new AppError(error.message, error.status || 400, error.code);
+
+    if (updatedApp && latestActivityDate) {
+        return { ...updatedApp, last_activity_date: latestActivityDate };
+    }
 
     return updatedApp;
 };
@@ -484,5 +554,6 @@ module.exports = {
     deleteApplication,
     bulkCreateApplications,
     getAnalyticsMetrics,
-    getDailyStats
+    getDailyStats,
+    resolveTimestamp
 };

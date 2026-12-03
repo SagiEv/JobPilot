@@ -165,6 +165,48 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
     }, [app.id]);
     const [isEditing, setIsEditing] = useState(false);
     const [isRejectModalOpen, setIsRejectModalOpen] = useState(false);
+    const [isRejectionReasonModalOpen, setIsRejectionReasonModalOpen] = useState(false);
+    const [retroRejectReason, setRetroRejectReason] = useState('');
+    const [retroAutoReject, setRetroAutoReject] = useState(false);
+    const [dismissedRejectionPrompts, setDismissedRejectionPrompts] = useState(() => {
+        try {
+            return JSON.parse(localStorage.getItem('dismissedRejectionReasonPrompts') || '{}');
+        } catch {
+            return {};
+        }
+    });
+
+    const dismissRejectionPrompt = (appId) => {
+        setDismissedRejectionPrompts(prev => {
+            const next = { ...prev, [appId]: true };
+            try {
+                localStorage.setItem('dismissedRejectionReasonPrompts', JSON.stringify(next));
+            } catch {
+                // ignore storage write errors
+            }
+            return next;
+        });
+        addToast('Reminder dismissed for this application', 'info');
+    };
+
+    const openRejectionReasonModal = () => {
+        setRetroRejectReason(app.REJECTION_REASON || '');
+        setRetroAutoReject(Boolean(app.AUTOMATIC_REJECTION));
+        setIsRejectionReasonModalOpen(true);
+    };
+
+    const handleSaveRejectionReason = (e) => {
+        e.preventDefault();
+        onUpdate(
+            app.id,
+            app.STATUS,
+            app.STAGE,
+            null,
+            retroRejectReason.trim(),
+            retroAutoReject
+        );
+        setIsRejectionReasonModalOpen(false);
+    };
 
     
     const [tempStatus, setTempStatus] = useState(app.STATUS);
@@ -215,6 +257,8 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
     const isAppActive = isActiveStatus(app.STATUS);
     const daysSinceActivity = app.LAST_ACTIVITY_DATE ? Math.floor((new Date() - new Date(app.LAST_ACTIVITY_DATE)) / (1000 * 60 * 60 * 24)) : 0;
     const isGhosting = isAppActive && daysSinceActivity >= GHOSTING_THRESHOLD_DAYS && !dismissedGhostings[app.id];
+    const isNonAutoRejected = app.STATUS?.toLowerCase() === 'rejected' && !app.AUTOMATIC_REJECTION;
+    const needsRejectionReason = isNonAutoRejected && !(app.REJECTION_REASON || '').trim() && !dismissedRejectionPrompts[app.id];
 
     return (
         <div className="adp-root section">
@@ -392,7 +436,18 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
                     <span className="adp-stat-icon"><IconCal /></span>
                     <div>
                         <div className="adp-stat-lbl">Last Updated</div>
-                        <div className="adp-stat-val">{formatDate(app.DATE, settings?.timezone) || 'N/A'}</div>
+                        <div className="adp-stat-val">
+                            {formatDate(app.LAST_ACTIVITY_DATE || app.DATE, settings?.timezone) || 'N/A'}
+                        </div>
+                        {(() => {
+                            const lastUpdatedFmt = formatDate(app.LAST_ACTIVITY_DATE || app.DATE, settings?.timezone);
+                            const appliedFmt = formatDate(app.APPLIED_DATE || app.DATE, settings?.timezone);
+                            return appliedFmt && lastUpdatedFmt && appliedFmt !== lastUpdatedFmt ? (
+                                <div style={{ fontSize: '10px', color: 'var(--text-muted)', marginTop: '2px' }}>
+                                    Applied {appliedFmt}
+                                </div>
+                            ) : null;
+                        })()}
                     </div>
                 </div>
                 <div className="adp-stat-chip">
@@ -421,7 +476,19 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
             {/* ── Rejection Details ── */}
             {app.STATUS?.toLowerCase() === 'rejected' && (app.REJECTION_REASON || app.AUTOMATIC_REJECTION) && (
                 <div style={{ marginTop: '20px', padding: '15px', background: 'rgba(239, 68, 68, 0.05)', border: '1px solid rgba(239, 68, 68, 0.2)', borderRadius: '8px' }}>
-                    <h3 style={{ margin: '0 0 8px 0', fontSize: '14px', color: 'var(--danger-c)' }}>Rejection Details</h3>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                        <h3 style={{ margin: 0, fontSize: '14px', color: 'var(--danger-c)' }}>Rejection Details</h3>
+                        {!app.AUTOMATIC_REJECTION && (
+                            <button
+                                type="button"
+                                className="btn btn-sm"
+                                onClick={openRejectionReasonModal}
+                                style={{ padding: '2px 8px', fontSize: '11px' }}
+                            >
+                                ✏ Edit
+                            </button>
+                        )}
+                    </div>
                     {app.REJECTION_REASON && <p style={{ margin: '0 0 4px 0', fontSize: '13px', color: 'var(--text-main)' }}><strong>Reason:</strong> {app.REJECTION_REASON}</p>}
                     {app.AUTOMATIC_REJECTION && <p style={{ margin: 0, fontSize: '13px', color: 'var(--text-muted)' }}><em>Automatically Rejected</em></p>}
                 </div>
@@ -674,6 +741,82 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
                     <div className="adp-ghosting-bar__actions">
                         <button className="btn btn-sm" onClick={() => dismissGhosting(app.id)}>Dismiss</button>
                         <button className="btn btn-sm btn-primary" onClick={() => onUpdate(app.id, 'Ignored', app.STAGE)}>Mark as Ignored</button>
+                    </div>
+                </div>
+            )}
+
+            {/* ── Sticky Bottom Rejection Reason Suggestion Bar ── */}
+            {needsRejectionReason && (
+                <div className="adp-ghosting-bar adp-ghosting-bar--rejection" role="status" aria-live="polite">
+                    <div className="adp-ghosting-bar__content">
+                        <span className="adp-ghosting-bar__icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="18" height="18">
+                                <circle cx="12" cy="12" r="10" />
+                                <line x1="12" y1="8" x2="12" y2="12" />
+                                <line x1="12" y1="16" x2="12.01" y2="16" />
+                            </svg>
+                        </span>
+                        <div className="adp-ghosting-bar__text">
+                            <h4 className="adp-ghosting-bar__title">Missing rejection reason</h4>
+                            <p className="adp-ghosting-bar__desc">
+                                This application was rejected without a recorded reason. Add one to track feedback and patterns.
+                            </p>
+                        </div>
+                    </div>
+                    <div className="adp-ghosting-bar__actions">
+                        <button type="button" className="btn btn-sm" onClick={() => dismissRejectionPrompt(app.id)}>Dismiss</button>
+                        <button type="button" className="btn btn-sm btn-primary" onClick={openRejectionReasonModal}>Add Reason</button>
+                    </div>
+                </div>
+            )}
+
+            {/* ── Retro-Fill Rejection Reason Modal ── */}
+            {isRejectionReasonModalOpen && (
+                <div className="modal-overlay" onClick={() => setIsRejectionReasonModalOpen(false)}>
+                    <div className="modal" onClick={(e) => e.stopPropagation()}>
+                        <div className="modal-header">
+                            <h2>Rejection Reason: {app.COMPANY}</h2>
+                            <button type="button" className="modal-close" onClick={() => setIsRejectionReasonModalOpen(false)}>✕</button>
+                        </div>
+                        <form onSubmit={handleSaveRejectionReason}>
+                            <div className="modal-body">
+                                <div className="modal-section">
+                                    <label htmlFor="retroRejectReason">Rejection Reason / Comments</label>
+                                    <textarea
+                                        id="retroRejectReason"
+                                        className="textarea"
+                                        style={{ minHeight: '90px' }}
+                                        value={retroRejectReason}
+                                        onChange={e => setRetroRejectReason(e.target.value)}
+                                        placeholder="e.g. They went with an internal candidate"
+                                        dir={getTextDirection(retroRejectReason)}
+                                        autoFocus
+                                    />
+                                </div>
+                                <div className="modal-section" style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
+                                    <input
+                                        type="checkbox"
+                                        id="retroAutoRejectCheck"
+                                        checked={retroAutoReject}
+                                        onChange={e => setRetroAutoReject(e.target.checked)}
+                                        style={{ width: '16px', height: '16px', cursor: 'pointer' }}
+                                    />
+                                    <label htmlFor="retroAutoRejectCheck" style={{ margin: 0, cursor: 'pointer' }}>
+                                        Automatically rejected (e.g. CV screening failed without call)
+                                    </label>
+                                </div>
+                            </div>
+                            <div className="modal-footer">
+                                <button type="button" className="btn" onClick={() => setIsRejectionReasonModalOpen(false)}>Cancel</button>
+                                <button
+                                    type="submit"
+                                    className="btn btn-primary"
+                                    disabled={!retroRejectReason.trim() && !retroAutoReject && !(app.REJECTION_REASON || '').trim()}
+                                >
+                                    Save Reason
+                                </button>
+                            </div>
+                        </form>
                     </div>
                 </div>
             )}

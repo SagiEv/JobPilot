@@ -100,11 +100,16 @@ export function useApplications() {
                     STATUS: updatedApp.status, 
                     STAGE: updatedApp.stage,
                     DATE: updatedApp.date,
-                    REJECTION_REASON: updatedApp.rejection_reason
+                    LAST_ACTIVITY_DATE: updatedApp.last_activity_date || app.LAST_ACTIVITY_DATE,
+                    REJECTION_REASON: updatedApp.rejection_reason,
+                    AUTOMATIC_REJECTION: updatedApp.automatic_rejection ?? app.AUTOMATIC_REJECTION
                 } : app)
             );
 
-            if (statusLower === 'rejected' || statusLower === 'ignored' || statusLower === 'withdrawn') {
+            const wasAlreadyRejected = (prevApp?.STATUS || '').toLowerCase() === 'rejected';
+            if (wasAlreadyRejected && statusLower === 'rejected' && (variables.rejectionReason !== undefined || variables.automaticRejection !== undefined)) {
+                addToast?.(`Updated rejection details for ${company}`, 'success');
+            } else if (statusLower === 'rejected' || statusLower === 'ignored' || statusLower === 'withdrawn') {
                 addToast?.(`Marked ${company} as ${finalStatus}`, 'info');
             } else if (prevApp && prevApp.STATUS === finalStatus && finalStage && prevApp.STAGE !== finalStage) {
                 addToast?.(`Updated ${company} stage to ${finalStage}`, 'success');
@@ -168,13 +173,11 @@ export function useApplications() {
     });
 
     const updateApplication = async (id, newStatus, newStage, customDate = null, rejectionReason = undefined, automaticRejection = undefined, notes = undefined, withWho = undefined) => {
-        const today = new Date().toISOString().split('T')[0];
-        const eventDateToUse = customDate || today;
         updateApplicationMutation.mutate({ 
             id, 
             newStatus, 
             newStage, 
-            eventDate: eventDateToUse,
+            eventDate: customDate || undefined,
             rejectionReason,
             automaticRejection,
             notes,

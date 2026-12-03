@@ -214,4 +214,32 @@ describe('applications.service - updateApplication', () => {
         expect(updatePayload.status).toBe('Ignored');
         expect(updatePayload.date).toBeUndefined();
     });
+
+    it('should return updated last_activity_date when rejecting on a newer date while keeping applications.date intact', async () => {
+        applicationRepository.findById.mockResolvedValue({
+            data: { id: 1, status: 'Interviewing', stage: 'Technical Interview', date: '2026-11-08' }
+        });
+        applicationRepository.update.mockImplementation((userId, id, data) =>
+            Promise.resolve({ data: { date: '2026-11-08', ...data, id } })
+        );
+        applicationHistoryService.logChange.mockResolvedValue({});
+
+        applicationHistoryService.getHistoryByApplicationId.mockResolvedValue([
+            { id: 3, event_date: '2026-11-18', event_type: 'Status Change', new_status: 'Rejected', new_stage: 'Technical Interview' },
+            { id: 2, event_date: '2026-11-08', event_type: 'Status Change', new_status: 'Interviewing', new_stage: 'Technical Interview' },
+            { id: 1, event_date: '2026-11-01', event_type: 'Application Added', new_status: 'Applied', new_stage: null }
+        ]);
+
+        const result = await applicationService.updateApplication('user123', 1, {
+            status: 'Rejected',
+            stage: 'Technical Interview',
+            event_date: '2026-11-18',
+            rejection_reason: 'Position closed',
+            automatic_rejection: false
+        });
+
+        expect(result.status).toBe('Rejected');
+        expect(result.date).toBe('2026-11-08');
+        expect(result.last_activity_date).toBe('2026-11-18');
+    });
 });

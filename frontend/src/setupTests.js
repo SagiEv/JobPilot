@@ -1,3 +1,4 @@
+import './tests/polyfillStorage';
 import '@testing-library/jest-dom';
 import { vi } from 'vitest';
 import './tests/setup';
@@ -9,7 +10,12 @@ global.ResizeObserver = class ResizeObserver {
   disconnect() {}
 };
 
-// Clean up mocks after each test
+// Clean up mocks and storage after each test
 afterEach(() => {
   vi.clearAllMocks();
+  try {
+    globalThis.localStorage?.clear?.();
+  } catch {
+    // ignore storage errors
+  }
 });

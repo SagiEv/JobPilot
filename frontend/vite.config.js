@@ -7,6 +7,7 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: './src/setupTests.js',
     globals: true,
+    execArgv: process.allowedNodeEnvironmentFlags?.has('--no-webstorage') ? ['--no-webstorage'] : [],
     exclude: ['**/node_modules/**', '**/dist/**', '**/e2e/**'],
     env: {
       VITE_SUPABASE_URL: 'http://localhost:54321',
