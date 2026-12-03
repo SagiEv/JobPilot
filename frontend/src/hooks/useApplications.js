@@ -101,6 +101,7 @@ export function useApplications() {
                     STAGE: updatedApp.stage,
                     DATE: updatedApp.date,
                     LAST_ACTIVITY_DATE: updatedApp.last_activity_date || app.LAST_ACTIVITY_DATE,
+                    LAST_STATUS_DATE: updatedApp.last_status_date || app.LAST_STATUS_DATE,
                     REJECTION_REASON: updatedApp.rejection_reason,
                     AUTOMATIC_REJECTION: updatedApp.automatic_rejection ?? app.AUTOMATIC_REJECTION
                 } : app)

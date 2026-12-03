@@ -73,6 +73,39 @@ describe('applications.service', () => {
             expect(result[1].last_activity_date).toBe('2026-11-29T00:00:00Z');
         });
 
+        it('should use persisted last_status_date directly on getAllApplications and fall back to date when absent', async () => {
+            const apps = [
+                buildApplication({ id: 1, status: 'Ignored', date: '2026-11-01', last_status_date: '2026-11-18T12:00:00Z' }),
+                buildApplication({ id: 2, status: 'Applied', date: '2026-11-05' }),
+            ];
+            applicationRepository.findAll.mockResolvedValue({ data: apps, error: null });
+            applicationHistoryRepo.findLatestDatesByAppIds.mockResolvedValue({
+                data: [
+                    { application_id: 1, event_type: 'Note', event_date: '2026-11-25T15:00:00Z' },
+                    { application_id: 1, event_type: 'Status Change', event_date: '2026-12-03T09:00:00Z' },
+                ],
+                error: null,
+            });
+
+            const result = await applicationService.getAllApplications('user-123', supabaseClient);
+
+            expect(result[0].last_status_date).toBe('2026-11-18T12:00:00Z');
+            expect(result[0].last_activity_date).toBe('2026-12-03T09:00:00Z');
+            expect(result[1].last_status_date).toBe('2026-11-05');
+        });
+
+        it('should compute latest status date strictly from non-Ignored Status/Stage events and prefer explicit changes over stale Initial Import', () => {
+            const computed = applicationService.computeLatestStatusDate([
+                { event_type: 'Initial Import', new_status: 'Rejected', event_date: '2026-05-01T00:00:00Z' },
+                { event_type: 'Status & Stage Change', new_status: 'Applied', event_date: '2025-12-11T00:00:00Z' },
+                { event_type: 'Status Change', new_status: 'Rejected', event_date: '2026-01-01T00:00:00Z' },
+                { event_type: 'Note', new_status: null, event_date: '2026-06-01T00:00:00Z' },
+                { event_type: 'Status Change', new_status: 'Ignored', event_date: '2026-12-03T09:00:00Z' },
+            ], '2025-12-11T00:00:00Z');
+
+            expect(computed).toBe('2026-01-01T00:00:00Z');
+        });
+
         it('should ignore future scheduled Interview events when computing last_activity_date', async () => {
             const futureDate = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
             const apps = [buildApplication({ id: 1, status: 'Interviewing', date: '2026-11-01' })];
@@ -219,7 +252,10 @@ describe('applications.service', () => {
 
             expect(applicationRepository.create).toHaveBeenCalledWith(
                 'user-123',
-                expect.objectContaining({ date: '2026-11-18T00:00:00.000Z' }),
+                expect.objectContaining({
+                    date: '2026-11-18T00:00:00.000Z',
+                    last_status_date: '2026-11-18T00:00:00.000Z',
+                }),
                 supabaseClient
             );
         });

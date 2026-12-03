@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS applications (
   company TEXT,
   role_id TEXT,
   date TIMESTAMP WITH TIME ZONE,
+  last_status_date TIMESTAMP WITH TIME ZONE,
   status TEXT,
   stage TEXT,
   location TEXT,

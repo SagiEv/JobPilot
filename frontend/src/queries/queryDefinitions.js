@@ -34,6 +34,7 @@ export const fromDbApplication = (row) => ({
     LINK: row.link || '',
     CV_FILE: row.cv_file || '',
     LAST_ACTIVITY_DATE: row.last_activity_date || row.date || '',
+    LAST_STATUS_DATE: row.last_status_date || row.date || '',
     REJECTION_REASON: row.rejection_reason || '',
     AUTOMATIC_REJECTION: row.automatic_rejection || false,
     fit_score_deterministic: row.fit_score_deterministic,

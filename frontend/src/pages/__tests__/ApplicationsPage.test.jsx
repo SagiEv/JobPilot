@@ -278,4 +278,56 @@ describe('ApplicationsPage Integration Test', () => {
         });
         expect(submittedBodies[1].referal).toBe('External Referrer');
     });
+
+    it('displays and sorts strictly by last_status_date (ignoring newer notes/activity)', async () => {
+        server.use(
+            http.get(`${API_URL}/api/applications`, () => {
+                return HttpResponse.json([
+                    {
+                        id: 10,
+                        company: 'Artlist',
+                        role_id: 'Backend Eng',
+                        status: 'Rejected',
+                        date: '2026-10-22T00:00:00+00:00',
+                        applied_date: '2026-10-22',
+                        last_status_date: '2026-12-03T15:26:19Z',
+                        last_activity_date: '2026-12-03T15:26:19Z'
+                    },
+                    {
+                        id: 11,
+                        company: 'NoteOnlyCo',
+                        role_id: 'SWE',
+                        status: 'Rejected',
+                        date: '2026-11-10T00:00:00+00:00',
+                        applied_date: '2026-11-10',
+                        last_status_date: '2026-11-15T10:00:00Z',
+                        last_activity_date: '2026-12-04T10:00:00Z'
+                    }
+                ]);
+            })
+        );
+
+        renderWithProviders(<ApplicationsPage />);
+
+        await waitFor(() => {
+            expect(screen.getByText('Archived')).toBeInTheDocument();
+        });
+
+        fireEvent.click(screen.getByText('Archived'));
+
+        await waitFor(() => {
+            expect(screen.getByText('Artlist')).toBeInTheDocument();
+        });
+
+        // Artlist (status updated 03/12/2026) sorts above NoteOnlyCo (status updated 15/11/2026 even though it has a 04/12 note)
+        const rows = Array.from(document.querySelectorAll('tbody tr'));
+        expect(rows.map(r => r.querySelector('td')?.textContent)).toEqual(['Artlist', 'NoteOnlyCo']);
+
+        const artlistDateCell = rows[0].querySelectorAll('td')[2];
+        expect(artlistDateCell).toHaveTextContent('03/12/2026');
+        expect(artlistDateCell).toHaveAttribute('title', 'Applied: 22/10/2026');
+
+        const noteCoDateCell = rows[1].querySelectorAll('td')[2];
+        expect(noteCoDateCell).toHaveTextContent('15/11/2026');
+    });
 });

@@ -4,6 +4,49 @@ const applicationHistoryRepo = require('../repositories/applicationHistory.repos
 const applicationHistoryService = require('./applicationHistory.service');
 const eventsRepository = require('../repositories/events.repository');
 
+const EXPLICIT_STATUS_STAGE_EVENT_TYPES = new Set([
+    'Status Change',
+    'Stage Change',
+    'Status & Stage Change',
+]);
+
+const INITIAL_STATUS_EVENT_TYPES = new Set([
+    'Application Added',
+    'Application Created',
+    'Initial Import',
+]);
+
+const isIgnoredStatusEvent = (h) => String(h?.new_status || '').trim().toLowerCase() === 'ignored';
+
+const computeLatestStatusDate = (historyRows = [], fallbackDate = null) => {
+    let latestExplicitDate = null;
+    let latestExplicitTs = -Infinity;
+    let latestInitialDate = null;
+    let latestInitialTs = -Infinity;
+
+    for (const h of historyRows || []) {
+        if (!h || isIgnoredStatusEvent(h)) continue;
+        const dateToUse = h.event_date || h.created_at;
+        if (!dateToUse) continue;
+        const ts = new Date(dateToUse).getTime();
+        if (Number.isNaN(ts)) continue;
+
+        const isExplicit = (h.event_type && EXPLICIT_STATUS_STAGE_EVENT_TYPES.has(h.event_type))
+            || (!h.event_type && (h.new_status != null || h.new_stage != null));
+        const isInitial = Boolean(h.event_type && INITIAL_STATUS_EVENT_TYPES.has(h.event_type));
+
+        if (isExplicit && ts > latestExplicitTs) {
+            latestExplicitTs = ts;
+            latestExplicitDate = dateToUse;
+        } else if (isInitial && ts > latestInitialTs) {
+            latestInitialTs = ts;
+            latestInitialDate = dateToUse;
+        }
+    }
+
+    return latestExplicitDate || latestInitialDate || fallbackDate || null;
+};
+
 const computeLatestActivityDate = (historyRows = [], fallbackDate = null, nowMs = Date.now()) => {
     let latestDate = null;
     let latestTs = -Infinity;
@@ -57,7 +100,8 @@ const getAllApplications = async (userId, supabaseClient) => {
                 }
             });
             data.forEach(app => {
-                app.last_activity_date = latestDates[app.id] || app.date || app.created_at;
+                app.last_activity_date = latestDates[app.id] || app.last_status_date || app.date || app.created_at;
+                app.last_status_date = app.last_status_date || app.date || app.created_at;
 
                 let rawApplied = addedDates[app.id];
                 if (!rawApplied) {
@@ -75,7 +119,8 @@ const getAllApplications = async (userId, supabaseClient) => {
                 console.error('Failed to fetch application_history for enrichment:', histError);
             }
             data.forEach(app => {
-                app.last_activity_date = app.date || app.created_at;
+                app.last_activity_date = app.last_status_date || app.date || app.created_at;
+                app.last_status_date = app.last_status_date || app.date || app.created_at;
                 app.applied_date = normalizeDateToDay(app.date || app.created_at) || app.date || null;
             });
         }
@@ -156,6 +201,9 @@ const createApplication = async (userId, data = {}, supabaseClient) => {
     const payload = { ...data };
     if (payload.date) {
         payload.date = resolveTimestamp(payload.date);
+        if (payload.last_status_date === undefined) {
+            payload.last_status_date = payload.date;
+        }
     }
 
     const key = buildCreationKey(userId, payload);
@@ -281,6 +329,10 @@ const updateApplication = async (userId, id, data, supabaseClient) => {
         // 2. Recalculate latest status and stage from history
         const updatedHistory = await applicationHistoryService.getHistoryByApplicationId(id, supabaseClient);
         latestActivityDate = computeLatestActivityDate(updatedHistory, oldApp.date || oldApp.created_at);
+        updateData.last_status_date = computeLatestStatusDate(
+            updatedHistory,
+            oldApp.last_status_date || oldApp.date || oldApp.created_at
+        );
         const statusEvents = updatedHistory
             .filter(h => h.new_status != null)
             .sort((a, b) => {
@@ -332,7 +384,11 @@ const deleteApplication = async (userId, id, supabaseClient) => {
 };
 
 const bulkCreateApplications = async (userId, applications, supabaseClient) => {
-    const { data, error } = await applicationRepository.bulkInsert(userId, applications, supabaseClient);
+    const preparedApps = (applications || []).map((app) => ({
+        ...app,
+        last_status_date: app.last_status_date || app.date || null,
+    }));
+    const { data, error } = await applicationRepository.bulkInsert(userId, preparedApps, supabaseClient);
     if (error) {
         // Log internal details for debugging, but throw standard message
         console.error("Bulk Insert Error:", error);
@@ -555,5 +611,6 @@ module.exports = {
     bulkCreateApplications,
     getAnalyticsMetrics,
     getDailyStats,
-    resolveTimestamp
+    resolveTimestamp,
+    computeLatestStatusDate
 };

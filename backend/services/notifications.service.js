@@ -94,9 +94,17 @@ const revertNotification = async (userId, notificationId, supabaseClient) => {
     }
 
     // Update application record back to previous status and previous date
+    const remainingHistory = (history || []).filter(h => h.id !== autoEvent?.id);
+    const revertedLastStatusDate = (
+        typeof applicationsService.computeLatestStatusDate === 'function'
+            ? applicationsService.computeLatestStatusDate(remainingHistory, previousDate)
+            : null
+    ) || previousDate;
+
     const updatePayload = {
         status: previousStatus,
-        date: previousDate
+        date: previousDate,
+        last_status_date: revertedLastStatusDate
     };
     if (previousStatus.toLowerCase() !== 'rejected') {
         updatePayload.rejection_reason = null;
