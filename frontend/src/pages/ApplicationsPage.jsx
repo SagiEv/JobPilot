@@ -249,7 +249,7 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                         <tr>
                             <th>Company</th>
                             <th>Role ID</th>
-                            <th>Date</th>
+                            <th>Last Updated</th>
                             <th>Status</th>
                             {filterType !== 'archived' && <th>Stage</th>}
                             <th style={{ textAlign: 'center' }}>Fit</th>
@@ -271,7 +271,18 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                             >
                                 <td style={{ fontWeight: '600' }}>{app.COMPANY}</td>
                                 <td style={{ fontFamily: 'monospace', fontSize: '11px' }}>{app.ROLE_ID}</td>
-                                <td style={{ fontSize: '11px' }}>{formatDate(app.DATE, settings?.timezone) || '—'}</td>
+                                <td
+                                    style={{ fontSize: '11px' }}
+                                    title={(() => {
+                                        const lastFmt = formatDate(app.LAST_STATUS_DATE || app.DATE, settings?.timezone);
+                                        const appliedFmt = formatDate(app.APPLIED_DATE || app.DATE, settings?.timezone);
+                                        return appliedFmt && lastFmt && appliedFmt !== lastFmt
+                                            ? `Applied: ${appliedFmt}`
+                                            : undefined;
+                                    })()}
+                                >
+                                    {formatDate(app.LAST_STATUS_DATE || app.DATE, settings?.timezone) || '—'}
+                                </td>
                                 <td style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
                                     <select
                                         className={`status-select-table ${statusBadgeClass(app.STATUS)}`}

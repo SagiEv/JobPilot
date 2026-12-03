@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
-import { statusBadgeClass, formatDate } from '../utils/helpers';
+import { statusBadgeClass, formatDate, compareApplicationsByDate } from '../utils/helpers';
 
 /**
  * Reusable searchable application combobox.
@@ -33,7 +33,7 @@ const ApplicationSearchPicker = ({
 
     const results = useMemo(() => {
         const sorted = showRecentOnFocus
-            ? [...applications].sort((a, b) => new Date(b.DATE || 0) - new Date(a.DATE || 0))
+            ? [...applications].sort(compareApplicationsByDate)
             : applications;
 
         const q = query.trim().toLowerCase();
@@ -218,9 +218,9 @@ const ApplicationSearchPicker = ({
                                             {app.STATUS}
                                         </span>
                                     )}
-                                    {showDate && app.DATE && (
+                                    {showDate && (app.LAST_STATUS_DATE || app.DATE) && (
                                         <span className="dashboard-quick-search__date">
-                                            {formatDate(app.DATE, timezone)}
+                                            {formatDate(app.LAST_STATUS_DATE || app.DATE, timezone)}
                                         </span>
                                     )}
                                 </div>

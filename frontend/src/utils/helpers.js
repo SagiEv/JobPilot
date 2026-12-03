@@ -57,8 +57,9 @@ export const formatDate = (dateStr, timezone) => {
 };
 
 export const getApplicationSortTimestamp = (app) => {
-    if (!app?.DATE) return 0;
-    const raw = String(app.DATE).trim();
+    const rawVal = app?.LAST_STATUS_DATE || app?.DATE;
+    if (!rawVal) return 0;
+    const raw = String(rawVal).trim();
     if (!raw) return 0;
     const normalized = /^\d{4}-\d{2}-\d{2}\s+\d{1,2}:\d{2}/.test(raw)
         ? raw.replace(/\s+/, 'T')

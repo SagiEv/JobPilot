@@ -205,7 +205,7 @@ describe('applications.service - updateApplication', () => {
             { id: 1, event_date: '2026-09-15T00:00:00Z', new_status: 'Applied', new_stage: null }
         ]);
 
-        await applicationService.updateApplication('user123', 1, {
+        const result = await applicationService.updateApplication('user123', 1, {
             status: 'Ignored',
             event_date: '2026-11-29'
         });
@@ -213,6 +213,8 @@ describe('applications.service - updateApplication', () => {
         const updatePayload = applicationRepository.update.mock.calls[0][2];
         expect(updatePayload.status).toBe('Ignored');
         expect(updatePayload.date).toBeUndefined();
+        expect(updatePayload.last_status_date).toBe('2026-09-15T00:00:00Z');
+        expect(result.last_status_date).toBe('2026-09-15T00:00:00Z');
     });
 
     it('should return updated last_activity_date when rejecting on a newer date while keeping applications.date intact', async () => {
@@ -238,8 +240,11 @@ describe('applications.service - updateApplication', () => {
             automatic_rejection: false
         });
 
+        const updatePayload = applicationRepository.update.mock.calls[0][2];
+        expect(updatePayload.last_status_date).toBe('2026-11-18');
         expect(result.status).toBe('Rejected');
         expect(result.date).toBe('2026-11-08');
         expect(result.last_activity_date).toBe('2026-11-18');
+        expect(result.last_status_date).toBe('2026-11-18');
     });
 });

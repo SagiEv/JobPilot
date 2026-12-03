@@ -331,7 +331,7 @@ describe('ApplicationDetailPage', () => {
         expect(JSON.parse(localStorage.getItem('dismissedRejectionReasonPrompts'))).toEqual({ 45: true });
     });
 
-    it('displays LAST_ACTIVITY_DATE in the Last Updated chip instead of stale DATE and shows Applied subtitle when different', () => {
+    it('displays LAST_STATUS_DATE in the Last Updated chip instead of stale DATE or note-only LAST_ACTIVITY_DATE', () => {
         useSettings.mockReturnValue({ settings: { timezone: 'Asia/Jerusalem' } });
         const rejectedApp = {
             ...mockApp,
@@ -340,7 +340,8 @@ describe('ApplicationDetailPage', () => {
             STATUS: 'Rejected',
             DATE: '2026-11-08',
             APPLIED_DATE: '2026-11-01',
-            LAST_ACTIVITY_DATE: '2026-11-18',
+            LAST_STATUS_DATE: '2026-11-18',
+            LAST_ACTIVITY_DATE: '2026-11-25',
             REJECTION_REASON: 'Not moving forward',
             AUTOMATIC_REJECTION: false
         };

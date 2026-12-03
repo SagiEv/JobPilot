@@ -437,10 +437,10 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
                     <div>
                         <div className="adp-stat-lbl">Last Updated</div>
                         <div className="adp-stat-val">
-                            {formatDate(app.LAST_ACTIVITY_DATE || app.DATE, settings?.timezone) || 'N/A'}
+                            {formatDate(app.LAST_STATUS_DATE || app.DATE, settings?.timezone) || 'N/A'}
                         </div>
                         {(() => {
-                            const lastUpdatedFmt = formatDate(app.LAST_ACTIVITY_DATE || app.DATE, settings?.timezone);
+                            const lastUpdatedFmt = formatDate(app.LAST_STATUS_DATE || app.DATE, settings?.timezone);
                             const appliedFmt = formatDate(app.APPLIED_DATE || app.DATE, settings?.timezone);
                             return appliedFmt && lastUpdatedFmt && appliedFmt !== lastUpdatedFmt ? (
                                 <div style={{ fontSize: '10px', color: 'var(--text-muted)', marginTop: '2px' }}>
