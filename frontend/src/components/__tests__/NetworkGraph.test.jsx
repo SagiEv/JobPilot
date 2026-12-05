@@ -30,13 +30,16 @@ describe('NetworkGraph', () => {
         const contactsBtn = screen.getByText('Contacts');
         const companiesBtn = screen.getByText('Companies');
         
-        expect(contactsBtn).toHaveClass('btn-primary');
-        expect(companiesBtn).not.toHaveClass('btn-primary');
+        expect(contactsBtn).toHaveClass('is-active');
+        expect(companiesBtn).not.toHaveClass('is-active');
+        expect(screen.getByLabelText('Zoom in')).toBeInTheDocument();
+        expect(screen.getByLabelText('Zoom out')).toBeInTheDocument();
+        expect(screen.getByLabelText('Fit entire map')).toBeInTheDocument();
         
         // Switch to companies
         fireEvent.click(companiesBtn);
         
-        expect(companiesBtn).toHaveClass('btn-primary');
-        expect(contactsBtn).not.toHaveClass('btn-primary');
+        expect(companiesBtn).toHaveClass('is-active');
+        expect(contactsBtn).not.toHaveClass('is-active');
     });
 });

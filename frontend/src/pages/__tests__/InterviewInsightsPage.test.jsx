@@ -275,4 +275,54 @@ describe('InterviewInsightsPage application linking', () => {
         expect(screen.getByLabelText('Date')).toHaveValue('2026-06-20');
         expect(screen.getByLabelText('Unlink application')).toBeInTheDocument();
     });
+
+    it('opens AI Insights Analysis modal, switches reports, applies RTL direction, and triggers new analysis', () => {
+        const mockGenerateAiReport = vi.fn();
+        useInterviews.mockReturnValue({
+            interviews: mockInterviews,
+            loading: false,
+            addInterview: mockAddInterview,
+            updateInterview: mockUpdateInterview,
+            deleteInterview: mockDeleteInterview,
+            aiReports: [
+                {
+                    id: 2,
+                    created_at: '2026-08-29T11:13:07.000Z',
+                    overall_trends: 'המועמד מפגין אישיות חיובית',
+                    keep_report: ['תקשורת ברורה'],
+                    improve_report: ['להאט קצב תחת לחץ']
+                },
+                {
+                    id: 1,
+                    created_at: '2026-07-01T09:00:00.000Z',
+                    overall_trends: 'Strong technical fundamentals',
+                    keep_report: ['Clean architecture answers'],
+                    improve_report: ['Deepen testing examples']
+                }
+            ],
+            loadingReports: false,
+            generateAiReport: mockGenerateAiReport,
+            isGeneratingReport: false
+        });
+
+        render(<InterviewInsightsPage />);
+
+        fireEvent.click(screen.getByText('AI Insights'));
+        expect(screen.getByText('AI Insights Analysis')).toBeInTheDocument();
+
+        const rtlTrends = screen.getByText('המועמד מפגין אישיות חיובית');
+        expect(rtlTrends).toHaveAttribute('dir', 'rtl');
+        expect(screen.getByText('תקשורת ברורה')).toBeInTheDocument();
+        expect(screen.getByText('להאט קצב תחת לחץ')).toBeInTheDocument();
+
+        // Switch to older report via report tab
+        fireEvent.click(screen.getByRole('tab', { name: /Report #1/i }));
+        const ltrTrends = screen.getByText('Strong technical fundamentals');
+        expect(ltrTrends).toHaveAttribute('dir', 'ltr');
+        expect(screen.getByText('Clean architecture answers')).toBeInTheDocument();
+
+        // Trigger new analysis
+        fireEvent.click(screen.getByText('+ New Analysis'));
+        expect(mockGenerateAiReport).toHaveBeenCalledTimes(1);
+    });
 });

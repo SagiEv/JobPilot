@@ -598,3 +598,253 @@
     max-width: none;
   }
 }
+
+@media (max-width: 768px) {
+  .sp-root {
+    padding: 10px 12px 24px;
+    gap: 10px;
+  }
+
+  .sp-label-ext {
+    display: none;
+  }
+
+  /* ── Compact Command Bar ── */
+  .sp-command-bar {
+    padding: 10px 12px;
+    gap: 9px;
+    flex-direction: column;
+    align-items: stretch;
+    border-radius: 10px;
+  }
+
+  .sp-command-bar__left {
+    gap: 0;
+    width: 100%;
+  }
+
+  .sp-metrics-strip {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 6px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .sp-metric-chip {
+    font-size: 11px;
+    padding: 3px 8px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .sp-command-bar__right {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+    width: 100%;
+    align-items: stretch;
+  }
+
+  .sp-schedule-control {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .sp-schedule-select {
+    width: 100%;
+    height: 36px;
+    padding: 0 10px;
+    font-size: 12.5px;
+  }
+
+  .sp-run-btn {
+    height: 36px;
+    padding: 0 13px;
+    font-size: 12.5px;
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* ── Single-Line Segmented Workspace Tabs ── */
+  .sp-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    padding-bottom: 8px;
+  }
+
+  .sp-tab {
+    justify-content: center;
+    padding: 8px 6px;
+    font-size: 12px;
+    gap: 5px;
+    white-space: nowrap;
+    min-width: 0;
+  }
+
+  .sp-tab-badge {
+    font-size: 10.5px;
+    padding: 1px 6px;
+    flex-shrink: 0;
+  }
+
+  /* ── Queue Card & Condensed 3-Row Toolbar ── */
+  .sp-queue-card {
+    padding: 12px;
+    border-radius: 10px;
+  }
+
+  .sp-queue-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding-bottom: 10px;
+    margin-bottom: 10px;
+  }
+
+  .sp-queue-filters {
+    min-width: 0;
+    width: 100%;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .sp-status-pills {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 0.78fr 0.96fr 1.26fr;
+    gap: 2px;
+  }
+
+  .sp-pill {
+    padding: 6px 4px;
+    font-size: 11.5px;
+    text-align: center;
+    white-space: nowrap;
+  }
+
+  .sp-queue-search {
+    min-width: 0;
+    width: 100%;
+    height: 36px;
+    font-size: 13px;
+  }
+
+  .sp-queue-sort-group {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+    gap: 6px;
+    width: 100%;
+    align-items: stretch;
+  }
+
+  .sp-queue-select {
+    min-width: 0;
+    width: 100%;
+    height: 34px;
+    padding: 0 7px;
+    font-size: 11.5px;
+  }
+
+  .sp-sort-dir-btn {
+    height: 34px;
+    padding: 0 9px;
+    font-size: 11.5px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* ── Bulk Bar & Single-Column Job Cards ── */
+  .sp-bulk-bar {
+    padding: 8px 10px;
+    margin-bottom: 10px;
+    gap: 6px;
+  }
+
+  .sp-select-all {
+    font-size: 11.5px;
+    gap: 6px;
+  }
+
+  .sp-queue-showing {
+    font-size: 11.5px;
+  }
+
+  .sp-bulk-actions {
+    width: 100%;
+    gap: 6px;
+  }
+
+  .sp-jobs-grid {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .sp-job-card {
+    padding: 12px 13px;
+    gap: 8px;
+    border-radius: 10px;
+  }
+
+  .sp-job-card__title {
+    font-size: 13.5px;
+    line-height: 1.35;
+  }
+
+  .sp-job-card__footer {
+    padding-top: 8px;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .sp-job-card__actions {
+    gap: 5px;
+    margin-left: auto;
+  }
+
+  .sp-job-card__actions .btn-sm {
+    padding: 4px 8px;
+    font-size: 11px;
+  }
+
+  /* ── Sources & Keywords Tab Mobile Polish ── */
+  .sp-config-layout {
+    gap: 12px;
+  }
+
+  .sp-keywords-grid,
+  .sp-secondary-grid {
+    gap: 12px;
+  }
+
+  .sp-config-card {
+    padding: 12px 13px;
+    border-radius: 10px;
+  }
+
+  .site-item-editing {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .site-edit-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 6px;
+  }
+
+  .sp-network-suggestions__item {
+    padding: 8px 10px;
+    gap: 8px;
+  }
+
+  .sp-run-history__item {
+    padding: 8px 10px;
+    font-size: 11.5px;
+  }
+}

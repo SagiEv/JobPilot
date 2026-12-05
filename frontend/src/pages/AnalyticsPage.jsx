@@ -30,8 +30,8 @@ const RingMeter = ({ pct, color, size = 80, stroke = 7 }) => {
 };
 
 /* ── KPI stat card ────────────────────────────────────────────────────────── */
-const KpiCard = ({ icon, label, value, sub, accent }) => (
-    <div className="an-kpi-card" style={{ '--kpi-accent': accent }}>
+const KpiCard = ({ icon, label, value, sub, accent, className = '' }) => (
+    <div className={`an-kpi-card${className ? ` ${className}` : ''}`} style={{ '--kpi-accent': accent }}>
         <div className="an-kpi-icon">{icon}</div>
         <div className="an-kpi-body">
             <div className="an-kpi-value">{value}</div>
@@ -209,7 +209,7 @@ const AnalyticsPage = () => {
             </div>
 
             {/* ── KPI hero row ───────────────────────────────────────── */}
-            <div className="an-kpi-row">
+            <div className="an-kpi-row an-kpi-row--hero">
                 <KpiCard
                     icon={<IconSend />}
                     label="Total Applications"
@@ -240,7 +240,7 @@ const AnalyticsPage = () => {
                 />
             </div>
             
-            <div className="an-kpi-row" style={{ marginTop: '20px', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))' }}>
+            <div className="an-kpi-row an-kpi-row--secondary">
                 <KpiCard
                     icon={<span style={{ fontSize: '18px' }}>⏱️</span>}
                     label="Time to 1st Interview"
@@ -256,6 +256,7 @@ const AnalyticsPage = () => {
                     accent="#8b5cf6"
                 />
                 <KpiCard
+                    className="an-kpi-card--span-mobile"
                     icon={<span style={{ fontSize: '18px' }}>⏳</span>}
                     label="Longest Interview Cycle"
                     value={metrics?.longestInterviewCycle?.days > 0 ? `${metrics.longestInterviewCycle.days} days` : 'N/A'}
@@ -577,7 +578,7 @@ const AnalyticsPage = () => {
             </div>
 
             {/* ── Monthly bar chart ─────────────────────────────────── */}
-            <div className="an-chart-header" style={{ margin: '24px 22px 10px' }}>
+            <div className="an-chart-header">
                 <h3 className="subsection-title" style={{ margin: 0 }}>Monthly Volume</h3>
                 <div className="an-chart-legend">
                     <span className="an-legend-item">
@@ -674,8 +675,9 @@ const AnalyticsPage = () => {
             {an.fitStats.hasFitData && (
                 <>
                     <h3 className="subsection-title">Job Fit Insights</h3>
-                    <div className="an-kpi-row" style={{ marginTop: '20px', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))' }}>
+                    <div className="an-kpi-row an-kpi-row--secondary">
                         <KpiCard
+                            className="an-kpi-card--span-mobile"
                             icon={<span style={{ fontSize: '18px' }}>🎯</span>}
                             label="Avg. Fit Score"
                             value={`${an.fitStats.avgFitScore}%`}
@@ -727,9 +729,9 @@ const AnalyticsPage = () => {
             {/* ── Referral Impact ────────────────────────────────────── */}
             {applications.length > 0 && (
                 <div className="an-referral-section">
-                    <h3 className="subsection-title" style={{ marginTop: '28px', marginBottom: '16px' }}>Referral Impact</h3>
+                    <h3 className="subsection-title an-referral-title">Referral Impact</h3>
 
-                    <div className="an-kpi-row" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))' }}>
+                    <div className="an-kpi-row an-kpi-row--secondary an-kpi-row--referral">
                         <KpiCard
                             icon={<span style={{ fontSize: '18px' }}>👥</span>}
                             label="Referred Interview Share"
@@ -738,6 +740,7 @@ const AnalyticsPage = () => {
                             accent="#8b5cf6"
                         />
                         <KpiCard
+                            className="an-kpi-card--span-mobile an-kpi-card--order-last-mobile"
                             icon={<span style={{ fontSize: '18px' }}>🚀</span>}
                             label="Interview Rate (Ref vs Direct)"
                             value={`${referralMetrics.refInterviewRate}% vs ${referralMetrics.directInterviewRate}%`}
