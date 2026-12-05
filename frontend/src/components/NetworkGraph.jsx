@@ -6,13 +6,26 @@ const NetworkGraph = ({ contacts, onContactClick }) => {
     const { addToast } = useToast();
     const svgRef = useRef();
     const wrapperRef = useRef();
+    const zoomBehaviorRef = useRef(null);
+    const fitTransformRef = useRef(null);
     const [viewMode, setViewMode] = useState('contacts');
+
+    const handleZoomBy = (factor) => {
+        if (!svgRef.current || !zoomBehaviorRef.current) return;
+        d3.select(svgRef.current).transition().duration(200).call(zoomBehaviorRef.current.scaleBy, factor);
+    };
+
+    const handleResetZoom = () => {
+        if (!svgRef.current || !zoomBehaviorRef.current || !fitTransformRef.current) return;
+        d3.select(svgRef.current).transition().duration(250).call(zoomBehaviorRef.current.transform, fitTransformRef.current);
+    };
 
     useEffect(() => {
         if (!contacts || contacts.length === 0) return;
 
         const width = wrapperRef.current.clientWidth || 800;
         const height = wrapperRef.current.clientHeight || 600;
+        const isMobile = width <= 640;
 
         d3.select(svgRef.current).selectAll('*').remove();
 
@@ -119,28 +132,17 @@ const NetworkGraph = ({ contacts, onContactClick }) => {
         const svg = d3.select(svgRef.current)
             .attr("width", width)
             .attr("height", height)
-            .style("background", "var(--bg-elevated, #ffffff)")
-            .style("border-radius", "16px")
-            .style("box-shadow", "0 8px 24px rgba(0,0,0,0.06)")
-            .style("border", "1px solid var(--border, #eaeaea)")
-            .style("overflow", "hidden");
-
-        const zoom = d3.zoom()
-            .scaleExtent([0.1, 4])
-            .extent([[0, 0], [width, height]])
-            .on("zoom", (event) => {
-                g.attr("transform", event.transform);
-            });
-
-        svg.call(zoom);
+            .style("background", "var(--bg, #ffffff)")
+            .style("overflow", "hidden")
+            .style("touch-action", "none");
 
         const g = svg.append("g");
 
         const simulation = d3.forceSimulation(nodes)
-            .force("link", d3.forceLink(links).id(d => d.id).distance(viewMode === 'companies' ? 120 : 80))
-            .force("charge", d3.forceManyBody().strength(-250))
+            .force("link", d3.forceLink(links).id(d => d.id).distance(viewMode === 'companies' ? 125 : 90))
+            .force("charge", d3.forceManyBody().strength(-270))
             .force("center", d3.forceCenter(width / 2, height / 2))
-            .force("collide", d3.forceCollide().radius(d => d.radius + 15));
+            .force("collide", d3.forceCollide().radius(d => d.radius + (isMobile ? 22 : 16)));
 
         // Fast-forward simulation to pre-calculate layout
         simulation.stop();
@@ -157,18 +159,22 @@ const NetworkGraph = ({ contacts, onContactClick }) => {
         const midX = minX + graphWidth / 2;
         const midY = minY + graphHeight / 2;
 
-        // Auto-scale to fit within screen with padding
-        const padding = 80;
-        const scale = Math.max(0.05, Math.min(1.5, Math.min(
-            (width - padding) / (graphWidth || 1), 
+        // Auto-scale to fit within screen with padding, keeping mobile readable on load
+        const padding = isMobile ? 32 : 80;
+        const fitScale = Math.max(0.1, Math.min(1.5, Math.min(
+            (width - padding) / (graphWidth || 1),
             (height - padding) / (graphHeight || 1)
         )));
+        const initialScale = isMobile ? Math.max(fitScale, 0.58) : fitScale;
 
-        // Apply the calculated zoom to the SVG
-        svg.call(zoom.transform, d3.zoomIdentity.translate(width / 2 - midX * scale, height / 2 - midY * scale).scale(scale));
-        
-        // Restart with low alpha to allow drag interactions and organic settling
-        simulation.alpha(0.15).restart();
+        const fitTransform = d3.zoomIdentity
+            .translate(width / 2 - midX * fitScale, height / 2 - midY * fitScale)
+            .scale(fitScale);
+        const initialTransform = d3.zoomIdentity
+            .translate(width / 2 - midX * initialScale, height / 2 - midY * initialScale)
+            .scale(initialScale);
+
+        fitTransformRef.current = fitTransform;
 
         // Create gradient definitions
         const defs = svg.append("defs");
@@ -242,16 +248,41 @@ const NetworkGraph = ({ contacts, onContactClick }) => {
             .attr("fill", d => getGradient(d.group))
             .style("filter", "drop-shadow(0px 4px 6px rgba(0,0,0,0.1))");
 
-        node.append("text")
+        const labels = node.append("text")
             .text(d => d.name || d.id)
             .attr("x", 0)
-            .attr("y", d => d.radius + 18)
             .attr("text-anchor", "middle")
-            .style("fill", "var(--t1, #333)")
-            .style("font-size", "13px")
-            .style("font-weight", "500")
+            .style("fill", "var(--t1, #111318)")
+            .style("font-weight", d => (d.group === 'me' || d.group === 'Company') ? "700" : "600")
             .style("pointer-events", "none")
-            .attr("stroke", "none");
+            .style("paint-order", "stroke")
+            .style("stroke", "rgba(255, 255, 255, 0.94)")
+            .style("stroke-linejoin", "round");
+
+        const updateLabelSizing = (k) => {
+            const targetScreenPx = isMobile ? 14 : 13;
+            const fontPx = Math.max(13, Math.min(isMobile ? 30 : 22, targetScreenPx / Math.max(k, 0.35)));
+            labels
+                .style("font-size", `${fontPx.toFixed(1)}px`)
+                .style("stroke-width", `${Math.max(3, fontPx * 0.24).toFixed(1)}px`)
+                .attr("y", d => d.radius + fontPx * 1.15);
+        };
+
+        const zoom = d3.zoom()
+            .scaleExtent([0.15, 4])
+            .extent([[0, 0], [width, height]])
+            .on("zoom", (event) => {
+                g.attr("transform", event.transform);
+                updateLabelSizing(event.transform.k);
+            });
+
+        zoomBehaviorRef.current = zoom;
+        svg.call(zoom);
+        svg.call(zoom.transform, initialTransform);
+        updateLabelSizing(initialScale);
+
+        // Restart with low alpha to allow drag interactions and organic settling
+        simulation.alpha(0.15).restart();
 
         simulation.on("tick", () => {
             link
@@ -288,22 +319,27 @@ const NetworkGraph = ({ contacts, onContactClick }) => {
     }, [contacts, viewMode, addToast, onContactClick]);
 
     return (
-        <div ref={wrapperRef} style={{ width: '100%', height: '600px', position: 'relative', marginTop: '20px' }}>
-            <div style={{ position: 'absolute', top: '15px', right: '15px', zIndex: 10, display: 'flex', gap: '10px', background: 'var(--bg-elevated, #ffffff)', padding: '5px', borderRadius: '8px', boxShadow: '0 4px 12px rgba(0,0,0,0.1)', border: '1px solid var(--border, #eaeaea)' }}>
-                <button 
-                    className={`btn btn-sm ${viewMode === 'contacts' ? 'btn-primary' : ''}`} 
+        <div ref={wrapperRef} className="net-map-card">
+            <div className="net-map-switcher" role="group" aria-label="Map grouping mode">
+                <button
+                    type="button"
+                    className={`net-view-btn${viewMode === 'contacts' ? ' is-active' : ''}`}
                     onClick={() => setViewMode('contacts')}
-                    style={{ margin: 0, padding: '4px 12px' }}
                 >
                     Contacts
                 </button>
-                <button 
-                    className={`btn btn-sm ${viewMode === 'companies' ? 'btn-primary' : ''}`} 
+                <button
+                    type="button"
+                    className={`net-view-btn${viewMode === 'companies' ? ' is-active' : ''}`}
                     onClick={() => setViewMode('companies')}
-                    style={{ margin: 0, padding: '4px 12px' }}
                 >
                     Companies
                 </button>
+            </div>
+            <div className="net-map-zoom-controls" role="group" aria-label="Map zoom controls">
+                <button type="button" className="net-map-zoom-btn" onClick={() => handleZoomBy(1.3)} aria-label="Zoom in" title="Zoom in">+</button>
+                <button type="button" className="net-map-zoom-btn" onClick={() => handleZoomBy(0.75)} aria-label="Zoom out" title="Zoom out">−</button>
+                <button type="button" className="net-map-zoom-btn net-map-zoom-btn--fit" onClick={handleResetZoom} aria-label="Fit entire map" title="Fit entire map">Fit</button>
             </div>
             <svg ref={svgRef} style={{ width: '100%', height: '100%' }}></svg>
         </div>

@@ -165,7 +165,7 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
     return (
         <div className="section">
             {/* Interactive Stats Bar with Selection Indicators */}
-            <div className="stats-bar">
+            <div className="stats-bar apps-stats-bar">
                 <div
                     className={`stat-card ${filterType === 'active' ? 'selected-stat' : ''}`}
                     onClick={() => setFilterType('active')}
@@ -197,12 +197,12 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                     onClick={() => setFilterType('all')}
                 >
                     <div className="stat-num">{stats.total}</div>
-                    <div className="stat-lbl">Total Tracking</div>
+                    <div className="stat-lbl">Total<span className="desktop-only-inline"> Tracking</span></div>
                 </div>
             </div>
 
             {/* Toolbar: Search + Sort Logic */}
-            <div className="toolbar">
+            <div className="toolbar apps-toolbar">
                 <input
                     type="text"
                     placeholder="Search company or role..."
@@ -243,7 +243,7 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
             {status && <div className="status-msg" style={{ marginBottom: '20px' }}>{status}</div>}
 
             {/* Table with Inline Update and Details Link */}
-            <div className="tbl-wrap">
+            <div className="tbl-wrap apps-tbl-wrap">
                 <table>
                     <thead>
                         <tr>

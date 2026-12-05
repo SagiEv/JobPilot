@@ -1,6 +1,6 @@
 import { useToast } from '../components/ToastProvider';
 import { useConfirm } from '../components/ConfirmProvider';
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { useInterviews } from '../hooks/useInterviews';
 import { useApplications } from '../hooks/useApplications';
 import { useSettings } from '../hooks/useSettings';
@@ -54,6 +54,145 @@ const DecisionBadge = ({ decision }) => {
             <span aria-hidden="true">{icon}</span>
             {formatDecisionLabel(decision)}
         </span>
+    );
+};
+
+const RoundsTabBar = ({ company, rounds, activeRoundId, isAllRoundsView, timezone, onSelectRound, onSelectAll }) => {
+    const scrollRef = useRef(null);
+    const activeTabRef = useRef(null);
+    const [scrollState, setScrollState] = useState({ canLeft: false, canRight: false });
+
+    const updateScrollState = useCallback(() => {
+        const el = scrollRef.current;
+        if (!el) return;
+        const canLeft = el.scrollLeft > 4;
+        const canRight = el.scrollLeft + el.clientWidth < el.scrollWidth - 4;
+        setScrollState(prev => (prev.canLeft === canLeft && prev.canRight === canRight ? prev : { canLeft, canRight }));
+    }, []);
+
+    useEffect(() => {
+        const el = scrollRef.current;
+        if (!el) return;
+        const rafId = typeof window !== 'undefined' && window.requestAnimationFrame
+            ? window.requestAnimationFrame(updateScrollState)
+            : null;
+        let ro = null;
+        if (typeof window !== 'undefined' && typeof window.ResizeObserver !== 'undefined') {
+            ro = new window.ResizeObserver(updateScrollState);
+            ro.observe(el);
+        }
+        window.addEventListener('resize', updateScrollState);
+        return () => {
+            if (rafId != null) window.cancelAnimationFrame(rafId);
+            if (ro) ro.disconnect();
+            window.removeEventListener('resize', updateScrollState);
+        };
+    }, [rounds.length, updateScrollState]);
+
+    useEffect(() => {
+        const container = scrollRef.current;
+        const activeBtn = activeTabRef.current;
+        if (!container || !activeBtn || isAllRoundsView) return;
+        const targetLeft = Math.max(0, activeBtn.offsetLeft - (container.clientWidth - activeBtn.offsetWidth) / 2);
+        if (typeof container.scrollTo === 'function') {
+            container.scrollTo({ left: targetLeft, behavior: 'smooth' });
+        } else {
+            container.scrollLeft = targetLeft;
+        }
+        const rafId = typeof window !== 'undefined' && window.requestAnimationFrame
+            ? window.requestAnimationFrame(updateScrollState)
+            : null;
+        return () => {
+            if (rafId != null) window.cancelAnimationFrame(rafId);
+        };
+    }, [activeRoundId, isAllRoundsView, rounds.length, updateScrollState]);
+
+    const scrollByDelta = (delta) => {
+        const el = scrollRef.current;
+        if (!el) return;
+        if (typeof el.scrollBy === 'function') {
+            el.scrollBy({ left: delta, behavior: 'smooth' });
+        } else {
+            el.scrollLeft += delta;
+        }
+    };
+
+    return (
+        <div className="insight-rounds-bar" role="tablist" aria-label={`${company} interview rounds`}>
+            {scrollState.canLeft && (
+                <button
+                    type="button"
+                    className="insight-rounds-nav insight-rounds-nav--left"
+                    onClick={() => scrollByDelta(-240)}
+                    aria-label="Scroll rounds left"
+                    title="Scroll left"
+                >
+                    ‹
+                </button>
+            )}
+
+            <div
+                className={`insight-rounds-scroll-wrap${scrollState.canLeft ? ' is-fade-left' : ''}${scrollState.canRight ? ' is-fade-right' : ''}`}
+            >
+                <div
+                    ref={scrollRef}
+                    className="insight-rounds-scroll"
+                    onScroll={updateScrollState}
+                >
+                    {rounds.map((round, idx) => {
+                        const isSelected = !isAllRoundsView && Number(activeRoundId) === Number(round.id);
+                        const decState = round.decision === 'passed' || round.decision === 'failed' ? round.decision : 'pending';
+                        const dotIcon = decState === 'passed' ? '✓' : decState === 'failed' ? '✕' : '•';
+                        const label = round.stage || `Round ${idx + 1}`;
+                        return (
+                            <button
+                                key={round.id}
+                                ref={isSelected ? activeTabRef : null}
+                                type="button"
+                                role="tab"
+                                aria-selected={isSelected}
+                                className={`insight-round-tab${isSelected ? ' insight-round-tab--active' : ''}`}
+                                onClick={() => onSelectRound(round.id)}
+                            >
+                                <span className={`insight-round-tab__dot insight-round-tab__dot--${decState}`} aria-hidden="true">
+                                    {dotIcon}
+                                </span>
+                                <span>{label}</span>
+                                {round.date && (
+                                    <span className="insight-round-tab__date">
+                                        {formatDate(round.date, timezone) || new Date(round.date).toLocaleDateString()}
+                                    </span>
+                                )}
+                            </button>
+                        );
+                    })}
+                </div>
+            </div>
+
+            {scrollState.canRight && (
+                <button
+                    type="button"
+                    className="insight-rounds-nav insight-rounds-nav--right"
+                    onClick={() => scrollByDelta(240)}
+                    aria-label="Scroll rounds right"
+                    title="Scroll right"
+                >
+                    ›
+                </button>
+            )}
+
+            <div className="insight-rounds-all-wrap">
+                <button
+                    type="button"
+                    role="tab"
+                    aria-selected={isAllRoundsView}
+                    className={`insight-round-tab insight-round-tab--all${isAllRoundsView ? ' insight-round-tab--active' : ''}`}
+                    onClick={onSelectAll}
+                >
+                    All Rounds
+                </button>
+            </div>
+        </div>
     );
 };
 
@@ -474,48 +613,104 @@ const InterviewInsightsPage = ({
 
     return (
         <div className="section" id="sec-interview-insights">
-            <div className="page-header">
+            <div className="page-header insights-header">
                 <div className="page-header__left desktop-only">
                     <h2 className="section-title">Interview Insights</h2>
                 </div>
-                <div className="page-header__actions" style={{ marginLeft: 'auto' }}>
-                    <button className="btn btn-secondary" onClick={() => setShowAiModal(true)} title="AI Analysis" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <div className="page-header__actions insights-actions">
+                    <button
+                        type="button"
+                        className="btn btn-secondary insights-action-btn"
+                        onClick={() => setShowAiModal(true)}
+                        title="AI Analysis"
+                    >
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                             <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83" />
                         </svg>
-                        AI Insights
+                        <span>AI Insights</span>
                     </button>
-                    <button className="btn btn-secondary" onClick={startFlashcards}>
+                    <button type="button" className="btn btn-secondary insights-action-btn" onClick={startFlashcards}>
                         Flashcards
                     </button>
-                    <button className="btn btn-primary" onClick={() => {
-                        setFormData(EMPTY_FORM);
-                        setEditingId(null);
-                        setShowModal(true);
-                    }}>
+                    <button
+                        type="button"
+                        className="btn btn-primary insights-action-btn insights-action-btn--primary"
+                        onClick={() => {
+                            setFormData(EMPTY_FORM);
+                            setEditingId(null);
+                            setShowModal(true);
+                        }}
+                    >
                         + Add Insights
                     </button>
                 </div>
             </div>
 
-            <div className="toolbar">
-                <div className="btn-group">
-                    <button className={`btn ${viewMode === 'all' ? 'active-filter' : ''}`} onClick={() => setViewMode('all')}>All Details</button>
-                    <button className={`btn ${viewMode === 'keep' ? 'active-filter' : ''}`} onClick={() => setViewMode('keep')}>Keep Only</button>
-                    <button className={`btn ${viewMode === 'improve' ? 'active-filter' : ''}`} onClick={() => setViewMode('improve')}>Improve Only</button>
+            <div className="insights-toolbar">
+                <div className="insights-segmented insights-segmented--view" role="group" aria-label="Filter detail view">
+                    <button
+                        type="button"
+                        className={`insights-seg-btn${viewMode === 'all' ? ' is-active' : ''}`}
+                        onClick={() => setViewMode('all')}
+                    >
+                        All<span className="insights-label-ext"> Details</span>
+                    </button>
+                    <button
+                        type="button"
+                        className={`insights-seg-btn${viewMode === 'keep' ? ' is-active' : ''}`}
+                        onClick={() => setViewMode('keep')}
+                    >
+                        Keep<span className="insights-label-ext"> Only</span>
+                    </button>
+                    <button
+                        type="button"
+                        className={`insights-seg-btn${viewMode === 'improve' ? ' is-active' : ''}`}
+                        onClick={() => setViewMode('improve')}
+                    >
+                        Improve<span className="insights-label-ext"> Only</span>
+                    </button>
                 </div>
 
-                <div className="btn-group" role="group" aria-label="Filter by decision">
-                    <button className={`btn ${decisionFilter === 'all' ? 'active-filter' : ''}`} onClick={() => setDecisionFilter('all')}>All Outcomes</button>
-                    <button className={`btn ${decisionFilter === 'passed' ? 'active-filter' : ''}`} onClick={() => setDecisionFilter('passed')}>Passed</button>
-                    <button className={`btn ${decisionFilter === 'failed' ? 'active-filter' : ''}`} onClick={() => setDecisionFilter('failed')}>Failed</button>
-                    <button className={`btn ${decisionFilter === 'pending' ? 'active-filter' : ''}`} onClick={() => setDecisionFilter('pending')}>Pending</button>
+                <div className="insights-segmented insights-segmented--outcome" role="group" aria-label="Filter by decision">
+                    <button
+                        type="button"
+                        className={`insights-seg-btn${decisionFilter === 'all' ? ' is-active' : ''}`}
+                        onClick={() => setDecisionFilter('all')}
+                    >
+                        All<span className="insights-label-ext"> Outcomes</span>
+                    </button>
+                    <button
+                        type="button"
+                        className={`insights-seg-btn${decisionFilter === 'passed' ? ' is-active' : ''}`}
+                        onClick={() => setDecisionFilter('passed')}
+                    >
+                        Passed
+                    </button>
+                    <button
+                        type="button"
+                        className={`insights-seg-btn${decisionFilter === 'failed' ? ' is-active' : ''}`}
+                        onClick={() => setDecisionFilter('failed')}
+                    >
+                        Failed
+                    </button>
+                    <button
+                        type="button"
+                        className={`insights-seg-btn${decisionFilter === 'pending' ? ' is-active' : ''}`}
+                        onClick={() => setDecisionFilter('pending')}
+                    >
+                        Pending
+                    </button>
                 </div>
 
-                <div className="btn-group">
-                    <button className={`btn ${sortOrder === 'desc' ? 'active-filter' : ''}`} onClick={() => setSortOrder('desc')}>Newest First</button>
-                    <button className={`btn ${sortOrder === 'asc' ? 'active-filter' : ''}`} onClick={() => setSortOrder('asc')}>Oldest First</button>
-                </div>
+                <button
+                    type="button"
+                    className="insights-sort-btn"
+                    onClick={() => setSortOrder(prev => prev === 'desc' ? 'asc' : 'desc')}
+                    aria-label={sortOrder === 'desc' ? 'Sorted newest first, switch to oldest first' : 'Sorted oldest first, switch to newest first'}
+                    title={sortOrder === 'desc' ? 'Showing Newest First' : 'Showing Oldest First'}
+                >
+                    {sortOrder === 'desc' ? '↓ Newest' : '↑ Oldest'}
+                </button>
             </div>
 
             {/* Insight Entries List (Grouped by Application when linked) */}
@@ -624,43 +819,15 @@ const InterviewInsightsPage = ({
 
                             {isMultiRound ? (
                                 <>
-                                    <div className="insight-rounds-bar" role="tablist" aria-label={`${group.company} interview rounds`}>
-                                        {group.rounds.map((round, idx) => {
-                                            const isSelected = !isAllRoundsView && Number(activeRound.id) === Number(round.id);
-                                            const decState = round.decision === 'passed' || round.decision === 'failed' ? round.decision : 'pending';
-                                            const dotIcon = decState === 'passed' ? '✓' : decState === 'failed' ? '✕' : '•';
-                                            const label = round.stage || `Round ${idx + 1}`;
-                                            return (
-                                                <button
-                                                    key={round.id}
-                                                    type="button"
-                                                    role="tab"
-                                                    aria-selected={isSelected}
-                                                    className={`insight-round-tab${isSelected ? ' insight-round-tab--active' : ''}`}
-                                                    onClick={() => setActiveRoundByGroup(prev => ({ ...prev, [group.key]: round.id }))}
-                                                >
-                                                    <span className={`insight-round-tab__dot insight-round-tab__dot--${decState}`} aria-hidden="true">
-                                                        {dotIcon}
-                                                    </span>
-                                                    <span>{label}</span>
-                                                    {round.date && (
-                                                        <span className="insight-round-tab__date">
-                                                            {formatDate(round.date, settings?.timezone) || new Date(round.date).toLocaleDateString()}
-                                                        </span>
-                                                    )}
-                                                </button>
-                                            );
-                                        })}
-                                        <button
-                                            type="button"
-                                            role="tab"
-                                            aria-selected={isAllRoundsView}
-                                            className={`insight-round-tab insight-round-tab--all${isAllRoundsView ? ' insight-round-tab--active' : ''}`}
-                                            onClick={() => setActiveRoundByGroup(prev => ({ ...prev, [group.key]: 'all' }))}
-                                        >
-                                            All Rounds
-                                        </button>
-                                    </div>
+                                    <RoundsTabBar
+                                        company={group.company}
+                                        rounds={group.rounds}
+                                        activeRoundId={activeRound.id}
+                                        isAllRoundsView={isAllRoundsView}
+                                        timezone={settings?.timezone}
+                                        onSelectRound={(roundId) => setActiveRoundByGroup(prev => ({ ...prev, [group.key]: roundId }))}
+                                        onSelectAll={() => setActiveRoundByGroup(prev => ({ ...prev, [group.key]: 'all' }))}
+                                    />
 
                                     {isAllRoundsView ? (
                                         <div className="insight-rounds-stack">
@@ -910,99 +1077,139 @@ const InterviewInsightsPage = ({
             )}
 
             {/* AI Reports Modal */}
-            {showAiModal && (
-                <div className="modal-overlay" onClick={() => setShowAiModal(false)}>
-                    <div className="modal" onClick={(e) => e.stopPropagation()} style={{ width: '900px', maxWidth: '95vw', height: '80vh', display: 'flex', flexDirection: 'column' }}>
-                        <div className="modal-header">
-                            <h2 style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: 'var(--primary-color)' }}>
-                                    <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83" />
-                                </svg>
-                                AI Insights Analysis
-                            </h2>
-                            <ProviderBadge feature="interviewInsights" />
-                            <div style={{ display: 'flex', gap: '10px' }}>
-                                <button className="btn btn-primary" onClick={() => generateAiReport()} disabled={isGeneratingReport} style={{ padding: '6px 12px', fontSize: '13px' }}>
-                                    {isGeneratingReport ? 'Analyzing...' : '+ New Analysis'}
+            {showAiModal && (() => {
+                const selectedReport = aiReports[selectedAiReportIndex];
+                const trendsText = selectedReport?.overall_trends || 'No trends available.';
+                const trendsDir = getTextDirection(trendsText);
+                return (
+                    <div className="modal-overlay ai-modal-overlay" onClick={() => setShowAiModal(false)}>
+                        <div className="modal ai-modal" onClick={(e) => e.stopPropagation()}>
+                            <div className="modal-header ai-modal__header">
+                                <h2 className="ai-modal__title">
+                                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="ai-modal__title-icon" aria-hidden="true">
+                                        <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83" />
+                                    </svg>
+                                    <span>AI Insights Analysis</span>
+                                </h2>
+                                <div className="ai-modal__controls">
+                                    <ProviderBadge feature="interviewInsights" />
+                                    <button
+                                        type="button"
+                                        className="btn btn-primary ai-modal__new-btn"
+                                        onClick={() => generateAiReport()}
+                                        disabled={isGeneratingReport}
+                                    >
+                                        {isGeneratingReport ? 'Analyzing...' : '+ New Analysis'}
+                                    </button>
+                                </div>
+                                <button
+                                    type="button"
+                                    className="modal-close ai-modal__close"
+                                    aria-label="Close AI Insights"
+                                    onClick={() => setShowAiModal(false)}
+                                >
+                                    ✕
                                 </button>
-                                <button className="modal-close" onClick={() => setShowAiModal(false)}>✕</button>
+                            </div>
+
+                            <div className="modal-body ai-modal__body">
+                                {loadingReports ? (
+                                    <div className="ai-modal__state">
+                                        Loading reports...
+                                    </div>
+                                ) : aiReports.length === 0 ? (
+                                    <div className="ai-modal__state ai-modal__state--empty">
+                                        <p>No AI reports generated yet.</p>
+                                        <p>Click &ldquo;+ New Analysis&rdquo; to generate one based on your interview insights.</p>
+                                    </div>
+                                ) : (
+                                    <>
+                                        {/* Report List (Left Sidebar on Desktop, Horizontal Pill Strip on Mobile) */}
+                                        <div className="ai-modal__sidebar" role="tablist" aria-label="AI insight reports">
+                                            {aiReports.map((report, idx) => {
+                                                const isActive = selectedAiReportIndex === idx;
+                                                return (
+                                                    <button
+                                                        type="button"
+                                                        role="tab"
+                                                        aria-selected={isActive}
+                                                        key={report.id}
+                                                        onClick={() => setSelectedAiReportIndex(idx)}
+                                                        className={`ai-modal__report-item${isActive ? ' ai-modal__report-item--active' : ''}`}
+                                                    >
+                                                        <span className="ai-modal__report-title">Report #{aiReports.length - idx}</span>
+                                                        <span className="ai-modal__report-date">
+                                                            {new Date(report.created_at).toLocaleString()}
+                                                        </span>
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+
+                                        {/* Main Content: Selected Report */}
+                                        <div className="ai-modal__content">
+                                            {selectedReport && (
+                                                <div className="ai-modal__report-body">
+                                                    <div className="ai-modal__trends-section">
+                                                        <h3 className="ai-modal__section-heading">Overall Trends</h3>
+                                                        <div
+                                                            className="ai-modal__trends-card"
+                                                            dir={trendsDir}
+                                                            style={{ textAlign: trendsDir === 'rtl' ? 'right' : 'left' }}
+                                                        >
+                                                            {trendsText}
+                                                        </div>
+                                                    </div>
+
+                                                    <div className="ai-modal__columns">
+                                                        <div className="insight-section keep ai-modal__column">
+                                                            <h4 className="ai-modal__col-heading ai-modal__col-heading--keep">Keep Doing</h4>
+                                                            <div className="insight-points-list">
+                                                                {(selectedReport.keep_report || []).map((pt, i) => {
+                                                                    const ptDir = getTextDirection(pt);
+                                                                    return (
+                                                                        <div
+                                                                            key={i}
+                                                                            dir={ptDir}
+                                                                            className="insight-point insight-point--keep"
+                                                                            style={{ textAlign: ptDir === 'rtl' ? 'right' : 'left' }}
+                                                                        >
+                                                                            {pt}
+                                                                        </div>
+                                                                    );
+                                                                })}
+                                                            </div>
+                                                        </div>
+
+                                                        <div className="insight-section improve ai-modal__column">
+                                                            <h4 className="ai-modal__col-heading ai-modal__col-heading--improve">To Improve</h4>
+                                                            <div className="insight-points-list">
+                                                                {(selectedReport.improve_report || []).map((pt, i) => {
+                                                                    const ptDir = getTextDirection(pt);
+                                                                    return (
+                                                                        <div
+                                                                            key={i}
+                                                                            dir={ptDir}
+                                                                            className="insight-point insight-point--improve"
+                                                                            style={{ textAlign: ptDir === 'rtl' ? 'right' : 'left' }}
+                                                                        >
+                                                                            {pt}
+                                                                        </div>
+                                                                    );
+                                                                })}
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            )}
+                                        </div>
+                                    </>
+                                )}
                             </div>
                         </div>
-
-                        <div className="modal-body" style={{ flex: 1, display: 'flex', padding: 0, overflow: 'hidden' }}>
-                            {loadingReports ? (
-                                <div style={{ flex: 1, display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
-                                    Loading reports...
-                                </div>
-                            ) : aiReports.length === 0 ? (
-                                <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', color: 'var(--text-muted)' }}>
-                                    <p>No AI reports generated yet.</p>
-                                    <p>Click "+ New Analysis" to generate one based on your interview insights.</p>
-                                </div>
-                            ) : (
-                                <>
-                                    {/* Sidebar: List of Reports */}
-                                    <div style={{ width: '250px', borderRight: '1px solid var(--border-color)', overflowY: 'auto', background: 'var(--bg-secondary)' }}>
-                                        {aiReports.map((report, idx) => (
-                                            <div
-                                                key={report.id}
-                                                onClick={() => setSelectedAiReportIndex(idx)}
-                                                style={{
-                                                    padding: '15px',
-                                                    borderBottom: '1px solid var(--border-color)',
-                                                    cursor: 'pointer',
-                                                    background: selectedAiReportIndex === idx ? 'var(--bg-card)' : 'transparent',
-                                                    borderLeft: selectedAiReportIndex === idx ? '4px solid var(--primary-color)' : '4px solid transparent',
-                                                    transition: 'all 0.2s'
-                                                }}
-                                            >
-                                                <div style={{ fontWeight: '500', color: 'var(--text-color)' }}>Report #{aiReports.length - idx}</div>
-                                                <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '4px' }}>
-                                                    {new Date(report.created_at).toLocaleString()}
-                                                </div>
-                                            </div>
-                                        ))}
-                                    </div>
-
-                                    {/* Main Content: Selected Report */}
-                                    <div style={{ flex: 1, overflowY: 'auto', padding: '24px', background: 'var(--bg-card)' }}>
-                                        {aiReports[selectedAiReportIndex] && (
-                                            <div>
-                                                <div style={{ marginBottom: '30px' }}>
-                                                    <h3 style={{ color: 'var(--text-color)', marginBottom: '10px', borderBottom: '1px solid var(--border-color)', paddingBottom: '8px' }}>Overall Trends</h3>
-                                                    <p dir="auto" style={{ lineHeight: '1.6', color: 'var(--text-color)', fontSize: '15px' }}>
-                                                        {aiReports[selectedAiReportIndex].overall_trends || 'No trends available.'}
-                                                    </p>
-                                                </div>
-
-                                                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
-                                                    <div className="insight-section keep" style={{ marginTop: 0 }}>
-                                                        <h4 style={{ color: 'var(--success-color, #28a745)', marginBottom: '15px', borderBottom: '1px solid rgba(40, 167, 69, 0.2)', paddingBottom: '8px' }}>Keep Doing</h4>
-                                                        <ul style={{ paddingLeft: '20px', margin: 0, color: 'var(--text-color)', lineHeight: '1.6' }}>
-                                                            {(aiReports[selectedAiReportIndex].keep_report || []).map((pt, i) => (
-                                                                <li key={i} dir="auto" style={{ marginBottom: '8px' }}>{pt}</li>
-                                                            ))}
-                                                        </ul>
-                                                    </div>
-
-                                                    <div className="insight-section improve" style={{ marginTop: 0 }}>
-                                                        <h4 style={{ color: 'var(--danger-color, #dc3545)', marginBottom: '15px', borderBottom: '1px solid rgba(220, 53, 69, 0.2)', paddingBottom: '8px' }}>To Improve</h4>
-                                                        <ul style={{ paddingLeft: '20px', margin: 0, color: 'var(--text-color)', lineHeight: '1.6' }}>
-                                                            {(aiReports[selectedAiReportIndex].improve_report || []).map((pt, i) => (
-                                                                <li key={i} dir="auto" style={{ marginBottom: '8px' }}>{pt}</li>
-                                                            ))}
-                                                        </ul>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        )}
-                                    </div>
-                                </>
-                            )}
-                        </div>
                     </div>
-                </div>
-            )}
+                );
+            })()}
         </div>
     );
 };

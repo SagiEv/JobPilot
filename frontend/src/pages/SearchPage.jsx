@@ -276,23 +276,23 @@ const SearchPage = () => {
             {/* ── Top Command Bar ────────────────────────────────── */}
             <div className="sp-command-bar">
                 <div className="sp-command-bar__left">
-                    <h2 className="section-title" style={{ margin: 0 }}>Auto Job Search</h2>
+                    <h2 className="section-title desktop-only" style={{ margin: 0 }}>Auto Job Search</h2>
                     <div className="sp-metrics-strip">
                         <span className="sp-metric-chip">
-                            <strong>{activeSitesCount}/{searchSettings.targetSites.length}</strong> active sites
+                            <strong>{activeSitesCount}/{searchSettings.targetSites.length}</strong><span className="sp-label-ext"> active</span> sites
                         </span>
                         <span className="sp-metric-chip">
                             <strong>{searchSettings.keywords.length}</strong> keywords
                         </span>
                         <span className={`sp-metric-chip ${unseenJobsCount > 0 ? 'sp-metric-chip--accent' : ''}`}>
-                            <strong>{unseenJobsCount}</strong> unseen matches
+                            <strong>{unseenJobsCount}</strong> unseen<span className="sp-label-ext"> matches</span>
                         </span>
                     </div>
                 </div>
 
                 <div className="sp-command-bar__right">
                     <label className="sp-schedule-control">
-                        <span>Schedule</span>
+                        <span className="sp-label-ext">Schedule</span>
                         <select
                             className="field-input sp-schedule-select"
                             aria-label="Search schedule"
@@ -321,7 +321,7 @@ const SearchPage = () => {
                         onClick={handleRunSearch}
                         disabled={isSearching}
                     >
-                        {isSearching ? 'Searching…' : '▶ Run Search Now'}
+                        {isSearching ? 'Searching…' : <>▶ Run Search<span className="sp-label-ext"> Now</span></>}
                     </button>
                 </div>
             </div>
@@ -335,7 +335,7 @@ const SearchPage = () => {
                     className={`sp-tab ${activeView === 'queue' ? 'sp-tab--active' : ''}`}
                     onClick={() => setActiveView('queue')}
                 >
-                    <span>Job Matches Queue</span>
+                    <span>Job Matches<span className="sp-label-ext"> Queue</span></span>
                     <span className="sp-tab-badge">{scrapedJobs.length}</span>
                 </button>
                 <button
