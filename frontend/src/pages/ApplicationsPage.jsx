@@ -348,12 +348,34 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                     </button>
                 </div>
 
-                <div className="apps-toolbar-actions" style={{ display: 'flex', gap: '8px' }}>
-                    <button className="btn btn-primary btn-sm" onClick={openAddModal}>
-                        + New Application
+                <div className="apps-toolbar-actions">
+                    <button className="btn btn-primary btn-sm apps-btn-new" onClick={openAddModal}>
+                        <span className="desktop-only-inline">+ New Application</span>
+                        <span className="mobile-only-inline">+ New</span>
                     </button>
-                    <label className="btn btn-primary btn-sm" htmlFor="app-csv" style={{ cursor: 'pointer', margin: 0, display: 'inline-block', lineHeight: 'normal' }}>
-                        Import CSV
+                    <label
+                        className="btn btn-sm apps-btn-csv"
+                        htmlFor="app-csv"
+                        title="Import CSV"
+                        aria-label="Import CSV"
+                    >
+                        <svg
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            width="13"
+                            height="13"
+                            aria-hidden="true"
+                        >
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                            <polyline points="17 8 12 3 7 8" />
+                            <line x1="12" y1="3" x2="12" y2="15" />
+                        </svg>
+                        <span className="desktop-only-inline">Import CSV</span>
+                        <span className="mobile-only-inline apps-btn-csv-label">CSV</span>
                         <input id="app-csv" type="file" accept=".csv" onChange={handleUpload} style={{ display: 'none' }} />
                     </label>
                 </div>

@@ -474,7 +474,7 @@ describe('ApplicationsPage Integration Test', () => {
             expect(screen.queryByText(/Press Ctrl\+V anywhere on Applications/i)).not.toBeInTheDocument();
         });
 
-        it('renders mobile persistent layout wrappers on list view only', async () => {
+        it('renders mobile persistent layout wrappers and toolbar button hierarchy on list view', async () => {
             const { container } = renderWithProviders(<ApplicationsPage />);
             await waitFor(() => {
                 expect(screen.getByText('Google')).toBeInTheDocument();
@@ -484,6 +484,9 @@ describe('ApplicationsPage Integration Test', () => {
             expect(container.querySelector('.apps-stats-bar')).toBeInTheDocument();
             expect(container.querySelector('.apps-toolbar')).toBeInTheDocument();
             expect(container.querySelector('.apps-toolbar-actions')).toBeInTheDocument();
+            expect(container.querySelector('.apps-btn-new')).toHaveClass('btn-primary');
+            expect(container.querySelector('.apps-btn-csv')).not.toHaveClass('btn-primary');
+            expect(container.querySelector('.sort-group')).toBeInTheDocument();
             expect(container.querySelector('.apps-tbl-wrap')).toBeInTheDocument();
         });
     });
