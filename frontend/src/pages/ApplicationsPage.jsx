@@ -78,26 +78,30 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
 
     const [newAppForm, setNewAppForm] = useState(() => createInitialAppForm(''));
     const [cvFileOverride, setCvFileOverride] = useState(null);
+    /* In-modal JSON paste UI is commented out (Ctrl+V remains active)
     const [showJsonBox, setShowJsonBox] = useState(false);
     const [jsonInput, setJsonInput] = useState('');
     const [jsonError, setJsonError] = useState('');
+    */
     const effectiveCvFile = cvFileOverride !== null ? cvFileOverride : (profile?.cv || '');
 
+    /*
     const resetJsonBox = useCallback(() => {
         setShowJsonBox(false);
         setJsonInput('');
         setJsonError('');
     }, []);
+    */
 
     const closeAddModal = useCallback(() => {
         setIsAddModalOpen(false);
-        resetJsonBox();
-    }, [resetJsonBox]);
+        // resetJsonBox();
+    }, []);
 
     const openAddModal = () => {
         setCvFileOverride(null);
         setNewAppForm(createInitialAppForm(''));
-        resetJsonBox();
+        // resetJsonBox();
         setIsAddModalOpen(true);
     };
 
@@ -106,7 +110,7 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
         if (openIfClosed) {
             setNewAppForm({ ...createInitialAppForm(''), ...parsed.fields });
             setCvFileOverride(parsed.cvFile ?? null);
-            resetJsonBox();
+            // resetJsonBox();
             setIsAddModalOpen(true);
             addToast(`Opened New Application with ${fieldLabel} from JSON`, 'success');
         } else {
@@ -114,11 +118,12 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
             if (parsed.cvFile) {
                 setCvFileOverride(parsed.cvFile);
             }
-            resetJsonBox();
+            // resetJsonBox();
             addToast(`Filled ${fieldLabel} from JSON`, 'success');
         }
-    }, [addToast, resetJsonBox]);
+    }, [addToast]);
 
+    /*
     const handlePasteJsonClick = async () => {
         if (!navigator.clipboard?.readText) {
             setShowJsonBox(true);
@@ -148,6 +153,7 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
         }
         applyParsedApplication(parsed, { openIfClosed: false });
     };
+    */
 
     useEffect(() => {
         if (loading || viewingAppId || rejectModalApp || conflict || isAdding) return undefined;
@@ -155,10 +161,12 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
         const handleWindowPaste = (e) => {
             const target = e.target;
             const activeEl = document.activeElement;
+            /*
             const inManualJsonBox =
                 (target && target.id === 'new-app-json-input') ||
                 (activeEl && activeEl.id === 'new-app-json-input');
             if (inManualJsonBox) return;
+            */
 
             const clipboardText = e.clipboardData?.getData('text/plain') || '';
             const parsed = parseApplicationJson(clipboardText);
@@ -273,8 +281,19 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
         );
     }
 
+    const renderTableColGroup = () => (
+        <colgroup>
+            <col className="apps-col-company" />
+            <col className="apps-col-role" />
+            <col className="apps-col-date" />
+            <col className="apps-col-status" />
+            {filterType !== 'archived' && <col className="apps-col-stage" />}
+            <col className="apps-col-fit" />
+        </colgroup>
+    );
+
     return (
-        <div className="section">
+        <div className="section apps-section">
             {/* Interactive Stats Bar with Selection Indicators */}
             <div className="stats-bar apps-stats-bar">
                 <div
@@ -340,12 +359,34 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                     </button>
                 </div>
 
-                <div style={{ display: 'flex', gap: '8px' }}>
-                    <button className="btn btn-primary btn-sm" onClick={openAddModal}>
-                        + New Application
+                <div className="apps-toolbar-actions">
+                    <button className="btn btn-primary apps-btn-new" onClick={openAddModal}>
+                        <span className="desktop-only-inline">+ New Application</span>
+                        <span className="mobile-only-inline">+ New</span>
                     </button>
-                    <label className="btn btn-primary btn-sm" htmlFor="app-csv" style={{ cursor: 'pointer', margin: 0, display: 'inline-block', lineHeight: 'normal' }}>
-                        Import CSV
+                    <label
+                        className="btn apps-btn-csv"
+                        htmlFor="app-csv"
+                        title="Import CSV"
+                        aria-label="Import CSV"
+                    >
+                        <svg
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            width="14"
+                            height="14"
+                            aria-hidden="true"
+                        >
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                            <polyline points="17 8 12 3 7 8" />
+                            <line x1="12" y1="3" x2="12" y2="15" />
+                        </svg>
+                        <span className="desktop-only-inline">Import CSV</span>
+                        <span className="mobile-only-inline apps-btn-csv-label">CSV</span>
                         <input id="app-csv" type="file" accept=".csv" onChange={handleUpload} style={{ display: 'none' }} />
                     </label>
                 </div>
@@ -355,163 +396,171 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
 
             {/* Table with Inline Update and Details Link */}
             <div className="tbl-wrap apps-tbl-wrap">
-                <table>
-                    <thead>
-                        <tr>
-                            <th>Company</th>
-                            <th>Role ID</th>
-                            <th>Last Updated</th>
-                            <th>Status</th>
-                            {filterType !== 'archived' && <th>Stage</th>}
-                            <th style={{ textAlign: 'center' }}>Fit</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {filteredApplications.map((app) => {
-                            const isAppActive = isActiveStatus(app.STATUS);
-                            const daysSinceActivity = app.LAST_ACTIVITY_DATE ? Math.floor((new Date() - new Date(app.LAST_ACTIVITY_DATE)) / (1000 * 60 * 60 * 24)) : 0;
-                            const isGhosting = isAppActive && daysSinceActivity >= GHOSTING_THRESHOLD_DAYS && !dismissedGhostings[app.id];
-                            const fitScore = getFitScore(app);
+                <div className="apps-tbl-inner">
+                    <div className="apps-tbl-head">
+                        <table>
+                            {renderTableColGroup()}
+                            <thead>
+                                <tr>
+                                    <th>Company</th>
+                                    <th>Role ID</th>
+                                    <th>Last Updated</th>
+                                    <th>Status</th>
+                                    {filterType !== 'archived' && <th>Stage</th>}
+                                    <th style={{ textAlign: 'center' }}>Fit</th>
+                                </tr>
+                            </thead>
+                        </table>
+                    </div>
+                    <div className="apps-tbl-body">
+                        <table>
+                            {renderTableColGroup()}
+                            <tbody>
+                                {filteredApplications.map((app) => {
+                                    const isAppActive = isActiveStatus(app.STATUS);
+                                    const daysSinceActivity = app.LAST_ACTIVITY_DATE ? Math.floor((new Date() - new Date(app.LAST_ACTIVITY_DATE)) / (1000 * 60 * 60 * 24)) : 0;
+                                    const isGhosting = isAppActive && daysSinceActivity >= GHOSTING_THRESHOLD_DAYS && !dismissedGhostings[app.id];
+                                    const fitScore = getFitScore(app);
 
-                            return (
-                            <tr 
-                                key={app.id} 
-                                onClick={() => setViewingAppId(app.id)}
-                                style={{ cursor: 'pointer' }}
-                                className="clickable-row"
-                            >
-                                <td style={{ fontWeight: '600' }}>{app.COMPANY}</td>
-                                <td style={{ fontFamily: 'monospace', fontSize: '11px' }}>{app.ROLE_ID}</td>
-                                <td
-                                    style={{ fontSize: '11px' }}
-                                    title={(() => {
-                                        const lastFmt = formatDate(app.LAST_STATUS_DATE || app.DATE, settings?.timezone);
-                                        const appliedFmt = formatDate(app.APPLIED_DATE || app.DATE, settings?.timezone);
-                                        return appliedFmt && lastFmt && appliedFmt !== lastFmt
-                                            ? `Applied: ${appliedFmt}`
-                                            : undefined;
-                                    })()}
-                                >
-                                    {formatDate(app.LAST_STATUS_DATE || app.DATE, settings?.timezone) || '—'}
-                                </td>
-                                <td style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                                    <select
-                                        className={`status-select-table ${statusBadgeClass(app.STATUS)}`}
-                                        value={
-                                            APPLICATION_STATUSES
-                                                .find(opt => opt.toLowerCase() === app.STATUS?.toLowerCase()) || app.STATUS || 'Applied'
-                                        }
-                                        onChange={(e) => {
-                                            const newStatus = e.target.value;
-                                            if (newStatus === 'Rejected') {
-                                                setRejectModalApp(app);
-
-
-                                            } else {
-                                                updateApplication(app.id, newStatus, app.STAGE);
-                                            }
-                                        }}
-                                        onClick={(e) => e.stopPropagation()}
-                                        style={{ margin: 0, width: '130px' }}
-                                    >
-                                        {APPLICATION_STATUSES.map(statusOpt => (
-                                            <option key={statusOpt} value={statusOpt}>{statusOpt}</option>
-                                        ))}
-                                    </select>
-                                    {isGhosting && (
-                                        <button 
-                                            title={`No updates in ${daysSinceActivity} days. Consider marking as Ignored.`}
-                                            onClick={(e) => {
-                                                e.stopPropagation();
-                                                updateApplication(app.id, 'Ignored', app.STAGE);
-                                            }}
-                                            style={{ 
-                                                background: 'var(--neutral-c)', 
-                                                border: 'none', 
-                                                color: '#fff', 
-                                                cursor: 'pointer', 
-                                                width: '24px',
-                                                height: '24px',
-                                                borderRadius: '4px',
-                                                display: 'flex',
-                                                alignItems: 'center',
-                                                justifyContent: 'center',
-                                                padding: 0
-                                            }}
+                                    return (
+                                        <tr
+                                            key={app.id}
+                                            onClick={() => setViewingAppId(app.id)}
+                                            style={{ cursor: 'pointer' }}
+                                            className="clickable-row"
                                         >
-                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="14" height="14">
-                                                <path d="M9 10h.01M15 10h.01M12 2a8 8 0 0 0-8 8v12l3-3 2.5 2.5L12 19l2.5 2.5L17 19l3 3V10a8 8 0 0 0-8-8z"/>
-                                            </svg>
-                                        </button>
-                                    )}
-                                    {!isArchivedStatus(app.STATUS) && (
-                                        <button 
-                                            title="Quick Reject"
-                                            onClick={(e) => {
-                                                e.stopPropagation();
-                                                setRejectModalApp(app);
-
-
-                                            }}
-                                            style={{ 
-                                                background: 'var(--danger-c)', 
-                                                border: 'none', 
-                                                color: '#fff', 
-                                                cursor: 'pointer', 
-                                                fontSize: '12px', 
-                                                width: '24px',
-                                                height: '24px',
-                                                borderRadius: '4px',
-                                                display: 'flex',
-                                                alignItems: 'center',
-                                                justifyContent: 'center',
-                                                lineHeight: 1,
-                                                padding: 0
-                                            }}
-                                        >
-                                            ✕
-                                        </button>
-                                    )}
-                                </td>
-                                {filterType !== 'archived' && (
-                                    <td>
-                                        {app.STATUS?.toLowerCase() === 'interviewing' ? (
-                                            <select
-                                                className="status-select-table badge-pending"
-                                                style={{ margin: 0, width: '150px' }}
-                                                value={app.STAGE || ''}
-                                                onChange={(e) => updateApplication(app.id, app.STATUS, e.target.value)}
-                                                onClick={(e) => e.stopPropagation()}
+                                            <td style={{ fontWeight: '600' }}>{app.COMPANY}</td>
+                                            <td style={{ fontFamily: 'monospace', fontSize: '11px' }}>{app.ROLE_ID}</td>
+                                            <td
+                                                style={{ fontSize: '11px', whiteSpace: 'nowrap' }}
+                                                title={(() => {
+                                                    const lastFmt = formatDate(app.LAST_STATUS_DATE || app.DATE, settings?.timezone);
+                                                    const appliedFmt = formatDate(app.APPLIED_DATE || app.DATE, settings?.timezone);
+                                                    return appliedFmt && lastFmt && appliedFmt !== lastFmt
+                                                        ? `Applied: ${appliedFmt}`
+                                                        : undefined;
+                                                })()}
                                             >
-                                                <option value="">- No Stage -</option>
-                                                {INTERVIEW_STAGES.map(stageOpt => (
-                                                    <option key={stageOpt} value={stageOpt}>{stageOpt}</option>
-                                                ))}
-                                            </select>
-                                        ) : (
-                                            <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>-</span>
-                                        )}
-                                    </td>
-                                )}
-                                <td style={{ textAlign: 'center', fontWeight: 'bold' }}>
-                                    {fitScore != null ? (
-                                        <span 
-                                            title={`Fit Score: ${fitScore}`}
-                                            style={{
-                                                color: fitScore >= 80 ? 'var(--success-c)' : (fitScore >= 50 ? 'var(--warning-c)' : 'var(--danger-c)')
-                                            }}
-                                        >
-                                            {fitScore}%
-                                        </span>
-                                    ) : (
-                                        <span style={{ color: 'var(--text-muted)' }}>-</span>
-                                    )}
-                                </td>
-                            </tr>
-                            );
-                        })}
-                    </tbody>
-                </table>
+                                                {formatDate(app.LAST_STATUS_DATE || app.DATE, settings?.timezone) || '—'}
+                                            </td>
+                                            <td>
+                                                <div className="apps-status-cell">
+                                                    <select
+                                                        className={`status-select-table ${statusBadgeClass(app.STATUS)}`}
+                                                        value={
+                                                            APPLICATION_STATUSES
+                                                                .find(opt => opt.toLowerCase() === app.STATUS?.toLowerCase()) || app.STATUS || 'Applied'
+                                                        }
+                                                        onChange={(e) => {
+                                                            const newStatus = e.target.value;
+                                                            if (newStatus === 'Rejected') {
+                                                                setRejectModalApp(app);
+                                                            } else {
+                                                                updateApplication(app.id, newStatus, app.STAGE);
+                                                            }
+                                                        }}
+                                                        onClick={(e) => e.stopPropagation()}
+                                                        style={{ margin: 0, width: '130px' }}
+                                                    >
+                                                        {APPLICATION_STATUSES.map(statusOpt => (
+                                                            <option key={statusOpt} value={statusOpt}>{statusOpt}</option>
+                                                        ))}
+                                                    </select>
+                                                    {isGhosting && (
+                                                        <button
+                                                            title={`No updates in ${daysSinceActivity} days. Consider marking as Ignored.`}
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                updateApplication(app.id, 'Ignored', app.STAGE);
+                                                            }}
+                                                            style={{
+                                                                background: 'var(--neutral-c)',
+                                                                border: 'none',
+                                                                color: '#fff',
+                                                                cursor: 'pointer',
+                                                                width: '24px',
+                                                                height: '24px',
+                                                                borderRadius: '4px',
+                                                                display: 'flex',
+                                                                alignItems: 'center',
+                                                                justifyContent: 'center',
+                                                                padding: 0
+                                                            }}
+                                                        >
+                                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="14" height="14">
+                                                                <path d="M9 10h.01M15 10h.01M12 2a8 8 0 0 0-8 8v12l3-3 2.5 2.5L12 19l2.5 2.5L17 19l3 3V10a8 8 0 0 0-8-8z" />
+                                                            </svg>
+                                                        </button>
+                                                    )}
+                                                    {!isArchivedStatus(app.STATUS) && (
+                                                        <button
+                                                            title="Quick Reject"
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                setRejectModalApp(app);
+                                                            }}
+                                                            style={{
+                                                                background: 'var(--danger-c)',
+                                                                border: 'none',
+                                                                color: '#fff',
+                                                                cursor: 'pointer',
+                                                                fontSize: '12px',
+                                                                width: '24px',
+                                                                height: '24px',
+                                                                borderRadius: '4px',
+                                                                display: 'flex',
+                                                                alignItems: 'center',
+                                                                justifyContent: 'center',
+                                                                lineHeight: 1,
+                                                                padding: 0
+                                                            }}
+                                                        >
+                                                            ✕
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </td>
+                                            {filterType !== 'archived' && (
+                                                <td>
+                                                    {app.STATUS?.toLowerCase() === 'interviewing' ? (
+                                                        <select
+                                                            className="status-select-table badge-pending"
+                                                            style={{ margin: 0, width: '150px' }}
+                                                            value={app.STAGE || ''}
+                                                            onChange={(e) => updateApplication(app.id, app.STATUS, e.target.value)}
+                                                            onClick={(e) => e.stopPropagation()}
+                                                        >
+                                                            <option value="">- No Stage -</option>
+                                                            {INTERVIEW_STAGES.map(stageOpt => (
+                                                                <option key={stageOpt} value={stageOpt}>{stageOpt}</option>
+                                                            ))}
+                                                        </select>
+                                                    ) : (
+                                                        <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>-</span>
+                                                    )}
+                                                </td>
+                                            )}
+                                            <td style={{ textAlign: 'center', fontWeight: 'bold' }}>
+                                                {fitScore != null ? (
+                                                    <span
+                                                        title={`Fit Score: ${fitScore}`}
+                                                        style={{
+                                                            color: fitScore >= 80 ? 'var(--success-c)' : (fitScore >= 50 ? 'var(--warning-c)' : 'var(--danger-c)')
+                                                        }}
+                                                    >
+                                                        {fitScore}%
+                                                    </span>
+                                                ) : (
+                                                    <span style={{ color: 'var(--text-muted)' }}>-</span>
+                                                )}
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
             </div>
 
             {/* Add Application Modal */}
@@ -535,6 +584,7 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                             }
                         }}>
                             <div className="modal-body">
+                                {/*
                                 <div className="json-paste-bar">
                                     <div className="json-paste-bar-actions">
                                         <button
@@ -598,13 +648,14 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                                         </div>
                                     )}
                                 </div>
+                                */}
                                 <div className="modal-section">
                                     <label>Company *</label>
                                     <input
                                         className="field-input"
                                         list={networkCompanies.length > 0 ? 'network-company-suggestions' : undefined}
                                         value={newAppForm.COMPANY}
-                                        onChange={e => setNewAppForm({...newAppForm, COMPANY: e.target.value})}
+                                        onChange={e => setNewAppForm({ ...newAppForm, COMPANY: e.target.value })}
                                         placeholder="e.g. Google"
                                         dir="auto"
                                         required
@@ -622,7 +673,7 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                                     <input
                                         className="field-input"
                                         value={newAppForm.ROLE_ID}
-                                        onChange={e => setNewAppForm({...newAppForm, ROLE_ID: e.target.value})}
+                                        onChange={e => setNewAppForm({ ...newAppForm, ROLE_ID: e.target.value })}
                                         placeholder="e.g. Frontend Engineer"
                                         dir="auto"
                                         required
@@ -634,7 +685,7 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                                         type="date"
                                         className="field-input"
                                         value={newAppForm.DATE}
-                                        onChange={e => setNewAppForm({...newAppForm, DATE: e.target.value})}
+                                        onChange={e => setNewAppForm({ ...newAppForm, DATE: e.target.value })}
                                         required
                                     />
                                 </div>
@@ -643,7 +694,7 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                                     <select
                                         className="field-input"
                                         value={newAppForm.STATUS}
-                                        onChange={e => setNewAppForm({...newAppForm, STATUS: e.target.value})}
+                                        onChange={e => setNewAppForm({ ...newAppForm, STATUS: e.target.value })}
                                     >
                                         {APPLICATION_STATUSES.map(statusOpt => (
                                             <option key={statusOpt} value={statusOpt}>{statusOpt}</option>
@@ -655,7 +706,7 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                                     <select
                                         className="field-input"
                                         value={newAppForm.STAGE}
-                                        onChange={e => setNewAppForm({...newAppForm, STAGE: e.target.value})}
+                                        onChange={e => setNewAppForm({ ...newAppForm, STAGE: e.target.value })}
                                     >
                                         <option value="">- No Stage -</option>
                                         {INTERVIEW_STAGES.map(stageOpt => (
@@ -668,7 +719,7 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                                     <input
                                         className="field-input"
                                         value={newAppForm.LINK}
-                                        onChange={e => setNewAppForm({...newAppForm, LINK: e.target.value})}
+                                        onChange={e => setNewAppForm({ ...newAppForm, LINK: e.target.value })}
                                         placeholder="https://..."
                                         dir="auto"
                                     />
@@ -679,7 +730,7 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                                         className="textarea"
                                         style={{ minHeight: '80px' }}
                                         value={newAppForm.INFO}
-                                        onChange={e => setNewAppForm({...newAppForm, INFO: e.target.value})}
+                                        onChange={e => setNewAppForm({ ...newAppForm, INFO: e.target.value })}
                                         placeholder="Job description, notes, etc."
                                         dir="auto"
                                     />
@@ -708,7 +759,7 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                                     <input
                                         className="field-input"
                                         value={newAppForm.LOCATION}
-                                        onChange={e => setNewAppForm({...newAppForm, LOCATION: e.target.value})}
+                                        onChange={e => setNewAppForm({ ...newAppForm, LOCATION: e.target.value })}
                                         placeholder="e.g. Tel Aviv / Remote"
                                         dir="auto"
                                     />

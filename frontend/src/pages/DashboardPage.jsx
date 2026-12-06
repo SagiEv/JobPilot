@@ -361,15 +361,15 @@ const DashboardPage = () => {
                     onSelect={(app) => setViewingAppId(app.id)}
                 />
 
-                <div style={{ display: 'flex', gap: '1.5rem', backgroundColor: '#fff', padding: '1rem', borderRadius: '12px', boxShadow: '0 4px 15px rgba(0,0,0,0.05)' }}>
-                    <div style={{ textAlign: 'center' }}>
+                <div className="dashboard-daily-stats" style={{ display: 'flex', gap: '1.5rem', backgroundColor: '#fff', padding: '1rem', borderRadius: '12px', boxShadow: '0 4px 15px rgba(0,0,0,0.05)' }}>
+                    <div className="dashboard-daily-stat" style={{ textAlign: 'center' }}>
                         <div style={{ fontSize: '1.5rem', fontWeight: 'bold', color: dailyStatsLoading ? '#94a3b8' : '#0f6e56' }}>
                             {dailyStatsLoading ? '—' : stats.appliedToday}
                         </div>
                         <div style={{ fontSize: '0.85rem', color: '#666' }}>Applied Today</div>
                     </div>
                     <div style={{ width: '1px', backgroundColor: '#eee' }}></div>
-                    <div style={{ textAlign: 'center' }}>
+                    <div className="dashboard-daily-stat" style={{ textAlign: 'center' }}>
                         <div style={{ fontSize: '1.5rem', fontWeight: 'bold', color: dailyStatsLoading ? '#94a3b8' : '#e63946' }}>
                             {dailyStatsLoading ? '—' : stats.rejectedToday}
                         </div>

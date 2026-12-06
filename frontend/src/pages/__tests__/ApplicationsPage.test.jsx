@@ -461,13 +461,7 @@ describe('ApplicationsPage Integration Test', () => {
             expect(await screen.findByText(UNSUPPORTED_PASTE_MESSAGE)).toBeInTheDocument();
         });
 
-        it('supports Paste JSON button and manual Enter JSON box with validation feedback', async () => {
-            const readTextMock = vi.fn();
-            Object.defineProperty(navigator, 'clipboard', {
-                value: { readText: readTextMock },
-                configurable: true,
-            });
-
+        it('does not render the commented-out modal JSON paste controls or tip', async () => {
             renderWithProviders(<ApplicationsPage />);
             await waitFor(() => {
                 expect(screen.getByText('Google')).toBeInTheDocument();
@@ -475,31 +469,27 @@ describe('ApplicationsPage Integration Test', () => {
 
             fireEvent.click(screen.getByText('+ New Application'));
 
-            // 1. Invalid clipboard text via Paste JSON button shows toast
-            readTextMock.mockResolvedValueOnce('plain non-json text');
-            fireEvent.click(screen.getByText('Paste JSON'));
-            expect(await screen.findByText(UNSUPPORTED_PASTE_MESSAGE)).toBeInTheDocument();
+            expect(screen.queryByText('Paste JSON')).not.toBeInTheDocument();
+            expect(screen.queryByText('Enter JSON')).not.toBeInTheDocument();
+            expect(screen.queryByText(/Press Ctrl\+V anywhere on Applications/i)).not.toBeInTheDocument();
+        });
 
-            // 2. Valid clipboard JSON via Paste JSON button populates fields
-            readTextMock.mockResolvedValueOnce(sampleJobJson);
-            fireEvent.click(screen.getByText('Paste JSON'));
+        it('renders mobile persistent layout wrappers and toolbar button hierarchy on list view', async () => {
+            const { container } = renderWithProviders(<ApplicationsPage />);
             await waitFor(() => {
-                expect(screen.getByPlaceholderText('e.g. Google')).toHaveValue('TSG');
+                expect(screen.getByText('Google')).toBeInTheDocument();
             });
 
-            // 3. Manual Enter JSON box shows error on invalid JSON and fills on valid JSON
-            fireEvent.click(screen.getByText('Enter JSON'));
-            const jsonTextarea = screen.getByPlaceholderText(/roleTitle/i);
-            fireEvent.change(jsonTextarea, { target: { value: 'not json' } });
-            fireEvent.click(screen.getByText('Fill Fields'));
-            expect(screen.getByRole('alert')).toHaveTextContent(UNSUPPORTED_PASTE_MESSAGE);
-
-            fireEvent.change(jsonTextarea, {
-                target: { value: JSON.stringify({ company: 'Wix', roleTitle: 'Backend Engineer' }) },
-            });
-            fireEvent.click(screen.getByText('Fill Fields'));
-            expect(screen.getByPlaceholderText('e.g. Google')).toHaveValue('Wix');
-            expect(screen.getByPlaceholderText('e.g. Frontend Engineer')).toHaveValue('Backend Engineer');
+            expect(container.querySelector('.apps-section')).toBeInTheDocument();
+            expect(container.querySelector('.apps-stats-bar')).toBeInTheDocument();
+            expect(container.querySelector('.apps-toolbar')).toBeInTheDocument();
+            expect(container.querySelector('.apps-toolbar-actions')).toBeInTheDocument();
+            expect(container.querySelector('.apps-btn-new')).toHaveClass('btn-primary');
+            expect(container.querySelector('.apps-btn-csv')).not.toHaveClass('btn-primary');
+            expect(container.querySelector('.sort-group')).toBeInTheDocument();
+            expect(container.querySelector('.apps-tbl-wrap')).toBeInTheDocument();
+            expect(container.querySelector('.apps-tbl-head')).toBeInTheDocument();
+            expect(container.querySelector('.apps-tbl-body')).toBeInTheDocument();
         });
     });
 });
