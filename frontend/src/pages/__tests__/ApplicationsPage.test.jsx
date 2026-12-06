@@ -5,6 +5,7 @@ import ApplicationsPage from '../ApplicationsPage';
 import { renderWithProviders } from '../../test-utils';
 import { setAccessToken } from '../../services/apiClient';
 import { server } from '../../tests/setup';
+import { UNSUPPORTED_PASTE_MESSAGE } from '../../utils/applicationJsonParser';
 
 const API_URL = import.meta.env?.VITE_API_URL || 'http://localhost:5000';
 
@@ -329,5 +330,176 @@ describe('ApplicationsPage Integration Test', () => {
 
         const noteCoDateCell = rows[1].querySelectorAll('td')[2];
         expect(noteCoDateCell).toHaveTextContent('15/11/2026');
+    });
+
+    describe('JSON Paste Import', () => {
+        const sampleJobJson = JSON.stringify({
+            company: 'TSG',
+            roleTitle: 'Java Developer - 2142',
+            jobLink: 'https://www.linkedin.com/jobs/view/4498149799/',
+            description: 'TSG is hiring a Java Developer\n\n- Develop and maintain Java software components',
+            location: 'Or Yehuda, Tel Aviv District, Israel (On-site)',
+        });
+
+        const dispatchPaste = (target, text) => {
+            const event = new window.Event('paste', { bubbles: true, cancelable: true });
+            Object.defineProperty(event, 'clipboardData', {
+                value: {
+                    getData: (type) => (type === 'text/plain' ? text : ''),
+                },
+            });
+            fireEvent(target, event);
+            return event;
+        };
+
+        it('opens New Application modal filled with fields on page-level Ctrl+V JSON paste and submits cleanly', async () => {
+            const submittedBodies = [];
+            server.use(
+                http.post(`${API_URL}/api/applications`, async ({ request }) => {
+                    const body = await request.json();
+                    submittedBodies.push(body);
+                    return HttpResponse.json({ id: 200, ...body });
+                })
+            );
+
+            renderWithProviders(<ApplicationsPage />);
+            await waitFor(() => {
+                expect(screen.getByText('Google')).toBeInTheDocument();
+            });
+
+            dispatchPaste(document.body, sampleJobJson);
+
+            expect(await screen.findByText('New Application')).toBeInTheDocument();
+            expect(screen.getByPlaceholderText('e.g. Google')).toHaveValue('TSG');
+            expect(screen.getByPlaceholderText('e.g. Frontend Engineer')).toHaveValue('Java Developer - 2142');
+            expect(screen.getByPlaceholderText('https://...')).toHaveValue('https://www.linkedin.com/jobs/view/4498149799/');
+            expect(screen.getByPlaceholderText('Job description, notes, etc.')).toHaveValue(
+                'TSG is hiring a Java Developer\n\n- Develop and maintain Java software components'
+            );
+            expect(screen.getByPlaceholderText('e.g. Tel Aviv / Remote')).toHaveValue(
+                'Or Yehuda, Tel Aviv District, Israel (On-site)'
+            );
+            expect(screen.getByText('Opened New Application with 5 fields from JSON')).toBeInTheDocument();
+
+            fireEvent.click(screen.getByText('Save Application'));
+
+            await waitFor(() => {
+                expect(screen.queryByText('New Application')).not.toBeInTheDocument();
+            });
+            expect(submittedBodies[0]).toMatchObject({
+                company: 'TSG',
+                role_id: 'Java Developer - 2142',
+                link: 'https://www.linkedin.com/jobs/view/4498149799/',
+                info: 'TSG is hiring a Java Developer\n\n- Develop and maintain Java software components',
+                location: 'Or Yehuda, Tel Aviv District, Israel (On-site)',
+            });
+        });
+
+        it('shows error toast and does not open modal when pasting non-JSON content on Applications page', async () => {
+            renderWithProviders(<ApplicationsPage />);
+            await waitFor(() => {
+                expect(screen.getByText('Google')).toBeInTheDocument();
+            });
+
+            dispatchPaste(document.body, 'not valid json content');
+
+            expect(await screen.findByText(UNSUPPORTED_PASTE_MESSAGE)).toBeInTheDocument();
+            expect(screen.queryByText('New Application')).not.toBeInTheDocument();
+        });
+
+        it('does not hijack paste or show error toast when pasting plain text into the search input', async () => {
+            renderWithProviders(<ApplicationsPage />);
+            await waitFor(() => {
+                expect(screen.getByText('Google')).toBeInTheDocument();
+            });
+
+            const searchInput = screen.getByPlaceholderText('Search company or role...');
+            searchInput.focus();
+            const event = dispatchPaste(searchInput, 'Google');
+
+            expect(event.defaultPrevented).toBe(false);
+            expect(screen.queryByText('New Application')).not.toBeInTheDocument();
+            expect(screen.queryByText(UNSUPPORTED_PASTE_MESSAGE)).not.toBeInTheDocument();
+        });
+
+        it('auto-fills form when pasting JSON inside an open modal even when focused on a field, while preserving untouched fields', async () => {
+            renderWithProviders(<ApplicationsPage />);
+            await waitFor(() => {
+                expect(screen.getByText('Google')).toBeInTheDocument();
+            });
+
+            fireEvent.click(screen.getByText('+ New Application'));
+            const referralInput = screen.getByLabelText('Referral Name');
+            fireEvent.change(referralInput, { target: { value: 'Dana' } });
+
+            const companyInput = screen.getByPlaceholderText('e.g. Google');
+            companyInput.focus();
+            const jsonEvent = dispatchPaste(companyInput, sampleJobJson);
+
+            expect(jsonEvent.defaultPrevented).toBe(true);
+            expect(companyInput).toHaveValue('TSG');
+            expect(screen.getByPlaceholderText('e.g. Frontend Engineer')).toHaveValue('Java Developer - 2142');
+            expect(referralInput).toHaveValue('Dana');
+            expect(screen.getByText('Filled 5 fields from JSON')).toBeInTheDocument();
+
+            // Pasting plain text into an input inside the modal should not be prevented or trigger an error toast
+            const plainEvent = dispatchPaste(companyInput, 'Plain Text');
+            expect(plainEvent.defaultPrevented).toBe(false);
+            expect(screen.queryByText(UNSUPPORTED_PASTE_MESSAGE)).not.toBeInTheDocument();
+        });
+
+        it('shows error toast when pasting non-JSON on the modal background', async () => {
+            renderWithProviders(<ApplicationsPage />);
+            await waitFor(() => {
+                expect(screen.getByText('Google')).toBeInTheDocument();
+            });
+
+            fireEvent.click(screen.getByText('+ New Application'));
+            const modalHeading = screen.getByText('New Application');
+            dispatchPaste(modalHeading, '{broken json');
+
+            expect(await screen.findByText(UNSUPPORTED_PASTE_MESSAGE)).toBeInTheDocument();
+        });
+
+        it('supports Paste JSON button and manual Enter JSON box with validation feedback', async () => {
+            const readTextMock = vi.fn();
+            Object.defineProperty(navigator, 'clipboard', {
+                value: { readText: readTextMock },
+                configurable: true,
+            });
+
+            renderWithProviders(<ApplicationsPage />);
+            await waitFor(() => {
+                expect(screen.getByText('Google')).toBeInTheDocument();
+            });
+
+            fireEvent.click(screen.getByText('+ New Application'));
+
+            // 1. Invalid clipboard text via Paste JSON button shows toast
+            readTextMock.mockResolvedValueOnce('plain non-json text');
+            fireEvent.click(screen.getByText('Paste JSON'));
+            expect(await screen.findByText(UNSUPPORTED_PASTE_MESSAGE)).toBeInTheDocument();
+
+            // 2. Valid clipboard JSON via Paste JSON button populates fields
+            readTextMock.mockResolvedValueOnce(sampleJobJson);
+            fireEvent.click(screen.getByText('Paste JSON'));
+            await waitFor(() => {
+                expect(screen.getByPlaceholderText('e.g. Google')).toHaveValue('TSG');
+            });
+
+            // 3. Manual Enter JSON box shows error on invalid JSON and fills on valid JSON
+            fireEvent.click(screen.getByText('Enter JSON'));
+            const jsonTextarea = screen.getByPlaceholderText(/roleTitle/i);
+            fireEvent.change(jsonTextarea, { target: { value: 'not json' } });
+            fireEvent.click(screen.getByText('Fill Fields'));
+            expect(screen.getByRole('alert')).toHaveTextContent(UNSUPPORTED_PASTE_MESSAGE);
+
+            fireEvent.change(jsonTextarea, {
+                target: { value: JSON.stringify({ company: 'Wix', roleTitle: 'Backend Engineer' }) },
+            });
+            fireEvent.click(screen.getByText('Fill Fields'));
+            expect(screen.getByPlaceholderText('e.g. Google')).toHaveValue('Wix');
+            expect(screen.getByPlaceholderText('e.g. Frontend Engineer')).toHaveValue('Backend Engineer');
+        });
     });
 });
