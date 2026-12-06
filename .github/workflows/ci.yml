@@ -64,6 +64,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Reserve Supabase Local Ports
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
       
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -88,7 +91,20 @@ jobs:
           version: latest
           
       - name: Start Supabase Local Stack
-        run: supabase start
+        run: |
+          EXCLUDED="mailpit,studio,logflare,vector,edge-runtime,realtime,storage-api,imgproxy,postgres-meta"
+          for attempt in 1 2; do
+            echo "Starting Supabase local stack (attempt $attempt/2)..."
+            if supabase start --exclude "$EXCLUDED"; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 2 ]; then
+              echo "supabase start failed on attempt $attempt; cleaning up and retrying..."
+              supabase stop --no-backup || true
+              sleep 5
+            fi
+          done
+          exit 1
         
       - name: Get Supabase Local Credentials
         run: |
