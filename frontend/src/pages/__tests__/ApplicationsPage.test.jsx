@@ -488,6 +488,8 @@ describe('ApplicationsPage Integration Test', () => {
             expect(container.querySelector('.apps-btn-csv')).not.toHaveClass('btn-primary');
             expect(container.querySelector('.sort-group')).toBeInTheDocument();
             expect(container.querySelector('.apps-tbl-wrap')).toBeInTheDocument();
+            expect(container.querySelector('.apps-tbl-head')).toBeInTheDocument();
+            expect(container.querySelector('.apps-tbl-body')).toBeInTheDocument();
         });
     });
 });

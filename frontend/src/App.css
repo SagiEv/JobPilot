@@ -1623,8 +1623,112 @@ td:nth-child(3) {
   background: var(--bg2);
 }
 
+.content:has(> .apps-section) {
+  overflow: hidden;
+  min-height: 0;
+}
+
+.apps-section {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
 .apps-toolbar {
+  flex-shrink: 0;
   gap: 10px;
+  padding: 0 22px;
+  margin-bottom: 14px;
+}
+
+.apps-section .status-msg {
+  flex-shrink: 0;
+  margin: 0 22px 12px !important;
+}
+
+.apps-tbl-wrap {
+  flex: 1;
+  min-height: 0;
+  margin: 0 22px 22px;
+  padding: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  display: flex;
+  flex-direction: column;
+  -webkit-overflow-scrolling: touch;
+}
+
+.apps-tbl-inner {
+  flex: 1;
+  min-height: 0;
+  min-width: 880px;
+  display: flex;
+  flex-direction: column;
+}
+
+.apps-tbl-head {
+  flex-shrink: 0;
+  background: #fcfcfd;
+  border-bottom: 1px solid var(--border);
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
+}
+
+.apps-tbl-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
+  -webkit-overflow-scrolling: touch;
+}
+
+.apps-tbl-wrap table {
+  width: 100%;
+  min-width: 0;
+  margin-top: 0;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+
+.apps-tbl-head th {
+  border-bottom: none;
+}
+
+.apps-tbl-body td {
+  overflow-wrap: break-word;
+}
+
+.apps-status-cell {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.apps-col-company {
+  width: 17%;
+}
+
+.apps-col-role {
+  width: auto;
+}
+
+.apps-col-date {
+  width: 120px;
+}
+
+.apps-col-status {
+  width: 212px;
+}
+
+.apps-col-stage {
+  width: 182px;
+}
+
+.apps-col-fit {
+  width: 72px;
 }
 
 .apps-toolbar .search-input {
@@ -1746,6 +1850,12 @@ td:nth-child(3) {
   grid-template-columns: repeat(4, 1fr);
   gap: 20px;
   margin-bottom: 30px;
+}
+
+.apps-stats-bar {
+  flex-shrink: 0;
+  padding: 16px 22px 0;
+  margin-bottom: 14px;
 }
 
 /* Interview Insights Layout[cite: 1] */
@@ -3363,27 +3473,17 @@ td:nth-child(3) {
   }
 
   .content:has(> .apps-section) {
-    overflow: hidden;
     padding-bottom: 0;
-  }
-
-  .apps-section {
-    height: 100%;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
   }
 
   .apps-stats-bar {
     position: static;
-    flex-shrink: 0;
     margin-bottom: 0;
     padding: 6px 12px;
     border-bottom: none;
   }
 
   .apps-toolbar {
-    flex-shrink: 0;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -3447,32 +3547,36 @@ td:nth-child(3) {
   }
 
   .apps-section .status-msg {
-    flex-shrink: 0;
     margin: 8px 12px 0 !important;
   }
 
   .apps-tbl-wrap {
-    flex: 1;
-    min-height: 0;
     width: auto;
     margin: 10px 12px 12px;
-    padding: 0;
-    overflow: auto;
-    -webkit-overflow-scrolling: touch;
   }
 
-  .apps-tbl-wrap table {
-    margin-top: 0;
-    border-collapse: separate;
-    border-spacing: 0;
+  .apps-tbl-inner {
+    min-width: 780px;
   }
 
-  .apps-tbl-wrap thead th {
-    position: sticky;
-    top: 0;
-    z-index: 5;
-    background: #fcfcfd;
-    border-bottom: 1px solid var(--border);
+  .apps-col-company {
+    width: 112px;
+  }
+
+  .apps-col-date {
+    width: 96px;
+  }
+
+  .apps-col-status {
+    width: 190px;
+  }
+
+  .apps-col-stage {
+    width: 166px;
+  }
+
+  .apps-col-fit {
+    width: 54px;
   }
 
   .apps-tbl-wrap table th,

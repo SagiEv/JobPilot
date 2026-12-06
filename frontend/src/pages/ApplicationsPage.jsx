@@ -281,6 +281,17 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
         );
     }
 
+    const renderTableColGroup = () => (
+        <colgroup>
+            <col className="apps-col-company" />
+            <col className="apps-col-role" />
+            <col className="apps-col-date" />
+            <col className="apps-col-status" />
+            {filterType !== 'archived' && <col className="apps-col-stage" />}
+            <col className="apps-col-fit" />
+        </colgroup>
+    );
+
     return (
         <div className="section apps-section">
             {/* Interactive Stats Bar with Selection Indicators */}
@@ -385,163 +396,171 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
 
             {/* Table with Inline Update and Details Link */}
             <div className="tbl-wrap apps-tbl-wrap">
-                <table>
-                    <thead>
-                        <tr>
-                            <th>Company</th>
-                            <th>Role ID</th>
-                            <th>Last Updated</th>
-                            <th>Status</th>
-                            {filterType !== 'archived' && <th>Stage</th>}
-                            <th style={{ textAlign: 'center' }}>Fit</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {filteredApplications.map((app) => {
-                            const isAppActive = isActiveStatus(app.STATUS);
-                            const daysSinceActivity = app.LAST_ACTIVITY_DATE ? Math.floor((new Date() - new Date(app.LAST_ACTIVITY_DATE)) / (1000 * 60 * 60 * 24)) : 0;
-                            const isGhosting = isAppActive && daysSinceActivity >= GHOSTING_THRESHOLD_DAYS && !dismissedGhostings[app.id];
-                            const fitScore = getFitScore(app);
-
-                            return (
-                                <tr
-                                    key={app.id}
-                                    onClick={() => setViewingAppId(app.id)}
-                                    style={{ cursor: 'pointer' }}
-                                    className="clickable-row"
-                                >
-                                    <td style={{ fontWeight: '600' }}>{app.COMPANY}</td>
-                                    <td style={{ fontFamily: 'monospace', fontSize: '11px' }}>{app.ROLE_ID}</td>
-                                    <td
-                                        style={{ fontSize: '11px' }}
-                                        title={(() => {
-                                            const lastFmt = formatDate(app.LAST_STATUS_DATE || app.DATE, settings?.timezone);
-                                            const appliedFmt = formatDate(app.APPLIED_DATE || app.DATE, settings?.timezone);
-                                            return appliedFmt && lastFmt && appliedFmt !== lastFmt
-                                                ? `Applied: ${appliedFmt}`
-                                                : undefined;
-                                        })()}
-                                    >
-                                        {formatDate(app.LAST_STATUS_DATE || app.DATE, settings?.timezone) || '—'}
-                                    </td>
-                                    <td style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                                        <select
-                                            className={`status-select-table ${statusBadgeClass(app.STATUS)}`}
-                                            value={
-                                                APPLICATION_STATUSES
-                                                    .find(opt => opt.toLowerCase() === app.STATUS?.toLowerCase()) || app.STATUS || 'Applied'
-                                            }
-                                            onChange={(e) => {
-                                                const newStatus = e.target.value;
-                                                if (newStatus === 'Rejected') {
-                                                    setRejectModalApp(app);
-
-
-                                                } else {
-                                                    updateApplication(app.id, newStatus, app.STAGE);
-                                                }
-                                            }}
-                                            onClick={(e) => e.stopPropagation()}
-                                            style={{ margin: 0, width: '130px' }}
-                                        >
-                                            {APPLICATION_STATUSES.map(statusOpt => (
-                                                <option key={statusOpt} value={statusOpt}>{statusOpt}</option>
-                                            ))}
-                                        </select>
-                                        {isGhosting && (
-                                            <button
-                                                title={`No updates in ${daysSinceActivity} days. Consider marking as Ignored.`}
-                                                onClick={(e) => {
-                                                    e.stopPropagation();
-                                                    updateApplication(app.id, 'Ignored', app.STAGE);
-                                                }}
-                                                style={{
-                                                    background: 'var(--neutral-c)',
-                                                    border: 'none',
-                                                    color: '#fff',
-                                                    cursor: 'pointer',
-                                                    width: '24px',
-                                                    height: '24px',
-                                                    borderRadius: '4px',
-                                                    display: 'flex',
-                                                    alignItems: 'center',
-                                                    justifyContent: 'center',
-                                                    padding: 0
-                                                }}
-                                            >
-                                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="14" height="14">
-                                                    <path d="M9 10h.01M15 10h.01M12 2a8 8 0 0 0-8 8v12l3-3 2.5 2.5L12 19l2.5 2.5L17 19l3 3V10a8 8 0 0 0-8-8z" />
-                                                </svg>
-                                            </button>
-                                        )}
-                                        {!isArchivedStatus(app.STATUS) && (
-                                            <button
-                                                title="Quick Reject"
-                                                onClick={(e) => {
-                                                    e.stopPropagation();
-                                                    setRejectModalApp(app);
-
-
-                                                }}
-                                                style={{
-                                                    background: 'var(--danger-c)',
-                                                    border: 'none',
-                                                    color: '#fff',
-                                                    cursor: 'pointer',
-                                                    fontSize: '12px',
-                                                    width: '24px',
-                                                    height: '24px',
-                                                    borderRadius: '4px',
-                                                    display: 'flex',
-                                                    alignItems: 'center',
-                                                    justifyContent: 'center',
-                                                    lineHeight: 1,
-                                                    padding: 0
-                                                }}
-                                            >
-                                                ✕
-                                            </button>
-                                        )}
-                                    </td>
-                                    {filterType !== 'archived' && (
-                                        <td>
-                                            {app.STATUS?.toLowerCase() === 'interviewing' ? (
-                                                <select
-                                                    className="status-select-table badge-pending"
-                                                    style={{ margin: 0, width: '150px' }}
-                                                    value={app.STAGE || ''}
-                                                    onChange={(e) => updateApplication(app.id, app.STATUS, e.target.value)}
-                                                    onClick={(e) => e.stopPropagation()}
-                                                >
-                                                    <option value="">- No Stage -</option>
-                                                    {INTERVIEW_STAGES.map(stageOpt => (
-                                                        <option key={stageOpt} value={stageOpt}>{stageOpt}</option>
-                                                    ))}
-                                                </select>
-                                            ) : (
-                                                <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>-</span>
-                                            )}
-                                        </td>
-                                    )}
-                                    <td style={{ textAlign: 'center', fontWeight: 'bold' }}>
-                                        {fitScore != null ? (
-                                            <span
-                                                title={`Fit Score: ${fitScore}`}
-                                                style={{
-                                                    color: fitScore >= 80 ? 'var(--success-c)' : (fitScore >= 50 ? 'var(--warning-c)' : 'var(--danger-c)')
-                                                }}
-                                            >
-                                                {fitScore}%
-                                            </span>
-                                        ) : (
-                                            <span style={{ color: 'var(--text-muted)' }}>-</span>
-                                        )}
-                                    </td>
+                <div className="apps-tbl-inner">
+                    <div className="apps-tbl-head">
+                        <table>
+                            {renderTableColGroup()}
+                            <thead>
+                                <tr>
+                                    <th>Company</th>
+                                    <th>Role ID</th>
+                                    <th>Last Updated</th>
+                                    <th>Status</th>
+                                    {filterType !== 'archived' && <th>Stage</th>}
+                                    <th style={{ textAlign: 'center' }}>Fit</th>
                                 </tr>
-                            );
-                        })}
-                    </tbody>
-                </table>
+                            </thead>
+                        </table>
+                    </div>
+                    <div className="apps-tbl-body">
+                        <table>
+                            {renderTableColGroup()}
+                            <tbody>
+                                {filteredApplications.map((app) => {
+                                    const isAppActive = isActiveStatus(app.STATUS);
+                                    const daysSinceActivity = app.LAST_ACTIVITY_DATE ? Math.floor((new Date() - new Date(app.LAST_ACTIVITY_DATE)) / (1000 * 60 * 60 * 24)) : 0;
+                                    const isGhosting = isAppActive && daysSinceActivity >= GHOSTING_THRESHOLD_DAYS && !dismissedGhostings[app.id];
+                                    const fitScore = getFitScore(app);
+
+                                    return (
+                                        <tr
+                                            key={app.id}
+                                            onClick={() => setViewingAppId(app.id)}
+                                            style={{ cursor: 'pointer' }}
+                                            className="clickable-row"
+                                        >
+                                            <td style={{ fontWeight: '600' }}>{app.COMPANY}</td>
+                                            <td style={{ fontFamily: 'monospace', fontSize: '11px' }}>{app.ROLE_ID}</td>
+                                            <td
+                                                style={{ fontSize: '11px', whiteSpace: 'nowrap' }}
+                                                title={(() => {
+                                                    const lastFmt = formatDate(app.LAST_STATUS_DATE || app.DATE, settings?.timezone);
+                                                    const appliedFmt = formatDate(app.APPLIED_DATE || app.DATE, settings?.timezone);
+                                                    return appliedFmt && lastFmt && appliedFmt !== lastFmt
+                                                        ? `Applied: ${appliedFmt}`
+                                                        : undefined;
+                                                })()}
+                                            >
+                                                {formatDate(app.LAST_STATUS_DATE || app.DATE, settings?.timezone) || '—'}
+                                            </td>
+                                            <td>
+                                                <div className="apps-status-cell">
+                                                    <select
+                                                        className={`status-select-table ${statusBadgeClass(app.STATUS)}`}
+                                                        value={
+                                                            APPLICATION_STATUSES
+                                                                .find(opt => opt.toLowerCase() === app.STATUS?.toLowerCase()) || app.STATUS || 'Applied'
+                                                        }
+                                                        onChange={(e) => {
+                                                            const newStatus = e.target.value;
+                                                            if (newStatus === 'Rejected') {
+                                                                setRejectModalApp(app);
+                                                            } else {
+                                                                updateApplication(app.id, newStatus, app.STAGE);
+                                                            }
+                                                        }}
+                                                        onClick={(e) => e.stopPropagation()}
+                                                        style={{ margin: 0, width: '130px' }}
+                                                    >
+                                                        {APPLICATION_STATUSES.map(statusOpt => (
+                                                            <option key={statusOpt} value={statusOpt}>{statusOpt}</option>
+                                                        ))}
+                                                    </select>
+                                                    {isGhosting && (
+                                                        <button
+                                                            title={`No updates in ${daysSinceActivity} days. Consider marking as Ignored.`}
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                updateApplication(app.id, 'Ignored', app.STAGE);
+                                                            }}
+                                                            style={{
+                                                                background: 'var(--neutral-c)',
+                                                                border: 'none',
+                                                                color: '#fff',
+                                                                cursor: 'pointer',
+                                                                width: '24px',
+                                                                height: '24px',
+                                                                borderRadius: '4px',
+                                                                display: 'flex',
+                                                                alignItems: 'center',
+                                                                justifyContent: 'center',
+                                                                padding: 0
+                                                            }}
+                                                        >
+                                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="14" height="14">
+                                                                <path d="M9 10h.01M15 10h.01M12 2a8 8 0 0 0-8 8v12l3-3 2.5 2.5L12 19l2.5 2.5L17 19l3 3V10a8 8 0 0 0-8-8z" />
+                                                            </svg>
+                                                        </button>
+                                                    )}
+                                                    {!isArchivedStatus(app.STATUS) && (
+                                                        <button
+                                                            title="Quick Reject"
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                setRejectModalApp(app);
+                                                            }}
+                                                            style={{
+                                                                background: 'var(--danger-c)',
+                                                                border: 'none',
+                                                                color: '#fff',
+                                                                cursor: 'pointer',
+                                                                fontSize: '12px',
+                                                                width: '24px',
+                                                                height: '24px',
+                                                                borderRadius: '4px',
+                                                                display: 'flex',
+                                                                alignItems: 'center',
+                                                                justifyContent: 'center',
+                                                                lineHeight: 1,
+                                                                padding: 0
+                                                            }}
+                                                        >
+                                                            ✕
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </td>
+                                            {filterType !== 'archived' && (
+                                                <td>
+                                                    {app.STATUS?.toLowerCase() === 'interviewing' ? (
+                                                        <select
+                                                            className="status-select-table badge-pending"
+                                                            style={{ margin: 0, width: '150px' }}
+                                                            value={app.STAGE || ''}
+                                                            onChange={(e) => updateApplication(app.id, app.STATUS, e.target.value)}
+                                                            onClick={(e) => e.stopPropagation()}
+                                                        >
+                                                            <option value="">- No Stage -</option>
+                                                            {INTERVIEW_STAGES.map(stageOpt => (
+                                                                <option key={stageOpt} value={stageOpt}>{stageOpt}</option>
+                                                            ))}
+                                                        </select>
+                                                    ) : (
+                                                        <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>-</span>
+                                                    )}
+                                                </td>
+                                            )}
+                                            <td style={{ textAlign: 'center', fontWeight: 'bold' }}>
+                                                {fitScore != null ? (
+                                                    <span
+                                                        title={`Fit Score: ${fitScore}`}
+                                                        style={{
+                                                            color: fitScore >= 80 ? 'var(--success-c)' : (fitScore >= 50 ? 'var(--warning-c)' : 'var(--danger-c)')
+                                                        }}
+                                                    >
+                                                        {fitScore}%
+                                                    </span>
+                                                ) : (
+                                                    <span style={{ color: 'var(--text-muted)' }}>-</span>
+                                                )}
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
             </div>
 
             {/* Add Application Modal */}
