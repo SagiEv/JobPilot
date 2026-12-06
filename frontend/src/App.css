@@ -1623,6 +1623,52 @@ td:nth-child(3) {
   background: var(--bg2);
 }
 
+.apps-toolbar {
+  gap: 10px;
+}
+
+.apps-toolbar .search-input {
+  height: 38px;
+  padding: 0 14px;
+  font-size: 13.5px;
+}
+
+.apps-toolbar .sort-group {
+  height: 38px;
+  gap: 0;
+  align-items: stretch;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.apps-toolbar .sort-select {
+  height: 100%;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  padding: 0 12px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--t1);
+}
+
+.apps-toolbar .btn-sort-dir {
+  height: 100%;
+  border: none;
+  border-left: 1px solid var(--border);
+  border-radius: 0;
+  background: var(--bg2);
+  padding: 0 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--t1);
+  display: inline-flex;
+  align-items: center;
+}
+
 .apps-toolbar-actions {
   display: flex;
   align-items: center;
@@ -1635,7 +1681,12 @@ td:nth-child(3) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 6px;
+  height: 38px;
+  padding: 0 14px;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 8px;
   white-space: nowrap;
   line-height: 1;
   margin: 0;
@@ -1644,7 +1695,7 @@ td:nth-child(3) {
 .apps-btn-csv {
   background: var(--bg);
   color: var(--t1);
-  border: 1px solid var(--border2);
+  border: 1px solid var(--border);
   cursor: pointer;
 }
 
@@ -3379,42 +3430,20 @@ td:nth-child(3) {
   .apps-toolbar .sort-group {
     order: 3;
     flex: 1 0 100%;
-    display: flex;
-    align-items: stretch;
-    gap: 0;
     height: 34px;
-    background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    overflow: hidden;
   }
 
   .apps-toolbar .sort-select {
     flex: 1;
     min-width: 0;
-    height: 100%;
-    border: none;
-    border-radius: 0;
-    background: transparent;
     padding: 0 10px;
     font-size: 12.5px;
-    font-weight: 500;
-    color: var(--t1);
   }
 
   .apps-toolbar .btn-sort-dir {
     flex-shrink: 0;
-    height: 100%;
-    border: none;
-    border-left: 1px solid var(--border);
-    border-radius: 0;
-    background: var(--bg2);
     padding: 0 12px;
     font-size: 12px;
-    font-weight: 600;
-    color: var(--t1);
-    display: inline-flex;
-    align-items: center;
   }
 
   .apps-section .status-msg {
