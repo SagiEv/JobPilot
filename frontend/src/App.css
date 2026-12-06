@@ -610,6 +610,51 @@ a:hover {
   gap: 10px;
 }
 
+.json-paste-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  margin-bottom: 16px;
+  background: #f8fafc;
+  border: 1px dashed var(--border, #d1d5db);
+  border-radius: 8px;
+}
+
+.json-paste-bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.json-paste-toggle {
+  font-size: 12px;
+  padding: 0;
+}
+
+.json-paste-hint {
+  font-size: 11px;
+  color: var(--text-muted, #6b7280);
+}
+
+.json-paste-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.json-paste-box-footer {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.json-paste-error {
+  font-size: 12px;
+  color: var(--danger-c, #ef4444);
+}
+
 .tbl-wrap {
   background: white;
   border-radius: 12px;

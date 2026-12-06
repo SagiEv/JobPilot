@@ -1,5 +1,5 @@
 import { useToast } from '../components/ToastProvider';
-import React, { useState, useMemo, useEffect, useDeferredValue } from 'react';
+import React, { useState, useMemo, useEffect, useDeferredValue, useCallback } from 'react';
 import { useApplications } from '../hooks/useApplications';
 import { useSettings } from '../hooks/useSettings';
 import { useProfile } from '../hooks/useProfile';
@@ -11,6 +11,15 @@ import RejectModal from '../components/RejectModal';
 import ConflictModal from '../components/ConflictModal';
 import ContactAutocompleteInput from '../components/ContactAutocompleteInput';
 import { GHOSTING_THRESHOLD_DAYS, APPLICATION_STATUSES, INTERVIEW_STAGES } from '../utils/constants';
+import { parseApplicationJson, UNSUPPORTED_PASTE_MESSAGE } from '../utils/applicationJsonParser';
+
+const isEditableElement = (el) => {
+    if (!el || typeof el !== 'object') return false;
+    const tag = (el.tagName || '').toUpperCase();
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+    if (el.isContentEditable) return true;
+    return Boolean(typeof el.closest === 'function' && el.closest('[contenteditable="true"]'));
+};
 
 const createInitialAppForm = (defaultCv = '') => ({
     COMPANY: '',
@@ -69,13 +78,115 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
 
     const [newAppForm, setNewAppForm] = useState(() => createInitialAppForm(''));
     const [cvFileOverride, setCvFileOverride] = useState(null);
+    const [showJsonBox, setShowJsonBox] = useState(false);
+    const [jsonInput, setJsonInput] = useState('');
+    const [jsonError, setJsonError] = useState('');
     const effectiveCvFile = cvFileOverride !== null ? cvFileOverride : (profile?.cv || '');
+
+    const resetJsonBox = useCallback(() => {
+        setShowJsonBox(false);
+        setJsonInput('');
+        setJsonError('');
+    }, []);
+
+    const closeAddModal = useCallback(() => {
+        setIsAddModalOpen(false);
+        resetJsonBox();
+    }, [resetJsonBox]);
 
     const openAddModal = () => {
         setCvFileOverride(null);
         setNewAppForm(createInitialAppForm(''));
+        resetJsonBox();
         setIsAddModalOpen(true);
     };
+
+    const applyParsedApplication = useCallback((parsed, { openIfClosed = false } = {}) => {
+        const fieldLabel = parsed.matchedCount === 1 ? '1 field' : `${parsed.matchedCount} fields`;
+        if (openIfClosed) {
+            setNewAppForm({ ...createInitialAppForm(''), ...parsed.fields });
+            setCvFileOverride(parsed.cvFile ?? null);
+            resetJsonBox();
+            setIsAddModalOpen(true);
+            addToast(`Opened New Application with ${fieldLabel} from JSON`, 'success');
+        } else {
+            setNewAppForm((prev) => ({ ...prev, ...parsed.fields }));
+            if (parsed.cvFile) {
+                setCvFileOverride(parsed.cvFile);
+            }
+            resetJsonBox();
+            addToast(`Filled ${fieldLabel} from JSON`, 'success');
+        }
+    }, [addToast, resetJsonBox]);
+
+    const handlePasteJsonClick = async () => {
+        if (!navigator.clipboard?.readText) {
+            setShowJsonBox(true);
+            setJsonError('');
+            return;
+        }
+        try {
+            const text = await navigator.clipboard.readText();
+            const parsed = parseApplicationJson(text);
+            if (!parsed) {
+                addToast(UNSUPPORTED_PASTE_MESSAGE, 'error');
+                return;
+            }
+            applyParsedApplication(parsed, { openIfClosed: false });
+        } catch {
+            setShowJsonBox(true);
+            setJsonError('');
+        }
+    };
+
+    const handleApplyManualJson = (raw = jsonInput) => {
+        const parsed = parseApplicationJson(raw);
+        if (!parsed) {
+            setJsonError(UNSUPPORTED_PASTE_MESSAGE);
+            addToast(UNSUPPORTED_PASTE_MESSAGE, 'error');
+            return;
+        }
+        applyParsedApplication(parsed, { openIfClosed: false });
+    };
+
+    useEffect(() => {
+        if (loading || viewingAppId || rejectModalApp || conflict || isAdding) return undefined;
+
+        const handleWindowPaste = (e) => {
+            const target = e.target;
+            const activeEl = document.activeElement;
+            const inManualJsonBox =
+                (target && target.id === 'new-app-json-input') ||
+                (activeEl && activeEl.id === 'new-app-json-input');
+            if (inManualJsonBox) return;
+
+            const clipboardText = e.clipboardData?.getData('text/plain') || '';
+            const parsed = parseApplicationJson(clipboardText);
+            const inEditable = isEditableElement(target) || isEditableElement(activeEl);
+
+            if (!isAddModalOpen) {
+                if (inEditable) return;
+                e.preventDefault();
+                if (parsed) {
+                    applyParsedApplication(parsed, { openIfClosed: true });
+                } else {
+                    addToast(UNSUPPORTED_PASTE_MESSAGE, 'error');
+                }
+                return;
+            }
+
+            if (parsed) {
+                e.preventDefault();
+                applyParsedApplication(parsed, { openIfClosed: false });
+            } else if (!inEditable) {
+                e.preventDefault();
+                addToast(UNSUPPORTED_PASTE_MESSAGE, 'error');
+            }
+        };
+
+        window.addEventListener('paste', handleWindowPaste);
+        return () => window.removeEventListener('paste', handleWindowPaste);
+    }, [loading, viewingAppId, rejectModalApp, conflict, isAdding, isAddModalOpen, applyParsedApplication, addToast]);
 
     // Sorting State
     const [sortBy, setSortBy] = useState('date');
@@ -405,18 +516,18 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
 
             {/* Add Application Modal */}
             {isAddModalOpen && (
-                <div className="modal-overlay" onClick={() => !isAdding && setIsAddModalOpen(false)}>
+                <div className="modal-overlay" onClick={() => !isAdding && closeAddModal()}>
                     <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxHeight: '90vh', overflowY: 'auto' }}>
                         <div className="modal-header">
                             <h2>New Application</h2>
-                            <button className="modal-close" onClick={() => setIsAddModalOpen(false)} disabled={isAdding}>✕</button>
+                            <button className="modal-close" onClick={closeAddModal} disabled={isAdding}>✕</button>
                         </div>
                         <form onSubmit={async (e) => {
                             e.preventDefault();
                             if (isAdding) return;
                             try {
                                 await addApplication({ ...newAppForm, CV_FILE: effectiveCvFile });
-                                setIsAddModalOpen(false);
+                                closeAddModal();
                                 setCvFileOverride(null);
                                 setNewAppForm(createInitialAppForm(''));
                             } catch (error) {
@@ -424,6 +535,69 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                             }
                         }}>
                             <div className="modal-body">
+                                <div className="json-paste-bar">
+                                    <div className="json-paste-bar-actions">
+                                        <button
+                                            type="button"
+                                            className="btn btn-sm"
+                                            onClick={handlePasteJsonClick}
+                                            disabled={isAdding}
+                                        >
+                                            Paste JSON
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className="btn-link json-paste-toggle"
+                                            onClick={() => {
+                                                setShowJsonBox((prev) => !prev);
+                                                setJsonError('');
+                                            }}
+                                            disabled={isAdding}
+                                        >
+                                            {showJsonBox ? 'Hide JSON box' : 'Enter JSON'}
+                                        </button>
+                                    </div>
+                                    <span className="json-paste-hint">
+                                        Tip: Press Ctrl+V anywhere on Applications or inside this modal to auto-fill from JSON.
+                                    </span>
+                                    {showJsonBox && (
+                                        <div className="json-paste-box">
+                                            <textarea
+                                                id="new-app-json-input"
+                                                className="textarea"
+                                                style={{ minHeight: '90px', fontFamily: 'monospace', fontSize: '12px' }}
+                                                value={jsonInput}
+                                                onChange={(e) => {
+                                                    setJsonInput(e.target.value);
+                                                    if (jsonError) setJsonError('');
+                                                }}
+                                                onPaste={(e) => {
+                                                    const text = e.clipboardData?.getData('text/plain') || '';
+                                                    const parsed = parseApplicationJson(text);
+                                                    if (parsed) {
+                                                        e.preventDefault();
+                                                        applyParsedApplication(parsed, { openIfClosed: false });
+                                                    } else {
+                                                        setJsonError(UNSUPPORTED_PASTE_MESSAGE);
+                                                        addToast(UNSUPPORTED_PASTE_MESSAGE, 'error');
+                                                    }
+                                                }}
+                                                placeholder='{"company": "...", "roleTitle": "...", "jobLink": "...", "description": "...", "location": "..."}'
+                                            />
+                                            {jsonError && <div className="json-paste-error" role="alert">{jsonError}</div>}
+                                            <div className="json-paste-box-footer">
+                                                <button
+                                                    type="button"
+                                                    className="btn btn-primary btn-sm"
+                                                    onClick={() => handleApplyManualJson()}
+                                                    disabled={!jsonInput.trim()}
+                                                >
+                                                    Fill Fields
+                                                </button>
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
                                 <div className="modal-section">
                                     <label>Company *</label>
                                     <input
@@ -551,7 +725,7 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                                 </div>
                             </div>
                             <div className="modal-footer">
-                                <button type="button" className="btn" onClick={() => setIsAddModalOpen(false)} disabled={isAdding}>Cancel</button>
+                                <button type="button" className="btn" onClick={closeAddModal} disabled={isAdding}>Cancel</button>
                                 <button type="submit" className="btn btn-primary" disabled={isAdding || !newAppForm.COMPANY || !newAppForm.ROLE_ID}>
                                     {isAdding ? 'Adding...' : 'Save Application'}
                                 </button>
