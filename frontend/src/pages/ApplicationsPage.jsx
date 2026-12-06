@@ -78,26 +78,30 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
 
     const [newAppForm, setNewAppForm] = useState(() => createInitialAppForm(''));
     const [cvFileOverride, setCvFileOverride] = useState(null);
+    /* In-modal JSON paste UI is commented out (Ctrl+V remains active)
     const [showJsonBox, setShowJsonBox] = useState(false);
     const [jsonInput, setJsonInput] = useState('');
     const [jsonError, setJsonError] = useState('');
+    */
     const effectiveCvFile = cvFileOverride !== null ? cvFileOverride : (profile?.cv || '');
 
+    /*
     const resetJsonBox = useCallback(() => {
         setShowJsonBox(false);
         setJsonInput('');
         setJsonError('');
     }, []);
+    */
 
     const closeAddModal = useCallback(() => {
         setIsAddModalOpen(false);
-        resetJsonBox();
-    }, [resetJsonBox]);
+        // resetJsonBox();
+    }, []);
 
     const openAddModal = () => {
         setCvFileOverride(null);
         setNewAppForm(createInitialAppForm(''));
-        resetJsonBox();
+        // resetJsonBox();
         setIsAddModalOpen(true);
     };
 
@@ -106,7 +110,7 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
         if (openIfClosed) {
             setNewAppForm({ ...createInitialAppForm(''), ...parsed.fields });
             setCvFileOverride(parsed.cvFile ?? null);
-            resetJsonBox();
+            // resetJsonBox();
             setIsAddModalOpen(true);
             addToast(`Opened New Application with ${fieldLabel} from JSON`, 'success');
         } else {
@@ -114,11 +118,12 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
             if (parsed.cvFile) {
                 setCvFileOverride(parsed.cvFile);
             }
-            resetJsonBox();
+            // resetJsonBox();
             addToast(`Filled ${fieldLabel} from JSON`, 'success');
         }
-    }, [addToast, resetJsonBox]);
+    }, [addToast]);
 
+    /*
     const handlePasteJsonClick = async () => {
         if (!navigator.clipboard?.readText) {
             setShowJsonBox(true);
@@ -148,6 +153,7 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
         }
         applyParsedApplication(parsed, { openIfClosed: false });
     };
+    */
 
     useEffect(() => {
         if (loading || viewingAppId || rejectModalApp || conflict || isAdding) return undefined;
@@ -155,10 +161,12 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
         const handleWindowPaste = (e) => {
             const target = e.target;
             const activeEl = document.activeElement;
+            /*
             const inManualJsonBox =
                 (target && target.id === 'new-app-json-input') ||
                 (activeEl && activeEl.id === 'new-app-json-input');
             if (inManualJsonBox) return;
+            */
 
             const clipboardText = e.clipboardData?.getData('text/plain') || '';
             const parsed = parseApplicationJson(clipboardText);
@@ -274,7 +282,7 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
     }
 
     return (
-        <div className="section">
+        <div className="section apps-section">
             {/* Interactive Stats Bar with Selection Indicators */}
             <div className="stats-bar apps-stats-bar">
                 <div
@@ -340,7 +348,7 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                     </button>
                 </div>
 
-                <div style={{ display: 'flex', gap: '8px' }}>
+                <div className="apps-toolbar-actions" style={{ display: 'flex', gap: '8px' }}>
                     <button className="btn btn-primary btn-sm" onClick={openAddModal}>
                         + New Application
                     </button>
@@ -535,6 +543,7 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                             }
                         }}>
                             <div className="modal-body">
+                                {/*
                                 <div className="json-paste-bar">
                                     <div className="json-paste-bar-actions">
                                         <button
@@ -598,6 +607,7 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                                         </div>
                                     )}
                                 </div>
+                                */}
                                 <div className="modal-section">
                                     <label>Company *</label>
                                     <input
