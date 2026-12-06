@@ -3584,6 +3584,16 @@ td:nth-child(3) {
     padding: 10px;
   }
 
+  .dashboard-daily-stats {
+    width: 100%;
+    justify-content: space-evenly;
+    align-items: stretch;
+  }
+
+  .dashboard-daily-stat {
+    flex: 1;
+  }
+
   .search-outer {
     grid-template-columns: 1fr;
   }
