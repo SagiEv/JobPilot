@@ -5,6 +5,10 @@ const { errorHandler } = require('./middleware/error');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
+const HOST = process.env.HOST;
+
+app.disable('x-powered-by');
+app.set('trust proxy', 1);
 
 // Middleware
 app.use(cors());
@@ -68,12 +72,17 @@ app.use((req, res) => {
 app.use(errorHandler);
 
 if (process.env.NODE_ENV !== 'test') {
-  app.listen(PORT, () => {
-    console.log(`🚀 JobPilot API running on http://localhost:${PORT}`);
+  const onListen = () => {
+    console.log(`🚀 JobPilot API running on http://${HOST || 'localhost'}:${PORT}`);
     startMailPolling();
     startRssPolling();
     startSearchScrapeCron();
-  });
+  };
+  if (HOST) {
+    app.listen(PORT, HOST, onListen);
+  } else {
+    app.listen(PORT, onListen);
+  }
 }
 
 module.exports = app;
