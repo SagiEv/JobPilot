@@ -1,0 +1,368 @@
+'use strict';
+
+const cvVersionsRepo = require('../repositories/cvVersions.repository');
+const profileRepo = require('../repositories/profile.repository');
+const AppError = require('../utils/AppError');
+const { parsePdfBuffer, parsePdfTextToCvData } = require('../utils/cvPdfParser.util');
+const {
+    MAX_VERSION_NAME_LEN,
+    validatePdfBuffer,
+    validateExtractedCvText,
+    sanitizeCvData,
+} = require('../utils/cvInputGuard.util');
+
+const MAX_CV_VERSIONS = 10;
+
+const EMPTY_CV_DATA = () => ({
+    summary: '',
+    technicalSkills: '',
+    education: '',
+    projects: '',
+    experience: '',
+    additionalInformation: '',
+});
+
+const sanitizeVersionName = (name, fallback = 'Main_CV.pdf') => {
+    const cleaned = String(name || '')
+        .trim()
+        .replace(/[\\/:*?"<>|]+/g, '_')
+        .trim()
+        .slice(0, MAX_VERSION_NAME_LEN);
+    return cleaned || fallback;
+};
+
+const isTableMissingError = (error) => {
+    if (!error) return false;
+    const code = String(error.code || '');
+    const msg = String(error.message || '').toLowerCase();
+    return (
+        code === '42P01' ||
+        code === 'PGRST205' ||
+        msg.includes('cv_versions') && (msg.includes('does not exist') || msg.includes('schema cache'))
+    );
+};
+
+const toClientVersion = (row) => ({
+    id: row.id,
+    name: row.name,
+    cvData: row.cv_data || EMPTY_CV_DATA(),
+    isDefault: Boolean(row.is_default),
+    source: row.source || 'manual',
+    sourceMeta: row.source_meta || null,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+});
+
+const mirrorDefaultToProfile = async (userId, name, cvData, client) => {
+    try {
+        const { data: existing } = await profileRepo.findFirstProfile(userId, client);
+        if (existing) {
+            await profileRepo.updateProfile(userId, { cv: name, cv_data: cvData }, client);
+        }
+    } catch (err) {
+        console.warn('[cvVersions] Failed to mirror default version to profile:', err.message);
+    }
+};
+
+const seedDefaultFromProfile = async (userId, client) => {
+    const { data: profile } = await profileRepo.findFirstProfile(userId, client);
+    const defaultName = sanitizeVersionName(
+        profile?.cv,
+        `${(profile?.name || 'Main').replace(/\s+/g, '_')}_CV.pdf`
+    );
+    const initialCvData = profile?.cv_data && typeof profile.cv_data === 'object'
+        ? profile.cv_data
+        : EMPTY_CV_DATA();
+
+    const { data: seeded, error } = await cvVersionsRepo.create(
+        userId,
+        {
+            name: defaultName,
+            cv_data: initialCvData,
+            is_default: true,
+            source: 'manual',
+        },
+        client
+    );
+
+    if (error) {
+        if (isTableMissingError(error)) {
+            return [{
+                id: 'profile-fallback',
+                name: defaultName,
+                cvData: initialCvData,
+                isDefault: true,
+                source: 'manual',
+                sourceMeta: null,
+                createdAt: null,
+                updatedAt: null,
+                _fallback: true,
+            }];
+        }
+        throw new AppError(error.message, 400);
+    }
+
+    return [toClientVersion(seeded)];
+};
+
+const listVersions = async (userId, client) => {
+    const { data, error } = await cvVersionsRepo.findAllByUser(userId, client);
+    if (error) {
+        if (isTableMissingError(error)) {
+            const { data: profile } = await profileRepo.findFirstProfile(userId, client);
+            return [{
+                id: 'profile-fallback',
+                name: sanitizeVersionName(profile?.cv, 'Main_CV.pdf'),
+                cvData: profile?.cv_data || EMPTY_CV_DATA(),
+                isDefault: true,
+                source: 'manual',
+                sourceMeta: null,
+                createdAt: null,
+                updatedAt: null,
+                _fallback: true,
+            }];
+        }
+        throw new AppError(error.message, 400);
+    }
+
+    if (!data || data.length === 0) {
+        return await seedDefaultFromProfile(userId, client);
+    }
+
+    return data.map(toClientVersion);
+};
+
+const getDefaultVersion = async (userId, client) => {
+    const { data, error } = await cvVersionsRepo.findDefaultByUser(userId, client);
+    if (error) {
+        if (isTableMissingError(error)) return null;
+        throw new AppError(error.message, 400);
+    }
+    if (data) return toClientVersion(data);
+
+    const all = await listVersions(userId, client);
+    return all.find((v) => v.isDefault) || all[0] || null;
+};
+
+const getVersionOrDefault = async (userId, versionId, client) => {
+    if (versionId && versionId !== 'profile-fallback') {
+        const { data, error } = await cvVersionsRepo.findById(userId, versionId, client);
+        if (!error && data) {
+            return toClientVersion(data);
+        }
+    }
+    return await getDefaultVersion(userId, client);
+};
+
+const createVersion = async (userId, payload = {}, client) => {
+    const {
+        name,
+        mode = 'blank', // 'blank' | 'clone' | 'tailored'
+        sourceVersionId = null,
+        cvData = null,
+        setAsDefault = false,
+        source = null,
+        sourceMeta = null,
+        replaceVersionId = null,
+    } = payload;
+
+    const existing = await listVersions(userId, client);
+    if (existing.some((v) => v._fallback)) {
+        throw new AppError(
+            'CV versioning table is not migrated yet. Run backend/migrations/005_add_cv_versions.sql in Supabase.',
+            503
+        );
+    }
+
+    let resolvedCvData = EMPTY_CV_DATA();
+    let resolvedSource = source || 'manual';
+
+    if (mode === 'clone' && sourceVersionId) {
+        const src = existing.find((v) => v.id === sourceVersionId);
+        if (!src) throw new AppError('Source CV version not found.', 404);
+        resolvedCvData = sanitizeCvData({ ...src.cvData });
+        resolvedSource = source || 'cloned';
+    } else if (cvData && typeof cvData === 'object') {
+        resolvedCvData = { ...EMPTY_CV_DATA(), ...sanitizeCvData(cvData) };
+        resolvedSource = source || (mode === 'tailored' ? 'tailored' : 'manual');
+    }
+
+    // Replace existing version path (allowed even when at MAX_CV_VERSIONS)
+    if (replaceVersionId) {
+        const target = existing.find((v) => v.id === replaceVersionId);
+        if (!target) throw new AppError('Target CV version to replace not found.', 404);
+        const nextName = name ? sanitizeVersionName(name, target.name) : target.name;
+        return await updateVersion(
+            userId,
+            replaceVersionId,
+            {
+                name: nextName,
+                cvData: resolvedCvData,
+                source: resolvedSource,
+                sourceMeta,
+                setAsDefault: Boolean(setAsDefault),
+            },
+            client
+        );
+    }
+
+    if (existing.length >= MAX_CV_VERSIONS) {
+        throw new AppError(
+            `Maximum of ${MAX_CV_VERSIONS} CV versions reached. Delete or replace an existing version first.`,
+            400,
+            'MAX_VERSIONS_REACHED'
+        );
+    }
+
+    const versionName = sanitizeVersionName(name, `CV_Version_${existing.length + 1}.pdf`);
+    const makeDefault = Boolean(setAsDefault) || existing.length === 0;
+
+    if (makeDefault) {
+        await cvVersionsRepo.clearDefaultForUser(userId, client);
+    }
+
+    const { data: created, error } = await cvVersionsRepo.create(
+        userId,
+        {
+            name: versionName,
+            cv_data: resolvedCvData,
+            is_default: makeDefault,
+            source: resolvedSource,
+            source_meta: sourceMeta || null,
+        },
+        client
+    );
+
+    if (error) throw new AppError(error.message, 400);
+
+    if (makeDefault) {
+        await mirrorDefaultToProfile(userId, versionName, resolvedCvData, client);
+    }
+
+    return toClientVersion(created);
+};
+
+const importPdfVersion = async (userId, file, options = {}, client) => {
+    validatePdfBuffer(file);
+
+    let parsedText = '';
+    try {
+        const pdfData = await parsePdfBuffer(file.buffer);
+        parsedText = pdfData?.text || '';
+    } catch (err) {
+        throw new AppError('Failed to parse uploaded PDF file. Please ensure it is a valid PDF.', 400);
+    }
+
+    validateExtractedCvText(parsedText);
+    const cvData = parsePdfTextToCvData(parsedText);
+    const defaultName = sanitizeVersionName(options.name || file.originalname, 'Imported_CV.pdf');
+
+    return await createVersion(
+        userId,
+        {
+            name: defaultName,
+            mode: 'imported',
+            cvData,
+            source: 'imported',
+            setAsDefault: options.setAsDefault === true || options.setAsDefault === 'true',
+            replaceVersionId: options.replaceVersionId || null,
+        },
+        client
+    );
+};
+
+const updateVersion = async (userId, versionId, patch = {}, client) => {
+    const { data: current, error: fetchErr } = await cvVersionsRepo.findById(userId, versionId, client);
+    if (fetchErr || !current) {
+        throw new AppError('CV version not found.', 404);
+    }
+
+    const dbPatch = {};
+    if (patch.name !== undefined) {
+        dbPatch.name = sanitizeVersionName(patch.name, current.name);
+    }
+    if (patch.cvData !== undefined && typeof patch.cvData === 'object') {
+        dbPatch.cv_data = sanitizeCvData(patch.cvData);
+    }
+    if (patch.source !== undefined) {
+        dbPatch.source = patch.source;
+    }
+    if (patch.sourceMeta !== undefined) {
+        dbPatch.source_meta = patch.sourceMeta;
+    }
+
+    let becomingDefault = Boolean(patch.setAsDefault) && !current.is_default;
+    if (becomingDefault) {
+        await cvVersionsRepo.clearDefaultForUser(userId, client);
+        dbPatch.is_default = true;
+    }
+
+    const { data: updated, error } = await cvVersionsRepo.updateById(userId, versionId, dbPatch, client);
+    if (error) throw new AppError(error.message, 400);
+
+    if (updated.is_default) {
+        await mirrorDefaultToProfile(userId, updated.name, updated.cv_data, client);
+    }
+
+    return toClientVersion(updated);
+};
+
+const setDefaultVersion = async (userId, versionId, client) => {
+    const { data: target, error: fetchErr } = await cvVersionsRepo.findById(userId, versionId, client);
+    if (fetchErr || !target) {
+        throw new AppError('CV version not found.', 404);
+    }
+
+    if (!target.is_default) {
+        await cvVersionsRepo.clearDefaultForUser(userId, client);
+        const { data: updated, error } = await cvVersionsRepo.updateById(
+            userId,
+            versionId,
+            { is_default: true },
+            client
+        );
+        if (error) throw new AppError(error.message, 400);
+        await mirrorDefaultToProfile(userId, updated.name, updated.cv_data, client);
+        return toClientVersion(updated);
+    }
+
+    await mirrorDefaultToProfile(userId, target.name, target.cv_data, client);
+    return toClientVersion(target);
+};
+
+const deleteVersion = async (userId, versionId, client) => {
+    const all = await listVersions(userId, client);
+    const target = all.find((v) => v.id === versionId);
+    if (!target) {
+        throw new AppError('CV version not found.', 404);
+    }
+    if (all.length <= 1) {
+        throw new AppError('Cannot delete your only CV version.', 400);
+    }
+
+    const { error } = await cvVersionsRepo.deleteById(userId, versionId, client);
+    if (error) throw new AppError(error.message, 400);
+
+    let newDefaultId = null;
+    if (target.isDefault) {
+        const remaining = all.filter((v) => v.id !== versionId);
+        if (remaining.length > 0) {
+            const promoted = await setDefaultVersion(userId, remaining[0].id, client);
+            newDefaultId = promoted.id;
+        }
+    }
+
+    return { deletedId: versionId, newDefaultId };
+};
+
+module.exports = {
+    MAX_CV_VERSIONS,
+    listVersions,
+    getDefaultVersion,
+    getVersionOrDefault,
+    createVersion,
+    importPdfVersion,
+    updateVersion,
+    setDefaultVersion,
+    deleteVersion,
+};

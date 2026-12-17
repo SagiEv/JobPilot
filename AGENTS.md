@@ -1,7 +1,7 @@
 # Antigravity Project Context
 
 ## Initialization
-Every time a new task starts, you MUST read the following files from the `/.agent/skills/` directory to maintain architecture consistency:
+Every time a new task starts, you MUST read the following files from the `/.agent/` directory to maintain architecture consistency:
 - `SERVICE_MAP.md` (Global Context)
 - `BACKEND_NODE.md` (Oracle/Node logic)
 - `SERVICE_PYTHON.md` (FastAPI/Logic)

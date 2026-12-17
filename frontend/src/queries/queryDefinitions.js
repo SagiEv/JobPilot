@@ -12,6 +12,7 @@ export const QUERY_KEYS = {
     RSS_JOBS: ['rssJobs'],
     SCRAPED_JOBS: ['scrapedJobs'],
     PROFILE: ['profile'],
+    CV_VERSIONS: ['cvVersions'],
     CONTACTS: ['contacts'],
     INTERVIEWS: ['interviews'],
     AI_REPORTS: ['aiReports'],
@@ -128,6 +129,14 @@ export const profileQuery = {
     },
 };
 
+export const cvVersionsQuery = {
+    queryKey: QUERY_KEYS.CV_VERSIONS,
+    queryFn: async () => {
+        const response = await apiClient.get('/api/cv/versions');
+        return response.data || { versions: [], maxVersions: 10 };
+    },
+};
+
 export const contactsQuery = {
     queryKey: QUERY_KEYS.CONTACTS,
     queryFn: async () => {
@@ -186,8 +195,8 @@ export const TAB_PREFETCH_QUERIES = {
     dashboard: CORE_INITIAL_QUERIES,
     applications: [applicationsQuery, settingsQuery, profileQuery, contactsQuery],
     analytics: [applicationsQuery],
-    'cv-editor': [profileQuery],
-    'candidate-data': [profileQuery, experienceQuery, skillsQuery],
+    'cv-editor': [profileQuery, cvVersionsQuery],
+    'candidate-data': [profileQuery, cvVersionsQuery, experienceQuery, skillsQuery],
     network: [contactsQuery],
     search: [rssFeedsQuery, rssJobsQuery, scrapedJobsQuery, contactsQuery],
     interview: [interviewsQuery, aiReportsQuery, applicationsQuery],

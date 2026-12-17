@@ -1,5 +1,6 @@
 const profileRepository = require('../repositories/profile.repository');
 const AppError = require('../utils/AppError');
+const { sanitizeCvData } = require('../utils/cvInputGuard.util');
 
 const getProfile = async (userId, supabaseClient) => {
     const { data, error } = await profileRepository.findFirstProfile(userId, supabaseClient);
@@ -30,7 +31,7 @@ const upsertProfile = async (userId, payload, supabaseClient) => {
 
     // Mapping frontend keys to database keys
     if ('cvData' in updateData) {
-        updateData.cv_data = updateData.cvData;
+        updateData.cv_data = sanitizeCvData(updateData.cvData);
         delete updateData.cvData;
     }
     if ('github' in updateData) {

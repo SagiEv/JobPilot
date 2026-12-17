@@ -1,21 +1,21 @@
 ### Orchestrator Role
-**Responsibility:** Primary API Gateway, Background Workers (Cron), file parsing (Multer, pdf-parse), Web Scraping (Puppeteer), standard CRUD, routing to FastAPI (AI Service).
+**Responsibility:** Primary API Gateway, Background Workers (Cron), PDF upload validation & HTML sanitization (`cvInputGuard.util.js`, Multer 5 MB cap, `pdf-parse`), CV versioning (`cvVersions.service.js`, max 10/user), Web Scraping (`scraper.util.js` Jina Reader + JSON-LD/HTML fallback; Puppeteer), standard CRUD, routing to FastAPI.
 **Framework:** Node.js / Express.
-**Architecture:** MVC (`/routes`, `/controllers`, `/services`).
+**Architecture:** MVC (`/routes`, `/controllers`, `/services`, `/repositories`).
 
 ### Deployment & Environment
-**Environment:** `.env` for secrets (Supabase keys, Frontend CORS origin, Port).
-**Security:** CORS configured for the frontend origin.
+**Environment:** `.env` for secrets (Supabase keys, Frontend CORS origin, Port, `AI_SERVICE_URL`).
+**Security:** CORS configured for the frontend origin; SSRF host validation in `scraper.util.js`; allowlist HTML sanitizer + CV heuristic validator in `cvInputGuard.util.js`.
 
 ### AI Service Proxying
-**Routing:** Dedicated routes for AI processing (e.g., `/api/tailor/tailor-cv`, `/api/search`).
-**Implementation:** Axios forwarding to the local/internal FastAPI service (`http://localhost:8000`).
-**Timeout Handling:** FastAPI calls are heavy (LangGraph, Groq). Ensure Express timeout configurations account for long-running AI pipelines.
+**Routing:** Dedicated routes for AI processing (`POST /api/tailor`, `GET /api/tailor/jobs/:id`, `POST /api/tailor/fetch-job`, `/api/search`).
+**Implementation:** Axios streaming (`POST /tailor/stream`, `responseType: 'stream'`) to FastAPI (`http://127.0.0.1:8001`). Live stage & provider-fallback events are kept in an in-memory `Map` in `job.service.js` (0 extra DB writes) and attached to `pending` poll responses.
+**Timeout Handling:** FastAPI calls are heavy (LangGraph, multi-provider LLMs). Express/Axios timeouts allow up to `300000ms` with async job polling.
 
 ### Supabase Integration
 **SDK:** `@supabase/supabase-js`.
-**Auth & Data Access:** Validate requests and interact with Supabase (PostgreSQL with RLS). Service layer handles DB queries. Avoid direct DB calls in controllers.
-**Admin Actions:** `adminSupabase` client (Service Role Key) bypasses RLS for automated background worker processes (e.g. RSS Polling).
+**Auth & Data Access:** Validate requests and interact with Supabase (PostgreSQL with RLS). Service & repository layers handle DB queries. Active default CV version (`cv_versions`) is mirrored to `profile` and consumed by Job Fit AI (`fitAnalysis.service.js`) and CV Tailoring (`tailor.service.js`).
+**Admin Actions:** `adminSupabase` client (Service Role Key) bypasses RLS for automated background workers and async job completion updates.
 
 ### Background Workers
-**Cron Jobs:** Utilizes `node-cron` to orchestrate background tasks (e.g., IMAP polling, RSS feed ingestion) continuously alongside the main Express API.
+**Cron Jobs:** Utilizes `node-cron` to orchestrate background tasks (IMAP polling, RSS feed ingestion, automated career scraping) continuously alongside the main Express API.

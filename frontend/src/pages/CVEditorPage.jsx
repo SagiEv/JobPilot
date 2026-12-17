@@ -1,115 +1,121 @@
 import { useToast } from '../components/ToastProvider';
 import { useConfirm } from '../components/ConfirmProvider';
-import React, { useState } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
 import { useProfile } from '../hooks/useProfile';
+import { useCvVersions } from '../hooks/useCvVersions';
 import { useLocalStorage } from '../hooks/useLocalStorage';
-import ReactQuill from 'react-quill';
-import 'react-quill/dist/quill.snow.css';
 import PageLoader from '../components/PageLoader';
-
-const EditableCVField = ({ title, value, onChange }) => {
-    const confirm = useConfirm();
-    const [isEditing, setIsEditing] = useState(false);
-    const [tempValue, setTempValue] = useState(value || '');
-
-    const modules = {
-        toolbar: [
-            ['bold', 'italic', 'underline', 'strike'],
-            [{ 'color': [] }, { 'background': [] }],
-            [{ 'list': 'ordered' }, { 'list': 'bullet' }],
-            ['link', 'clean']
-        ]
-    };
-
-    const handleSave = () => {
-        onChange(tempValue);
-        setIsEditing(false);
-    };
-
-    const handleClear = async () => {
-        if ((await confirm("Are you sure you want to clear this section?"))) {
-            setTempValue('');
-            onChange('');
-            setIsEditing(false);
-        }
-    };
-
-    if (isEditing) {
-        return (
-            <div className="card profile-span">
-                <div className="card-title" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    {title}
-                    <div className="btn-group">
-                        <button className="btn btn-primary btn-sm" onClick={handleSave}>Save</button>
-                        <button className="btn btn-sm" onClick={() => setIsEditing(false)}>Cancel</button>
-                    </div>
-                </div>
-                <div style={{ borderRadius: 'var(--r)', overflow: 'hidden' }}>
-                    <ReactQuill theme="snow" value={tempValue} onChange={setTempValue} modules={modules} style={{ minHeight: '150px', backgroundColor: 'var(--bg)', color: 'var(--t1)' }} />
-                </div>
-            </div>
-        );
-    }
-
-    return (
-        <div className="card profile-span view-mode">
-            <div className="card-title" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                {title}
-                <div className="tile-actions" style={{ position: 'static', opacity: 1, display: 'flex', gap: '8px' }}>
-                    <button className="action-btn edit" onClick={() => { setTempValue(value); setIsEditing(true); }}>✎</button>
-                    <button className="action-btn delete" onClick={handleClear}>✕</button>
-                </div>
-            </div>
-            <div className="experience-display-text" dangerouslySetInnerHTML={{ __html: value || '<p style="color:#aaa">Empty</p>' }} />
-        </div>
-    );
-};
+import EditableCVField from '../components/EditableCVField';
+import CVDesignPreview from '../components/CVDesignPreview';
+import NewCvVersionModal from '../components/NewCvVersionModal';
+import CvVersionDropdown from '../components/CvVersionDropdown';
 
 const CVEditorPage = () => {
     const { addToast } = useToast();
-    const { profile, loading, error, handleProfileChange, handleMakeCV, handlePreviewCV, handleDownloadJSONResumeCV, isGeneratingCV } = useProfile();
+    const confirm = useConfirm();
+    const {
+        profile,
+        loading,
+        error,
+        handleProfileChange,
+        handleMakeCV,
+        handlePreviewCV,
+        handleDownloadJSONResumeCV,
+        isGeneratingCV,
+    } = useProfile();
+
+    const {
+        versions,
+        maxVersions,
+        defaultVersion,
+        canCreateMore,
+        isFallbackMode,
+        isMutating,
+        createVersion,
+        importPdfVersion,
+        updateVersion,
+        setDefaultVersion,
+        deleteVersion,
+    } = useCvVersions();
+
+    const [selectedVersionId, setSelectedVersionId] = useState(null);
+    const [showNewVersionModal, setShowNewVersionModal] = useState(false);
     const [showPreviewModal, setShowPreviewModal] = useState(false);
-    const [previewHtml, setPreviewHtml] = useState('');
     const [selectedTheme, setSelectedTheme] = useState('claude');
-    const [isPreviewLoading, setIsPreviewLoading] = useState(false);
 
     const [isPersonalMin, setIsPersonalMin] = useLocalStorage('profile_personal_minimized', false);
 
-    const themes = [
-        { id: 'claude',                name: 'Claude',               desc: 'Clean & minimal',     accent: '#6c8ebf' },
-        { id: 'stackoverflow',         name: 'Stack Overflow',        desc: 'Dev community style', accent: '#f48024' },
-        { id: 'developer-mono',        name: 'Developer Mono',        desc: 'Monospace & sharp',   accent: '#00b4d8' },
-        { id: 'data-driven',           name: 'Data Driven',           desc: 'Bold & analytical',   accent: '#7b2d8b' },
-        { id: 'architects-portfolio',  name: 'Architects Portfolio',  desc: 'Structured & elegant',accent: '#2d6a4f' },
-        { id: 'sales-hunter',          name: 'Sales Hunter',          desc: 'Bold & persuasive',   accent: '#c1121f' },
-    ];
+    const activeVersion = useMemo(() => {
+        if (!versions || versions.length === 0) return null;
+        if (selectedVersionId) {
+            const match = versions.find((v) => v.id === selectedVersionId);
+            if (match) return match;
+        }
+        return defaultVersion || versions[0];
+    }, [versions, selectedVersionId, defaultVersion]);
 
-    const openPreview = async () => {
-        setShowPreviewModal(true);
-        setIsPreviewLoading(true);
+    const hasRealVersion = Boolean(activeVersion && !activeVersion._fallback);
+    const activeCvData = hasRealVersion ? activeVersion.cvData : profile.cvData;
+    const activeCvName = hasRealVersion ? activeVersion.name : (profile.cv || '');
+
+    const handleSectionChange = (sectionKey, htmlValue) => {
+        if (hasRealVersion) {
+            const nextCvData = { ...(activeVersion.cvData || {}), [sectionKey]: htmlValue };
+            updateVersion({ id: activeVersion.id, cvData: nextCvData }).catch(() => {
+                addToast('Failed to save CV section', 'error');
+            });
+            return;
+        }
+        handleProfileChange(`cvData.${sectionKey}`, htmlValue);
+    };
+
+    const handleCvFileNameChange = (newName) => {
+        if (hasRealVersion) {
+            updateVersion({ id: activeVersion.id, name: newName }).catch(() => {
+                addToast('Failed to rename CV version', 'error');
+            });
+            return;
+        }
+        handleProfileChange('cv', newName);
+    };
+
+    const handleSetDefault = async (targetVersion) => {
+        if (!targetVersion || targetVersion._fallback || targetVersion.isDefault) return;
         try {
-            const html = await handlePreviewCV(selectedTheme);
-            setPreviewHtml(html);
-        } catch {
-            addToast("Failed to load preview", 'error');
-        } finally {
-            setIsPreviewLoading(false);
+            await setDefaultVersion(targetVersion.id);
+            addToast(`"${targetVersion.name}" is now your active default CV.`, 'success');
+        } catch (err) {
+            addToast(err.response?.data?.message || 'Failed to set default CV', 'error');
         }
     };
 
-    const handleThemeChange = async (e) => {
-        const newTheme = e.target.value;
-        setSelectedTheme(newTheme);
-        setIsPreviewLoading(true);
+    const handleDeleteVersion = async (targetVersion) => {
+        if (!targetVersion || targetVersion._fallback || versions.length <= 1) return;
+        const ok = await confirm(
+            `Delete CV version "${targetVersion.name}"?${
+                targetVersion.isDefault ? ' Another version will automatically become your default.' : ''
+            }`
+        );
+        if (!ok) return;
         try {
-            const html = await handlePreviewCV(newTheme);
-            setPreviewHtml(html);
-        } catch {
-            addToast("Failed to update preview", 'error');
-        } finally {
-            setIsPreviewLoading(false);
+            const res = await deleteVersion(targetVersion.id);
+            if (activeVersion?.id === targetVersion.id) {
+                setSelectedVersionId(res?.newDefaultId || null);
+            }
+            addToast(`Deleted "${targetVersion.name}".`, 'success');
+        } catch (err) {
+            addToast(err.response?.data?.message || 'Failed to delete CV version', 'error');
         }
     };
+
+    const fetchActivePreviewHtml = useCallback(
+        (themeId) => handlePreviewCV(themeId, activeCvData),
+        [handlePreviewCV, activeCvData]
+    );
+
+    const handlePreviewError = useCallback(() => {
+        addToast('Failed to load preview', 'error');
+    }, [addToast]);
 
     if (loading) return <PageLoader label="Loading CV editor…" />;
 
@@ -126,13 +132,32 @@ const CVEditorPage = () => {
 
     return (
         <div className="section profile-grid">
-            <div className="toolbar profile-span" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
-                <h2 className="section-title desktop-only" style={{ margin: 0 }}>CV Editor</h2>
-                <div style={{ display: 'flex', gap: '10px', marginLeft: 'auto' }}>
-                    <button className="btn btn-primary" onClick={openPreview} disabled={isGeneratingCV}>
+            <div className="toolbar profile-span cv-editor-toolbar">
+                <div className="cv-editor-toolbar__left">
+                    <h2 className="section-title desktop-only" style={{ margin: 0 }}>CV Editor</h2>
+                    <CvVersionDropdown
+                        versions={versions}
+                        activeVersion={activeVersion}
+                        maxVersions={maxVersions}
+                        canCreateMore={canCreateMore}
+                        isFallbackMode={isFallbackMode}
+                        isMutating={isMutating}
+                        onSelectVersion={setSelectedVersionId}
+                        onSetDefault={handleSetDefault}
+                        onDeleteVersion={handleDeleteVersion}
+                        onOpenNewModal={() => setShowNewVersionModal(true)}
+                    />
+                </div>
+
+                <div className="cv-editor-toolbar__actions">
+                    <button className="btn btn-primary" onClick={() => setShowPreviewModal(true)} disabled={isGeneratingCV}>
                         CV Designs
                     </button>
-                    <button className="btn" onClick={handleMakeCV} disabled={isGeneratingCV}>
+                    <button
+                        className="btn"
+                        onClick={() => handleMakeCV(activeCvData, activeCvName)}
+                        disabled={isGeneratingCV}
+                    >
                         {isGeneratingCV ? 'Downloading...' : 'Download CV'}
                     </button>
                 </div>
@@ -178,8 +203,8 @@ const CVEditorPage = () => {
                                     className="field-input"
                                     aria-label="CV File Name"
                                     placeholder="e.g. John_Doe_CV.pdf"
-                                    value={profile.cv || ''}
-                                    onChange={(e) => handleProfileChange('cv', e.target.value)}
+                                    value={activeCvName}
+                                    onChange={(e) => handleCvFileNameChange(e.target.value)}
                                 />
                             </div>
                         </div>
@@ -187,24 +212,36 @@ const CVEditorPage = () => {
                 </div>
             </div>
 
-            <EditableCVField title="Summary" value={profile.cvData?.summary} onChange={(val) => handleProfileChange('cvData.summary', val)} />
-            <EditableCVField title="Technical Skills" value={profile.cvData?.technicalSkills} onChange={(val) => handleProfileChange('cvData.technicalSkills', val)} />
-            <EditableCVField title="Education" value={profile.cvData?.education} onChange={(val) => handleProfileChange('cvData.education', val)} />
-            <EditableCVField title="Projects" value={profile.cvData?.projects} onChange={(val) => handleProfileChange('cvData.projects', val)} />
-            <EditableCVField title="Experience" value={profile.cvData?.experience} onChange={(val) => handleProfileChange('cvData.experience', val)} />
-            <EditableCVField title="Additional Information" value={profile.cvData?.additionalInformation} onChange={(val) => handleProfileChange('cvData.additionalInformation', val)} />
+            <EditableCVField title="Summary" value={activeCvData?.summary} onChange={(val) => handleSectionChange('summary', val)} />
+            <EditableCVField title="Technical Skills" value={activeCvData?.technicalSkills} onChange={(val) => handleSectionChange('technicalSkills', val)} />
+            <EditableCVField title="Education" value={activeCvData?.education} onChange={(val) => handleSectionChange('education', val)} />
+            <EditableCVField title="Projects" value={activeCvData?.projects} onChange={(val) => handleSectionChange('projects', val)} />
+            <EditableCVField title="Experience" value={activeCvData?.experience} onChange={(val) => handleSectionChange('experience', val)} />
+            <EditableCVField title="Additional Information" value={activeCvData?.additionalInformation} onChange={(val) => handleSectionChange('additionalInformation', val)} />
+
+            <NewCvVersionModal
+                isOpen={showNewVersionModal}
+                onClose={() => setShowNewVersionModal(false)}
+                versions={versions}
+                maxVersions={maxVersions}
+                canCreateMore={canCreateMore}
+                onCreateVersion={createVersion}
+                onImportPdf={importPdfVersion}
+                onCreated={(created) => {
+                    if (created?.id) setSelectedVersionId(created.id);
+                }}
+            />
 
             {showPreviewModal && (
                 <div style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', backgroundColor: 'rgba(0,0,0,0.6)', zIndex: 1000, display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
                     <div className="card" style={{ width: '90%', maxWidth: '900px', height: '90vh', display: 'flex', flexDirection: 'column', padding: '20px' }}>
-                        {/* ── Modal header ── */}
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
-                            <h3 style={{ margin: 0 }}>CV Preview</h3>
+                            <h3 style={{ margin: 0 }}>CV Preview {activeCvName ? `— ${activeCvName}` : ''}</h3>
                             <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
                                 <button
                                     className="btn btn-primary"
-                                    onClick={() => handleDownloadJSONResumeCV(selectedTheme)}
-                                    disabled={isGeneratingCV || isPreviewLoading}
+                                    onClick={() => handleDownloadJSONResumeCV(selectedTheme, activeCvData, activeCvName)}
+                                    disabled={isGeneratingCV}
                                     style={{ whiteSpace: 'nowrap' }}
                                 >
                                     {isGeneratingCV ? 'Generating PDF…' : '⬇ Download PDF'}
@@ -213,75 +250,12 @@ const CVEditorPage = () => {
                             </div>
                         </div>
 
-                        {/* ── Theme picker strip ── */}
-                        <div style={{
-                            display: 'flex',
-                            gap: '8px',
-                            overflowX: 'auto',
-                            paddingBottom: '10px',
-                            marginBottom: '10px',
-                            scrollbarWidth: 'thin',
-                        }}>
-                            {themes.map(t => {
-                                const isActive = t.id === selectedTheme;
-                                return (
-                                    <button
-                                        key={t.id}
-                                        onClick={() => handleThemeChange({ target: { value: t.id } })}
-                                        disabled={isPreviewLoading}
-                                        style={{
-                                            display: 'flex',
-                                            flexDirection: 'column',
-                                            alignItems: 'flex-start',
-                                            gap: '4px',
-                                            padding: '8px 12px',
-                                            borderRadius: '8px',
-                                            border: isActive ? `2px solid ${t.accent}` : '2px solid transparent',
-                                            background: isActive ? `${t.accent}18` : 'var(--card-bg, rgba(255,255,255,0.04))',
-                                            cursor: isPreviewLoading ? 'not-allowed' : 'pointer',
-                                            opacity: isPreviewLoading ? 0.6 : 1,
-                                            minWidth: '120px',
-                                            flexShrink: 0,
-                                            transition: 'border-color 0.15s, background 0.15s',
-                                        }}
-                                    >
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                            <span style={{
-                                                width: '10px',
-                                                height: '10px',
-                                                borderRadius: '50%',
-                                                background: t.accent,
-                                                flexShrink: 0,
-                                            }} />
-                                            <span style={{
-                                                fontSize: '12px',
-                                                fontWeight: isActive ? 700 : 500,
-                                                color: isActive ? t.accent : 'var(--t1)',
-                                                whiteSpace: 'nowrap',
-                                            }}>{t.name}</span>
-                                        </div>
-                                        <span style={{
-                                            fontSize: '10px',
-                                            color: 'var(--t2, #888)',
-                                            whiteSpace: 'nowrap',
-                                        }}>{t.desc}</span>
-                                    </button>
-                                );
-                            })}
-                        </div>
-                        <div style={{ flex: 1, backgroundColor: '#fff', borderRadius: '4px', overflow: 'hidden', position: 'relative' }}>
-                            {isPreviewLoading ? (
-                                <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100%', color: '#000' }}>
-                                    <span>Loading preview...</span>
-                                </div>
-                            ) : (
-                                <iframe
-                                    srcDoc={previewHtml}
-                                    style={{ width: '100%', height: '100%', border: 'none' }}
-                                    title="CV Preview"
-                                />
-                            )}
-                        </div>
+                        <CVDesignPreview
+                            selectedTheme={selectedTheme}
+                            onSelectTheme={setSelectedTheme}
+                            fetchPreviewHtml={fetchActivePreviewHtml}
+                            onError={handlePreviewError}
+                        />
                     </div>
                 </div>
             )}

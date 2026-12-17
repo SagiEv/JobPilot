@@ -50,13 +50,13 @@ export function useProfile() {
         }
     }, [queryClient, updateProfileMutation]);
 
-    const handleMakeCV = useCallback(async () => {
+    const handleMakeCV = useCallback(async (overrideCvData = null, overrideCvName = null) => {
         setIsGeneratingCV(true);
         try {
             const response = await apiClient.post(
                 '/api/cv/generate',
                 {
-                    cvData: profile.cvData,
+                    cvData: overrideCvData || profile.cvData,
                     personalInfo: {
                         name: profile.name,
                         email: profile.email,
@@ -77,7 +77,7 @@ export function useProfile() {
             const fallbackName = `${(profile.name || 'CV').replace(/\s+/g, '_')}_CV.pdf`;
             link.setAttribute(
                 'download',
-                resolveCvFilename(profile.cv, fallbackName)
+                resolveCvFilename(overrideCvName ?? profile.cv, fallbackName)
             );
             document.body.appendChild(link);
             link.click();
@@ -90,13 +90,13 @@ export function useProfile() {
         }
     }, [profile, addToast]);
 
-    const handlePreviewCV = useCallback(async (themeId) => {
+    const handlePreviewCV = useCallback(async (themeId, overrideCvData = null) => {
         try {
             const response = await apiClient.post(
                 '/api/cv/preview-jsonresume',
                 {
                     themeId,
-                    cvData: profile.cvData,
+                    cvData: overrideCvData || profile.cvData,
                     personalInfo: {
                         name: profile.name,
                         email: profile.email,
@@ -114,14 +114,14 @@ export function useProfile() {
         }
     }, [profile]);
 
-    const handleDownloadJSONResumeCV = useCallback(async (themeId) => {
+    const handleDownloadJSONResumeCV = useCallback(async (themeId, overrideCvData = null, overrideCvName = null) => {
         setIsGeneratingCV(true);
         try {
             const response = await apiClient.post(
                 '/api/cv/generate-jsonresume',
                 {
                     themeId,
-                    cvData: profile.cvData,
+                    cvData: overrideCvData || profile.cvData,
                     personalInfo: {
                         name: profile.name,
                         email: profile.email,
@@ -142,7 +142,7 @@ export function useProfile() {
             const fallbackName = `${(profile.name || 'CV').replace(/\s+/g, '_')}_${themeId}_CV.pdf`;
             link.setAttribute(
                 'download',
-                resolveCvFilename(profile.cv, fallbackName)
+                resolveCvFilename(overrideCvName ?? profile.cv, fallbackName)
             );
             document.body.appendChild(link);
             link.click();

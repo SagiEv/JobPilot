@@ -8,6 +8,8 @@ import json
 import re
 from langchain_core.messages import HumanMessage, SystemMessage
 from cv_tailor.state import TailoringState
+from cv_tailor.agents.ats_utils import normalize_score_100, reconcile_ats_metrics
+from cv_tailor.agents.focus_instructions import normalize_focus
 from llm import get_power_llm, get_fast_llm, extract_text
 
 SYSTEM = """You are a senior CV editor doing a final quality pass.
@@ -35,6 +37,57 @@ Polish the CV: fix verb strength, tense consistency, remove filler, inject the n
 Output ONLY the final Markdown CV."""
 
 
+def build_tailoring_report(state: TailoringState) -> tuple[dict, int]:
+    score = state.get("cv_score", {}) or {}
+    selections = state.get("profile_selections", {}) or {}
+    job = state.get("job_analysis", {}) or {}
+    ats_result = state.get("ats_result", {}) or {}
+    cv_md = (state.get("restructured_cv") or {}).get("markdown", "")
+
+    raw_overall = score.get("overall_score", 60)
+    raw_improvement = score.get("improvement_potential", 15)
+    # Handle both legacy 0-10 scale (e.g. 5.5 + 2.0 -> 55 + 20 = 75) and native 0-100 scale
+    original_100 = normalize_score_100(raw_overall, default=60)
+    try:
+        imp_num = float(raw_improvement)
+    except (TypeError, ValueError):
+        imp_num = 15.0
+    if float(raw_overall or 0) <= 10.0 and imp_num <= 10.0:
+        imp_num = imp_num * 10.0
+    projected_100 = int(round(min(100.0, max(float(original_100), original_100 + max(0.0, imp_num)))))
+
+    target_kws = list(job.get("ats_keywords") or []) + list(job.get("required_skills") or [])
+    ats_score, found_kws, missing_kws = reconcile_ats_metrics(
+        cv_md,
+        target_kws,
+        model_ats_score=ats_result.get("ats_score"),
+        model_found=ats_result.get("keyword_coverage", {}).get("found"),
+        model_missing=ats_result.get("keyword_coverage", {}).get("missing"),
+    )
+
+    report = {
+        "original_score": original_100,
+        "projected_score": projected_100,
+        "score_breakdown": score.get("breakdown", {}),
+        "job_title": job.get("job_title", "Unknown"),
+        "missing_skills_addressed": selections.get("skills_to_add_from_pool", []),
+        "skills_highlighted": selections.get("skills_to_highlight", []),
+        "skills_downplayed": selections.get("skills_to_downplay", []),
+        "projects_featured": [
+            p.get("name") if isinstance(p, dict) else p
+            for p in selections.get("projects_to_feature", [])
+        ],
+        "projects_demoted": selections.get("projects_to_demote", []),
+        "ats_score": ats_score,
+        "ats_keywords_added": found_kws,
+        "ats_keywords_still_missing": missing_kws,
+        "cv_strengths": score.get("strengths", []),
+        "strategy": selections.get("overall_strategy", ""),
+        "tailor_focus": normalize_focus(state.get("tailor_focus")),
+    }
+    return report, projected_100
+
+
 def final_polish_node(state: TailoringState, api_keys: dict, provider: str, model: str) -> dict:
     llm = get_power_llm(api_keys=api_keys, provider=provider, model=model)
 
@@ -54,41 +107,20 @@ def final_polish_node(state: TailoringState, api_keys: dict, provider: str, mode
         ats_issues=ats_issues,
     )
     messages = [SystemMessage(content=SYSTEM), HumanMessage(content=prompt)]
-    # Let network/API errors bubble up to the router
+    # Let network/API errors bubble up to the router / graceful-degradation wrapper
     response = llm.invoke(messages)
-    
+
     try:
         final_cv = extract_text(response).strip()
-    except Exception as e:
+    except Exception:
         final_cv = cv_draft  # Fallback — still return something
 
-    # Build the tailoring report
-    score = state.get("cv_score", {})
-    selections = state.get("profile_selections", {})
-    job = state.get("job_analysis", {})
-
-    projected_score = min(10.0, score.get("overall_score", 5) + score.get("improvement_potential", 2))
-
-    report = {
-        "original_score": score.get("overall_score", 0),
-        "projected_score": round(projected_score, 1),
-        "score_breakdown": score.get("breakdown", {}),
-        "job_title": job.get("job_title", "Unknown"),
-        "missing_skills_addressed": selections.get("skills_to_add_from_pool", []),
-        "skills_highlighted": selections.get("skills_to_highlight", []),
-        "skills_downplayed": selections.get("skills_to_downplay", []),
-        "projects_featured": [p.get("name") if isinstance(p, dict) else p for p in selections.get("projects_to_feature", [])],
-        "projects_demoted": selections.get("projects_to_demote", []),
-        "ats_score": ats_score,
-        "ats_keywords_added": ats_result.get("keyword_coverage", {}).get("found", []),
-        "ats_keywords_still_missing": ats_result.get("keyword_coverage", {}).get("missing", []),
-        "cv_strengths": score.get("strengths", []),
-        "strategy": selections.get("overall_strategy", ""),
-    }
+    report, projected_score = build_tailoring_report(state)
+    score = state.get("cv_score", {}) or {}
 
     return {
         "tailored_cv_markdown": final_cv,
         "tailoring_report": report,
-        "projected_score": round(projected_score, 1),
-        "polish_notes": f"ATS score: {ats_score}/10. Projected improvement: {score.get('overall_score', 5)} → {round(projected_score, 1)}",
+        "projected_score": projected_score,
+        "polish_notes": f"ATS score: {ats_score}/10. Projected improvement: {score.get('overall_score', 5)} → {projected_score}",
     }

@@ -1,0 +1,402 @@
+/* ── CV Editor Top Toolbar ────────────────────────────────────────── */
+
+.cv-editor-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.cv-editor-toolbar__left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1;
+}
+
+.cv-editor-toolbar__actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+.cv-editor-toolbar__actions .btn {
+  white-space: nowrap;
+}
+
+/* ── CV Editor Unified Version Switcher Popover ──────────────────── */
+
+.cv-ver-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.cv-ver-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 11px;
+  border-radius: 8px;
+  border: 1px solid var(--border, #e2e8f0);
+  background: var(--card, #ffffff);
+  color: var(--t1, #0f172a);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+  max-width: 260px;
+}
+
+.cv-ver-trigger:hover {
+  border-color: var(--border2, #cbd5e1);
+  background: var(--bg2, #f8fafc);
+}
+
+.cv-ver-trigger.open {
+  border-color: var(--accent, #2563eb);
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.12);
+}
+
+.cv-ver-trigger__icon {
+  color: var(--t3, #64748b);
+  flex-shrink: 0;
+}
+
+.cv-ver-trigger__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cv-ver-trigger__star {
+  color: #f59e0b;
+  font-size: 12px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.cv-ver-trigger__chevron {
+  color: var(--t3, #64748b);
+  flex-shrink: 0;
+  transition: transform 0.15s ease;
+}
+
+.cv-ver-trigger.open .cv-ver-trigger__chevron {
+  transform: rotate(180deg);
+}
+
+.cv-ver-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  width: 310px;
+  background: var(--card, #ffffff);
+  border: 1px solid var(--border, #e2e8f0);
+  border-radius: 10px;
+  box-shadow: 0 14px 34px rgba(15, 23, 42, 0.14);
+  z-index: 80;
+  overflow: hidden;
+  animation: modalSlideUp 0.14s ease-out;
+}
+
+.cv-ver-menu__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--border, #e2e8f0);
+  background: var(--bg2, #f8fafc);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--t2, #475569);
+}
+
+.cv-ver-menu__count {
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  color: var(--t3, #64748b);
+}
+
+.cv-ver-menu__list {
+  max-height: 270px;
+  overflow-y: auto;
+  padding: 4px;
+}
+
+.cv-ver-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.cv-ver-row:hover {
+  background: var(--bg2, #f1f5f9);
+}
+
+.cv-ver-row.selected {
+  background: rgba(37, 99, 235, 0.08);
+}
+
+.cv-ver-row__check {
+  width: 14px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent, #2563eb);
+  flex-shrink: 0;
+}
+
+.cv-ver-row__main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cv-ver-row__name {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--t1, #0f172a);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cv-ver-row.selected .cv-ver-row__name {
+  font-weight: 600;
+}
+
+.cv-ver-row__tags {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.cv-ver-tag {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--bg2, #f1f5f9);
+  color: var(--t3, #64748b);
+}
+
+.cv-ver-tag--default {
+  background: rgba(16, 185, 129, 0.13);
+  color: #065f46;
+}
+
+.cv-ver-row__actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.cv-ver-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--t3, #64748b);
+  cursor: pointer;
+  font-size: 12px;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.cv-ver-icon-btn:hover {
+  background: rgba(15, 23, 42, 0.08);
+  color: var(--t1, #0f172a);
+}
+
+.cv-ver-icon-btn--star:hover {
+  color: #d97706;
+  background: rgba(245, 158, 11, 0.14);
+}
+
+.cv-ver-icon-btn--delete:hover {
+  color: #dc2626;
+  background: rgba(220, 38, 38, 0.1);
+}
+
+.cv-ver-menu__footer {
+  padding: 6px;
+  border-top: 1px solid var(--border, #e2e8f0);
+  background: var(--bg2, #f8fafc);
+}
+
+.cv-ver-new-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  border: 1px dashed var(--border2, #cbd5e1);
+  background: var(--card, #ffffff);
+  color: var(--t1, #0f172a);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+
+.cv-ver-new-btn:hover {
+  border-color: var(--accent, #2563eb);
+  color: var(--accent, #2563eb);
+  background: rgba(37, 99, 235, 0.04);
+}
+
+/* ── Candidate Data — CV Versions Tab ────────────────────────────── */
+
+.candidate-cv-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.candidate-cv-header__left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.candidate-cv-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.candidate-cv-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border, #e2e8f0);
+  background: var(--bg2, #f8fafc);
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.candidate-cv-item.active {
+  border-color: rgba(16, 185, 129, 0.45);
+  background: rgba(16, 185, 129, 0.05);
+}
+
+.candidate-cv-item__info {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+
+.candidate-cv-item__title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.candidate-cv-item__name {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--t1, #0f172a);
+}
+
+.candidate-cv-active-pill {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.14);
+  color: #065f46;
+}
+
+.candidate-cv-sections {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.candidate-cv-sec-chip {
+  font-size: 10.5px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--card, #ffffff);
+  border: 1px solid var(--border, #e2e8f0);
+  color: var(--t2, #475569);
+}
+
+.candidate-cv-sec-chip--empty {
+  color: var(--t3, #94a3b8);
+  border-style: dashed;
+}
+
+@media (max-width: 640px) {
+  .cv-editor-toolbar {
+    gap: 6px;
+    margin-bottom: 12px;
+    flex-wrap: nowrap;
+  }
+
+  .cv-editor-toolbar__left {
+    gap: 6px;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .cv-editor-toolbar__left .cv-ver-wrap {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .cv-editor-toolbar__left .cv-ver-trigger {
+    height: 32px;
+    padding: 0 8px;
+    gap: 5px;
+    font-size: 11.5px;
+    max-width: 100%;
+  }
+
+  .cv-editor-toolbar__actions {
+    gap: 6px;
+    margin-left: 0;
+  }
+
+  .cv-editor-toolbar__actions .btn {
+    height: 32px;
+    padding: 0 9px;
+    font-size: 11.5px;
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .cv-ver-menu {
+    left: 0;
+    right: auto;
+    width: min(300px, calc(100vw - 28px));
+  }
+}

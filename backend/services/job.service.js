@@ -1,6 +1,46 @@
 const AppError = require('../utils/AppError');
 // supabaseClient required lazily inside functions to avoid circular dependency issues
 
+// Lightweight in-memory live progress store (0 extra DB writes during processing)
+const PROGRESS_TTL_MS = 10 * 60 * 1000;
+const progressMap = new Map();
+
+function pruneExpiredProgress() {
+    const now = Date.now();
+    for (const [id, entry] of progressMap.entries()) {
+        if (now - entry._updatedAt > PROGRESS_TTL_MS) {
+            progressMap.delete(id);
+        }
+    }
+}
+
+function setJobProgress(jobId, patch) {
+    if (!jobId || !patch || typeof patch !== 'object') return;
+    if (progressMap.size > 100) pruneExpiredProgress();
+    const prev = progressMap.get(jobId) || {};
+    progressMap.set(jobId, {
+        ...prev,
+        ...patch,
+        _updatedAt: Date.now(),
+    });
+}
+
+function getJobProgress(jobId) {
+    if (!jobId) return null;
+    const entry = progressMap.get(jobId);
+    if (!entry) return null;
+    if (Date.now() - entry._updatedAt > PROGRESS_TTL_MS) {
+        progressMap.delete(jobId);
+        return null;
+    }
+    const { _updatedAt, ...clean } = entry;
+    return clean;
+}
+
+function clearJobProgress(jobId) {
+    if (jobId) progressMap.delete(jobId);
+}
+
 /**
  * Creates a new async job record
  * @param {string} userId - UUID of the user
@@ -28,6 +68,7 @@ async function createJob(userId, type, client) {
  * @param {object} resultData - JSON data to save
  */
 async function completeJob(jobId, resultData, client) {
+    clearJobProgress(jobId);
     const { adminSupabase } = require('../supabaseClient');
     const { error } = await adminSupabase
         .from('ai_jobs')
@@ -49,6 +90,7 @@ async function completeJob(jobId, resultData, client) {
  * @param {string|object} errorMessage - Error details
  */
 async function failJob(jobId, errorData, client) {
+    clearJobProgress(jobId);
     let message = "Unknown error";
     let result_data = null;
     
@@ -101,5 +143,8 @@ module.exports = {
     createJob,
     completeJob,
     failJob,
-    getJob
+    getJob,
+    setJobProgress,
+    getJobProgress,
+    clearJobProgress,
 };
