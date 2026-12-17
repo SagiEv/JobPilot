@@ -2,6 +2,8 @@ const rules = require('../config/fitRules.json');
 const profileRepository = require('../repositories/profile.repository');
 const skillsRepository = require('../repositories/skills.repository');
 const settingsRepository = require('../repositories/settings.repository');
+const cvVersionsService = require('./cvVersions.service');
+const { buildBaseCvFromProfile } = require('./tailor.service');
 
 // Helper to safely check regex match
 function extractExplicitYears(jdText) {
@@ -178,9 +180,27 @@ exports.getFitContext = async (userId, supabaseClient) => {
         }));
 
         const rawProfile = profileRes.data;
-        const cleanProfile = rawProfile ? {
-            summary: rawProfile.summary,
-            cv: (rawProfile.cv || '').substring(0, 10000)
+        let activeCvVersion = null;
+        if (supabaseClient && typeof supabaseClient.from === 'function') {
+            try {
+                activeCvVersion = await cvVersionsService.getDefaultVersion(userId, supabaseClient);
+            } catch (err) {
+                console.warn('[fitAnalysis] Falling back to profile CV:', err.message);
+            }
+        }
+
+        const effectiveProfile = rawProfile
+            ? {
+                ...rawProfile,
+                cv: activeCvVersion?.name || rawProfile.cv,
+                cv_data: activeCvVersion?.cvData || rawProfile.cv_data,
+            }
+            : null;
+
+        const fullCvText = effectiveProfile ? buildBaseCvFromProfile(effectiveProfile) : '';
+        const cleanProfile = effectiveProfile ? {
+            summary: effectiveProfile.summary,
+            cv: (fullCvText || effectiveProfile.cv || '').substring(0, 12000)
         } : null;
 
         const candidateData = {

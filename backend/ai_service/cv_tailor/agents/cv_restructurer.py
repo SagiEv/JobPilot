@@ -6,22 +6,31 @@ Uses: power LLM (creative + largest task)
 import json
 from langchain_core.messages import HumanMessage, SystemMessage
 from cv_tailor.state import TailoringState
+from cv_tailor.agents.focus_instructions import get_focus_prompt_block
 from llm import get_power_llm, extract_text
 
 SYSTEM = """You are an expert CV writer who creates compelling, ATS-optimized CVs.
 Output ONLY the final CV in clean Markdown — no JSON, no explanation, no preamble.
 
+CRITICAL TRUTHFULNESS RULES:
+- NEVER invent companies, job titles, dates, degrees, or projects not in the candidate's Base CV, Experience Text, Projects Pool, or Skills Pool.
+- Preserve the candidate's real personal details, work history, projects, and education while tailoring wording and emphasis.
+
 CV FORMAT RULES:
-- Use # for name, ## for section headers
-- Use standard section names: Summary, Technical Skills, Experience, Projects, Education
+- Use # ONLY for the candidate's full name (do NOT put a job title subtitle as ##)
+- Use ## ONLY for top-level section headers: ## Summary, ## Technical Skills, ## Experience, ## Projects, ## Education, ## Additional Information
+- Use ### for individual roles/projects inside sections
 - Use bullet points (-) for all lists
 - Past tense for past roles, present tense for current role
 - Strong action verbs to start each bullet (Led, Built, Designed, Delivered, Reduced)
-- Include quantifiable results where possible
+- Include quantifiable results where present in the candidate's background
+- Write a crisp 3-line tailored ## Summary targeting the exact role and top skills
 - NO tables, NO graphics, NO special characters that ATS can't read
 - Keep it to 1-2 pages worth of content"""
 
-PROMPT_TEMPLATE = """Produce a fully tailored CV using all the analysis below.
+PROMPT_TEMPLATE = """Produce a tailored CV strictly honoring the TAILORING FOCUS and analysis below.
+
+{focus_block}
 
 CANDIDATE ORIGINAL CV:
 {base_cv}
@@ -58,16 +67,23 @@ def cv_restructurer_node(state: TailoringState, api_keys: dict, provider: str, m
     llm = get_power_llm(api_keys=api_keys, provider=provider, model=model)
 
     def fmt_projects(pool):
-        return "\n".join([
-            f"- **{p.get('name')}** | {p.get('tech', '')} — {', '.join(p.get('bullets', []) or [])}"
-            for p in (pool or [])
-        ]) or "No projects data"
+        rows = []
+        for p in (pool or []):
+            title = p.get("title") or p.get("name") or "Project"
+            tech = p.get("tech_stack") or p.get("tech") or ""
+            if isinstance(tech, list):
+                tech = ", ".join(str(t) for t in tech if t)
+            desc = p.get("description") or ", ".join(p.get("bullets", []) or [])
+            rows.append(f"- **{title}** | {tech} — {desc}")
+        return "\n".join(rows) or "No projects data"
 
     def fmt_skills(pool):
         by_cat = {}
         for s in (pool or []):
-            cat = s.get("category", "Other")
-            by_cat.setdefault(cat, []).append(s.get("name", ""))
+            cat = s.get("category") or "Other"
+            name = s.get("name") or ""
+            if name:
+                by_cat.setdefault(cat, []).append(name)
         return "\n".join([f"**{cat}**: {', '.join(names)}" for cat, names in by_cat.items()]) or "No skills"
 
     base_cv = state.get("base_cv") or ""
@@ -77,12 +93,24 @@ def cv_restructurer_node(state: TailoringState, api_keys: dict, provider: str, m
             f"## {k.title()}\n{v}" for k, v in cv_data.items() if v
         ])
 
+    # Prune demoted projects when profile_selector has narrowed them down
+    selections = state.get("profile_selections", {}) or {}
+    demoted_projects = {
+        str(p).strip().lower() for p in (selections.get("projects_to_demote") or []) if p
+    }
+    raw_projects = state.get("projects_pool", []) or []
+    filtered_projects = [
+        p for p in raw_projects
+        if str(p.get("title") or p.get("name") or "").strip().lower() not in demoted_projects
+    ] or raw_projects
+
     prompt = PROMPT_TEMPLATE.format(
+        focus_block=get_focus_prompt_block(state.get("tailor_focus")),
         base_cv=base_cv or "No base CV provided — construct from profile data below",
-        job_analysis=json.dumps(state["job_analysis"], indent=2),
-        profile_selections=json.dumps(state.get("profile_selections", {}), indent=2),
-        keyword_injections=json.dumps(state.get("keyword_injections", {}), indent=2),
-        projects_pool=fmt_projects(state.get("projects_pool", [])),
+        job_analysis=json.dumps(state["job_analysis"], separators=(",", ":")),
+        profile_selections=json.dumps(selections, separators=(",", ":")),
+        keyword_injections=json.dumps(state.get("keyword_injections", {}), separators=(",", ":")),
+        projects_pool=fmt_projects(filtered_projects),
         skills_pool=fmt_skills(state.get("skills_pool", [])),
         experience_text=state.get("experience_text", "") or "No experience text",
     )

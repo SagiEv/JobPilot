@@ -41,6 +41,34 @@ describe('tailor.controller', () => {
         });
     });
 
+    describe('fetchJobFromUrl', () => {
+        it('should return 400 when url is missing', async () => {
+            const { req, res } = buildReqRes({ body: {} });
+            await expect(controller.fetchJobFromUrl(req, res)).rejects.toThrow();
+        });
+
+        it('should return scraped job data on success', async () => {
+            const { req, res } = buildReqRes({
+                body: { url: 'https://boards.greenhouse.io/acme/jobs/1' },
+            });
+            tailorService.fetchJobFromUrl.mockResolvedValue({
+                source: 'jina',
+                job: { roleTitle: 'SWE', company: 'Acme', description: 'Build cool things' },
+            });
+
+            await controller.fetchJobFromUrl(req, res);
+
+            expect(tailorService.fetchJobFromUrl).toHaveBeenCalledWith('https://boards.greenhouse.io/acme/jobs/1');
+            expect(res.json).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    success: true,
+                    source: 'jina',
+                    job: expect.objectContaining({ roleTitle: 'SWE' }),
+                })
+            );
+        });
+    });
+
     describe('getJobStatus', () => {
         it('should return job data when user owns it', async () => {
             const { req, res } = buildReqRes({ params: { id: 'job-123' } });
@@ -50,6 +78,28 @@ describe('tailor.controller', () => {
 
             expect(res.json).toHaveBeenCalledWith(
                 expect.objectContaining({ id: 'job-123', status: 'completed' })
+            );
+        });
+
+        it('should attach in-memory progress onto pending job responses without extra DB calls', async () => {
+            const { req, res } = buildReqRes({ params: { id: 'job-456' } });
+            jobService.getJob.mockResolvedValue({ id: 'job-456', user_id: 'user-uuid-123', status: 'pending' });
+            jobService.getJobProgress.mockReturnValue({
+                step: 2,
+                totalSteps: 3,
+                label: 'Tailoring CV sections to fit the role…',
+                fallbackUsed: true,
+                fallbackNotice: 'Gemini is at daily quota — switched to Groq…',
+            });
+
+            await controller.getJobStatus(req, res);
+
+            expect(res.json).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    id: 'job-456',
+                    status: 'pending',
+                    progress: expect.objectContaining({ step: 2, fallbackUsed: true }),
+                })
             );
         });
 

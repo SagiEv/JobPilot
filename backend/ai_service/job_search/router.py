@@ -217,8 +217,8 @@ def classify_job(payload: JobClassificationRequest):
     """
     Classify a job posting to determine if it is relevant to a Junior Software Engineer.
     """
-    from ..llm import get_fast_llm
-    from .models import JobClassificationResponse
+    from llm import get_fast_llm
+    from job_search.models import JobClassificationResponse
     
     if not payload.groq_api_key:
         raise HTTPException(status_code=400, detail="groq_api_key is required")

@@ -9,6 +9,7 @@ class TailoringState(TypedDict):
     skills_pool: List[Dict]          # skills table rows
     projects_pool: List[Dict]        # projects table rows
     experience_text: str             # experience_text.text
+    tailor_focus: str                # full | skills | reorder | summary
 
     # ── Agent outputs (built up incrementally) ────────────────────────
     retrieved_projects: List[Dict]   # Pool Retriever

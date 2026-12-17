@@ -4,7 +4,7 @@ const AppError = require('../utils/AppError');
 
 exports.tailorCv = async (req, res) => {
     const userId = req.user.id;
-    const { job_description, mode, use_profile_cv, pipeline_mode } = req.body;
+    const { job_description, mode, use_profile_cv, pipeline_mode, cv_version_id } = req.body;
     const cv_file = req.file;
 
     if (!job_description) {
@@ -20,8 +20,27 @@ exports.tailorCv = async (req, res) => {
     res.status(202).json({ jobId, status: 'pending' });
 
     // 3. Start async execution in background (do not await)
-    tailorService.runTailoringAsync(userId, jobId, job_description, mode, useProfile, cv_file, req.supabase, pipeline_mode)
-        .catch(err => console.error("Async tailoring background error:", err));
+    tailorService.runTailoringAsync(
+        userId,
+        jobId,
+        job_description,
+        mode,
+        useProfile,
+        cv_file,
+        req.supabase,
+        pipeline_mode,
+        cv_version_id || null
+    ).catch(err => console.error("Async tailoring background error:", err));
+};
+
+exports.fetchJobFromUrl = async (req, res) => {
+    const { url } = req.body || {};
+    if (!url || typeof url !== 'string' || !url.trim()) {
+        throw new AppError('url is required', 400);
+    }
+
+    const result = await tailorService.fetchJobFromUrl(url.trim());
+    res.json({ success: true, ...result });
 };
 
 exports.getJobStatus = async (req, res) => {
@@ -32,6 +51,15 @@ exports.getJobStatus = async (req, res) => {
     if (job.user_id !== req.user.id) {
         throw new AppError('Unauthorized', 403);
     }
-    
+
+    if (job.status === 'pending' || job.status === 'processing') {
+        const progress = typeof jobService.getJobProgress === 'function'
+            ? jobService.getJobProgress(jobId)
+            : null;
+        if (progress) {
+            return res.json({ ...job, progress });
+        }
+    }
+
     res.json(job);
 };

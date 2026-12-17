@@ -16,14 +16,15 @@ A full-stack web application for managing job applications, networking, automate
 
 ## Features
 
-- **Profile Management** — Store personal info, detailed resume data (Experience, Skills, Network), and target roles.
+- **CV Editor & Versioning** — Store up to 10 CV versions per user (1 active default), create versions by cloning, importing a PDF, or starting blank, and use the CV File Name as the version name.
+- **Candidate Data** — Manage career goals, experience history, skills, project portfolio, and active CV version used by AI for role-fit scoring and CV tailoring.
 - **Application Tracker** — Track job applications with status, interview stages, and timeline tracking.
 - **Analytics & Insights** — Gain interview insights and visualize application analytics to improve your job hunt.
 - **Network Edge** — Manage professional contacts, relations, and interaction history.
 - **Automated Job Search** — Configure automated searches and web scraping across job boards.
-- **Multi-Provider LLM Support** — Configurable AI integration supporting multiple providers (e.g., Groq, OpenAI, etc.) for executing agentic workflows.
-- **AI CV Tailoring** — AI-assisted resume customization using LangGraph and multiple LLM providers, accepting PDF uploads or database profile data to tailor your CV to specific job descriptions.
-- **Settings Management** — Secure configuration for AI engine API keys and other app settings.
+- **Multi-Provider LLM Support** — Configurable AI routing across Groq, Gemini, OpenAI, and Claude with automatic model/provider fallback and quota-aware cooldowns.
+- **AI CV Tailoring Studio** — Deep (3-stage LangGraph) and Fast (single-shot) pipelines with selectable Tailoring Focus (`Full`, `Skills`, `Reorder`, `Summary`), URL job scraping (Jina Reader + JSON-LD fallback), structured JSON paste normalization, real-time stage/fallback progress, isolated section editing & 6-theme PDF export, browser-cached 5-run history, and one-click Save/Replace as CV Version.
+- **Settings Management** — Secure encrypted storage for AI provider API keys and app settings.
 
 ## Tech Stack
 
@@ -90,7 +91,7 @@ source venv/bin/activate  # On Windows use: venv\Scripts\activate
 pip install -r requirements.txt
 playwright install
 ```
-The AI service runs on `http://localhost:8000` (started via `uvicorn main:app --reload`).
+The AI service runs on `http://127.0.0.1:8001` (started via `python main.py`).
 
 ### Frontend Setup
 
@@ -117,13 +118,18 @@ Frontend runs on `http://localhost:3000`
 - `GET /api/health` — Health check
 - `POST /api/csv/upload` — Upload and parse CSV file
 - `POST /api/applications/save` — Save application data
-- `POST /api/network/save` — Save network contacts
-- `POST /api/settings` — Save user configurations (e.g., Groq API key)
-- `POST /api/tailor/tailor-cv` — Trigger AI CV tailoring pipeline
+- `POST /api/contacts` — Save network contacts
+- `POST /api/settings` — Save user configurations (encrypted AI provider API keys & routing)
+- `POST /api/tailor` — Queue an async AI CV tailoring job (supports `cv_version_id` or PDF upload, `mode` focus, and `pipeline_mode` Deep/Fast)
+- `GET /api/tailor/jobs/:id` — Poll job status (piggybacks live in-memory stage & fallback progress while pending)
+- `POST /api/tailor/fetch-job` — Scrape & normalize a job posting URL (Jina Reader + JSON-LD/HTML fallback)
+- `GET / POST / PUT / PATCH / DELETE /api/cv/versions` (+ `POST /api/cv/versions/import-pdf`) — Manage up to 10 CV versions per user and active default selection
 
 ### AI Service (Python)
-- `POST /api/tailor` — Execute the LangGraph tailoring agent
-- `POST /api/search` — Execute automated job search routines
+- `POST /tailor` — Execute CV tailoring (Deep 3-stage LangGraph or Fast single-shot)
+- `POST /tailor/stream` — Streaming NDJSON CV tailoring emitting live stage & fallback events
+- `POST /role-fit/analyze` — AI job role-fit analysis
+- `POST /search/...` — Automated job search & classification routines
 
 ## Development
 
@@ -162,9 +168,10 @@ JobPilot uses the [JSON Resume](https://jsonresume.org/) open-source ecosystem t
 | Method | Endpoint | Description |
 |---|---|---|
 | `POST` | `/api/cv/preview-jsonresume` | Returns rendered HTML for the selected theme |
-| `POST` | `/api/cv/download-jsonresume` | Returns a single-page A4 PDF (Puppeteer) |
+| `POST` | `/api/cv/generate-jsonresume` | Returns a single-page A4 PDF (Puppeteer) |
+| `POST` | `/api/cv/generate` | Returns a clean classic single-page PDF (PDFKit) |
 
-Both endpoints accept `{ themeId }` in the request body and read the user's profile from the database via the authenticated session.
+All three endpoints are stateless and accept `{ themeId, cvData, personalInfo }` directly in the request body — powering both **CV Editor** versions and isolated **Tailored CV Studio** drafts without mutating your default CV.
 
 ### Pipeline Architecture
 
@@ -185,9 +192,9 @@ HTML string → Puppeteer (PDF) or iframe (preview)
 
 ---
 
-## Profile Formatting Guide
+## CV Formatting Guide
 
-The CV parser reads your profile fields from the **Profile Page** editor (React Quill). To ensure clean, structured PDF output, follow these formatting rules per section.
+The CV parser reads your CV sections from the **CV Editor** page (React Quill). To ensure clean, structured PDF output, follow these formatting rules per section.
 
 ### ✅ Technical Skills
 

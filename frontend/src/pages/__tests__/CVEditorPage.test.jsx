@@ -3,6 +3,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { vi, describe, beforeEach, it, expect } from 'vitest';
 import CVEditorPage from '../CVEditorPage';
 import { useProfile, resolveCvFilename } from '../../hooks/useProfile';
+import { useCvVersions } from '../../hooks/useCvVersions';
 
 vi.mock('../../hooks/useProfile', async (importOriginal) => {
     const actual = await importOriginal();
@@ -11,6 +12,10 @@ vi.mock('../../hooks/useProfile', async (importOriginal) => {
         useProfile: vi.fn(),
     };
 });
+
+vi.mock('../../hooks/useCvVersions', () => ({
+    useCvVersions: vi.fn(),
+}));
 
 vi.mock('../../components/ToastProvider', () => ({
     useToast: () => ({ addToast: vi.fn() }),
@@ -28,9 +33,26 @@ vi.mock('react-quill', () => {
 describe('CVEditorPage', () => {
     const mockHandleProfileChange = vi.fn();
     const mockHandleMakeCV = vi.fn();
+    const mockUpdateVersion = vi.fn().mockResolvedValue({});
+    const mockSetDefaultVersion = vi.fn().mockResolvedValue({});
 
     beforeEach(() => {
         vi.clearAllMocks();
+        useCvVersions.mockReturnValue({
+            versions: [],
+            maxVersions: 10,
+            defaultVersion: null,
+            canCreateMore: true,
+            isFallbackMode: false,
+            loading: false,
+            error: null,
+            isMutating: false,
+            createVersion: vi.fn(),
+            importPdfVersion: vi.fn(),
+            updateVersion: mockUpdateVersion,
+            setDefaultVersion: mockSetDefaultVersion,
+            deleteVersion: vi.fn(),
+        });
         useProfile.mockReturnValue({
             profile: {
                 name: 'Alex Morgan',
@@ -87,6 +109,45 @@ describe('CVEditorPage', () => {
 
         fireEvent.click(screen.getByRole('button', { name: 'Download CV' }));
         expect(mockHandleMakeCV).toHaveBeenCalledTimes(1);
+    });
+
+    it('renders CV version selector bar, switches versions, and updates version name via CV File Name', () => {
+        const versions = [
+            { id: 'v1', name: 'Alex_Main.pdf', isDefault: true, cvData: { summary: '<p>Main</p>' }, source: 'manual' },
+            { id: 'v2', name: 'Alex_Backend.pdf', isDefault: false, cvData: { summary: '<p>Backend</p>' }, source: 'tailored' },
+        ];
+        useCvVersions.mockReturnValue({
+            versions,
+            maxVersions: 10,
+            defaultVersion: versions[0],
+            canCreateMore: true,
+            isFallbackMode: false,
+            loading: false,
+            error: null,
+            isMutating: false,
+            createVersion: vi.fn(),
+            importPdfVersion: vi.fn(),
+            updateVersion: mockUpdateVersion,
+            setDefaultVersion: mockSetDefaultVersion,
+            deleteVersion: vi.fn(),
+        });
+
+        render(<CVEditorPage />);
+        const trigger = screen.getByRole('button', { name: 'Select CV Version' });
+        expect(trigger).toHaveTextContent('Alex_Main.pdf');
+
+        // Open unified popover menu
+        fireEvent.click(trigger);
+        expect(screen.getByText('2 / 10')).toBeInTheDocument();
+
+        // Select second version
+        fireEvent.click(screen.getByRole('option', { name: /Alex_Backend\.pdf/i }));
+        expect(screen.getByLabelText('CV File Name')).toHaveValue('Alex_Backend.pdf');
+
+        // Reopen popover and set second version as default
+        fireEvent.click(screen.getByRole('button', { name: 'Select CV Version' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Set Alex_Backend.pdf as default' }));
+        expect(mockSetDefaultVersion).toHaveBeenCalledWith('v2');
     });
 });
 

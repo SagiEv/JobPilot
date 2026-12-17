@@ -13,7 +13,7 @@ export const JobProvider = ({ children }) => {
     const pollingIntervals = useRef({});
     const { addToast, removeToast } = useToast();
 
-    const startJob = useCallback((jobId, onComplete = null, jobName = null) => {
+    const startJob = useCallback((jobId, onComplete = null, jobName = null, onProgress = null) => {
         setJobs(prev => ({ ...prev, [jobId]: { status: 'pending' } }));
         
         let toastId = null;
@@ -36,6 +36,15 @@ export const JobProvider = ({ children }) => {
                 setJobs(prev => ({ ...prev, [jobId]: jobData }));
 
                 const isTimeout = new Date() - new Date(jobData.created_at) > 300000;
+                if (jobData.status !== 'completed' && jobData.status !== 'failed' && !isTimeout) {
+                    if (onProgress && jobData.progress) {
+                        try {
+                            onProgress(jobData);
+                        } catch (e) {
+                            console.error("onProgress callback failed", e);
+                        }
+                    }
+                }
                 if (jobData.status === 'completed' || jobData.status === 'failed' || isTimeout) {
                     if (isTimeout && jobData.status === 'pending') jobData.status = 'failed';
                     if (isTimeout) jobData.error_message = 'The request timed out. The backend might have restarted or the AI service is unreachable.';

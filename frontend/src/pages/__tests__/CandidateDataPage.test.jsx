@@ -6,11 +6,13 @@ import { useProfile } from '../../hooks/useProfile';
 import { useRolesBank } from '../../hooks/useRolesBank';
 import { useSkills } from '../../hooks/useSkills';
 import { useExperience } from '../../hooks/useExperience';
+import { useCvVersions } from '../../hooks/useCvVersions';
 
 vi.mock('../../hooks/useProfile');
 vi.mock('../../hooks/useRolesBank');
 vi.mock('../../hooks/useSkills');
 vi.mock('../../hooks/useExperience');
+vi.mock('../../hooks/useCvVersions');
 vi.mock('../../components/ToastProvider', () => ({
     useToast: () => ({ addToast: vi.fn() }),
 }));
@@ -25,9 +27,20 @@ describe('CandidateDataPage', () => {
     const mockAddProject = vi.fn();
     const mockUpdateProject = vi.fn();
     const mockDeleteProject = vi.fn();
+    const mockSetDefaultVersion = vi.fn().mockResolvedValue({});
 
     beforeEach(() => {
         vi.clearAllMocks();
+        useCvVersions.mockReturnValue({
+            versions: [
+                { id: 'v1', name: 'Main_CV.pdf', isDefault: true, cvData: {} },
+                { id: 'v2', name: 'Backend_CV.pdf', isDefault: false, cvData: {} },
+            ],
+            defaultVersion: { id: 'v1', name: 'Main_CV.pdf', isDefault: true, cvData: {} },
+            isFallbackMode: false,
+            isMutating: false,
+            setDefaultVersion: mockSetDefaultVersion,
+        });
         useRolesBank.mockReturnValue({
             data: [{ id: 1, name: 'Software Engineer' }, { id: 2, name: 'UI' }],
             isLoading: false,
@@ -164,5 +177,20 @@ describe('CandidateDataPage', () => {
             link: 'https://example.com',
             summary: 'Tailors resumes automatically',
         });
+    });
+
+    it('switches to CV sub-tab and updates active default CV version', () => {
+        render(<CandidateDataPage />);
+
+        const cvTab = screen.getByRole('tab', { name: /CV/i });
+        expect(cvTab).toHaveTextContent('2');
+        fireEvent.click(cvTab);
+
+        expect(screen.getByTestId('candidate-cv-section')).toBeInTheDocument();
+        expect(screen.getByText('Main_CV.pdf')).toBeInTheDocument();
+        expect(screen.getByText('Backend_CV.pdf')).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Set Active' }));
+        expect(mockSetDefaultVersion).toHaveBeenCalledWith('v2');
     });
 });

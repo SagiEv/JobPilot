@@ -85,6 +85,176 @@ class TestLLMRouter:
         assert primary_llm.invoke.call_count == 1
         assert fallback_llm.invoke.call_count == 1
 
+    @patch("router.llm_router.time.sleep")
+    @patch("router.llm_router.rate_limiter")
+    def test_cross_provider_fallback_when_primary_provider_exhausted(self, mock_limiter, mock_sleep):
+        """When all Gemini models fail with 503, falls back to another configured provider (e.g. Groq)."""
+        mock_limiter.is_limited.return_value = False
+
+        from router.llm_router import LLMRouter, clear_model_cooldowns
+        from langchain_core.messages import AIMessage
+
+        clear_model_cooldowns()
+
+        failing_gemini = MagicMock()
+        failing_gemini.invoke.side_effect = Exception("503 UNAVAILABLE high demand")
+
+        healthy_groq = MagicMock()
+        healthy_groq.invoke.return_value = AIMessage(content="Groq rescued the request!")
+
+        mock_gemini_provider = MagicMock()
+        mock_gemini_provider.get_model.return_value = failing_gemini
+
+        mock_groq_provider = MagicMock()
+        mock_groq_provider.get_model.return_value = healthy_groq
+
+        with patch.dict(LLMRouter._providers, {"gemini": mock_gemini_provider, "groq": mock_groq_provider}):
+            llm = LLMRouter.get_model(
+                provider="gemini",
+                model=None,
+                api_keys={"gemini_token": "g-key", "groq_token": "q-key"},
+            )
+            res = llm.invoke(["Tailor this CV"])
+
+        assert res.content == "Groq rescued the request!"
+        assert llm.last_used_provider == "groq"
+        mock_sleep.assert_not_called()
+
+    @patch("router.llm_router.time.sleep")
+    @patch("router.llm_router.rate_limiter")
+    def test_structured_output_retries_transient_503_with_backoff(self, mock_limiter, mock_sleep):
+        """Structured output uses the resilient loop and retries after transient 503 spike."""
+        mock_limiter.is_limited.return_value = False
+
+        from router.llm_router import LLMRouter, clear_model_cooldowns
+
+        clear_model_cooldowns()
+
+        structured_primary = MagicMock()
+        structured_primary.invoke.side_effect = [
+            Exception("503 UNAVAILABLE"),
+            {"ok": True},
+        ]
+        primary_llm = MagicMock()
+        primary_llm.with_structured_output.return_value = structured_primary
+
+        failing_fb = MagicMock()
+        failing_fb_structured = MagicMock()
+        failing_fb_structured.invoke.side_effect = Exception("504 DEADLINE_EXCEEDED")
+        failing_fb.with_structured_output.return_value = failing_fb_structured
+
+        mock_provider = MagicMock()
+        mock_provider.get_model.side_effect = [primary_llm, failing_fb, failing_fb]
+
+        with patch.dict(LLMRouter._providers, {"gemini": mock_provider}):
+            llm = LLMRouter.get_model(
+                provider="gemini",
+                model=None,
+                api_keys={"gemini_token": "g-key"},
+            )
+            structured = llm.with_structured_output(dict)
+            res = structured.invoke(["Tailor CV"])
+
+        assert res == {"ok": True}
+        assert mock_sleep.call_count == 1
+
+    def test_gemini_provider_respects_custom_timeout_and_thinking_budget(self):
+        """GeminiProvider applies custom timeout and caps thinking_budget on non-lite models only."""
+        from providers.gemini_provider import GeminiProvider
+
+        with patch("providers.gemini_provider.ChatGoogleGenerativeAI") as mock_cls:
+            GeminiProvider().get_model(
+                model_name="gemini-3.7-flash",
+                api_key="test-key",
+                timeout=45,
+                thinking_budget=0,
+            )
+        assert mock_cls.call_args.kwargs["timeout"] == 45
+        assert mock_cls.call_args.kwargs["thinking_budget"] == 0
+
+        with patch("providers.gemini_provider.ChatGoogleGenerativeAI") as mock_cls:
+            GeminiProvider().get_model(
+                model_name="gemini-3.5-flash-lite",
+                api_key="test-key",
+                timeout=45,
+                thinking_budget=0,
+            )
+        assert "thinking_budget" not in mock_cls.call_args.kwargs
+
+    @patch("router.llm_router.rate_limiter")
+    def test_daily_quota_429_hard_skips_exhausted_model_on_subsequent_calls(self, mock_limiter):
+        """Daily quota 429 (retryDelay: 65641s) skips the exhausted model on subsequent calls."""
+        mock_limiter.is_limited.return_value = False
+
+        from router.llm_router import LLMRouter, clear_model_cooldowns
+        from langchain_core.messages import AIMessage
+
+        clear_model_cooldowns()
+
+        exhausted_llm = MagicMock()
+        exhausted_llm.invoke.side_effect = Exception(
+            "429 RESOURCE_EXHAUSTED: GenerateRequestsPerDayPerProjectPerModel-FreeTier, retryDelay: '65641s'"
+        )
+        healthy_llm = MagicMock()
+        healthy_llm.invoke.return_value = AIMessage(content="Healthy reply")
+
+        mock_provider = MagicMock()
+        mock_provider.get_model.side_effect = [exhausted_llm, healthy_llm, healthy_llm]
+
+        with patch.dict(LLMRouter._providers, {"gemini": mock_provider}):
+            llm = LLMRouter.get_model(
+                provider="gemini",
+                model=None,
+                api_keys={"gemini_token": "g-key"},
+            )
+            res1 = llm.invoke(["Call 1"])
+            res2 = llm.invoke(["Call 2"])
+
+        assert res1.content == "Healthy reply"
+        assert res2.content == "Healthy reply"
+        # Exhausted model was called once on Call 1, and completely skipped on Call 2!
+        assert exhausted_llm.invoke.call_count == 1
+        assert healthy_llm.invoke.call_count == 2
+
+    @patch("cv_tailor.graph._apply_delay")
+    @patch("cv_tailor.graph.ats_polish_node")
+    @patch("cv_tailor.graph.cv_restructurer_node")
+    @patch("cv_tailor.graph.strategy_planner_node")
+    def test_full_pipeline_gracefully_degrades_when_ats_polish_503s(
+        self,
+        mock_strategy,
+        mock_restruct,
+        mock_polish,
+        mock_delay,
+    ):
+        """If ats_polish fails after cv_restructurer succeeded, returns restructured CV instead of crashing."""
+        from cv_tailor.graph import build_graph
+
+        mock_strategy.return_value = {
+            "job_analysis": {"job_title": "Developer Support Engineer"},
+            "cv_score": {"overall_score": 7.0, "improvement_potential": 1.5},
+            "profile_selections": {"skills_to_highlight": ["Linux"]},
+            "keyword_injections": {"must_include": ["Linux"]},
+        }
+        mock_restruct.return_value = {"restructured_cv": {"markdown": "# Sagi\n## Summary\nTailored draft"}}
+        mock_polish.side_effect = Exception("503 UNAVAILABLE")
+
+        graph = build_graph({"gemini_token": "g-key"}, "gemini", None)
+        result = graph.invoke({
+            "job_description_raw": "Support Engineer",
+            "base_cv": "# Sagi",
+            "cv_data": {},
+            "skills_pool": [],
+            "projects_pool": [],
+            "experience_text": "",
+            "ats_retry_count": 0,
+        })
+
+        assert result["tailored_cv_markdown"] == "# Sagi\n## Summary\nTailored draft"
+        assert result["tailoring_report"]["job_title"] == "Developer Support Engineer"
+        assert result["projected_score"] == 85
+        assert result["tailoring_report"]["ats_score"] >= 1
+
 
 # ── Rate Limiter ─────────────────────────────────────────────────────────────
 
@@ -103,6 +273,9 @@ class TestRateLimiter:
         limiter.limits = {"groq": {"rpm": 30}}
 
         assert limiter.is_limited("groq") is False
+        # Circuit breaker trips on first error so subsequent check does NOT hit Redis again
+        assert limiter.is_limited("groq") is False
+        assert mock_redis.exists.call_count == 1
 
     def test_get_alternative_provider(self):
         """Finds an unlisted provider when current is limited."""

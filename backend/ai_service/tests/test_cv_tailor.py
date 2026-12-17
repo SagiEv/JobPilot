@@ -26,16 +26,13 @@ class TestGraphBuild:
 
     @patch("cv_tailor.graph.time.sleep")
     def test_graph_has_all_nodes(self, mock_sleep, fake_api_keys):
-        """Graph contains all 9 nodes."""
+        """Graph contains all 3 consolidated stages plus start/end."""
         from cv_tailor.graph import build_graph
         graph = build_graph(fake_api_keys, "groq", None)
 
-        # LangGraph compiled graph exposes nodes
         node_names = set(graph.get_graph().nodes.keys())
         expected = {
-            "job_analyst", "cv_scorer", "profile_selector",
-            "keyword_injector", "cv_restructurer", "ats_validator",
-            "ats_retry_prep", "summary_rewriter", "final_polish",
+            "strategy_planner", "cv_restructurer", "ats_polish",
             "__start__", "__end__",
         }
         assert expected.issubset(node_names), f"Missing nodes: {expected - node_names}"
@@ -147,4 +144,104 @@ class TestTailorEndpoint:
         data = response.json()
         assert data["success"] is True
         assert data["tailored_cv"] == "# Final CV"
+        assert data["overall_score"] == 75
+        assert data["projected_score"] == 90
         assert mock_graph.invoke.called
+
+    @patch("cv_tailor.router.build_graph")
+    def test_tailor_focus_passed_to_deep_graph(self, mock_build):
+        """POST /tailor passes mode (summary/skills/reorder/full) as tailor_focus in Deep mode."""
+        mock_graph = MagicMock()
+        mock_graph.invoke.return_value = {
+            "tailored_cv_markdown": "# CV",
+            "cv_score": {"overall_score": 70},
+            "projected_score": 82,
+            "tailoring_report": {"job_title": "SWE", "tailor_focus": "summary"},
+        }
+        mock_build.return_value = mock_graph
+
+        with patch("router.rate_limiter.redis.Redis"):
+            from fastapi.testclient import TestClient
+            from main import app
+            client = TestClient(app)
+            response = client.post("/tailor", json={
+                "job_description": "Senior SWE role",
+                "api_keys": {"groq_token": "test-key"},
+                "provider": "groq",
+                "mode": "summary",
+                "pipeline_mode": "standard",
+            })
+
+        assert response.status_code == 200
+        invoked_state = mock_graph.invoke.call_args[0][0]
+        assert invoked_state["tailor_focus"] == "summary"
+
+
+class TestAtsUtilsAndFocus:
+    def test_reconcile_ats_metrics_fixes_zero_score_and_empty_keywords(self):
+        from cv_tailor.agents.ats_utils import reconcile_ats_metrics, normalize_score_100
+
+        assert normalize_score_100(5.5) == 55
+        assert normalize_score_100(78) == 78
+
+        cv_md = (
+            "# Sagi\n## Summary\nLinux and Docker engineer.\n"
+            "## Technical Skills\nPython, Docker, Linux, CI/CD\n"
+            "## Experience\n- Built CI/CD pipelines with Docker and Python"
+        )
+        ats_score, found, missing = reconcile_ats_metrics(
+            cv_md,
+            ["Linux", "Docker", "Python", "CI/CD", "LDAP", "NGINX"],
+            model_ats_score=0,
+            model_found=[],
+            model_missing=[],
+        )
+        assert 1 <= ats_score <= 10
+        assert "Linux" in found
+        assert "Docker" in found
+        assert "CI/CD" in found
+        assert "LDAP" in missing
+        assert "NGINX" in missing
+
+    def test_focus_instructions_cover_all_modes(self):
+        from cv_tailor.agents.focus_instructions import get_focus_prompt_block, normalize_focus
+
+        assert normalize_focus("unknown") == "full"
+        assert "VERBATIM" in get_focus_prompt_block("summary")
+        assert "Technical Skills" in get_focus_prompt_block("skills")
+        assert "Re-rank" in get_focus_prompt_block("reorder")
+
+    @patch("cv_tailor.router.single_shot_tailor_node")
+    def test_tailor_stream_emits_ndjson_complete_event(self, mock_single_shot):
+        from router.progress_events import emit_progress
+
+        def _fake_single_shot(payload, api_keys, provider, model):
+            emit_progress({"type": "status", "step": 1, "total_steps": 1, "label": "Tailoring…"})
+            emit_progress({"type": "fallback", "scope": "provider", "from_provider": "gemini", "to_provider": "groq", "label": "Gemini busy — switched to Groq…"})
+            return {
+                "success": True,
+                "tailored_cv": "# CV",
+                "overall_score": 65,
+                "projected_score": 85,
+                "tailoring_report": {"job_title": "SWE", "fallback_used": True, "provider_used": "groq"},
+            }
+
+        mock_single_shot.side_effect = _fake_single_shot
+
+        with patch("router.rate_limiter.redis.Redis"):
+            from fastapi.testclient import TestClient
+            from main import app
+            client = TestClient(app)
+            resp = client.post("/tailor/stream", json={
+                "job_description": "Senior SWE",
+                "api_keys": {"gemini_token": "g-key", "groq_token": "q-key"},
+                "provider": "gemini",
+                "pipeline_mode": "fast",
+            })
+
+        assert resp.status_code == 200
+        lines = [json.loads(line) for line in resp.text.strip().splitlines() if line.strip()]
+        types = [ev["type"] for ev in lines]
+        assert types == ["status", "fallback", "complete"]
+        assert lines[1]["to_provider"] == "groq"
+        assert lines[2]["data"]["tailored_cv"] == "# CV"

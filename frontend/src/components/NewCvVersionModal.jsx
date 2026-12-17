@@ -1,0 +1,227 @@
+import React, { useState, useRef } from 'react';
+import { useToast } from './ToastProvider';
+
+const NewCvVersionModal = ({
+    isOpen,
+    onClose,
+    versions = [],
+    maxVersions = 10,
+    canCreateMore = true,
+    onCreateVersion,
+    onImportPdf,
+    onCreated,
+}) => {
+    const { addToast } = useToast();
+    const [creationMode, setCreationMode] = useState('clone'); // 'clone' | 'import' | 'blank'
+    const [name, setName] = useState('');
+    const [sourceVersionId, setSourceVersionId] = useState(versions[0]?.id || '');
+    const [replaceVersionId, setReplaceVersionId] = useState(canCreateMore ? '' : (versions[0]?.id || ''));
+    const [pdfFile, setPdfFile] = useState(null);
+    const [setAsDefault, setSetAsDefault] = useState(false);
+    const [isSubmitting, setIsSubmitting] = useState(false);
+    const fileInputRef = useRef(null);
+
+    if (!isOpen) return null;
+
+    const effectiveSourceId = sourceVersionId || versions[0]?.id || '';
+    const effectiveReplaceId = !canCreateMore ? (replaceVersionId || versions[0]?.id || '') : '';
+
+    const handleFileSelect = (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        setPdfFile(file);
+        if (!name.trim()) {
+            setName(file.name);
+        }
+    };
+
+    const handleSubmit = async (e) => {
+        e.preventDefault();
+        const trimmedName = name.trim();
+        if (!trimmedName && !effectiveReplaceId) {
+            addToast('Please enter a CV file / version name.', 'warn');
+            return;
+        }
+        if (creationMode === 'import' && !pdfFile) {
+            addToast('Please select a PDF file to import.', 'warn');
+            return;
+        }
+
+        setIsSubmitting(true);
+        try {
+            let created;
+            if (creationMode === 'import') {
+                created = await onImportPdf({
+                    file: pdfFile,
+                    name: trimmedName || pdfFile.name,
+                    setAsDefault,
+                    replaceVersionId: effectiveReplaceId || null,
+                });
+            } else {
+                created = await onCreateVersion({
+                    name: trimmedName,
+                    mode: creationMode,
+                    sourceVersionId: creationMode === 'clone' ? effectiveSourceId : null,
+                    setAsDefault,
+                    replaceVersionId: effectiveReplaceId || null,
+                });
+            }
+            addToast(
+                effectiveReplaceId
+                    ? `Replaced CV version "${created.name}"`
+                    : `Created CV version "${created.name}"`,
+                'success'
+            );
+            setName('');
+            setPdfFile(null);
+            setSetAsDefault(false);
+            onCreated?.(created);
+            onClose();
+        } catch (err) {
+            const msg = err.response?.data?.message || err.message || 'Failed to save CV version.';
+            addToast(msg, 'error');
+        } finally {
+            setIsSubmitting(false);
+        }
+    };
+
+    return (
+        <div
+            className="modal-overlay"
+            role="dialog"
+            aria-modal="true"
+            aria-label="New CV Version"
+            onClick={(e) => {
+                if (e.target === e.currentTarget) onClose();
+            }}
+        >
+            <div className="modal" style={{ maxWidth: '500px' }}>
+                <div className="modal-header">
+                    <h2>{canCreateMore ? 'New CV Version' : 'Replace a CV Version'}</h2>
+                    <button type="button" className="modal-close" onClick={onClose} aria-label="Close">
+                        ×
+                    </button>
+                </div>
+
+                <form onSubmit={handleSubmit}>
+                    <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                        {!canCreateMore && (
+                            <div className="tailor-fallback-pill">
+                                You have {versions.length}/{maxVersions} CV versions. Choose an existing version to replace below, or delete one first.
+                            </div>
+                        )}
+
+                        <div className="field-group" style={{ margin: 0 }}>
+                            <div className="field-label" style={{ marginBottom: '6px' }}>Start From</div>
+                            <div className="tailor-segmented">
+                                <button
+                                    type="button"
+                                    className={`tailor-seg-btn ${creationMode === 'clone' ? 'active' : ''}`}
+                                    onClick={() => setCreationMode('clone')}
+                                >
+                                    Copy Existing
+                                </button>
+                                <button
+                                    type="button"
+                                    className={`tailor-seg-btn ${creationMode === 'import' ? 'active' : ''}`}
+                                    onClick={() => setCreationMode('import')}
+                                >
+                                    Import PDF
+                                </button>
+                                <button
+                                    type="button"
+                                    className={`tailor-seg-btn ${creationMode === 'blank' ? 'active' : ''}`}
+                                    onClick={() => setCreationMode('blank')}
+                                >
+                                    Blank CV
+                                </button>
+                            </div>
+                        </div>
+
+                        {creationMode === 'clone' && versions.length > 0 && (
+                            <div className="field-group" style={{ margin: 0 }}>
+                                <div className="field-label">Copy From Version</div>
+                                <select
+                                    className="field-input"
+                                    value={effectiveSourceId}
+                                    onChange={(e) => setSourceVersionId(e.target.value)}
+                                >
+                                    {versions.map((v) => (
+                                        <option key={v.id} value={v.id}>
+                                            {v.isDefault ? `★ ${v.name} (Default)` : v.name}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+                        )}
+
+                        {creationMode === 'import' && (
+                            <div className="field-group" style={{ margin: 0 }}>
+                                <div className="field-label">Upload PDF Resume</div>
+                                <div
+                                    className="tailor-drop-compact"
+                                    style={{ marginTop: 0 }}
+                                    onClick={() => fileInputRef.current?.click()}
+                                >
+                                    <span>{pdfFile ? `📄 ${pdfFile.name}` : 'Click to select a PDF file'}</span>
+                                    <input
+                                        ref={fileInputRef}
+                                        type="file"
+                                        accept=".pdf"
+                                        style={{ display: 'none' }}
+                                        onChange={handleFileSelect}
+                                    />
+                                </div>
+                            </div>
+                        )}
+
+                        {!canCreateMore && (
+                            <div className="field-group" style={{ margin: 0 }}>
+                                <div className="field-label">Version to Replace</div>
+                                <select
+                                    className="field-input"
+                                    value={effectiveReplaceId}
+                                    onChange={(e) => setReplaceVersionId(e.target.value)}
+                                >
+                                    {versions.map((v) => (
+                                        <option key={v.id} value={v.id}>
+                                            {v.isDefault ? `★ ${v.name} (Default)` : v.name}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+                        )}
+
+                        <div className="field-group" style={{ margin: 0 }}>
+                            <div className="field-label">CV File Name (Version Name)</div>
+                            <input
+                                className="field-input"
+                                placeholder="e.g. Sagi_Backend_CV.pdf"
+                                value={name}
+                                onChange={(e) => setName(e.target.value)}
+                            />
+                        </div>
+
+                        <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12.5px', cursor: 'pointer' }}>
+                            <input
+                                type="checkbox"
+                                checked={setAsDefault}
+                                onChange={(e) => setSetAsDefault(e.target.checked)}
+                            />
+                            Set as active default CV (used by Job Fit &amp; AI)
+                        </label>
+                    </div>
+
+                    <div className="modal-footer" style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', padding: '12px 20px', borderTop: '1px solid var(--border)' }}>
+                        <button type="button" className="btn" onClick={onClose}>Cancel</button>
+                        <button type="submit" className="btn btn-primary" disabled={isSubmitting}>
+                            {isSubmitting ? 'Saving…' : effectiveReplaceId ? 'Replace Version' : 'Create Version'}
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    );
+};
+
+export default NewCvVersionModal;

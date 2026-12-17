@@ -44,8 +44,10 @@ test.describe('CV and Tailoring Journeys', () => {
     await page.getByPlaceholder('https://jobs...').fill('https://example.com/job');
     await page.locator('textarea').first().fill('Looking for a React developer with Playwright experience.');
 
-    // 4. Select "Use profile CV" (should be default but let's click to be sure)
-    await page.getByLabel('Or use active profile CV').check();
+    // 4. Select "Profile CV" source (segmented radio control)
+    const profileCvRadio = page.getByRole('radio', { name: 'Profile CV' });
+    await profileCvRadio.click();
+    await expect(profileCvRadio).toHaveAttribute('aria-checked', 'true');
 
     // 5. Run AI Tailor
     const runBtn = page.getByRole('button', { name: /Run AI Tailor/i });
@@ -68,14 +70,16 @@ test.describe('CV and Tailoring Journeys', () => {
     
     await runBtn.click();
 
-    // 6. Verify success state
-    await expect(page.getByText('Score: 85 → 95')).toBeVisible({ timeout: 10000 });
-    await expect(page.getByText('This is a mocked tailored CV response.')).toBeVisible();
+    // 6. Verify Tailored CV Studio modal opens with score & mocked CV content
+    const studioDialog = page.getByRole('dialog', { name: 'Tailored CV Studio' });
+    await expect(studioDialog).toBeVisible({ timeout: 10000 });
+    await expect(studioDialog.getByText('Score 85 → 95')).toBeVisible();
+    await expect(studioDialog.getByText('This is a mocked tailored CV response.')).toBeVisible();
 
-    // 7. Test Export (Download)
+    // 7. Test Export (Download .md from Studio modal)
     // Playwright can intercept downloads
     const downloadPromise = page.waitForEvent('download');
-    await page.getByRole('button', { name: 'Download' }).click();
+    await studioDialog.getByRole('button', { name: 'Download .md' }).click();
     const download = await downloadPromise;
     
     expect(download.suggestedFilename()).toBe('Tailored_CV.md');

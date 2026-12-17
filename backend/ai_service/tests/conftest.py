@@ -2,9 +2,20 @@
 Shared fixtures for the AI Service test suite.
 All LLM calls are mocked — no API keys needed.
 """
+import asyncio
 import pytest
 from unittest.mock import MagicMock, patch
 from langchain_core.messages import AIMessage
+
+
+@pytest.fixture(autouse=True)
+def _ensure_main_thread_event_loop():
+    """Starlette's TestClient (anyio) clears the main thread event loop on exit;
+    ensure one exists for sync tests calling asyncio.get_event_loop()."""
+    try:
+        asyncio.get_event_loop()
+    except RuntimeError:
+        asyncio.set_event_loop(asyncio.new_event_loop())
 
 
 @pytest.fixture
