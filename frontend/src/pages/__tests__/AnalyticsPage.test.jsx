@@ -1,5 +1,6 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { useQuery } from '@tanstack/react-query';
 import AnalyticsPage from '../AnalyticsPage';
 import { useApplications } from '../../hooks/useApplications';
 import { useInterviews } from '../../hooks/useInterviews';
@@ -167,5 +168,22 @@ describe('AnalyticsPage', () => {
         expect(screen.getByText('Google • FE Lead')).toBeInTheDocument();
         expect(screen.getByText('Stripe • Tech Lead')).toBeInTheDocument();
         expect(screen.getByText('Meta • Staff Eng')).toBeInTheDocument();
+    });
+
+    it('renders hero KPIs progressively while secondary metrics are still loading', () => {
+        useApplications.mockReturnValue({
+            applications: [
+                { id: '1', COMPANY: 'Google', ROLE_ID: 'Frontend', STATUS: 'Applied', DATE: '2023-01-01' }
+            ],
+            loading: false,
+            stats: { total: 1, active: 1 }
+        });
+        useQuery.mockReturnValueOnce({ data: undefined, isLoading: true });
+
+        render(<AnalyticsPage />);
+
+        expect(screen.queryByText('Loading analytics…')).not.toBeInTheDocument();
+        expect(screen.getByText('Total Applications')).toBeInTheDocument();
+        expect(screen.getAllByLabelText('Loading metric').length).toBeGreaterThan(0);
     });
 });

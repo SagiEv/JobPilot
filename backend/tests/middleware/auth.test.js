@@ -9,8 +9,9 @@ jest.mock('../../supabaseClient', () => ({
     }
 }));
 
+const jwt = require('jsonwebtoken');
 const supabase = require('../../supabaseClient');
-const { authenticate } = require('../../middleware/auth');
+const { authenticate, clearAuthCache, setAuthCacheTtlMs } = require('../../middleware/auth');
 
 describe('authenticate middleware', () => {
     beforeEach(() => {
@@ -100,5 +101,71 @@ describe('authenticate middleware', () => {
         expect(req.supabase).toBe(mockSupabase);
         expect(next).toHaveBeenCalledTimes(1);
         expect(res.status).not.toHaveBeenCalled();
+    });
+
+    it('should verify valid HS256 JWT locally without calling supabase.auth.getUser', async () => {
+        const token = jwt.sign(
+            { sub: 'local-user-1', email: 'local@example.com', role: 'authenticated' },
+            'secret',
+            { algorithm: 'HS256', expiresIn: '1h' }
+        );
+        const { req, res, next } = buildReqRes({
+            headers: { authorization: `Bearer ${token}` },
+        });
+        const mockSupabase = {};
+        supabase.createAuthClient.mockReturnValue(mockSupabase);
+
+        await authenticate(req, res, next);
+
+        expect(supabase.auth.getUser).not.toHaveBeenCalled();
+        expect(req.user).toEqual({ id: 'local-user-1', email: 'local@example.com', role: 'authenticated' });
+        expect(req.supabase).toBe(mockSupabase);
+        expect(next).toHaveBeenCalledTimes(1);
+    });
+
+    it('should reject invalid or expired HS256 JWT locally without calling supabase.auth.getUser', async () => {
+        const badToken = jwt.sign(
+            { sub: 'local-user-1', email: 'local@example.com' },
+            'wrong-secret',
+            { algorithm: 'HS256', expiresIn: '1h' }
+        );
+        const { req, res, next } = buildReqRes({
+            headers: { authorization: `Bearer ${badToken}` },
+        });
+
+        await authenticate(req, res, next);
+
+        expect(supabase.auth.getUser).not.toHaveBeenCalled();
+        expect(res.status).toHaveBeenCalledWith(401);
+        expect(res.json).toHaveBeenCalledWith({ error: 'Invalid or expired token' });
+        expect(next).not.toHaveBeenCalled();
+    });
+
+    it('should cache and coalesce concurrent remote verifications when cache TTL is enabled', async () => {
+        clearAuthCache();
+        setAuthCacheTtlMs(60_000);
+        try {
+            const mockUser = { id: 'cached-user', email: 'cached@example.com', role: 'authenticated' };
+            supabase.auth.getUser.mockResolvedValue({ data: { user: mockUser }, error: null });
+            supabase.createAuthClient.mockReturnValue({});
+
+            const r1 = buildReqRes({ headers: { authorization: 'Bearer opaque-token-abc' } });
+            const r2 = buildReqRes({ headers: { authorization: 'Bearer opaque-token-abc' } });
+            await Promise.all([
+                authenticate(r1.req, r1.res, r1.next),
+                authenticate(r2.req, r2.res, r2.next),
+            ]);
+
+            const r3 = buildReqRes({ headers: { authorization: 'Bearer opaque-token-abc' } });
+            await authenticate(r3.req, r3.res, r3.next);
+
+            expect(supabase.auth.getUser).toHaveBeenCalledTimes(1);
+            expect(r1.next).toHaveBeenCalledTimes(1);
+            expect(r2.next).toHaveBeenCalledTimes(1);
+            expect(r3.next).toHaveBeenCalledTimes(1);
+        } finally {
+            clearAuthCache();
+            setAuthCacheTtlMs(0);
+        }
     });
 });

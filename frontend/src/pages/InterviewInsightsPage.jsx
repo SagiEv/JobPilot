@@ -207,7 +207,7 @@ const InterviewInsightsPage = ({
     const {
         interviews, loading, addInterview, updateInterview, deleteInterview,
         aiReports, loadingReports, generateAiReport, isGeneratingReport
-    } = useInterviews();
+    } = useInterviews({ includeReports: true });
     const { applications = [] } = useApplications();
     const { settings } = useSettings();
 

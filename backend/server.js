@@ -1,4 +1,5 @@
 const express = require('express');
+const compression = require('compression');
 require('dotenv').config();
 const { createCorsMiddleware } = require('./middleware/cors');
 const { errorHandler } = require('./middleware/error');
@@ -12,6 +13,15 @@ app.set('trust proxy', 1);
 
 // Middleware
 app.use(createCorsMiddleware());
+app.use(compression({
+  filter: (req, res) => {
+    const contentType = String(res.getHeader('Content-Type') || '');
+    if (contentType.includes('text/event-stream') || contentType.includes('application/x-ndjson')) {
+      return false;
+    }
+    return compression.filter(req, res);
+  },
+}));
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
 

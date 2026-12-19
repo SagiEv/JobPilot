@@ -145,6 +145,7 @@ export function useApplications() {
         onSettled: (data, error, variables) => {
             queryClient.invalidateQueries({ queryKey: QUERY_KEYS.APPLICATIONS });
             queryClient.invalidateQueries({ queryKey: QUERY_KEYS.DAILY_STATS });
+            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.ANALYTICS_METRICS });
             queryClient.invalidateQueries({ queryKey: QUERY_KEYS.APPLICATION_HISTORY(variables.id) });
         }
     });
@@ -158,6 +159,7 @@ export function useApplications() {
         onSuccess: (createdApp, newApp) => {
             queryClient.invalidateQueries({ queryKey: QUERY_KEYS.APPLICATIONS });
             queryClient.invalidateQueries({ queryKey: QUERY_KEYS.DAILY_STATS });
+            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.ANALYTICS_METRICS });
             const company = createdApp?.company || newApp?.COMPANY || 'Application';
             addToast?.(`Added application for ${company}`, 'success');
         }
@@ -170,6 +172,7 @@ export function useApplications() {
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: QUERY_KEYS.APPLICATIONS });
             queryClient.invalidateQueries({ queryKey: QUERY_KEYS.DAILY_STATS });
+            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.ANALYTICS_METRICS });
         }
     });
 
