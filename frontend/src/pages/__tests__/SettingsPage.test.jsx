@@ -62,4 +62,35 @@ describe('SettingsPage', () => {
         expect(screen.getByText('Email Auto-Sync')).toBeInTheDocument();
         expect(screen.getByText('Configure')).toBeInTheDocument();
     });
+
+    it('renders settings tabs and cards progressively with inline spinners while loading', () => {
+        useSettings.mockReturnValue({
+            settings: {},
+            loading: true,
+            saving: false,
+            saveAiToken: vi.fn(),
+            saveAiRouting: vi.fn(),
+            saveTimezone: vi.fn(),
+            saveSmtpSettings: vi.fn(),
+            testSmtpConnection: vi.fn(),
+            testing: false,
+            testResult: null,
+            setTestResult: vi.fn(),
+            getEmailLogs: vi.fn(),
+            testAiToken: vi.fn()
+        });
+
+        render(<SettingsPage />);
+
+        expect(screen.getByText('Settings')).toBeInTheDocument();
+        expect(screen.getByText('Account & Security')).toBeInTheDocument();
+        expect(screen.getByRole('status', { name: 'Loading timezone' })).toBeInTheDocument();
+
+        fireEvent.click(screen.getByText('AI Integration'));
+        expect(screen.getByRole('status', { name: 'Loading Groq key status' })).toBeInTheDocument();
+        expect(screen.getByRole('status', { name: 'Loading AI feature routing' })).toBeInTheDocument();
+
+        fireEvent.click(screen.getByText('Mail SMTP Integration'));
+        expect(screen.getByRole('status', { name: 'Loading mail sync status' })).toBeInTheDocument();
+    });
 });

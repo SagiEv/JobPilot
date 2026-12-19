@@ -33,10 +33,21 @@ describe('CandidateDataPage', () => {
         vi.clearAllMocks();
         useCvVersions.mockReturnValue({
             versions: [
-                { id: 'v1', name: 'Main_CV.pdf', isDefault: true, cvData: {} },
-                { id: 'v2', name: 'Backend_CV.pdf', isDefault: false, cvData: {} },
+                {
+                    id: 'v1',
+                    name: 'Main_CV.pdf',
+                    isDefault: true,
+                    cvData: { summary: '<p>Full-stack engineer summary</p>', technicalSkills: '<p>React, Node.js</p>' },
+                },
+                { id: 'v2', name: 'Backend_CV.pdf', isDefault: false, cvData: { summary: '<p>Backend focus</p>' } },
             ],
-            defaultVersion: { id: 'v1', name: 'Main_CV.pdf', isDefault: true, cvData: {} },
+            defaultVersion: {
+                id: 'v1',
+                name: 'Main_CV.pdf',
+                isDefault: true,
+                cvData: { summary: '<p>Full-stack engineer summary</p>', technicalSkills: '<p>React, Node.js</p>' },
+            },
+            loading: false,
             isFallbackMode: false,
             isMutating: false,
             setDefaultVersion: mockSetDefaultVersion,
@@ -47,12 +58,17 @@ describe('CandidateDataPage', () => {
         });
         useProfile.mockReturnValue({
             profile: {
+                name: 'Alex Morgan',
+                email: 'alex@example.com',
                 roles: 'Senior Software Engineer',
                 experiences: [],
             },
             loading: false,
             error: null,
             handleProfileChange: mockHandleProfileChange,
+            handlePreviewCV: vi.fn().mockResolvedValue('<html><body>Styled CV</body></html>'),
+            handleDownloadJSONResumeCV: vi.fn(),
+            isGeneratingCV: false,
         });
         useSkills.mockReturnValue({
             skills: [
@@ -92,7 +108,7 @@ describe('CandidateDataPage', () => {
             handleProfileChange: mockHandleProfileChange,
         });
 
-        render(<CandidateDataPage />);
+        render(<CandidateDataPage initialSubTab="career" />);
 
         expect(screen.getByText('Current Position')).toBeInTheDocument();
         expect(screen.getByDisplayValue('Software Engineer')).toBeInTheDocument();
@@ -111,7 +127,7 @@ describe('CandidateDataPage', () => {
             handleProfileChange: mockHandleProfileChange,
         });
 
-        render(<CandidateDataPage />);
+        render(<CandidateDataPage initialSubTab="career" />);
         const inputs = screen.getAllByPlaceholderText('e.g. 0');
         expect(inputs[0].value).toBe('0');
     });
@@ -128,7 +144,7 @@ describe('CandidateDataPage', () => {
             handleProfileChange: mockHandleProfileChange,
         });
 
-        render(<CandidateDataPage />);
+        render(<CandidateDataPage initialSubTab="career" />);
         expect(screen.getByText('End date cannot be before start date.')).toBeInTheDocument();
     });
 
@@ -179,18 +195,74 @@ describe('CandidateDataPage', () => {
         });
     });
 
-    it('switches to CV sub-tab and updates active default CV version', () => {
+    it('renders CV tab first by default, previews CV version data, and updates active default CV version', () => {
         render(<CandidateDataPage />);
 
-        const cvTab = screen.getByRole('tab', { name: /CV/i });
-        expect(cvTab).toHaveTextContent('2');
-        fireEvent.click(cvTab);
+        const tabs = screen.getAllByRole('tab');
+        expect(tabs[0]).toHaveTextContent(/CV/);
+        expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
+        expect(tabs[0]).toHaveTextContent('2');
 
         expect(screen.getByTestId('candidate-cv-section')).toBeInTheDocument();
         expect(screen.getByText('Main_CV.pdf')).toBeInTheDocument();
         expect(screen.getByText('Backend_CV.pdf')).toBeInTheDocument();
 
+        // Click Preview on first CV version -> opens preview modal with CV data
+        const previewButtons = screen.getAllByRole('button', { name: 'Preview' });
+        fireEvent.click(previewButtons[0]);
+
+        expect(screen.getByRole('dialog', { name: /CV Preview — Main_CV\.pdf/i })).toBeInTheDocument();
+        expect(screen.getByText('Full-stack engineer summary')).toBeInTheDocument();
+        expect(screen.getByText('React, Node.js')).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Close preview' }));
+        expect(screen.queryByRole('dialog', { name: /CV Preview/i })).not.toBeInTheDocument();
+
         fireEvent.click(screen.getByRole('button', { name: 'Set Active' }));
         expect(mockSetDefaultVersion).toHaveBeenCalledWith('v2');
+    });
+
+    it('shows inline loading spinners in tab numeric badges while sections are loading', () => {
+        useCvVersions.mockReturnValue({
+            versions: [],
+            defaultVersion: null,
+            loading: true,
+            isFallbackMode: false,
+            isMutating: false,
+            setDefaultVersion: mockSetDefaultVersion,
+        });
+        useSkills.mockReturnValue({
+            skills: [],
+            loading: true,
+            addSkill: mockAddSkill,
+            deleteSkill: mockDeleteSkill,
+        });
+        useExperience.mockReturnValue({
+            projects: [],
+            loading: true,
+            addProject: mockAddProject,
+            updateProject: mockUpdateProject,
+            deleteProject: mockDeleteProject,
+        });
+
+        render(<CandidateDataPage />);
+
+        expect(screen.getByRole('status', { name: 'Loading CV count' })).toBeInTheDocument();
+        expect(screen.getByRole('status', { name: 'Loading Skills count' })).toBeInTheDocument();
+        expect(screen.getByRole('status', { name: 'Loading Portfolio count' })).toBeInTheDocument();
+        // Active CV card header remains visible while versions load
+        expect(screen.getByText('Active CV')).toBeInTheDocument();
+        expect(screen.getByRole('status', { name: 'Loading CV versions' })).toBeInTheDocument();
+
+        // Skills categories remain visible with per-category spinners while loading
+        fireEvent.click(screen.getByRole('tab', { name: /Skills/i }));
+        expect(screen.getByText('Quick Add Skill')).toBeInTheDocument();
+        expect(screen.getByRole('status', { name: 'Loading Languages count' })).toBeInTheDocument();
+        expect(screen.getByRole('status', { name: 'Loading Languages' })).toBeInTheDocument();
+
+        // Portfolio toolbar remains visible with inline spinner while loading
+        fireEvent.click(screen.getByRole('tab', { name: /Portfolio/i }));
+        expect(screen.getByText('Projects')).toBeInTheDocument();
+        expect(screen.getByRole('status', { name: 'Loading portfolio' })).toBeInTheDocument();
     });
 });

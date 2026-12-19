@@ -5,6 +5,7 @@ import { useProfile } from '../hooks/useProfile';
 import { useCvVersions } from '../hooks/useCvVersions';
 import { useTokenEstimate } from '../hooks/useTokenEstimate';
 import ProviderBadge from '../components/ProviderBadge';
+import InlineSpinner from '../components/InlineSpinner';
 import TailoredCvModal from '../components/TailoredCvModal';
 import SaveTailoredVersionModal from '../components/SaveTailoredVersionModal';
 import '../styles/tailor-page.css';
@@ -28,11 +29,12 @@ const TailorPage = () => {
     const aiReady = settings?.[`${activeProvider}_token_set`];
     const initialPipelineMode = settings?.ai_routing?.cvTailoring?.pipeline_mode || 'standard';
 
-    const { profile, handleProfileChange } = useProfile();
+    const { profile, loading: profileLoading, handleProfileChange } = useProfile();
     const {
         versions: cvVersions,
         maxVersions: maxCvVersions,
         defaultVersion,
+        loading: cvVersionsLoading,
         canCreateMore: canCreateCvVersion,
         isFallbackMode: isVersionsFallback,
         createVersion,
@@ -92,13 +94,18 @@ const TailorPage = () => {
         [profile, selectedCvVersion]
     );
 
-    const estimatedTokens = useTokenEstimate(
+    const isTokenSourceLoading = Boolean(useProfileCv && (profileLoading || cvVersionsLoading));
+
+    const tokenEstimate = useTokenEstimate(
         normalizedJobTextForAi || jobDescription,
         jobUrl,
         cvFile,
         useProfileCv,
-        profileForTokenEstimate
+        profileForTokenEstimate,
+        isTokenSourceLoading
     );
+    const estimatedTokens = typeof tokenEstimate === 'number' ? tokenEstimate : (tokenEstimate?.tokens ?? 0);
+    const isCalculatingTokens = typeof tokenEstimate === 'number' ? false : Boolean(tokenEstimate?.isCalculating);
 
     const hasResult = Boolean(output && !isProcessing);
     const canSaveVersion = !isVersionsFallback && typeof createVersion === 'function';
@@ -435,7 +442,14 @@ const TailorPage = () => {
                             <ProviderBadge feature="cvTailoring" />
                             {aiReady && (
                                 <span className="tailor-token-pill">
-                                    ~{estimatedTokens.toLocaleString()} ctx tokens
+                                    {isCalculatingTokens ? (
+                                        <>
+                                            <InlineSpinner size="xs" tone="inherit" label="Calculating tokens" />
+                                            <span>Calculating tokens…</span>
+                                        </>
+                                    ) : (
+                                        `~${estimatedTokens.toLocaleString()} ctx tokens`
+                                    )}
                                 </span>
                             )}
                             {!aiReady && !settingsLoading && (

@@ -30,8 +30,8 @@ async function createApplicationViaModal(page, company, role) {
   // Verify modal closes
   await expect(page.getByRole('heading', { name: 'New Application' })).not.toBeVisible();
 
-  // Verify it appears in the UI
-  await expect(page.getByText(company).first()).toBeVisible();
+  // Verify it appears in the applications table
+  await expect(page.locator('tbody tr').filter({ hasText: company }).first()).toBeVisible({ timeout: 10000 });
 }
 
 test.describe('Application Management Journeys', () => {
@@ -41,8 +41,9 @@ test.describe('Application Management Journeys', () => {
     appName = `E2E Corp ${Date.now()}`;
     await page.goto('/');
     await page.getByText('Applications', { exact: true }).first().click();
-    // Make sure we're on the applications page
+    // Make sure we're on the applications page and initial load has completed
     await expect(page.getByText('+ New Application')).toBeVisible();
+    await expect(page.getByText('Loading applications…')).toBeHidden({ timeout: 15000 });
   });
 
   test('can create an application', async ({ page }) => {
@@ -54,10 +55,10 @@ test.describe('Application Management Journeys', () => {
     await createApplicationViaModal(page, appName, 'Backend Developer');
 
     // 2. Open Application Details
-    await page.getByText(appName).first().click();
+    await page.locator('tbody tr').filter({ hasText: appName }).first().click();
     
     // Ensure we are on the details page by checking for back button or header
-    await expect(page.getByText('Back to Tracker')).toBeVisible();
+    await expect(page.getByText('Back to Tracker')).toBeVisible({ timeout: 10000 });
     
     // 3. Update application status
     await page.getByRole('button', { name: /update/i }).click();
@@ -80,7 +81,8 @@ test.describe('Application Management Journeys', () => {
     await createApplicationViaModal(page, appName, 'Software Engineer');
 
     // 2. Go to details
-    await page.getByText(appName).first().click();
+    await page.locator('tbody tr').filter({ hasText: appName }).first().click();
+    await expect(page.getByText('Back to Tracker')).toBeVisible({ timeout: 10000 });
     
     // 3. Open Activity Log if closed (the chevron button)
     const logHeader = page.getByText('Activity Log');

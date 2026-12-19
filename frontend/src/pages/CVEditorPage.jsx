@@ -4,7 +4,7 @@ import React, { useState, useCallback, useMemo } from 'react';
 import { useProfile } from '../hooks/useProfile';
 import { useCvVersions } from '../hooks/useCvVersions';
 import { useLocalStorage } from '../hooks/useLocalStorage';
-import PageLoader from '../components/PageLoader';
+import InlineSpinner from '../components/InlineSpinner';
 import EditableCVField from '../components/EditableCVField';
 import CVDesignPreview from '../components/CVDesignPreview';
 import NewCvVersionModal from '../components/NewCvVersionModal';
@@ -28,6 +28,7 @@ const CVEditorPage = () => {
         versions,
         maxVersions,
         defaultVersion,
+        loading: versionsLoading,
         canCreateMore,
         isFallbackMode,
         isMutating,
@@ -117,7 +118,7 @@ const CVEditorPage = () => {
         addToast('Failed to load preview', 'error');
     }, [addToast]);
 
-    if (loading) return <PageLoader label="Loading CV editor…" />;
+    const isCvLoading = loading || versionsLoading;
 
     if (error) {
         return (
@@ -142,6 +143,7 @@ const CVEditorPage = () => {
                         canCreateMore={canCreateMore}
                         isFallbackMode={isFallbackMode}
                         isMutating={isMutating}
+                        loading={isCvLoading}
                         onSelectVersion={setSelectedVersionId}
                         onSetDefault={handleSetDefault}
                         onDeleteVersion={handleDeleteVersion}
@@ -150,13 +152,13 @@ const CVEditorPage = () => {
                 </div>
 
                 <div className="cv-editor-toolbar__actions">
-                    <button className="btn btn-primary" onClick={() => setShowPreviewModal(true)} disabled={isGeneratingCV}>
+                    <button className="btn btn-primary" onClick={() => setShowPreviewModal(true)} disabled={isGeneratingCV || isCvLoading}>
                         CV Designs
                     </button>
                     <button
                         className="btn"
                         onClick={() => handleMakeCV(activeCvData, activeCvName)}
-                        disabled={isGeneratingCV}
+                        disabled={isGeneratingCV || isCvLoading}
                     >
                         {isGeneratingCV ? 'Downloading...' : 'Download CV'}
                     </button>
@@ -169,13 +171,21 @@ const CVEditorPage = () => {
                     onClick={() => setIsPersonalMin(!isPersonalMin)}
                     style={{ marginBottom: isPersonalMin ? 0 : '14px', transition: 'margin 0.3s ease' }}
                 >
-                    Personal Info
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                        Personal Info
+                        {loading && <InlineSpinner size="xs" label="Loading personal info" />}
+                    </span>
                     <svg className={`collapsible-icon ${isPersonalMin ? 'collapsed' : ''}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                         <polyline points="18 15 12 9 6 15"></polyline>
                     </svg>
                 </div>
                 <div className={`collapsible-content ${isPersonalMin ? 'collapsed' : ''}`}>
                     <div className="collapsible-content-inner">
+                        {loading ? (
+                            <div className="section-inline-loader section-inline-loader--compact">
+                                <InlineSpinner size="sm" label="Loading personal info fields" />
+                            </div>
+                        ) : (
                         <div className="personal-info-grid">
                             <div className="field-group">
                                 <div className="field-label">Full Name</div>
@@ -208,16 +218,17 @@ const CVEditorPage = () => {
                                 />
                             </div>
                         </div>
+                        )}
                     </div>
                 </div>
             </div>
 
-            <EditableCVField title="Summary" value={activeCvData?.summary} onChange={(val) => handleSectionChange('summary', val)} />
-            <EditableCVField title="Technical Skills" value={activeCvData?.technicalSkills} onChange={(val) => handleSectionChange('technicalSkills', val)} />
-            <EditableCVField title="Education" value={activeCvData?.education} onChange={(val) => handleSectionChange('education', val)} />
-            <EditableCVField title="Projects" value={activeCvData?.projects} onChange={(val) => handleSectionChange('projects', val)} />
-            <EditableCVField title="Experience" value={activeCvData?.experience} onChange={(val) => handleSectionChange('experience', val)} />
-            <EditableCVField title="Additional Information" value={activeCvData?.additionalInformation} onChange={(val) => handleSectionChange('additionalInformation', val)} />
+            <EditableCVField title="Summary" value={activeCvData?.summary} loading={isCvLoading} onChange={(val) => handleSectionChange('summary', val)} />
+            <EditableCVField title="Technical Skills" value={activeCvData?.technicalSkills} loading={isCvLoading} onChange={(val) => handleSectionChange('technicalSkills', val)} />
+            <EditableCVField title="Education" value={activeCvData?.education} loading={isCvLoading} onChange={(val) => handleSectionChange('education', val)} />
+            <EditableCVField title="Projects" value={activeCvData?.projects} loading={isCvLoading} onChange={(val) => handleSectionChange('projects', val)} />
+            <EditableCVField title="Experience" value={activeCvData?.experience} loading={isCvLoading} onChange={(val) => handleSectionChange('experience', val)} />
+            <EditableCVField title="Additional Information" value={activeCvData?.additionalInformation} loading={isCvLoading} onChange={(val) => handleSectionChange('additionalInformation', val)} />
 
             <NewCvVersionModal
                 isOpen={showNewVersionModal}

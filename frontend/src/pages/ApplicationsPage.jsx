@@ -6,7 +6,7 @@ import { useProfile } from '../hooks/useProfile';
 import { useContacts } from '../hooks/useContacts';
 import ApplicationDetailPage from './ApplicationDetailPage';
 import { statusBadgeClass, formatDate, isActiveStatus, isArchivedStatus, getApplicationSortTimestamp } from '../utils/helpers';
-import PageLoader from '../components/PageLoader';
+import InlineSpinner from '../components/InlineSpinner';
 import RejectModal from '../components/RejectModal';
 import ConflictModal from '../components/ConflictModal';
 import ContactAutocompleteInput from '../components/ContactAutocompleteInput';
@@ -264,8 +264,6 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
         });
     }, [sortedApplications, deferredSearchTerm, filterType]);
 
-    if (loading) return <PageLoader label="Loading applications…" />;
-
     if (viewingAppId && currentApp) {
         return (
             <>
@@ -300,7 +298,9 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                     className={`stat-card ${filterType === 'active' ? 'selected-stat' : ''}`}
                     onClick={() => setFilterType('active')}
                 >
-                    <div className="stat-num" style={{ color: 'var(--accent)' }}>{stats.active}</div>
+                    <div className="stat-num" style={{ color: 'var(--accent)' }}>
+                        {loading ? <InlineSpinner size="sm" tone="inherit" label="Loading active applications count" /> : stats.active}
+                    </div>
                     <div className="stat-lbl">Active</div>
                 </div>
 
@@ -308,7 +308,9 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                     className={`stat-card ${filterType === 'interview' ? 'selected-stat' : ''}`}
                     onClick={() => setFilterType('interview')}
                 >
-                    <div className="stat-num" style={{ color: 'var(--success-c)' }}>{stats.interview}</div>
+                    <div className="stat-num" style={{ color: 'var(--success-c)' }}>
+                        {loading ? <InlineSpinner size="sm" tone="inherit" label="Loading interviewing applications count" /> : stats.interview}
+                    </div>
                     <div className="stat-lbl">Interviews</div>
                 </div>
 
@@ -317,7 +319,7 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                     onClick={() => setFilterType('archived')}
                 >
                     <div className="stat-num" style={{ color: 'var(--danger-c)' }}>
-                        {stats.archived}
+                        {loading ? <InlineSpinner size="sm" tone="inherit" label="Loading archived applications count" /> : stats.archived}
                     </div>
                     <div className="stat-lbl">Archived</div>
                 </div>
@@ -326,7 +328,9 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                     className={`stat-card ${filterType === 'all' ? 'selected-stat' : ''}`}
                     onClick={() => setFilterType('all')}
                 >
-                    <div className="stat-num">{stats.total}</div>
+                    <div className="stat-num">
+                        {loading ? <InlineSpinner size="sm" tone="default" label="Loading total applications count" /> : stats.total}
+                    </div>
                     <div className="stat-lbl">Total<span className="desktop-only-inline"> Tracking</span></div>
                 </div>
             </div>
@@ -416,7 +420,16 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                         <table>
                             {renderTableColGroup()}
                             <tbody>
-                                {filteredApplications.map((app) => {
+                                {loading ? (
+                                    <tr>
+                                        <td colSpan={filterType !== 'archived' ? 6 : 5} style={{ padding: 0, border: 'none' }}>
+                                            <div className="section-inline-loader">
+                                                <InlineSpinner size="md" label="Loading applications" />
+                                                <span>Loading applications…</span>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                ) : filteredApplications.map((app) => {
                                     const isAppActive = isActiveStatus(app.STATUS);
                                     const daysSinceActivity = app.LAST_ACTIVITY_DATE ? Math.floor((new Date() - new Date(app.LAST_ACTIVITY_DATE)) / (1000 * 60 * 60 * 24)) : 0;
                                     const isGhosting = isAppActive && daysSinceActivity >= GHOSTING_THRESHOLD_DAYS && !dismissedGhostings[app.id];

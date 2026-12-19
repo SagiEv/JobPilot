@@ -149,6 +149,46 @@ describe('CVEditorPage', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Set Alex_Backend.pdf as default' }));
         expect(mockSetDefaultVersion).toHaveBeenCalledWith('v2');
     });
+
+    it('renders CV Editor sections progressively with inline spinners while loading', () => {
+        useProfile.mockReturnValue({
+            profile: {},
+            loading: true,
+            error: null,
+            handleProfileChange: mockHandleProfileChange,
+            handleMakeCV: mockHandleMakeCV,
+            handlePreviewCV: vi.fn(),
+            handleDownloadJSONResumeCV: vi.fn(),
+            isGeneratingCV: false,
+        });
+        useCvVersions.mockReturnValue({
+            versions: [],
+            maxVersions: 10,
+            defaultVersion: null,
+            canCreateMore: false,
+            isFallbackMode: false,
+            loading: true,
+            error: null,
+            isMutating: false,
+            createVersion: vi.fn(),
+            importPdfVersion: vi.fn(),
+            updateVersion: mockUpdateVersion,
+            setDefaultVersion: mockSetDefaultVersion,
+            deleteVersion: vi.fn(),
+        });
+
+        render(<CVEditorPage />);
+
+        expect(screen.getByText('CV Editor')).toBeInTheDocument();
+        expect(screen.getByText('Personal Info')).toBeInTheDocument();
+        expect(screen.getByText('Summary')).toBeInTheDocument();
+        expect(screen.getByText('Technical Skills')).toBeInTheDocument();
+        expect(screen.getByRole('status', { name: 'Loading CV versions' })).toBeInTheDocument();
+        expect(screen.getByRole('status', { name: 'Loading personal info' })).toBeInTheDocument();
+        expect(screen.getByRole('status', { name: 'Loading Summary' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'CV Designs' })).toBeDisabled();
+        expect(screen.getByRole('button', { name: 'Download CV' })).toBeDisabled();
+    });
 });
 
 describe('resolveCvFilename', () => {

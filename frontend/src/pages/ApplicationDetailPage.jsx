@@ -8,6 +8,7 @@ import { useEvents } from '../hooks/useEvents';
 import { useInterviews } from '../hooks/useInterviews';
 import { GHOSTING_THRESHOLD_DAYS, INTERVIEW_STAGES as STAGES } from '../utils/constants';
 import RoleFitAnalysis from '../components/RoleFitAnalysis';
+import InlineSpinner from '../components/InlineSpinner';
 
 // ── Status pipeline order ─────────────────────────────────────────────────────
 const STATUS_PIPELINE = [
@@ -509,7 +510,10 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
                         <div style={{ marginTop: '15px', display: 'flex', flexDirection: 'column', flex: 1 }}>
                             <div className="activity-timeline" style={{ flex: 1, overflowY: 'auto', paddingRight: '10px', maxHeight: '400px' }}>
                                 {historyLoading ? (
-                                    <p style={{ opacity: 0.5, fontSize: '12px' }}>Loading history...</p>
+                                    <div className="section-inline-loader section-inline-loader--compact">
+                                        <InlineSpinner size="xs" label="Loading history" />
+                                        <span>Loading history…</span>
+                                    </div>
                                 ) : (() => {
                                     const appEvents = (events || []).filter(e => e.application_id === app.id).map(e => ({
                                         id: `event-${e.id}`,

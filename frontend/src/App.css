@@ -2497,6 +2497,105 @@ td:nth-child(3) {
   border-top-color: var(--danger-c);
 }
 
+/* Shared inline loading spinner for metrics, badges, and section cards */
+.inline-spinner {
+  display: inline-block;
+  border-radius: 50%;
+  border-style: solid;
+  border-color: var(--border2, rgba(148, 163, 184, 0.35));
+  border-top-color: var(--accent, #1a6cf5);
+  animation: loaderSpin 0.7s linear infinite;
+  vertical-align: middle;
+  flex-shrink: 0;
+  box-sizing: border-box;
+}
+
+.inline-spinner--xs {
+  width: 11px;
+  height: 11px;
+  border-width: 1.8px;
+}
+
+.inline-spinner--sm {
+  width: 16px;
+  height: 16px;
+  border-width: 2px;
+}
+
+.inline-spinner--md {
+  width: 22px;
+  height: 22px;
+  border-width: 2.5px;
+}
+
+.inline-spinner--lg {
+  width: 30px;
+  height: 30px;
+  border-width: 3px;
+}
+
+.inline-spinner--default {
+  border-color: rgba(148, 163, 184, 0.35);
+  border-top-color: var(--t2, #475569);
+}
+
+.inline-spinner--accent {
+  border-color: rgba(26, 108, 245, 0.22);
+  border-top-color: var(--accent, #1a6cf5);
+}
+
+.inline-spinner--green {
+  border-color: rgba(15, 110, 86, 0.22);
+  border-top-color: #0f6e56;
+}
+
+.inline-spinner--danger {
+  border-color: rgba(230, 57, 70, 0.22);
+  border-top-color: #e63946;
+}
+
+.inline-spinner--light {
+  border-color: rgba(255, 255, 255, 0.3);
+  border-top-color: #ffffff;
+}
+
+.inline-spinner--inherit {
+  border-color: rgba(148, 163, 184, 0.3);
+  border-top-color: currentColor;
+}
+
+/* Dashboard top 3-column grid: prevent notifications card from stretching sibling cards */
+.dashboard-top-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 1.5rem;
+  align-items: start;
+}
+
+.dashboard-daily-stat-val {
+  font-size: 1.5rem;
+  font-weight: 700;
+  min-height: 2rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.section-inline-loader {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 28px 16px;
+  color: var(--t3, #64748b);
+  font-size: 13px;
+}
+
+.section-inline-loader--compact {
+  padding: 14px 12px;
+  font-size: 12.5px;
+}
+
 /* pill skeletons for keyword tags */
 .sk-pill {
   display: inline-block;
@@ -3786,6 +3885,26 @@ td:nth-child(3) {
 .an-kpi-skeleton--sub {
   width: 110px;
   height: 12px;
+}
+
+.an-kpi-spinner-wrap {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+}
+
+.an-section-loader {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 28px 16px;
+  color: var(--t3);
+  font-size: 13px;
+}
+
+.an-chart-card .an-section-loader {
+  min-height: 180px;
 }
 
 @keyframes an-shimmer {

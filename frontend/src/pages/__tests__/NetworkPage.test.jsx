@@ -111,4 +111,24 @@ describe('NetworkPage', () => {
             expect(mockDeleteContact).toHaveBeenCalledWith(1);
         });
     });
+
+    it('renders page shell and inline loaders while contacts are loading', () => {
+        useContacts.mockReturnValue({
+            contacts: [],
+            loading: true,
+            uploadStatus: '',
+            handleCSVUpload: vi.fn(),
+            addContact: mockAddContact,
+            updateContact: mockUpdateContact,
+            deleteContact: mockDeleteContact
+        });
+
+        render(<NetworkPage />);
+
+        expect(screen.getByText('Network Edge')).toBeInTheDocument();
+        expect(screen.getByLabelText('Search contacts')).toBeInTheDocument();
+        expect(screen.getByRole('status', { name: 'Loading network counts' })).toBeInTheDocument();
+        expect(screen.getByRole('status', { name: 'Loading network' })).toBeInTheDocument();
+        expect(screen.queryByText('No contacts in your network yet')).not.toBeInTheDocument();
+    });
 });

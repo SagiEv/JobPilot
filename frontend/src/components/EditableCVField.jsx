@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import ReactQuill from 'react-quill';
 import 'react-quill/dist/quill.snow.css';
 import { useConfirm } from './ConfirmProvider';
+import InlineSpinner from './InlineSpinner';
 
 const QUILL_MODULES = {
     toolbar: [
@@ -12,7 +13,7 @@ const QUILL_MODULES = {
     ],
 };
 
-const EditableCVField = ({ title, value, onChange, extraActions = null, compact = false }) => {
+const EditableCVField = ({ title, value, onChange, extraActions = null, compact = false, loading = false }) => {
     const confirm = useConfirm();
     const [isEditing, setIsEditing] = useState(false);
     const [tempValue, setTempValue] = useState(value || '');
@@ -29,6 +30,19 @@ const EditableCVField = ({ title, value, onChange, extraActions = null, compact 
             setIsEditing(false);
         }
     };
+
+    if (loading) {
+        return (
+            <div className={`card profile-span view-mode ${compact ? 'cv-field-compact' : ''}`}>
+                <div className="card-title" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                    <span>{title}</span>
+                </div>
+                <div className="section-inline-loader section-inline-loader--compact">
+                    <InlineSpinner size="sm" label={`Loading ${title}`} />
+                </div>
+            </div>
+        );
+    }
 
     if (isEditing) {
         return (

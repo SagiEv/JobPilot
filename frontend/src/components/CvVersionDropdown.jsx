@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import InlineSpinner from './InlineSpinner';
 import '../styles/cv-versions.css';
 
 const SOURCE_LABELS = {
@@ -14,6 +15,7 @@ const CvVersionDropdown = ({
     canCreateMore = true,
     isFallbackMode = false,
     isMutating = false,
+    loading = false,
     onSelectVersion,
     onSetDefault,
     onDeleteVersion,
@@ -39,6 +41,22 @@ const CvVersionDropdown = ({
             window.removeEventListener('keydown', handleKey);
         };
     }, [isOpen]);
+
+    if (loading && (!versions || versions.length === 0)) {
+        return (
+            <div className="cv-ver-wrap" data-testid="cv-versions-bar">
+                <button
+                    type="button"
+                    className="cv-ver-trigger"
+                    disabled
+                    aria-label="Loading CV versions"
+                >
+                    <InlineSpinner size="xs" tone="inherit" label="Loading CV versions" />
+                    <span className="cv-ver-trigger__name">Loading CVs…</span>
+                </button>
+            </div>
+        );
+    }
 
     if (!versions || versions.length === 0) return null;
 

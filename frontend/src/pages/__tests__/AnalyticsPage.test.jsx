@@ -44,7 +44,7 @@ describe('AnalyticsPage', () => {
         useEvents.mockReturnValue({ events: [], loading: false });
     });
 
-    it('renders loader when loading', () => {
+    it('renders full analytics layout with per-metric and per-section loading spinners while loading', () => {
         useApplications.mockReturnValue({
             applications: [],
             loading: true,
@@ -52,7 +52,22 @@ describe('AnalyticsPage', () => {
         });
 
         render(<AnalyticsPage />);
-        expect(screen.getByText('Loading analytics…')).toBeInTheDocument();
+
+        // Full page sections render immediately instead of a blank PageLoader
+        expect(screen.queryByText('Loading analytics…')).not.toBeInTheDocument();
+        expect(screen.getByText('Performance Analytics')).toBeInTheDocument();
+        expect(screen.getByText('Total Applications')).toBeInTheDocument();
+        expect(screen.getByText('Conversion Funnel')).toBeInTheDocument();
+        expect(screen.getByText('Monthly Volume')).toBeInTheDocument();
+        expect(screen.getByText('Status Breakdown')).toBeInTheDocument();
+        expect(screen.getByText('Job Fit Insights')).toBeInTheDocument();
+        expect(screen.getByText('Referral Impact')).toBeInTheDocument();
+
+        // Inline spinners shown inside metrics and sections
+        expect(screen.getByRole('status', { name: 'Loading Total Applications' })).toBeInTheDocument();
+        expect(screen.getByRole('status', { name: 'Loading Interview Rate' })).toBeInTheDocument();
+        expect(screen.getByRole('status', { name: 'Loading monthly volume' })).toBeInTheDocument();
+        expect(screen.getByRole('status', { name: 'Loading status breakdown' })).toBeInTheDocument();
     });
 
     it('renders empty state when no applications', () => {
@@ -184,6 +199,7 @@ describe('AnalyticsPage', () => {
 
         expect(screen.queryByText('Loading analytics…')).not.toBeInTheDocument();
         expect(screen.getByText('Total Applications')).toBeInTheDocument();
-        expect(screen.getAllByLabelText('Loading metric').length).toBeGreaterThan(0);
+        expect(screen.getByRole('status', { name: 'Loading Time to 1st Interview' })).toBeInTheDocument();
+        expect(screen.getAllByRole('status').length).toBeGreaterThan(0);
     });
 });

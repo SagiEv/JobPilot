@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useSettings } from '../hooks/useSettings';
 import { authService } from '../services/authService';
-import PageLoader from '../components/PageLoader';
+import InlineSpinner from '../components/InlineSpinner';
 import { useToast } from '../components/ToastProvider';
 import { useConfirm } from '../components/ConfirmProvider';
 
@@ -160,11 +160,12 @@ const SettingsPage = () => {
     const { addToast } = useToast();
     const confirm = useConfirm();
     const {
-        settings, loading, saving,
+        settings: rawSettings, loading, saving,
         saveAiToken, saveAiRouting, saveTimezone,
         saveSmtpSettings, testSmtpConnection, testing, testResult, setTestResult,
         getEmailLogs, testAiToken,
     } = useSettings();
+    const settings = rawSettings || {};
 
     // UI Navigation state
     const [activeMainTab, setActiveMainTab] = useState('general');
@@ -231,21 +232,19 @@ const SettingsPage = () => {
 
     // Sync SMTP form from loaded settings
     const [prevSettings, setPrevSettings] = useState(null);
-    if (!loading && settings && settings !== prevSettings) {
-        setPrevSettings(settings);
+    if (!loading && rawSettings && rawSettings !== prevSettings) {
+        setPrevSettings(rawSettings);
         setSmtpForm(f => ({
             ...f,
-            smtp_email:            settings.smtp_email || '',
-            smtp_host:             settings.smtp_host  || '',
-            smtp_port:             settings.smtp_port  || 993,
-            smtp_poll_interval_min: settings.smtp_poll_interval_min || 15,
-            smtp_enabled:          settings.smtp_enabled || false,
+            smtp_email:            rawSettings.smtp_email || '',
+            smtp_host:             rawSettings.smtp_host  || '',
+            smtp_port:             rawSettings.smtp_port  || 993,
+            smtp_poll_interval_min: rawSettings.smtp_poll_interval_min || 15,
+            smtp_enabled:          rawSettings.smtp_enabled || false,
         }));
         // Auto-expand if already configured
-        if (settings.smtp_email) setSmtpExpanded(true);
+        if (rawSettings.smtp_email) setSmtpExpanded(true);
     }
-
-    if (loading) return <PageLoader />;
 
     // ── Helpers ──────────────────────────────────────────────────────────────
     const flash = (type, msg) => {
@@ -416,23 +415,27 @@ const SettingsPage = () => {
                                     <div className="settings-service-desc">Default timezone for date parsing and display.</div>
                                 </div>
                                 <div className="settings-service-status">
-                                    <select
-                                        className="field-input"
-                                        value={settings.timezone || 'Asia/Jerusalem'}
-                                        onChange={async (e) => {
-                                            try { await saveTimezone(e.target.value); flash('success', 'Timezone updated.'); }
-                                            catch { flash('error', 'Failed to update timezone.'); }
-                                        }}
-                                        disabled={saving}
-                                        style={{ width: '200px' }}
-                                    >
-                                        <option value="Asia/Jerusalem">Israel Time (Asia/Jerusalem)</option>
-                                        <option value="UTC">UTC</option>
-                                        <option value="America/New_York">Eastern Time (US)</option>
-                                        <option value="America/Los_Angeles">Pacific Time (US)</option>
-                                        <option value="Europe/London">London (GMT/BST)</option>
-                                        <option value="Europe/Paris">Central Europe (CET/CEST)</option>
-                                    </select>
+                                    {loading ? (
+                                        <InlineSpinner size="sm" label="Loading timezone" />
+                                    ) : (
+                                        <select
+                                            className="field-input"
+                                            value={settings.timezone || 'Asia/Jerusalem'}
+                                            onChange={async (e) => {
+                                                try { await saveTimezone(e.target.value); flash('success', 'Timezone updated.'); }
+                                                catch { flash('error', 'Failed to update timezone.'); }
+                                            }}
+                                            disabled={saving}
+                                            style={{ width: '200px' }}
+                                        >
+                                            <option value="Asia/Jerusalem">Israel Time (Asia/Jerusalem)</option>
+                                            <option value="UTC">UTC</option>
+                                            <option value="America/New_York">Eastern Time (US)</option>
+                                            <option value="America/Los_Angeles">Pacific Time (US)</option>
+                                            <option value="Europe/London">London (GMT/BST)</option>
+                                            <option value="Europe/Paris">Central Europe (CET/CEST)</option>
+                                        </select>
+                                    )}
                                 </div>
                             </div>
                         </div>
@@ -478,7 +481,9 @@ const SettingsPage = () => {
                                 const tokenInput = tokenInputs[provider] || '';
 
                                 let badge;
-                                if (isSet) {
+                                if (loading) {
+                                    badge = <InlineSpinner size="xs" label={`Loading ${config.name} key status`} />;
+                                } else if (isSet) {
                                     if (tokenTestResults[provider]) {
                                         if (tokenTestResults[provider].success) {
                                             badge = <span className="token-badge token-badge-active"><CheckIcon /> Valid</span>;
@@ -506,6 +511,12 @@ const SettingsPage = () => {
                                             </div>
                                         </div>
 
+                                        {loading ? (
+                                            <div className="section-inline-loader section-inline-loader--compact">
+                                                <InlineSpinner size="sm" label={`Loading ${config.name} configuration`} />
+                                            </div>
+                                        ) : (
+                                        <>
                                         {isSet && !showInput && (
                                             <div className="token-preview-row">
                                                 <div className="token-preview-label"><KeyIcon /> Saved key</div>
@@ -560,6 +571,8 @@ const SettingsPage = () => {
                                                 </form>
                                             </div>
                                         )}
+                                        </>
+                                        )}
                                     </div>
                                 );
                             })()}
@@ -569,7 +582,11 @@ const SettingsPage = () => {
                         <div>
                             <div className="settings-section-label">AI Feature Routing</div>
                             <div className="card settings-card">
-                                {['cvTailoring', 'mailCreator', 'interviewInsights', 'jobFitAnalysis'].map(feature => {
+                                {loading ? (
+                                    <div className="section-inline-loader">
+                                        <InlineSpinner size="md" label="Loading AI feature routing" />
+                                    </div>
+                                ) : ['cvTailoring', 'mailCreator', 'interviewInsights', 'jobFitAnalysis'].map(feature => {
                                     const routing = settings.ai_routing?.[feature] || { provider: 'groq', model: '', enabled: true };
                                     const availableProviders = Object.keys(PROVIDER_CONFIGS).filter(p => settings[`${p}_token_set`]);
                                     
@@ -654,10 +671,14 @@ const SettingsPage = () => {
                                     </div>
                                 </div>
                                 <div className="settings-service-status" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                                    {smtpConnected
-                                        ? <span className="token-badge token-badge-active"><CheckIcon /> Connected</span>
-                                        : <span className="token-badge token-badge-missing">Not set</span>}
-                                    <button className="btn btn-sm" onClick={() => setSmtpExpanded(v => !v)}
+                                    {loading ? (
+                                        <InlineSpinner size="xs" label="Loading mail sync status" />
+                                    ) : smtpConnected ? (
+                                        <span className="token-badge token-badge-active"><CheckIcon /> Connected</span>
+                                    ) : (
+                                        <span className="token-badge token-badge-missing">Not set</span>
+                                    )}
+                                    <button className="btn btn-sm" onClick={() => setSmtpExpanded(v => !v)} disabled={loading}
                                         style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                                         {smtpExpanded ? 'Hide' : 'Configure'} <ChevronIcon open={smtpExpanded} />
                                     </button>
@@ -841,7 +862,10 @@ const SettingsPage = () => {
                                     >
                                         <div style={{ marginTop: 12 }}>
                                             {logsLoading ? (
-                                                <div className="token-input-hint" style={{ padding: '16px 0' }}>Loading…</div>
+                                                <div className="section-inline-loader section-inline-loader--compact">
+                                                    <InlineSpinner size="xs" label="Loading email logs" />
+                                                    <span>Loading…</span>
+                                                </div>
                                             ) : logs.length === 0 ? (
                                                 <div className="token-input-hint" style={{ padding: '16px 0' }}>No emails processed yet.</div>
                                             ) : (

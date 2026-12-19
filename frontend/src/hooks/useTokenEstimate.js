@@ -1,32 +1,54 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { calculateTokenEstimate } from '../utils/tokenCalculator';
 import { extractTextFromPdf } from '../utils/pdfParser';
 
-export const useTokenEstimate = (jobDescription, jobUrl, cvFile, useProfileCv, profile) => {
-    const [estimatedTokens, setEstimatedTokens] = useState(0);
+export const useTokenEstimate = (
+    jobDescription,
+    jobUrl,
+    cvFile,
+    useProfileCv,
+    profile,
+    isSourceLoading = false
+) => {
+    const cvData = profile?.cvData;
+    const cvDataKey = useMemo(() => {
+        if (!useProfileCv || !cvData) return '';
+        try {
+            return JSON.stringify(cvData);
+        } catch {
+            return '';
+        }
+    }, [useProfileCv, cvData]);
+
+    const fileKey = cvFile ? `${cvFile.name}:${cvFile.size}:${cvFile.lastModified}` : '';
+    const requestKey = isSourceLoading
+        ? null
+        : `${jobDescription || ''}|${jobUrl || ''}|${useProfileCv ? 'profile' : 'file'}|${useProfileCv ? cvDataKey : fileKey}`;
+
+    const [result, setResult] = useState({ key: null, tokens: 0 });
 
     useEffect(() => {
+        if (isSourceLoading || requestKey === null) return undefined;
+
         let isMounted = true;
-        
+
         const estimate = async () => {
             let cvText = '';
-            
-            if (useProfileCv && profile?.cvData) {
-                // If using profile CV, serialize it roughly
-                cvText = JSON.stringify(profile.cvData);
+
+            if (useProfileCv && cvDataKey) {
+                cvText = cvDataKey;
             } else if (!useProfileCv && cvFile) {
-                // Parse PDF client-side
                 cvText = await extractTextFromPdf(cvFile);
             }
 
             const tokens = calculateTokenEstimate({
                 jobDescription,
                 jobUrl,
-                cvText
+                cvText,
             });
 
             if (isMounted) {
-                setEstimatedTokens(tokens);
+                setResult({ key: requestKey, tokens });
             }
         };
 
@@ -38,7 +60,12 @@ export const useTokenEstimate = (jobDescription, jobUrl, cvFile, useProfileCv, p
             isMounted = false;
             clearTimeout(timeoutId);
         };
-    }, [jobDescription, jobUrl, cvFile, useProfileCv, profile]);
+    }, [jobDescription, jobUrl, cvFile, useProfileCv, cvDataKey, isSourceLoading, requestKey]);
 
-    return estimatedTokens;
+    const isCalculating = isSourceLoading || result.key !== requestKey;
+
+    return {
+        tokens: result.tokens,
+        isCalculating,
+    };
 };

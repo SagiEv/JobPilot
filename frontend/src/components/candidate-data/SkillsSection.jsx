@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import PageLoader from '../PageLoader';
+import InlineSpinner from '../InlineSpinner';
 
 const SKILL_CATEGORIES = ['Languages', 'Frameworks', 'Tools', 'Soft Skills', 'Other'];
 
@@ -24,8 +24,6 @@ const SkillsSection = ({ skills = [], loading, addSkill, deleteSkill }) => {
         acc[skill.category].push(skill);
         return acc;
     }, {});
-
-    if (loading) return <PageLoader label="Loading skills…" />;
 
     return (
         <div id="sec-skills">
@@ -64,23 +62,37 @@ const SkillsSection = ({ skills = [], loading, addSkill, deleteSkill }) => {
                     <div key={cat} className="card matrix-card">
                         <div className="matrix-category-header">
                             <h3>{cat}</h3>
-                            <span className="count-badge">{groupedSkills[cat]?.length || 0}</span>
+                            <span className="count-badge">
+                                {loading ? (
+                                    <InlineSpinner size="xs" tone="inherit" label={`Loading ${cat} count`} />
+                                ) : (
+                                    groupedSkills[cat]?.length || 0
+                                )}
+                            </span>
                         </div>
                         <div className="skills-tag-container">
-                            {groupedSkills[cat]?.map((skill) => (
-                                <div key={skill.id} className="skill-tag-pill">
-                                    <span>{skill.name}</span>
-                                    <button
-                                        className="tag-delete-btn"
-                                        aria-label={`Delete ${skill.name}`}
-                                        onClick={() => deleteSkill(skill.id)}
-                                    >
-                                        ✕
-                                    </button>
+                            {loading ? (
+                                <div className="section-inline-loader section-inline-loader--compact" style={{ width: '100%' }}>
+                                    <InlineSpinner size="sm" label={`Loading ${cat}`} />
                                 </div>
-                            ))}
-                            {!groupedSkills[cat] && (
-                                <p className="empty-hint">No {cat.toLowerCase()} added yet.</p>
+                            ) : (
+                                <>
+                                    {groupedSkills[cat]?.map((skill) => (
+                                        <div key={skill.id} className="skill-tag-pill">
+                                            <span>{skill.name}</span>
+                                            <button
+                                                className="tag-delete-btn"
+                                                aria-label={`Delete ${skill.name}`}
+                                                onClick={() => deleteSkill(skill.id)}
+                                            >
+                                                ✕
+                                            </button>
+                                        </div>
+                                    ))}
+                                    {!groupedSkills[cat] && (
+                                        <p className="empty-hint">No {cat.toLowerCase()} added yet.</p>
+                                    )}
+                                </>
                             )}
                         </div>
                     </div>

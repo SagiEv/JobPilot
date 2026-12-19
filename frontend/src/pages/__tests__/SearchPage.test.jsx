@@ -158,4 +158,62 @@ describe('SearchPage (Auto Search Overhaul)', () => {
         expect(mockToggleSite).toHaveBeenCalledWith(1);
         expect(siteNames()).toEqual(['JFrog', 'Stripe']);
     });
+
+    it('shows loading spinners in auto-search numeric chips, tab badges, and filter pills while loading', () => {
+        useSearch.mockReturnValue({
+            loading: true,
+            searchSettings: {
+                id: null,
+                keywords: [],
+                excludeKeywords: [],
+                targetSites: [],
+                scheduleFrequency: 'Manual only',
+                lastResults: [],
+            },
+            addTag: vi.fn(),
+            removeTag: vi.fn(),
+            addSite: mockAddSite,
+            removeSite: vi.fn(),
+            updateSite: vi.fn(),
+            toggleSite: mockToggleSite,
+            updateSettings: vi.fn(),
+            clearResults: vi.fn(),
+            runSearch: vi.fn(),
+            isSearching: false,
+        });
+        useScrapedJobs.mockReturnValue({
+            scrapedJobs: [],
+            loading: true,
+            toggleBookmark: vi.fn(),
+            markAsSeen: vi.fn(),
+            removeJob: vi.fn(),
+            bulkRemoveJobs: mockBulkRemoveJobs,
+            bulkMarkSeen: vi.fn(),
+            bulkBookmark: vi.fn(),
+            isBulkRemoving: false,
+        });
+        useRss.mockReturnValue({
+            feeds: [],
+            feedsLoading: true,
+            addFeed: vi.fn(),
+            toggleFeed: vi.fn(),
+            deleteFeed: vi.fn(),
+            updateFeed: vi.fn(),
+        });
+
+        render(<SearchPage />);
+
+        expect(screen.getByRole('status', { name: 'Loading active sites' })).toBeInTheDocument();
+        expect(screen.getByRole('status', { name: 'Loading keywords count' })).toBeInTheDocument();
+        expect(screen.getByRole('status', { name: 'Loading unseen matches' })).toBeInTheDocument();
+        expect(screen.getByRole('status', { name: 'Loading job matches count' })).toBeInTheDocument();
+        expect(screen.getByRole('status', { name: 'Loading active sites count' })).toBeInTheDocument();
+        expect(screen.getByRole('status', { name: 'Loading all jobs count' })).toBeInTheDocument();
+        expect(screen.getByRole('status', { name: 'Loading unseen jobs count' })).toBeInTheDocument();
+        expect(screen.getByRole('status', { name: 'Loading bookmarked jobs count' })).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('tab', { name: /Sources & Keywords/i }));
+        expect(screen.getByRole('status', { name: 'Loading target sites count' })).toBeInTheDocument();
+        expect(screen.getByRole('status', { name: 'Loading RSS feeds count' })).toBeInTheDocument();
+    });
 });

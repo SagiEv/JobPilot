@@ -30,7 +30,10 @@ test.describe('CV Editor & Candidate Data', () => {
     await page.getByText('Candidate Data', { exact: true }).click();
     await profileResponsePromise;
 
-    await expect(page.getByRole('tab', { name: 'Career & Goals' })).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole('tab', { name: /^CV/ })).toHaveAttribute('aria-selected', 'true', { timeout: 10000 });
+    const careerTab = page.getByRole('tab', { name: 'Career & Goals' });
+    await expect(careerTab).toBeVisible({ timeout: 10000 });
+    await careerTab.click();
 
     const currentExpSection = page.locator('.experience-editor').filter({ hasText: 'Current Position' });
     const addRoleBtn = currentExpSection.locator('button', { hasText: '+ Add Position' });

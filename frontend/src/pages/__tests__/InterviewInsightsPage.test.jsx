@@ -325,4 +325,25 @@ describe('InterviewInsightsPage application linking', () => {
         fireEvent.click(screen.getByText('+ New Analysis'));
         expect(mockGenerateAiReport).toHaveBeenCalledTimes(1);
     });
+
+    it('renders page header, filter controls, and inline loader while interviews are loading', () => {
+        useInterviews.mockReturnValue({
+            interviews: [],
+            loading: true,
+            addInterview: mockAddInterview,
+            updateInterview: mockUpdateInterview,
+            deleteInterview: mockDeleteInterview,
+            aiReports: [],
+            loadingReports: true,
+            generateAiReport: vi.fn(),
+            isGeneratingReport: false
+        });
+
+        render(<InterviewInsightsPage />);
+
+        expect(screen.getByText('Interview Insights')).toBeInTheDocument();
+        expect(screen.getByText('AI Insights')).toBeInTheDocument();
+        expect(screen.getByRole('status', { name: 'Loading interview insights' })).toBeInTheDocument();
+        expect(screen.queryByText(/No interview insights found/i)).not.toBeInTheDocument();
+    });
 });

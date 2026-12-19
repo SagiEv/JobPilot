@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { useConfirm } from '../ConfirmProvider';
 import { formatDate } from '../../utils/helpers';
+import InlineSpinner from '../InlineSpinner';
 
 const ScrapedJobsQueue = ({
     scrapedJobs = [],
@@ -163,21 +164,27 @@ const ScrapedJobsQueue = ({
                             className={`sp-pill ${statusFilter === 'all' ? 'sp-pill--active' : ''}`}
                             onClick={() => setStatusFilter('all')}
                         >
-                            All ({scrapedJobs.length})
+                            All ({loading ? (
+                                <InlineSpinner size="xs" tone={statusFilter === 'all' ? 'light' : 'inherit'} label="Loading all jobs count" />
+                            ) : scrapedJobs.length})
                         </button>
                         <button
                             type="button"
                             className={`sp-pill ${statusFilter === 'unseen' ? 'sp-pill--active' : ''}`}
                             onClick={() => setStatusFilter('unseen')}
                         >
-                            Unseen ({unseenCount})
+                            Unseen ({loading ? (
+                                <InlineSpinner size="xs" tone={statusFilter === 'unseen' ? 'light' : 'inherit'} label="Loading unseen jobs count" />
+                            ) : unseenCount})
                         </button>
                         <button
                             type="button"
                             className={`sp-pill ${statusFilter === 'bookmarked' ? 'sp-pill--active' : ''}`}
                             onClick={() => setStatusFilter('bookmarked')}
                         >
-                            ★ Bookmarked ({bookmarkedCount})
+                            ★ Bookmarked ({loading ? (
+                                <InlineSpinner size="xs" tone={statusFilter === 'bookmarked' ? 'light' : 'inherit'} label="Loading bookmarked jobs count" />
+                            ) : bookmarkedCount})
                         </button>
                     </div>
 
@@ -198,7 +205,7 @@ const ScrapedJobsQueue = ({
                         value={selectedCompany}
                         onChange={(e) => setSelectedCompany(e.target.value)}
                     >
-                        <option value="all">All Companies ({companyOptions.length})</option>
+                        <option value="all">{loading ? 'All Companies' : `All Companies (${companyOptions.length})`}</option>
                         {companyOptions.map(([company, count]) => (
                             <option key={company} value={company}>
                                 {company} ({count})
@@ -280,7 +287,10 @@ const ScrapedJobsQueue = ({
 
             {/* Queue Grid / States */}
             {loading ? (
-                <div className="sp-queue-empty">Loading scraped jobs…</div>
+                <div className="sp-queue-empty" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
+                    <InlineSpinner size="sm" label="Loading scraped jobs" />
+                    <span>Loading scraped jobs…</span>
+                </div>
             ) : scrapedJobs.length === 0 ? (
                 <div className="sp-queue-empty">
                     No scraped job matches yet. Configure your keywords & target sites, then click <strong>Run Search Now</strong>.

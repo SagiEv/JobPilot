@@ -1,5 +1,6 @@
-import React from 'react';
-import PageLoader from '../PageLoader';
+import React, { useState, useCallback } from 'react';
+import InlineSpinner from '../InlineSpinner';
+import CvVersionPreviewModal from './CvVersionPreviewModal';
 import '../../styles/cv-versions.css';
 
 const SECTION_CHECKS = [
@@ -25,16 +26,29 @@ const CvVersionsSection = ({
     isFallbackMode = false,
     isSwitching = false,
     onSelectActive,
+    profile = {},
+    onPreviewCV,
+    onDownloadPdf,
+    isGeneratingCV = false,
+    onPreviewError,
 }) => {
-    if (loading) return <PageLoader label="Loading CV versions…" />;
+    const [previewVersion, setPreviewVersion] = useState(null);
+
+    const handleClosePreview = useCallback(() => {
+        setPreviewVersion(null);
+    }, []);
 
     return (
         <div className="card candidate-section-card" data-testid="candidate-cv-section">
             <div className="candidate-cv-header">
                 <div className="candidate-cv-header__left">
                     <div className="card-title" style={{ margin: 0 }}>Active CV</div>
-                    <span className="tailor-hint-badge">
-                        {versions.length} / {maxVersions} versions
+                    <span className="tailor-hint-badge" style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                        {loading ? (
+                            <InlineSpinner size="xs" tone="inherit" label="Loading CV versions count" />
+                        ) : (
+                            `${versions.length} / ${maxVersions} versions`
+                        )}
                     </span>
                 </div>
                 <button
@@ -48,7 +62,12 @@ const CvVersionsSection = ({
                 </button>
             </div>
 
-            {versions.length === 0 ? (
+            {loading ? (
+                <div className="section-inline-loader">
+                    <InlineSpinner size="md" label="Loading CV versions" />
+                    <span>Loading CV versions…</span>
+                </div>
+            ) : versions.length === 0 ? (
                 <p style={{ margin: 0, fontSize: '13px', color: 'var(--t3)' }}>
                     No CV versions yet. Open CV Editor to create your first CV.
                 </p>
@@ -86,7 +105,14 @@ const CvVersionsSection = ({
                                     </div>
                                 </div>
 
-                                <div>
+                                <div className="candidate-cv-item__actions">
+                                    <button
+                                        type="button"
+                                        className="btn btn-sm"
+                                        onClick={() => setPreviewVersion(v)}
+                                    >
+                                        Preview
+                                    </button>
                                     {isActive ? (
                                         <span style={{ fontSize: '12px', color: '#065f46', fontWeight: 600 }}>
                                             Default
@@ -107,6 +133,16 @@ const CvVersionsSection = ({
                     })}
                 </div>
             )}
+
+            <CvVersionPreviewModal
+                version={previewVersion}
+                profile={profile}
+                onClose={handleClosePreview}
+                onPreviewCV={onPreviewCV}
+                onDownloadPdf={onDownloadPdf}
+                isGeneratingCV={isGeneratingCV}
+                onError={onPreviewError}
+            />
         </div>
     );
 };

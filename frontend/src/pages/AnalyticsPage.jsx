@@ -6,7 +6,7 @@ import { useApplications } from '../hooks/useApplications';
 import { useInterviews } from '../hooks/useInterviews';
 import { useEvents } from '../hooks/useEvents';
 import { calculateCompanyFunnelMetrics, calculateMonthlyVolume, calculateReferralMetrics } from '../utils/analyticsCalculations';
-import PageLoader from '../components/PageLoader';
+import InlineSpinner from '../components/InlineSpinner';
 
 /* ── Tiny SVG ring meter ──────────────────────────────────────────────────── */
 const RingMeter = ({ pct, color, size = 80, stroke = 7 }) => {
@@ -36,12 +36,34 @@ const KpiCard = ({ icon, label, value, sub, accent, className = '', loading = fa
         <div className="an-kpi-icon">{icon}</div>
         <div className="an-kpi-body">
             <div className="an-kpi-value">
-                {loading ? <span className="an-kpi-skeleton an-kpi-skeleton--value" aria-label="Loading metric" /> : value}
+                {loading ? (
+                    <span className="an-kpi-spinner-wrap">
+                        <InlineSpinner size="sm" tone="inherit" style={{ color: accent }} label={`Loading ${label}`} />
+                    </span>
+                ) : value}
             </div>
             <div className="an-kpi-label">{label}</div>
-            {loading
-                ? <div className="an-kpi-sub"><span className="an-kpi-skeleton an-kpi-skeleton--sub" /></div>
-                : (sub && <div className="an-kpi-sub">{sub}</div>)}
+            {!loading && sub && <div className="an-kpi-sub">{sub}</div>}
+        </div>
+    </div>
+);
+
+/* ── Funnel ring card ─────────────────────────────────────────────────────── */
+const FunnelRingCard = ({ pct, color, label, countText, loading = false }) => (
+    <div className="an-funnel-card">
+        <div className="an-ring-wrap">
+            <RingMeter pct={loading ? 0 : pct} color={color} />
+            <span className="an-ring-pct">
+                {loading ? (
+                    <InlineSpinner size="sm" tone="inherit" style={{ color }} label={`Loading ${label}`} />
+                ) : (
+                    `${pct}%`
+                )}
+            </span>
+        </div>
+        <div className="an-funnel-label">{label}</div>
+        <div className="an-funnel-count">
+            {loading ? <InlineSpinner size="xs" tone="default" label={`Loading ${label} count`} /> : countText}
         </div>
     </div>
 );
@@ -190,7 +212,7 @@ const AnalyticsPage = () => {
         };
     }, [applications]);
 
-    if (appLoading) return <PageLoader label="Loading analytics…" />;
+    const combinedSecondaryLoading = appLoading || secondaryLoading;
 
     const monthDelta = an.thisMonth - an.lastMonth;
     const deltaLabel = monthDelta > 0
@@ -218,6 +240,7 @@ const AnalyticsPage = () => {
                     value={an.total}
                     sub="all time"
                     accent="#1a6cf5"
+                    loading={appLoading}
                 />
                 <KpiCard
                     icon={<IconCalWeek />}
@@ -225,6 +248,7 @@ const AnalyticsPage = () => {
                     value={an.thisWeek}
                     sub="last 7 days"
                     accent="#7c3aed"
+                    loading={appLoading}
                 />
                 <KpiCard
                     icon={<IconTrend />}
@@ -232,6 +256,7 @@ const AnalyticsPage = () => {
                     value={an.thisMonth}
                     sub={deltaLabel}
                     accent={monthDelta >= 0 ? '#0f6e56' : '#a32d2d'}
+                    loading={appLoading}
                 />
                 <KpiCard
                     icon={<IconStar />}
@@ -239,6 +264,7 @@ const AnalyticsPage = () => {
                     value={an.counts.interviews}
                     sub={`${an.rates.interview}% rate`}
                     accent="#d97706"
+                    loading={appLoading}
                 />
             </div>
             
@@ -279,7 +305,7 @@ const AnalyticsPage = () => {
                     }
                     sub={`in ${new Date().getFullYear()}`}
                     accent="#10b981"
-                    loading={secondaryLoading}
+                    loading={combinedSecondaryLoading}
                 />
                 <KpiCard
                     icon={<span style={{ fontSize: '18px' }}>📉</span>}
@@ -315,92 +341,84 @@ const AnalyticsPage = () => {
             <div className="an-funnel-view-content" key={funnelView}>
                 {funnelView === 'snapshot' ? (
                 <div className="an-funnel-row">
-                    <div className="an-funnel-card">
-                        <div className="an-ring-wrap">
-                            <RingMeter pct={an.rates.interview} color="#d97706" />
-                            <span className="an-ring-pct">{an.rates.interview}%</span>
-                        </div>
-                        <div className="an-funnel-label">Interview Rate</div>
-                        <div className="an-funnel-count">{an.counts.interviews} applications</div>
-                    </div>
+                    <FunnelRingCard
+                        pct={an.rates.interview}
+                        color="#d97706"
+                        label="Interview Rate"
+                        countText={`${an.counts.interviews} applications`}
+                        loading={appLoading}
+                    />
 
                     <div className="an-funnel-sep">→</div>
 
-                    <div className="an-funnel-card">
-                        <div className="an-ring-wrap">
-                            <RingMeter pct={an.rates.offer} color="#0f6e56" />
-                            <span className="an-ring-pct">{an.rates.offer}%</span>
-                        </div>
-                        <div className="an-funnel-label">Offer Rate</div>
-                        <div className="an-funnel-count">{an.counts.offers} applications</div>
-                    </div>
+                    <FunnelRingCard
+                        pct={an.rates.offer}
+                        color="#0f6e56"
+                        label="Offer Rate"
+                        countText={`${an.counts.offers} applications`}
+                        loading={appLoading}
+                    />
 
                     <div className="an-funnel-sep">→</div>
 
-                    <div className="an-funnel-card">
-                        <div className="an-ring-wrap">
-                            <RingMeter pct={an.rates.rejected} color="#a32d2d" />
-                            <span className="an-ring-pct">{an.rates.rejected}%</span>
-                        </div>
-                        <div className="an-funnel-label">Rejection Rate</div>
-                        <div className="an-funnel-count">{an.counts.rejected} applications</div>
-                    </div>
+                    <FunnelRingCard
+                        pct={an.rates.rejected}
+                        color="#a32d2d"
+                        label="Rejection Rate"
+                        countText={`${an.counts.rejected} applications`}
+                        loading={appLoading}
+                    />
 
                     <div className="an-funnel-sep">·</div>
 
-                    <div className="an-funnel-card">
-                        <div className="an-ring-wrap">
-                            <RingMeter pct={an.rates.pending} color="#9499ae" />
-                            <span className="an-ring-pct">{an.rates.pending}%</span>
-                        </div>
-                        <div className="an-funnel-label">Awaiting Reply</div>
-                        <div className="an-funnel-count">{an.counts.pending} applications</div>
-                    </div>
+                    <FunnelRingCard
+                        pct={an.rates.pending}
+                        color="#9499ae"
+                        label="Awaiting Reply"
+                        countText={`${an.counts.pending} applications`}
+                        loading={appLoading}
+                    />
                 </div>
             ) : (
                 <div className="an-company-funnel-container">
                     <div className="an-funnel-row" style={{ paddingBottom: '16px' }}>
-                        <div className="an-funnel-card">
-                            <div className="an-ring-wrap">
-                                <RingMeter pct={companyMetrics.interviewRate} color="#d97706" />
-                                <span className="an-ring-pct">{companyMetrics.interviewRate}%</span>
-                            </div>
-                            <div className="an-funnel-label">Interview Rate</div>
-                            <div className="an-funnel-count">{companyMetrics.interviewedCount} companies</div>
-                        </div>
+                        <FunnelRingCard
+                            pct={companyMetrics.interviewRate}
+                            color="#d97706"
+                            label="Interview Rate"
+                            countText={`${companyMetrics.interviewedCount} companies`}
+                            loading={combinedSecondaryLoading}
+                        />
 
                         <div className="an-funnel-sep">→</div>
 
-                        <div className="an-funnel-card">
-                            <div className="an-ring-wrap">
-                                <RingMeter pct={companyMetrics.interviewed.offer.rateOfInterviewed} color="#0f6e56" />
-                                <span className="an-ring-pct">{companyMetrics.interviewed.offer.rateOfInterviewed}%</span>
-                            </div>
-                            <div className="an-funnel-label">Offer Conversion</div>
-                            <div className="an-funnel-count">{companyMetrics.interviewed.offer.count} of {companyMetrics.interviewedCount || 0} interviewed</div>
-                        </div>
+                        <FunnelRingCard
+                            pct={companyMetrics.interviewed.offer.rateOfInterviewed}
+                            color="#0f6e56"
+                            label="Offer Conversion"
+                            countText={`${companyMetrics.interviewed.offer.count} of ${companyMetrics.interviewedCount || 0} interviewed`}
+                            loading={combinedSecondaryLoading}
+                        />
 
                         <div className="an-funnel-sep">·</div>
 
-                        <div className="an-funnel-card">
-                            <div className="an-ring-wrap">
-                                <RingMeter pct={companyMetrics.rejectionRate} color="#a32d2d" />
-                                <span className="an-ring-pct">{companyMetrics.rejectionRate}%</span>
-                            </div>
-                            <div className="an-funnel-label">Rejection Rate</div>
-                            <div className="an-funnel-count">{companyMetrics.totalRejectedCount} companies</div>
-                        </div>
+                        <FunnelRingCard
+                            pct={companyMetrics.rejectionRate}
+                            color="#a32d2d"
+                            label="Rejection Rate"
+                            countText={`${companyMetrics.totalRejectedCount} companies`}
+                            loading={combinedSecondaryLoading}
+                        />
 
                         <div className="an-funnel-sep">·</div>
 
-                        <div className="an-funnel-card">
-                            <div className="an-ring-wrap">
-                                <RingMeter pct={companyMetrics.ghostedRate} color="#64748b" />
-                                <span className="an-ring-pct">{companyMetrics.ghostedRate}%</span>
-                            </div>
-                            <div className="an-funnel-label">Ghosted Rate</div>
-                            <div className="an-funnel-count">{companyMetrics.ghostedCount} companies</div>
-                        </div>
+                        <FunnelRingCard
+                            pct={companyMetrics.ghostedRate}
+                            color="#64748b"
+                            label="Ghosted Rate"
+                            countText={`${companyMetrics.ghostedCount} companies`}
+                            loading={combinedSecondaryLoading}
+                        />
                     </div>
 
                     <div className="an-breakdown-grid">
@@ -409,17 +427,30 @@ const AnalyticsPage = () => {
                             <div className="an-breakdown-card-header">
                                 <div>
                                     <h4 style={{ margin: 0, fontSize: '14px', fontWeight: 600, color: 'var(--text-main)' }}>
-                                        Companies Reached Interview ({companyMetrics.interviewedCount})
+                                        {combinedSecondaryLoading ? (
+                                            <>Companies Reached Interview (<InlineSpinner size="xs" tone="inherit" label="Loading interviewed companies count" />)</>
+                                        ) : (
+                                            `Companies Reached Interview (${companyMetrics.interviewedCount})`
+                                        )}
                                     </h4>
                                     <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
                                         All companies where you had at least 1 interview
                                     </span>
                                 </div>
                                 <span className="badge" style={{ background: 'rgba(217, 119, 6, 0.1)', color: '#d97706', fontWeight: 600 }}>
-                                    {companyMetrics.interviewRate}% of total
+                                    {combinedSecondaryLoading ? (
+                                        <InlineSpinner size="xs" tone="inherit" label="Loading interview percentage" />
+                                    ) : (
+                                        `${companyMetrics.interviewRate}% of total`
+                                    )}
                                 </span>
                             </div>
 
+                            {combinedSecondaryLoading ? (
+                                <div className="an-section-loader">
+                                    <InlineSpinner size="sm" tone="inherit" style={{ color: '#d97706' }} label="Loading interviewed company breakdown" />
+                                </div>
+                            ) : (
                             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '14px' }}>
                                 {/* Active */}
                                 <div 
@@ -505,6 +536,7 @@ const AnalyticsPage = () => {
                                     )}
                                 </div>
                             </div>
+                            )}
                         </div>
 
                         {/* Non-Interviewed Companies Section */}
@@ -512,17 +544,30 @@ const AnalyticsPage = () => {
                             <div className="an-breakdown-card-header">
                                 <div>
                                     <h4 style={{ margin: 0, fontSize: '14px', fontWeight: 600, color: 'var(--text-main)' }}>
-                                        No Interview Reached ({companyMetrics.noInterviewCount})
+                                        {combinedSecondaryLoading ? (
+                                            <>No Interview Reached (<InlineSpinner size="xs" tone="inherit" label="Loading non-interviewed companies count" />)</>
+                                        ) : (
+                                            `No Interview Reached (${companyMetrics.noInterviewCount})`
+                                        )}
                                     </h4>
                                     <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
                                         Pre-interview stage applications
                                     </span>
                                 </div>
                                 <span className="badge" style={{ background: 'rgba(100, 116, 139, 0.1)', color: '#64748b', fontWeight: 600 }}>
-                                    {companyMetrics.noInterviewRate}% of total
+                                    {combinedSecondaryLoading ? (
+                                        <InlineSpinner size="xs" tone="inherit" label="Loading non-interview percentage" />
+                                    ) : (
+                                        `${companyMetrics.noInterviewRate}% of total`
+                                    )}
                                 </span>
                             </div>
 
+                            {combinedSecondaryLoading ? (
+                                <div className="an-section-loader">
+                                    <InlineSpinner size="sm" tone="default" label="Loading pre-interview breakdown" />
+                                </div>
+                            ) : (
                             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '14px' }}>
                                 {/* Awaiting Reply */}
                                 <div className="an-outcome-item">
@@ -578,6 +623,7 @@ const AnalyticsPage = () => {
                                     </div>
                                 </div>
                             </div>
+                            )}
                         </div>
                     </div>
                 </div>
@@ -599,7 +645,11 @@ const AnalyticsPage = () => {
                 </div>
             </div>
             <div className="card an-chart-card">
-                {monthlyData.months.length === 0 ? (
+                {combinedSecondaryLoading ? (
+                    <div className="an-section-loader">
+                        <InlineSpinner size="md" label="Loading monthly volume" />
+                    </div>
+                ) : monthlyData.months.length === 0 ? (
                     <div className="an-empty">No application data yet.</div>
                 ) : (
                     <div className="an-chart">
@@ -653,33 +703,39 @@ const AnalyticsPage = () => {
             </div>
 
             {/* ── Status breakdown ──────────────────────────────────── */}
-            {Object.keys(an.statusCounts).length > 0 && (
+            {(appLoading || Object.keys(an.statusCounts).length > 0) && (
                 <>
                     <h3 className="subsection-title">Status Breakdown</h3>
                     <div className="card an-status-card">
-                        {Object.entries(an.statusCounts)
-                            .sort((a, b) => b[1] - a[1])
-                            .map(([status, count]) => {
-                                const pct = +((count / (an.total || 1)) * 100).toFixed(1);
-                                return (
-                                    <div key={status} className="an-status-row">
-                                        <span className="an-status-name">{status}</span>
-                                        <div className="an-status-bar-bg">
-                                            <div
-                                                className="an-status-bar-fill"
-                                                style={{ width: `${pct}%` }}
-                                            />
+                        {appLoading ? (
+                            <div className="an-section-loader">
+                                <InlineSpinner size="md" label="Loading status breakdown" />
+                            </div>
+                        ) : (
+                            Object.entries(an.statusCounts)
+                                .sort((a, b) => b[1] - a[1])
+                                .map(([status, count]) => {
+                                    const pct = +((count / (an.total || 1)) * 100).toFixed(1);
+                                    return (
+                                        <div key={status} className="an-status-row">
+                                            <span className="an-status-name">{status}</span>
+                                            <div className="an-status-bar-bg">
+                                                <div
+                                                    className="an-status-bar-fill"
+                                                    style={{ width: `${pct}%` }}
+                                                />
+                                            </div>
+                                            <span className="an-status-meta">{count} <span className="an-status-pct">({pct}%)</span></span>
                                         </div>
-                                        <span className="an-status-meta">{count} <span className="an-status-pct">({pct}%)</span></span>
-                                    </div>
-                                );
-                            })}
+                                    );
+                                })
+                        )}
                     </div>
                 </>
             )}
 
             {/* ── Job Fit Insights ──────────────────────────────────── */}
-            {an.fitStats.hasFitData && (
+            {(appLoading || an.fitStats.hasFitData) && (
                 <>
                     <h3 className="subsection-title">Job Fit Insights</h3>
                     <div className="an-kpi-row an-kpi-row--secondary">
@@ -690,6 +746,7 @@ const AnalyticsPage = () => {
                             value={`${an.fitStats.avgFitScore}%`}
                             sub={`Based on ${an.fitStats.totalFitCount} applications`}
                             accent="#3b82f6"
+                            loading={appLoading}
                         />
                         <KpiCard
                             icon={<span style={{ fontSize: '18px' }}>📈</span>}
@@ -697,6 +754,7 @@ const AnalyticsPage = () => {
                             value={an.fitStats.avgInterviewFitScore > 0 ? `${an.fitStats.avgInterviewFitScore}%` : 'N/A'}
                             sub="Average score of applications that reached interviews"
                             accent="#10b981"
+                            loading={appLoading}
                         />
                         <KpiCard
                             icon={<span style={{ fontSize: '18px' }}>📉</span>}
@@ -704,37 +762,46 @@ const AnalyticsPage = () => {
                             value={an.fitStats.avgRejectedFitScore > 0 ? `${an.fitStats.avgRejectedFitScore}%` : 'N/A'}
                             sub="Average score of applications that were rejected"
                             accent="#ef4444"
+                            loading={appLoading}
                         />
                     </div>
                     
                     <div className="card an-status-card" style={{ marginTop: '20px' }}>
-                        <div className="an-status-row">
-                            <span className="an-status-name" style={{ color: 'var(--success-c)', fontWeight: 600 }}>Good Fit (≥80%)</span>
-                            <div className="an-status-bar-bg">
-                                <div className="an-status-bar-fill" style={{ width: `${(an.fitStats.goodFitCount / an.fitStats.totalFitCount) * 100}%`, background: 'var(--success-c)' }} />
+                        {appLoading ? (
+                            <div className="an-section-loader">
+                                <InlineSpinner size="md" label="Loading job fit distribution" />
                             </div>
-                            <span className="an-status-meta">{an.fitStats.goodFitCount}</span>
-                        </div>
-                        <div className="an-status-row">
-                            <span className="an-status-name" style={{ color: 'var(--warning-c, #d97706)', fontWeight: 600 }}>Partial Fit (50-79%)</span>
-                            <div className="an-status-bar-bg">
-                                <div className="an-status-bar-fill" style={{ width: `${(an.fitStats.partialFitCount / an.fitStats.totalFitCount) * 100}%`, background: 'var(--warning-c, #d97706)' }} />
-                            </div>
-                            <span className="an-status-meta">{an.fitStats.partialFitCount}</span>
-                        </div>
-                        <div className="an-status-row">
-                            <span className="an-status-name" style={{ color: 'var(--danger-c)', fontWeight: 600 }}>Poor Fit (&lt;50%)</span>
-                            <div className="an-status-bar-bg">
-                                <div className="an-status-bar-fill" style={{ width: `${(an.fitStats.poorFitCount / an.fitStats.totalFitCount) * 100}%`, background: 'var(--danger-c)' }} />
-                            </div>
-                            <span className="an-status-meta">{an.fitStats.poorFitCount}</span>
-                        </div>
+                        ) : (
+                            <>
+                                <div className="an-status-row">
+                                    <span className="an-status-name" style={{ color: 'var(--success-c)', fontWeight: 600 }}>Good Fit (≥80%)</span>
+                                    <div className="an-status-bar-bg">
+                                        <div className="an-status-bar-fill" style={{ width: `${(an.fitStats.goodFitCount / an.fitStats.totalFitCount) * 100}%`, background: 'var(--success-c)' }} />
+                                    </div>
+                                    <span className="an-status-meta">{an.fitStats.goodFitCount}</span>
+                                </div>
+                                <div className="an-status-row">
+                                    <span className="an-status-name" style={{ color: 'var(--warning-c, #d97706)', fontWeight: 600 }}>Partial Fit (50-79%)</span>
+                                    <div className="an-status-bar-bg">
+                                        <div className="an-status-bar-fill" style={{ width: `${(an.fitStats.partialFitCount / an.fitStats.totalFitCount) * 100}%`, background: 'var(--warning-c, #d97706)' }} />
+                                    </div>
+                                    <span className="an-status-meta">{an.fitStats.partialFitCount}</span>
+                                </div>
+                                <div className="an-status-row">
+                                    <span className="an-status-name" style={{ color: 'var(--danger-c)', fontWeight: 600 }}>Poor Fit (&lt;50%)</span>
+                                    <div className="an-status-bar-bg">
+                                        <div className="an-status-bar-fill" style={{ width: `${(an.fitStats.poorFitCount / an.fitStats.totalFitCount) * 100}%`, background: 'var(--danger-c)' }} />
+                                    </div>
+                                    <span className="an-status-meta">{an.fitStats.poorFitCount}</span>
+                                </div>
+                            </>
+                        )}
                     </div>
                 </>
             )}
 
             {/* ── Referral Impact ────────────────────────────────────── */}
-            {applications.length > 0 && (
+            {(appLoading || applications.length > 0) && (
                 <div className="an-referral-section">
                     <h3 className="subsection-title an-referral-title">Referral Impact</h3>
 
@@ -745,6 +812,7 @@ const AnalyticsPage = () => {
                             value={`${referralMetrics.refShareOfInterviews}%`}
                             sub={`${referralMetrics.referred.interviewApps.length} of ${referralMetrics.totalInterviewedApps} interviewed applications`}
                             accent="#8b5cf6"
+                            loading={combinedSecondaryLoading}
                         />
                         <KpiCard
                             className="an-kpi-card--span-mobile an-kpi-card--order-last-mobile"
@@ -753,6 +821,7 @@ const AnalyticsPage = () => {
                             value={`${referralMetrics.refInterviewRate}% vs ${referralMetrics.directInterviewRate}%`}
                             sub={`${referralMetrics.referred.interviewApps.length}/${referralMetrics.totalReferredCount} ref vs ${referralMetrics.direct.interviewApps.length}/${referralMetrics.totalDirectCount} direct`}
                             accent="#10b981"
+                            loading={combinedSecondaryLoading}
                         />
                         <KpiCard
                             icon={<span style={{ fontSize: '18px' }}>🏆</span>}
@@ -760,6 +829,7 @@ const AnalyticsPage = () => {
                             value={referralMetrics.lift !== null ? `${referralMetrics.lift}× Higher` : 'N/A'}
                             sub={referralMetrics.lift !== null ? 'Higher interview conversion with referral' : 'Insufficient referral data'}
                             accent="#f59e0b"
+                            loading={combinedSecondaryLoading}
                         />
                     </div>
 
@@ -768,82 +838,114 @@ const AnalyticsPage = () => {
                         <div className="card an-status-card an-referral-cohort">
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                                 <span style={{ fontWeight: 600, color: '#8b5cf6', fontSize: '14px' }}>
-                                    With Referral ({referralMetrics.referred.interviewApps.length} applications)
+                                    {combinedSecondaryLoading ? (
+                                        <>With Referral (<InlineSpinner size="xs" tone="inherit" label="Loading referred applications count" />)</>
+                                    ) : (
+                                        `With Referral (${referralMetrics.referred.interviewApps.length} applications)`
+                                    )}
                                 </span>
                                 <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-muted)' }}>
-                                    {referralMetrics.refShareOfInterviews}% of interviews
+                                    {combinedSecondaryLoading ? (
+                                        <InlineSpinner size="xs" tone="default" label="Loading referral share" />
+                                    ) : (
+                                        `${referralMetrics.refShareOfInterviews}% of interviews`
+                                    )}
                                 </span>
                             </div>
-                            <div className="an-status-bar-bg" style={{ height: '6px' }}>
-                                <div
-                                    className="an-status-bar-fill"
-                                    style={{ width: `${referralMetrics.refShareOfInterviews}%`, background: '#8b5cf6' }}
-                                />
-                            </div>
+                            {combinedSecondaryLoading ? (
+                                <div className="an-section-loader">
+                                    <InlineSpinner size="sm" tone="inherit" style={{ color: '#8b5cf6' }} label="Loading referred cohort" />
+                                </div>
+                            ) : (
+                                <>
+                                    <div className="an-status-bar-bg" style={{ height: '6px' }}>
+                                        <div
+                                            className="an-status-bar-fill"
+                                            style={{ width: `${referralMetrics.refShareOfInterviews}%`, background: '#8b5cf6' }}
+                                        />
+                                    </div>
 
-                            <div className="an-cohort-stats-row">
-                                <span>
-                                    <strong>{referralMetrics.referred.outcomes.offers.count}</strong> Offers ({referralMetrics.referred.outcomes.offers.pct}%) •{' '}
-                                    <strong>{referralMetrics.referred.outcomes.active.count}</strong> Interviewing ({referralMetrics.referred.outcomes.active.pct}%) •{' '}
-                                    <strong>{referralMetrics.referred.outcomes.rejected.count}</strong> Rejected ({referralMetrics.referred.outcomes.rejected.pct}%)
-                                </span>
-                                <span>Avg. Fit: {referralMetrics.referred.avgFit !== null ? `${referralMetrics.referred.avgFit}%` : 'N/A'}</span>
-                            </div>
-
-                            <div className="an-company-chips" style={{ marginTop: '8px' }}>
-                                {referralMetrics.referred.interviewApps.length > 0 ? (
-                                    referralMetrics.referred.interviewApps.map((app, idx) => (
-                                        <span key={app.id || idx} className="an-company-chip chip-ref-app">
-                                            {app.label}
+                                    <div className="an-cohort-stats-row">
+                                        <span>
+                                            <strong>{referralMetrics.referred.outcomes.offers.count}</strong> Offers ({referralMetrics.referred.outcomes.offers.pct}%) •{' '}
+                                            <strong>{referralMetrics.referred.outcomes.active.count}</strong> Interviewing ({referralMetrics.referred.outcomes.active.pct}%) •{' '}
+                                            <strong>{referralMetrics.referred.outcomes.rejected.count}</strong> Rejected ({referralMetrics.referred.outcomes.rejected.pct}%)
                                         </span>
-                                    ))
-                                ) : (
-                                    <span style={{ fontSize: '12px', color: 'var(--text-muted)', fontStyle: 'italic' }}>
-                                        No referred applications reached interviews
-                                    </span>
-                                )}
-                            </div>
+                                        <span>Avg. Fit: {referralMetrics.referred.avgFit !== null ? `${referralMetrics.referred.avgFit}%` : 'N/A'}</span>
+                                    </div>
+
+                                    <div className="an-company-chips" style={{ marginTop: '8px' }}>
+                                        {referralMetrics.referred.interviewApps.length > 0 ? (
+                                            referralMetrics.referred.interviewApps.map((app, idx) => (
+                                                <span key={app.id || idx} className="an-company-chip chip-ref-app">
+                                                    {app.label}
+                                                </span>
+                                            ))
+                                        ) : (
+                                            <span style={{ fontSize: '12px', color: 'var(--text-muted)', fontStyle: 'italic' }}>
+                                                No referred applications reached interviews
+                                            </span>
+                                        )}
+                                    </div>
+                                </>
+                            )}
                         </div>
 
                         {/* Direct / No Referral Cohort */}
                         <div className="card an-status-card an-referral-cohort">
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                                 <span style={{ fontWeight: 600, color: 'var(--text-muted)', fontSize: '14px' }}>
-                                    Direct / No Referral ({referralMetrics.direct.interviewApps.length} applications)
+                                    {combinedSecondaryLoading ? (
+                                        <>Direct / No Referral (<InlineSpinner size="xs" tone="default" label="Loading direct applications count" />)</>
+                                    ) : (
+                                        `Direct / No Referral (${referralMetrics.direct.interviewApps.length} applications)`
+                                    )}
                                 </span>
                                 <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-muted)' }}>
-                                    {referralMetrics.directShareOfInterviews}% of interviews
+                                    {combinedSecondaryLoading ? (
+                                        <InlineSpinner size="xs" tone="default" label="Loading direct share" />
+                                    ) : (
+                                        `${referralMetrics.directShareOfInterviews}% of interviews`
+                                    )}
                                 </span>
                             </div>
-                            <div className="an-status-bar-bg" style={{ height: '6px' }}>
-                                <div
-                                    className="an-status-bar-fill"
-                                    style={{ width: `${referralMetrics.directShareOfInterviews}%`, background: '#64748b' }}
-                                />
-                            </div>
+                            {combinedSecondaryLoading ? (
+                                <div className="an-section-loader">
+                                    <InlineSpinner size="sm" tone="default" label="Loading direct cohort" />
+                                </div>
+                            ) : (
+                                <>
+                                    <div className="an-status-bar-bg" style={{ height: '6px' }}>
+                                        <div
+                                            className="an-status-bar-fill"
+                                            style={{ width: `${referralMetrics.directShareOfInterviews}%`, background: '#64748b' }}
+                                        />
+                                    </div>
 
-                            <div className="an-cohort-stats-row">
-                                <span>
-                                    <strong>{referralMetrics.direct.outcomes.offers.count}</strong> Offers ({referralMetrics.direct.outcomes.offers.pct}%) •{' '}
-                                    <strong>{referralMetrics.direct.outcomes.active.count}</strong> Interviewing ({referralMetrics.direct.outcomes.active.pct}%) •{' '}
-                                    <strong>{referralMetrics.direct.outcomes.rejected.count}</strong> Rejected ({referralMetrics.direct.outcomes.rejected.pct}%)
-                                </span>
-                                <span>Avg. Fit: {referralMetrics.direct.avgFit !== null ? `${referralMetrics.direct.avgFit}%` : 'N/A'}</span>
-                            </div>
-
-                            <div className="an-company-chips" style={{ marginTop: '8px' }}>
-                                {referralMetrics.direct.interviewApps.length > 0 ? (
-                                    referralMetrics.direct.interviewApps.map((app, idx) => (
-                                        <span key={app.id || idx} className="an-company-chip chip-direct-app">
-                                            {app.label}
+                                    <div className="an-cohort-stats-row">
+                                        <span>
+                                            <strong>{referralMetrics.direct.outcomes.offers.count}</strong> Offers ({referralMetrics.direct.outcomes.offers.pct}%) •{' '}
+                                            <strong>{referralMetrics.direct.outcomes.active.count}</strong> Interviewing ({referralMetrics.direct.outcomes.active.pct}%) •{' '}
+                                            <strong>{referralMetrics.direct.outcomes.rejected.count}</strong> Rejected ({referralMetrics.direct.outcomes.rejected.pct}%)
                                         </span>
-                                    ))
-                                ) : (
-                                    <span style={{ fontSize: '12px', color: 'var(--text-muted)', fontStyle: 'italic' }}>
-                                        No direct applications reached interviews
-                                    </span>
-                                )}
-                            </div>
+                                        <span>Avg. Fit: {referralMetrics.direct.avgFit !== null ? `${referralMetrics.direct.avgFit}%` : 'N/A'}</span>
+                                    </div>
+
+                                    <div className="an-company-chips" style={{ marginTop: '8px' }}>
+                                        {referralMetrics.direct.interviewApps.length > 0 ? (
+                                            referralMetrics.direct.interviewApps.map((app, idx) => (
+                                                <span key={app.id || idx} className="an-company-chip chip-direct-app">
+                                                    {app.label}
+                                                </span>
+                                            ))
+                                        ) : (
+                                            <span style={{ fontSize: '12px', color: 'var(--text-muted)', fontStyle: 'italic' }}>
+                                                No direct applications reached interviews
+                                            </span>
+                                        )}
+                                    </div>
+                                </>
+                            )}
                         </div>
                     </div>
                 </div>
