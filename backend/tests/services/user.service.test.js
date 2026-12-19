@@ -71,4 +71,76 @@ describe('user.service', () => {
             await expect(userService.refreshUserSession('rt')).rejects.toThrow('Expired');
         });
     });
+
+    describe('requestPasswordReset', () => {
+        const redirectTo = 'https://jobpilot-tracker.vercel.app/?recovery=1';
+
+        it('sends reset email for confirmed non-Google email/password account', async () => {
+            userRepository.getAuthProvidersByEmail.mockResolvedValue({
+                emailConfirmed: true,
+                providers: ['email'],
+            });
+            userRepository.resetPasswordForEmail.mockResolvedValue({ data: {}, error: null });
+
+            const res = await userService.requestPasswordReset('User@Example.com ', redirectTo);
+
+            expect(res.ok).toBe(true);
+            expect(userRepository.getAuthProvidersByEmail).toHaveBeenCalledWith('user@example.com');
+            expect(userRepository.resetPasswordForEmail).toHaveBeenCalledWith('user@example.com', redirectTo);
+        });
+
+        it('skips sending reset email for Google-only account while returning neutral message', async () => {
+            userRepository.getAuthProvidersByEmail.mockResolvedValue({
+                emailConfirmed: true,
+                providers: ['google'],
+            });
+
+            const res = await userService.requestPasswordReset('guser@gmail.com', redirectTo);
+
+            expect(res.ok).toBe(true);
+            expect(res.message).toContain('Google');
+            expect(userRepository.resetPasswordForEmail).not.toHaveBeenCalled();
+        });
+
+        it('skips sending reset email for hybrid email+google account', async () => {
+            userRepository.getAuthProvidersByEmail.mockResolvedValue({
+                emailConfirmed: true,
+                providers: ['email', 'google'],
+            });
+
+            const res = await userService.requestPasswordReset('hybrid@gmail.com', redirectTo);
+
+            expect(res.ok).toBe(true);
+            expect(userRepository.resetPasswordForEmail).not.toHaveBeenCalled();
+        });
+
+        it('skips sending reset email for unconfirmed or unknown email', async () => {
+            userRepository.getAuthProvidersByEmail.mockResolvedValueOnce({
+                emailConfirmed: false,
+                providers: ['email'],
+            });
+            const res1 = await userService.requestPasswordReset('unconfirmed@example.com', redirectTo);
+            expect(res1.ok).toBe(true);
+
+            userRepository.getAuthProvidersByEmail.mockResolvedValueOnce(null);
+            const res2 = await userService.requestPasswordReset('unknown@example.com', redirectTo);
+            expect(res2.ok).toBe(true);
+
+            expect(userRepository.resetPasswordForEmail).not.toHaveBeenCalled();
+        });
+
+        it('surfaces 429 rate-limit errors from Supabase', async () => {
+            userRepository.getAuthProvidersByEmail.mockResolvedValue({
+                emailConfirmed: true,
+                providers: ['email'],
+            });
+            userRepository.resetPasswordForEmail.mockResolvedValue({
+                data: null,
+                error: { status: 429, code: 'over_email_send_rate_limit', message: 'Rate limited' },
+            });
+
+            await expect(userService.requestPasswordReset('user@example.com', redirectTo))
+                .rejects.toThrow(/Too many password reset requests/i);
+        });
+    });
 });

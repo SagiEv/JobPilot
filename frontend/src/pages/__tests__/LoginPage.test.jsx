@@ -15,6 +15,8 @@ vi.mock('../../services/authService', () => ({
         signup: vi.fn(),
         loginWithGoogle: vi.fn(),
         loginWithGoogleIdToken: vi.fn(),
+        requestPasswordReset: vi.fn(),
+        changePassword: vi.fn(),
     },
     handleRedirectSession: vi.fn(),
 }));
@@ -32,11 +34,11 @@ vi.mock('../../components/ToastProvider', () => ({
     useToast: () => ({ addToast: mockAddToast }),
 }));
 
-const renderLogin = () => {
+const renderLogin = (props = {}) => {
     const queryClient = new QueryClient();
     return render(
         <QueryClientProvider client={queryClient}>
-            <LoginPage />
+            <LoginPage {...props} />
         </QueryClientProvider>
     );
 };
@@ -95,15 +97,74 @@ describe('LoginPage non-blocking navigation', () => {
         dispatchSpy.mockRestore();
     });
 
-    it('renders JobPilot branding, privacy policy link, and inline Google SVG without external image hotlinking', () => {
+    it('renders JobPilot branding with locked icon, privacy policy link, and inline Google SVG without external image hotlinking', () => {
         const { container } = renderLogin();
 
         expect(screen.getByText('JobPilot')).toBeInTheDocument();
-        expect(screen.getByText(/Job application & CV tracker/i)).toBeInTheDocument();
+        expect(screen.getByText('Job application & CV tracker')).toBeInTheDocument();
+        expect(screen.getByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
+
+        const icon = screen.getByAltText('JobPilot');
+        expect(icon).toHaveAttribute('draggable', 'false');
+        expect(icon).toHaveStyle({ pointerEvents: 'none', userSelect: 'none' });
+
         const privacyLink = screen.getByRole('link', { name: 'Privacy Policy' });
         expect(privacyLink).toHaveAttribute('href', '/privacy.html');
+        const termsLink = screen.getByRole('link', { name: 'Terms of Service' });
+        expect(termsLink).toHaveAttribute('href', '/terms.html');
         expect(container.querySelector('img[src*="wikimedia"]')).toBeNull();
         expect(container.querySelector('button svg')).toBeInTheDocument();
+    });
+
+    it('supports Forgot Password flow and displays neutral response message', async () => {
+        authService.requestPasswordReset.mockResolvedValue({
+            ok: true,
+            message: 'If a password-based account exists for this email, a password reset link has been sent.',
+        });
+
+        renderLogin();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Forgot password?' }));
+        expect(screen.getByRole('heading', { name: 'Reset password' })).toBeInTheDocument();
+        expect(screen.queryByPlaceholderText('Password')).not.toBeInTheDocument();
+
+        fireEvent.change(screen.getByPlaceholderText('Email Address'), { target: { value: 'user@example.com' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Send Reset Link' }));
+
+        expect(
+            await screen.findByText(/If a password-based account exists for this email/i)
+        ).toBeInTheDocument();
+        expect(authService.requestPasswordReset).toHaveBeenCalledWith('user@example.com');
+    });
+
+    it('renders Set new password form in recovery mode and invokes onRecoveryComplete on submit', async () => {
+        authService.changePassword.mockResolvedValue({ user: { id: 'u-1' } });
+        const onRecoveryComplete = vi.fn();
+
+        renderLogin({ isPasswordRecovery: true, onRecoveryComplete });
+
+        expect(screen.getByRole('heading', { name: 'Set new password' })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /Continue with Google/i })).not.toBeInTheDocument();
+
+        fireEvent.change(screen.getByPlaceholderText('New Password'), { target: { value: 'newSecurePass123' } });
+        fireEvent.change(screen.getByPlaceholderText('Confirm New Password'), { target: { value: 'newSecurePass123' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Update Password' }));
+
+        await waitFor(() => {
+            expect(authService.changePassword).toHaveBeenCalledWith('newSecurePass123');
+            expect(onRecoveryComplete).toHaveBeenCalledTimes(1);
+        });
+    });
+
+    it('shows clear message when recovery link hash contains otp_expired error', () => {
+        window.history.pushState({}, '', '/#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired');
+
+        renderLogin();
+
+        expect(
+            screen.getByText(/This password reset link has expired or was already used/i)
+        ).toBeInTheDocument();
+        window.history.pushState({}, '', '/');
     });
 
     it('renders GIS button when VITE_GOOGLE_CLIENT_ID is set and signs in via signInWithIdToken', async () => {

@@ -21,7 +21,14 @@ function App() {
     const [pendingInsightDraft, setPendingInsightDraft] = useState(null);
     const [pendingCandidateSubTab, setPendingCandidateSubTab] = useState(null);
     const [backendStatus, setBackendStatus] = useState('checking');
-    const { isAuthenticated, setIsAuthenticated, isInitialising } = useAuthSession();
+    const {
+        isAuthenticated,
+        setIsAuthenticated,
+        isInitialising,
+        isPasswordRecovery,
+        completePasswordRecovery
+    } = useAuthSession();
+    const showLoginOverlay = !isAuthenticated || isPasswordRecovery;
 
     // 1. Check Backend Health
     useEffect(() => {
@@ -102,10 +109,10 @@ function App() {
         <div style={{ position: 'relative', height: '100vh', width: '100vw', overflow: 'hidden' }}>
             {/* DASHBOARD LAYER */}
             <div style={{
-                filter: isAuthenticated ? 'none' : 'blur(10px) grayscale(20%)',
-                pointerEvents: isAuthenticated ? 'auto' : 'none',
+                filter: !showLoginOverlay ? 'none' : 'blur(10px) grayscale(20%)',
+                pointerEvents: !showLoginOverlay ? 'auto' : 'none',
                 transition: 'filter 0.5s ease, transform 0.5s ease',
-                transform: isAuthenticated ? 'scale(1)' : 'scale(0.98)',
+                transform: !showLoginOverlay ? 'scale(1)' : 'scale(0.98)',
                 height: '100%'
             }}>
                 <Layout
@@ -118,7 +125,7 @@ function App() {
             </div>
 
             {/* LOGIN OVERLAY LAYER */}
-            {!isAuthenticated && (
+            {showLoginOverlay && (
                 <div style={{
                     position: 'absolute',
                     top: 0,
@@ -132,7 +139,10 @@ function App() {
                     backgroundColor: 'rgba(255, 255, 255, 0.3)', // Glass effect
                     backdropFilter: 'brightness(0.9)'
                 }}>
-                    <LoginPage />
+                    <LoginPage
+                        isPasswordRecovery={isPasswordRecovery}
+                        onRecoveryComplete={completePasswordRecovery}
+                    />
                 </div>
             )}
         </div>

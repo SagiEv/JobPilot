@@ -15,23 +15,54 @@ const GoogleIcon = () => (
     </svg>
 );
 
-const LoginPage = () => {
+const getInitialAuthUrlError = () => {
+    if (typeof window === 'undefined') return null;
+    const searchParams = new globalThis.URLSearchParams(window.location.search);
+    const hashParams = new globalThis.URLSearchParams(window.location.hash.replace(/^#/, ''));
+    const errorCode = hashParams.get('error_code') || searchParams.get('error_code');
+    const errorDesc = hashParams.get('error_description') || searchParams.get('error_description');
+    const errorParam = hashParams.get('error') || searchParams.get('error');
+
+    if (!errorCode && !errorParam) return null;
+    if (errorCode === 'otp_expired' || /expired/i.test(errorDesc || '')) {
+        return 'This password reset link has expired or was already used. Please request a new one.';
+    }
+    return errorDesc ? decodeURIComponent(errorDesc.replace(/\+/g, ' ')) : 'Authentication link is invalid or expired.';
+};
+
+const LoginPage = ({ isPasswordRecovery = false, onRecoveryComplete }) => {
     const queryClient = useQueryClient();
     const { addToast } = useToast();
     const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim() || '';
     const googleButtonRef = useRef(null);
-    const [isRegistering, setIsRegistering] = useState(false);
+    const [mode, setMode] = useState('login'); // 'login' | 'register' | 'forgot'
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
+    const [newPassword, setNewPassword] = useState('');
+    const [confirmPassword, setConfirmPassword] = useState('');
     const [loading, setLoading] = useState(false);
     const [googleLoading, setGoogleLoading] = useState(false);
     const [gisFailed, setGisFailed] = useState(false);
     const [gisAttempt, setGisAttempt] = useState(0);
-    const [error, setError] = useState(null);
+    const [error, setError] = useState(() => getInitialAuthUrlError());
+    const [infoMessage, setInfoMessage] = useState(null);
+
+    const isRegistering = mode === 'register';
+    const isForgotPassword = mode === 'forgot';
     const showGisFallback = !googleClientId || gisFailed;
 
-    // Handle the "Return" from fallback OAuth redirect
+    // Clean any Supabase error hash/query params from the address bar after capturing them
     useEffect(() => {
+        if (typeof window === 'undefined' || !window.history?.replaceState) return;
+        const hasAuthError = getInitialAuthUrlError() !== null;
+        if (hasAuthError) {
+            window.history.replaceState({}, document.title, window.location.pathname);
+        }
+    }, []);
+
+    // Handle the "Return" from fallback OAuth redirect (skip while resetting password)
+    useEffect(() => {
+        if (isPasswordRecovery) return undefined;
         let isMounted = true;
         const checkSession = async () => {
             const user = await handleRedirectSession();
@@ -43,11 +74,11 @@ const LoginPage = () => {
         };
         checkSession();
         return () => { isMounted = false; };
-    }, [queryClient]);
+    }, [queryClient, isPasswordRecovery]);
 
     // Initialize Google Identity Services (signInWithIdToken flow with SHA-256 nonce)
     useEffect(() => {
-        if (!googleClientId) {
+        if (!googleClientId || isPasswordRecovery) {
             return undefined;
         }
 
@@ -74,6 +105,7 @@ const LoginPage = () => {
                         }
                         setGoogleLoading(true);
                         setError(null);
+                        setInfoMessage(null);
                         try {
                             await authService.loginWithGoogleIdToken(response.credential, rawNonce);
                             if (!isActive) return;
@@ -113,15 +145,28 @@ const LoginPage = () => {
         return () => {
             isActive = false;
         };
-    }, [googleClientId, gisAttempt, isRegistering, queryClient]);
+    }, [googleClientId, gisAttempt, isRegistering, isPasswordRecovery, queryClient]);
+
+    const switchMode = (nextMode) => {
+        setMode(nextMode);
+        setError(null);
+        setInfoMessage(null);
+    };
 
     const handleSubmit = async (e) => {
         e.preventDefault();
         setLoading(true);
         setError(null);
+        setInfoMessage(null);
 
         try {
-            if (isRegistering) {
+            if (isForgotPassword) {
+                const res = await authService.requestPasswordReset(email);
+                setInfoMessage(
+                    res?.message ||
+                    'If a password-based account exists for this email, a password reset link has been sent. If you sign in with Google, use Google Sign-In instead.'
+                );
+            } else if (isRegistering) {
                 const signupResult = await authService.signup(email, password);
                 const identities = signupResult?.user?.identities;
                 if (Array.isArray(identities) && identities.length === 0) {
@@ -140,7 +185,7 @@ const LoginPage = () => {
             }
         } catch (err) {
             const rawMsg = err.response?.data?.error || err.message || 'Authentication failed';
-            if (!isRegistering && /invalid login credentials/i.test(rawMsg)) {
+            if (!isRegistering && !isForgotPassword && /invalid login credentials/i.test(rawMsg)) {
                 setError('Invalid email or password. If you signed up with Google, use Google Sign-In below.');
             } else {
                 setError(rawMsg);
@@ -150,8 +195,41 @@ const LoginPage = () => {
         }
     };
 
+    const handleRecoverySubmit = async (e) => {
+        e.preventDefault();
+        setError(null);
+
+        if (newPassword.length < 8) {
+            setError('Password must be at least 8 characters.');
+            return;
+        }
+        if (newPassword !== confirmPassword) {
+            setError('Passwords do not match.');
+            return;
+        }
+
+        setLoading(true);
+        try {
+            await authService.changePassword(newPassword);
+            addToast('Password updated successfully!', 'success');
+            setNewPassword('');
+            setConfirmPassword('');
+            if (onRecoveryComplete) {
+                onRecoveryComplete();
+            } else {
+                void prefetchInitialData(queryClient);
+                window.dispatchEvent(new CustomEvent('jobpilot:navigate', { detail: 'dashboard' }));
+            }
+        } catch (err) {
+            setError(err?.message || 'Failed to update password. Please request a new reset link.');
+        } finally {
+            setLoading(false);
+        }
+    };
+
     const handleGoogleFallback = async () => {
         setError(null);
+        setInfoMessage(null);
         try {
             await authService.loginWithGoogle(window.location.origin);
         } catch {
@@ -159,85 +237,165 @@ const LoginPage = () => {
         }
     };
 
+    const headingText = isPasswordRecovery
+        ? 'Set new password'
+        : isForgotPassword
+            ? 'Reset password'
+            : isRegistering
+                ? 'Create account'
+                : 'Sign in';
+
     return (
         <div style={styles.card}>
-            <div style={styles.brandHeader}>
-                <img src="/icon.ico" alt="JobPilot" style={styles.brandIcon} />
+            <div style={styles.brandHeader} onContextMenu={(e) => e.preventDefault()}>
+                <img
+                    src="/icon.ico"
+                    alt="JobPilot"
+                    draggable={false}
+                    onContextMenu={(e) => e.preventDefault()}
+                    onDragStart={(e) => e.preventDefault()}
+                    style={styles.brandIcon}
+                />
                 <div style={styles.brandTitle}>JobPilot</div>
-                <p style={styles.brandSubtitle}>Career command center — Job application &amp; CV tracker</p>
+                <p style={styles.brandSubtitle}>Job application &amp; CV tracker</p>
             </div>
 
-            <h2 style={styles.heading}>
-                {isRegistering ? 'Create your JobPilot account' : 'Sign in to JobPilot'}
-            </h2>
+            <h2 style={styles.heading}>{headingText}</h2>
 
             {error && <p style={styles.error}>{error}</p>}
+            {infoMessage && <p style={styles.info}>{infoMessage}</p>}
 
-            <form onSubmit={handleSubmit} style={styles.form}>
-                <input
-                    type="email"
-                    placeholder="Email Address"
-                    autoComplete="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    required
-                    style={styles.input}
-                />
-                <input
-                    type="password"
-                    placeholder="Password"
-                    autoComplete={isRegistering ? 'new-password' : 'current-password'}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    required
-                    style={styles.input}
-                />
-                <button type="submit" disabled={loading} style={styles.button}>
-                    {loading ? 'Processing...' : isRegistering ? 'Sign Up' : 'Sign In'}
-                </button>
-            </form>
-
-            <div style={styles.divider}>OR</div>
-
-            {showGisFallback ? (
-                <button type="button" onClick={handleGoogleFallback} disabled={loading || googleLoading} style={styles.googleButton}>
-                    <GoogleIcon />
-                    Continue with Google
-                </button>
-            ) : (
-                <div style={styles.googleContainer}>
-                    <div
-                        ref={googleButtonRef}
-                        data-testid="google-signin-button-container"
-                        style={{
-                            width: '100%',
-                            display: 'flex',
-                            justifyContent: 'center',
-                            minHeight: '40px',
-                            opacity: googleLoading ? 0.6 : 1,
-                            pointerEvents: googleLoading ? 'none' : 'auto'
-                        }}
+            {isPasswordRecovery ? (
+                <form onSubmit={handleRecoverySubmit} style={styles.form}>
+                    <input
+                        type="password"
+                        placeholder="New Password"
+                        autoComplete="new-password"
+                        value={newPassword}
+                        onChange={(e) => setNewPassword(e.target.value)}
+                        minLength={8}
+                        required
+                        style={styles.input}
                     />
-                    {googleLoading && <p style={styles.googleStatus}>Signing in with Google...</p>}
-                </div>
-            )}
+                    <input
+                        type="password"
+                        placeholder="Confirm New Password"
+                        autoComplete="new-password"
+                        value={confirmPassword}
+                        onChange={(e) => setConfirmPassword(e.target.value)}
+                        minLength={8}
+                        required
+                        style={styles.input}
+                    />
+                    <button type="submit" disabled={loading} style={styles.button}>
+                        {loading ? 'Updating...' : 'Update Password'}
+                    </button>
+                </form>
+            ) : (
+                <>
+                    <form onSubmit={handleSubmit} style={styles.form}>
+                        <input
+                            type="email"
+                            placeholder="Email Address"
+                            autoComplete="email"
+                            value={email}
+                            onChange={(e) => setEmail(e.target.value)}
+                            required
+                            style={styles.input}
+                        />
+                        {!isForgotPassword && (
+                            <input
+                                type="password"
+                                placeholder="Password"
+                                autoComplete={isRegistering ? 'new-password' : 'current-password'}
+                                value={password}
+                                onChange={(e) => setPassword(e.target.value)}
+                                required
+                                style={styles.input}
+                            />
+                        )}
+                        {mode === 'login' && (
+                            <div style={styles.forgotRow}>
+                                <button
+                                    type="button"
+                                    onClick={() => switchMode('forgot')}
+                                    style={styles.forgotLink}
+                                >
+                                    Forgot password?
+                                </button>
+                            </div>
+                        )}
+                        {isForgotPassword && (
+                            <p style={styles.forgotHint}>
+                                For email &amp; password accounts only. Signed up with Google? Use Google Sign-In below.
+                            </p>
+                        )}
+                        <button type="submit" disabled={loading} style={styles.button}>
+                            {loading
+                                ? 'Processing...'
+                                : isForgotPassword
+                                    ? 'Send Reset Link'
+                                    : isRegistering
+                                        ? 'Sign Up'
+                                        : 'Sign In'}
+                        </button>
+                    </form>
 
-            <p style={styles.toggleText}>
-                {isRegistering ? 'Already have an account?' : "Don't have an account?"}{' '}
-                <span
-                    onClick={() => {
-                        setIsRegistering((prev) => !prev);
-                        setError(null);
-                    }}
-                    style={styles.link}
-                >
-                    {isRegistering ? 'Sign In' : 'Sign Up'}
-                </span>
-            </p>
+                    <div style={styles.divider}>OR</div>
+
+                    {showGisFallback ? (
+                        <button type="button" onClick={handleGoogleFallback} disabled={loading || googleLoading} style={styles.googleButton}>
+                            <GoogleIcon />
+                            Continue with Google
+                        </button>
+                    ) : (
+                        <div style={styles.googleContainer}>
+                            <div
+                                ref={googleButtonRef}
+                                data-testid="google-signin-button-container"
+                                style={{
+                                    width: '100%',
+                                    display: 'flex',
+                                    justifyContent: 'center',
+                                    minHeight: '40px',
+                                    opacity: googleLoading ? 0.6 : 1,
+                                    pointerEvents: googleLoading ? 'none' : 'auto'
+                                }}
+                            />
+                            {googleLoading && <p style={styles.googleStatus}>Signing in with Google...</p>}
+                        </div>
+                    )}
+
+                    <p style={styles.toggleText}>
+                        {isForgotPassword ? (
+                            <>
+                                Remember your password?{' '}
+                                <span onClick={() => switchMode('login')} style={styles.link}>
+                                    Back to Sign In
+                                </span>
+                            </>
+                        ) : (
+                            <>
+                                {isRegistering ? 'Already have an account?' : "Don't have an account?"}{' '}
+                                <span
+                                    onClick={() => switchMode(isRegistering ? 'login' : 'register')}
+                                    style={styles.link}
+                                >
+                                    {isRegistering ? 'Sign In' : 'Sign Up'}
+                                </span>
+                            </>
+                        )}
+                    </p>
+                </>
+            )}
 
             <div style={styles.footer}>
                 <a href="/privacy.html" target="_blank" rel="noopener noreferrer" style={styles.footerLink}>
                     Privacy Policy
+                </a>
+                <span style={styles.footerSep} aria-hidden="true">·</span>
+                <a href="/terms.html" target="_blank" rel="noopener noreferrer" style={styles.footerLink}>
+                    Terms of Service
                 </a>
             </div>
         </div>
@@ -258,12 +416,16 @@ const styles = {
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
-        marginBottom: '1rem'
+        marginBottom: '1rem',
+        userSelect: 'none'
     },
     brandIcon: {
         width: '36px',
         height: '36px',
-        marginBottom: '0.4rem'
+        marginBottom: '0.4rem',
+        pointerEvents: 'none',
+        userSelect: 'none',
+        WebkitUserDrag: 'none'
     },
     brandTitle: {
         fontSize: '1.35rem',
@@ -277,22 +439,51 @@ const styles = {
         margin: '0.2rem 0 0'
     },
     heading: {
-        fontSize: '1.1rem',
+        fontSize: '1.05rem',
         fontWeight: 600,
         color: '#1f2937',
-        margin: '0.5rem 0 0.75rem'
+        margin: '0.4rem 0 0.75rem'
     },
-    form: { display: 'flex', flexDirection: 'column', gap: '1rem', marginTop: '1rem' },
+    form: { display: 'flex', flexDirection: 'column', gap: '0.85rem', marginTop: '0.75rem' },
     input: { padding: '0.8rem', borderRadius: '6px', border: '1px solid #ddd', fontSize: '1rem' },
+    forgotRow: { display: 'flex', justifyContent: 'flex-end', marginTop: '-0.35rem' },
+    forgotLink: {
+        background: 'none',
+        border: 'none',
+        padding: 0,
+        color: '#007bff',
+        fontSize: '0.82rem',
+        cursor: 'pointer',
+        textDecoration: 'underline'
+    },
+    forgotHint: {
+        fontSize: '0.8rem',
+        color: '#6b7280',
+        margin: '0',
+        textAlign: 'left',
+        lineHeight: 1.4
+    },
     button: { padding: '0.8rem', backgroundColor: '#007bff', color: 'white', border: 'none', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold' },
     googleButton: { display: 'flex', alignItems: 'center', width: '100%', boxSizing: 'border-box', justifyContent: 'center', padding: '0.8rem', backgroundColor: 'white', border: '1px solid #ddd', borderRadius: '6px', cursor: 'pointer', marginTop: '10px' },
     googleContainer: { display: 'flex', flexDirection: 'column', alignItems: 'center', width: '100%', marginTop: '10px' },
     googleStatus: { fontSize: '0.85rem', color: '#555', marginTop: '8px', marginBottom: 0 },
-    error: { color: '#dc3545', fontSize: '0.9rem', marginBottom: '10px' },
-    divider: { margin: '1.5rem 0', color: '#888', fontSize: '0.8rem' },
-    toggleText: { marginTop: '1.5rem', fontSize: '0.9rem' },
+    error: { color: '#dc3545', fontSize: '0.88rem', marginBottom: '10px' },
+    info: {
+        color: '#0f5132',
+        backgroundColor: '#eefdf8',
+        border: '1px solid #bbf7d0',
+        borderRadius: '6px',
+        padding: '0.65rem 0.75rem',
+        fontSize: '0.84rem',
+        marginBottom: '10px',
+        lineHeight: 1.45,
+        textAlign: 'left'
+    },
+    divider: { margin: '1.35rem 0', color: '#888', fontSize: '0.8rem' },
+    toggleText: { marginTop: '1.35rem', fontSize: '0.9rem' },
     link: { color: '#007bff', cursor: 'pointer', textDecoration: 'underline' },
-    footer: { marginTop: '1.25rem', paddingTop: '0.85rem', borderTop: '1px solid #f0f0f0', fontSize: '0.8rem' },
+    footer: { marginTop: '1.15rem', paddingTop: '0.85rem', borderTop: '1px solid #f0f0f0', fontSize: '0.8rem', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '0.5rem' },
+    footerSep: { color: '#9ca3af' },
     footerLink: { color: '#6b7280', textDecoration: 'underline' }
 };
 

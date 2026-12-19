@@ -1,4 +1,5 @@
 const supabase = require('../supabaseClient');
+const { adminSupabase } = require('../supabaseClient');
 
 const signUp = async (email, password) => {
     return await supabase.auth.signUp({ email, password });
@@ -17,4 +18,73 @@ const getProfile = async (userId, client) => {
     return await client.from('profiles').select('*').eq('id', userId).single();
 };
 
-module.exports = { signUp, signIn, refresh, getProfile };
+const extractUserProviders = (user) => {
+    if (!user) return [];
+    const identityProviders = (user.identities || [])
+        .map((identity) => identity.provider)
+        .filter(Boolean);
+    if (identityProviders.length > 0) {
+        return [...new Set(identityProviders)];
+    }
+    const appProviders = user.app_metadata?.providers;
+    if (Array.isArray(appProviders) && appProviders.length > 0) {
+        return [...new Set(appProviders)];
+    }
+    return user.app_metadata?.provider ? [user.app_metadata.provider] : [];
+};
+
+const getAuthProvidersByEmail = async (email) => {
+    const normalizedEmail = String(email || '').trim().toLowerCase();
+    if (!normalizedEmail) return null;
+
+    const { data, error } = await adminSupabase.rpc('get_auth_user_providers', {
+        p_email: normalizedEmail
+    });
+
+    if (!error) {
+        const row = Array.isArray(data) ? data[0] : data;
+        if (!row) return null;
+        return {
+            emailConfirmed: Boolean(row.email_confirmed),
+            providers: Array.isArray(row.providers) ? row.providers : []
+        };
+    }
+
+    // Fallback when RPC migration has not been applied yet
+    if (error.code === 'PGRST202' && adminSupabase?.auth?.admin?.listUsers) {
+        const maxPages = 5;
+        const perPage = 1000;
+        for (let page = 1; page <= maxPages; page++) {
+            const { data: listData, error: listError } = await adminSupabase.auth.admin.listUsers({
+                page,
+                perPage
+            });
+            if (listError) throw listError;
+            const users = listData?.users || [];
+            const match = users.find((u) => (u.email || '').trim().toLowerCase() === normalizedEmail);
+            if (match) {
+                return {
+                    emailConfirmed: Boolean(match.email_confirmed_at),
+                    providers: extractUserProviders(match)
+                };
+            }
+            if (users.length < perPage) break;
+        }
+        return null;
+    }
+
+    throw error;
+};
+
+const resetPasswordForEmail = async (email, redirectTo) => {
+    return await supabase.auth.resetPasswordForEmail(email, { redirectTo });
+};
+
+module.exports = {
+    signUp,
+    signIn,
+    refresh,
+    getProfile,
+    getAuthProvidersByEmail,
+    resetPasswordForEmail
+};
