@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import apiClient from '../services/apiClient';
+import { getAccessToken } from '../services/apiClient';
+import { analyticsMetricsQuery } from '../queries/queryDefinitions';
 import { useApplications } from '../hooks/useApplications';
 import { useInterviews } from '../hooks/useInterviews';
 import { useEvents } from '../hooks/useEvents';
@@ -30,13 +31,17 @@ const RingMeter = ({ pct, color, size = 80, stroke = 7 }) => {
 };
 
 /* ── KPI stat card ────────────────────────────────────────────────────────── */
-const KpiCard = ({ icon, label, value, sub, accent, className = '' }) => (
+const KpiCard = ({ icon, label, value, sub, accent, className = '', loading = false }) => (
     <div className={`an-kpi-card${className ? ` ${className}` : ''}`} style={{ '--kpi-accent': accent }}>
         <div className="an-kpi-icon">{icon}</div>
         <div className="an-kpi-body">
-            <div className="an-kpi-value">{value}</div>
+            <div className="an-kpi-value">
+                {loading ? <span className="an-kpi-skeleton an-kpi-skeleton--value" aria-label="Loading metric" /> : value}
+            </div>
             <div className="an-kpi-label">{label}</div>
-            {sub && <div className="an-kpi-sub">{sub}</div>}
+            {loading
+                ? <div className="an-kpi-sub"><span className="an-kpi-skeleton an-kpi-skeleton--sub" /></div>
+                : (sub && <div className="an-kpi-sub">{sub}</div>)}
         </div>
     </div>
 );
@@ -55,14 +60,11 @@ const AnalyticsPage = () => {
     const [expandedCategory, setExpandedCategory] = useState(null);
     
     const { data: metrics, isLoading: metricsLoading } = useQuery({
-        queryKey: ['analytics', 'metrics'],
-        queryFn: async () => {
-            const { data } = await apiClient.get('/api/applications/analytics/metrics');
-            return data;
-        }
+        ...analyticsMetricsQuery,
+        enabled: !!getAccessToken(),
     });
 
-    const loading = appLoading || metricsLoading || interviewsLoading || eventsLoading;
+    const secondaryLoading = metricsLoading || interviewsLoading || eventsLoading;
 
     const eventInterviewAppIds = useMemo(() => {
         return (events || [])
@@ -188,7 +190,7 @@ const AnalyticsPage = () => {
         };
     }, [applications]);
 
-    if (loading) return <PageLoader label="Loading analytics…" />;
+    if (appLoading) return <PageLoader label="Loading analytics…" />;
 
     const monthDelta = an.thisMonth - an.lastMonth;
     const deltaLabel = monthDelta > 0
@@ -247,6 +249,7 @@ const AnalyticsPage = () => {
                     value={metrics?.timeToInterview?.count > 0 ? `${metrics.timeToInterview.averageDays} days` : 'N/A'}
                     sub={`Based on ${metrics?.timeToInterview?.count || 0} interviews`}
                     accent="#d97706"
+                    loading={metricsLoading}
                 />
                 <KpiCard
                     icon={<span style={{ fontSize: '18px' }}>🔄</span>}
@@ -254,6 +257,7 @@ const AnalyticsPage = () => {
                     value={metrics?.interviewCycle?.count > 0 ? `${metrics.interviewCycle.averageDays} days` : 'N/A'}
                     sub={metrics?.interviewCycle?.count > 0 ? `Apply to decision (${metrics.interviewCycle.count} loops)` : 'No completed loops'}
                     accent="#8b5cf6"
+                    loading={metricsLoading}
                 />
                 <KpiCard
                     className="an-kpi-card--span-mobile"
@@ -262,6 +266,7 @@ const AnalyticsPage = () => {
                     value={metrics?.longestInterviewCycle?.days > 0 ? `${metrics.longestInterviewCycle.days} days` : 'N/A'}
                     sub={metrics?.longestInterviewCycle?.company ? `${metrics.longestInterviewCycle.company} • ${metrics.longestInterviewCycle.outcome}` : 'No loops completed'}
                     accent="#ec4899"
+                    loading={metricsLoading}
                 />
                 <KpiCard
                     icon={<span style={{ fontSize: '18px' }}>🏢</span>}
@@ -274,6 +279,7 @@ const AnalyticsPage = () => {
                     }
                     sub={`in ${new Date().getFullYear()}`}
                     accent="#10b981"
+                    loading={secondaryLoading}
                 />
                 <KpiCard
                     icon={<span style={{ fontSize: '18px' }}>📉</span>}
@@ -281,6 +287,7 @@ const AnalyticsPage = () => {
                     value={metrics?.timeToReject?.count > 0 ? `${metrics.timeToReject.averageDays} days` : 'N/A'}
                     sub={`Based on ${metrics?.timeToReject?.count || 0} rejections`}
                     accent="#64748b"
+                    loading={metricsLoading}
                 />
             </div>
 

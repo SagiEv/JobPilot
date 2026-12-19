@@ -1,6 +1,7 @@
 const interviewRepository = require('../repositories/interviews.repository');
 const AppError = require('../utils/AppError');
 const applicationHistoryService = require('./applicationHistory.service');
+const analyticsCache = require('../utils/analyticsCache');
 const axios = require('axios');
 
 const getAllInterviews = async (userId, supabaseClient) => {
@@ -37,6 +38,7 @@ const createInterview = async (userId, data, supabaseClient) => {
     if (error) throw new AppError(error.message, error.status || 400, error.code);
 
     await logLinkedInterviewHistory(newInterview, supabaseClient);
+    analyticsCache.invalidate(userId);
 
     return newInterview;
 };
@@ -51,6 +53,7 @@ const updateInterview = async (userId, id, data, supabaseClient) => {
         await logLinkedInterviewHistory(updatedInterview, supabaseClient);
     }
 
+    analyticsCache.invalidate(userId);
     return updatedInterview;
 };
 
@@ -60,6 +63,7 @@ const deleteInterview = async (userId, id, supabaseClient) => {
     }
     const { error } = await interviewRepository.remove(userId, id, supabaseClient);
     if (error) throw new AppError(error.message, error.status || 400, error.code);
+    analyticsCache.invalidate(userId);
     return { success: true };
 };
 

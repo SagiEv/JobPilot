@@ -2,7 +2,21 @@ const applicationRepository = require('../repositories/applications.repository')
 const AppError = require('../utils/AppError');
 const applicationHistoryRepo = require('../repositories/applicationHistory.repository');
 const applicationHistoryService = require('./applicationHistory.service');
-const eventsRepository = require('../repositories/events.repository');
+const analyticsCache = require('../utils/analyticsCache');
+const logger = require('../utils/logger');
+
+const METRICS_APPLICATION_COLUMNS = 'id, company, role_id, date, status, stage, last_status_date';
+let loggedMissingAnalyticsRpc = false;
+
+const isMissingRpcError = (error) => {
+    if (!error) return false;
+    const code = String(error.code || '');
+    const message = String(error.message || '').toLowerCase();
+    return code === 'PGRST202'
+        || code === '42883'
+        || message.includes('could not find the function')
+        || (message.includes('get_user_analytics_metrics') && message.includes('does not exist'));
+};
 
 const EXPLICIT_STATUS_STAGE_EVENT_TYPES = new Set([
     'Status Change',
@@ -235,6 +249,7 @@ const createApplication = async (userId, data = {}, supabaseClient) => {
             '', null, newApp.date || null, supabaseClient
         );
 
+        analyticsCache.invalidate(userId);
         return newApp;
     };
 
@@ -370,6 +385,8 @@ const updateApplication = async (userId, id, data, supabaseClient) => {
     const { data: updatedApp, error } = await applicationRepository.update(userId, id, updateData, supabaseClient);
     if (error) throw new AppError(error.message, error.status || 400, error.code);
 
+    analyticsCache.invalidate(userId);
+
     if (updatedApp && latestActivityDate) {
         return { ...updatedApp, last_activity_date: latestActivityDate };
     }
@@ -380,6 +397,7 @@ const updateApplication = async (userId, id, data, supabaseClient) => {
 const deleteApplication = async (userId, id, supabaseClient) => {
     const { error } = await applicationRepository.remove(userId, id, supabaseClient);
     if (error) throw new AppError(error.message, error.status || 400, error.code);
+    analyticsCache.invalidate(userId);
     return { success: true };
 };
 
@@ -410,10 +428,15 @@ const bulkCreateApplications = async (userId, applications, supabaseClient) => {
         }
     }
 
+    analyticsCache.invalidate(userId);
     return { success: true, count: data ? data.length : 0 };
 };
-const getAnalyticsMetrics = async (userId, supabaseClient) => {
-    const { data: apps, error: appError } = await applicationRepository.findAll(userId, supabaseClient);
+const computeAnalyticsMetricsFromRows = async (userId, supabaseClient) => {
+    const { data: apps, error: appError } = await applicationRepository.findAll(
+        userId,
+        supabaseClient,
+        METRICS_APPLICATION_COLUMNS
+    );
     if (appError) throw new AppError(appError.message, appError.status || 400, appError.code);
 
     if (!apps || apps.length === 0) {
@@ -431,18 +454,33 @@ const getAnalyticsMetrics = async (userId, supabaseClient) => {
 
     const appIds = apps.map(a => a.id);
 
-    // Fetch all history for user's applications
+    // Fetch minimal history columns for user's applications
     const { data: history, error: histError } = await applicationHistoryRepo.findByAppIds(appIds, supabaseClient);
-
     if (histError) throw new AppError(histError.message, histError.status || 400, histError.code);
 
-    // Fetch user's scheduled events (to account for interviews logged in events table)
-    const { data: events } = await eventsRepository.findAll(userId, supabaseClient);
-    const eventInterviewAppIds = new Set(
-        (events || [])
-            .filter(e => e.type === 'interview' && e.application_id)
-            .map(e => e.application_id)
-    );
+    // Index history by application_id in O(H) instead of O(A * H) filtering
+    const historyByAppId = new Map();
+    const historicalInterviewAppIdSet = new Set();
+
+    for (const h of history || []) {
+        let list = historyByAppId.get(h.application_id);
+        if (!list) {
+            list = [];
+            historyByAppId.set(h.application_id, list);
+        }
+        list.push(h);
+
+        if (
+            h.application_id != null &&
+            (
+                h.new_status?.toLowerCase() === 'interviewing' ||
+                h.event_type === 'Interview' ||
+                h.interview_id != null
+            )
+        ) {
+            historicalInterviewAppIdSet.add(h.application_id);
+        }
+    }
 
     // Helper to calculate days diff
     const calcDays = (start, end) => Math.ceil(Math.abs(new Date(end) - new Date(start)) / (1000 * 60 * 60 * 24));
@@ -457,30 +495,56 @@ const getAnalyticsMetrics = async (userId, supabaseClient) => {
     };
     let longestInterviewCycle = { days: 0, company: '', role: '', outcome: '' };
 
-    for (const appId of appIds) {
-        const app = apps.find(a => a.id === appId);
-        const appHistory = history.filter(h => h.application_id === appId);
+    for (const app of apps) {
+        const appHistory = historyByAppId.get(app.id) || [];
         const firstDate = (appHistory.length > 0 && appHistory[0].event_date) || app?.date;
         if (!firstDate) continue;
 
-        // Find specific transition events
-        const firstReject = appHistory.find(h => h.new_status?.toLowerCase() === 'rejected');
-        const firstInterview = appHistory.find(h => 
-            h.new_status?.toLowerCase() === 'interviewing' || 
-            h.event_type === 'Interview' || 
-            h.interview_id != null
-        );
-        const firstOffer = appHistory.find(h => {
-            const s = h.new_status?.toLowerCase();
-            return s === 'offer' || s === 'hired' || s === 'accepted';
-        });
+        let firstReject = null;
+        let firstInterview = null;
+        let firstOffer = null;
+        let hrScreen = null;
+        let techScreen = null;
+        let finalScreen = null;
+
+        for (const h of appHistory) {
+            const newStatusLower = h.new_status?.toLowerCase();
+            if (!firstReject && newStatusLower === 'rejected') {
+                firstReject = h;
+            }
+            if (
+                !firstInterview &&
+                (newStatusLower === 'interviewing' || h.event_type === 'Interview' || h.interview_id != null)
+            ) {
+                firstInterview = h;
+            }
+            if (
+                !firstOffer &&
+                (newStatusLower === 'offer' || newStatusLower === 'hired' || newStatusLower === 'accepted')
+            ) {
+                firstOffer = h;
+            }
+
+            const newStageLower = h.new_stage?.toLowerCase();
+            if (newStageLower) {
+                if (!hrScreen && (newStageLower.includes('hr') || newStageLower.includes('recruiter'))) {
+                    hrScreen = h;
+                }
+                if (!techScreen && newStageLower.includes('technical')) {
+                    techScreen = h;
+                }
+                if (!finalScreen && newStageLower.includes('final')) {
+                    finalScreen = h;
+                }
+            }
+        }
 
         const appStatus = (app?.status || '').toLowerCase();
         const appStage = (app?.stage || '').toLowerCase();
         const hadInterview = Boolean(
-            firstInterview || 
-            appStatus.includes('interview') || 
-            appStatus === 'offer' || 
+            firstInterview ||
+            appStatus.includes('interview') ||
+            appStatus === 'offer' ||
             (appStage && appStage !== 'applied' && appStage !== 'none')
         );
 
@@ -509,10 +573,10 @@ const getAnalyticsMetrics = async (userId, supabaseClient) => {
                 resolutionDate = firstReject.event_date;
                 outcome = 'Rejected';
             } else if (['offer', 'hired', 'accepted'].includes(appStatus)) {
-                resolutionDate = app.last_activity_date || app.date;
+                resolutionDate = app.last_activity_date || app.last_status_date || app.date;
                 outcome = 'Offer';
             } else if (appStatus.includes('reject')) {
-                resolutionDate = app.last_activity_date || app.date;
+                resolutionDate = app.last_activity_date || app.last_status_date || app.date;
                 outcome = 'Rejected';
             }
 
@@ -532,16 +596,12 @@ const getAnalyticsMetrics = async (userId, supabaseClient) => {
             }
         }
 
-        const hrScreen = appHistory.find(h => h.new_stage?.toLowerCase().includes('hr') || h.new_stage?.toLowerCase().includes('recruiter'));
-        const techScreen = appHistory.find(h => h.new_stage?.toLowerCase().includes('technical'));
-        const finalScreen = appHistory.find(h => h.new_stage?.toLowerCase().includes('final'));
-
         // Transitions within stages (legacy)
         if (hrScreen && techScreen && new Date(techScreen.event_date) >= new Date(hrScreen.event_date)) {
             metrics.hrToTechnical.totalDays += calcDays(hrScreen.event_date, techScreen.event_date);
             metrics.hrToTechnical.count++;
         }
-        
+
         if (techScreen && finalScreen && new Date(finalScreen.event_date) >= new Date(techScreen.event_date)) {
             metrics.technicalToFinal.totalDays += calcDays(techScreen.event_date, finalScreen.event_date);
             metrics.technicalToFinal.count++;
@@ -553,17 +613,6 @@ const getAnalyticsMetrics = async (userId, supabaseClient) => {
         count: metric.count
     });
 
-    const historicalInterviewAppIds = Array.from(new Set(
-        (history || [])
-            .filter(h => 
-                h.new_status?.toLowerCase() === 'interviewing' || 
-                h.event_type === 'Interview' || 
-                h.interview_id != null
-            )
-            .map(h => h.application_id)
-            .filter(Boolean)
-    ));
-
     return {
         timeToReject: formatMetric(metrics.timeToReject),
         timeToInterview: formatMetric(metrics.timeToInterview),
@@ -572,8 +621,33 @@ const getAnalyticsMetrics = async (userId, supabaseClient) => {
         longestInterviewCycle,
         hrToTechnical: formatMetric(metrics.hrToTechnical),
         technicalToFinal: formatMetric(metrics.technicalToFinal),
-        historicalInterviewAppIds
+        historicalInterviewAppIds: Array.from(historicalInterviewAppIdSet)
     };
+};
+
+const getAnalyticsMetrics = async (userId, supabaseClient) => {
+    return analyticsCache.getOrCompute(userId, async () => {
+        if (typeof supabaseClient?.rpc === 'function') {
+            const { data, error } = await supabaseClient.rpc('get_user_analytics_metrics', {
+                p_user_id: userId,
+            });
+            if (!error && data && typeof data === 'object' && data.timeToReject) {
+                return data;
+            }
+            if (error && !isMissingRpcError(error)) {
+                throw new AppError(error.message, error.status || 400, error.code);
+            }
+            if (error && !loggedMissingAnalyticsRpc) {
+                loggedMissingAnalyticsRpc = true;
+                logger.warn(
+                    { code: error.code, message: error.message },
+                    '[ANALYTICS] RPC get_user_analytics_metrics unavailable; falling back to JS aggregation'
+                );
+            }
+        }
+
+        return computeAnalyticsMetricsFromRows(userId, supabaseClient);
+    });
 };
 
 const getDailyStats = async (userId, startIso, endIso, supabaseClient) => {

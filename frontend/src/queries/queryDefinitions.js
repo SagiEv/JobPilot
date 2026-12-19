@@ -2,6 +2,7 @@ import apiClient from '../services/apiClient';
 
 export const QUERY_KEYS = {
     APPLICATIONS: ['applications'],
+    ANALYTICS_METRICS: ['analytics', 'metrics'],
     APPLICATION_HISTORY: (id) => (id !== undefined ? ['applicationHistory', id] : ['applicationHistory']),
     EVENTS: ['events'],
     DAILY_STATS: ['dailyStats'],
@@ -47,6 +48,14 @@ export const applicationsQuery = {
     queryFn: async () => {
         const { data } = await apiClient.get('/api/applications');
         return (data || []).map(fromDbApplication);
+    },
+};
+
+export const analyticsMetricsQuery = {
+    queryKey: QUERY_KEYS.ANALYTICS_METRICS,
+    queryFn: async () => {
+        const { data } = await apiClient.get('/api/applications/analytics/metrics');
+        return data;
     },
 };
 
@@ -194,7 +203,7 @@ export const BACKGROUND_INITIAL_QUERIES = [
 export const TAB_PREFETCH_QUERIES = {
     dashboard: CORE_INITIAL_QUERIES,
     applications: [applicationsQuery, settingsQuery, profileQuery, contactsQuery],
-    analytics: [applicationsQuery],
+    analytics: [applicationsQuery, interviewsQuery, analyticsMetricsQuery],
     'cv-editor': [profileQuery, cvVersionsQuery],
     'candidate-data': [profileQuery, cvVersionsQuery, experienceQuery, skillsQuery],
     network: [contactsQuery],

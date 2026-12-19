@@ -1,9 +1,9 @@
 const supabase = require('../supabaseClient');
 
-const findAll = async (userId, client) => {
+const findAll = async (userId, client, columns = '*') => {
     return await client
         .from('applications')
-        .select('*')
+        .select(columns)
         .eq('user_id', userId);
 };
 

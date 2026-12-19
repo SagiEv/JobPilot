@@ -3,7 +3,7 @@ import apiClient, { getAccessToken } from '../services/apiClient';
 import { useToast } from '../components/ToastProvider';
 import { QUERY_KEYS, interviewsQuery, aiReportsQuery } from '../queries/queryDefinitions';
 
-export function useInterviews() {
+export function useInterviews({ includeReports = false } = {}) {
     const queryClient = useQueryClient();
     const { addToast } = useToast() || {};
 
@@ -20,6 +20,7 @@ export function useInterviews() {
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: QUERY_KEYS.INTERVIEWS });
             queryClient.invalidateQueries({ queryKey: QUERY_KEYS.APPLICATION_HISTORY() });
+            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.ANALYTICS_METRICS });
             addToast?.('Interview insight saved', 'success');
         },
         onError: (err) => {
@@ -35,6 +36,7 @@ export function useInterviews() {
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: QUERY_KEYS.INTERVIEWS });
             queryClient.invalidateQueries({ queryKey: QUERY_KEYS.APPLICATION_HISTORY() });
+            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.ANALYTICS_METRICS });
             addToast?.('Interview insight updated', 'success');
         },
         onError: (err) => {
@@ -49,6 +51,7 @@ export function useInterviews() {
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: QUERY_KEYS.INTERVIEWS });
             queryClient.invalidateQueries({ queryKey: QUERY_KEYS.APPLICATION_HISTORY() });
+            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.ANALYTICS_METRICS });
             addToast?.('Interview insight deleted', 'info');
         },
         onError: (err) => {
@@ -58,7 +61,7 @@ export function useInterviews() {
 
     const { data: aiReports = [], isLoading: loadingReports } = useQuery({
         ...aiReportsQuery,
-        enabled: !!getAccessToken(),
+        enabled: includeReports && !!getAccessToken(),
     });
 
     const generateAiReportMutation = useMutation({

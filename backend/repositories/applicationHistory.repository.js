@@ -80,16 +80,18 @@ const findLatestDatesByAppIds = async (appIds, client) => {
 };
 
 /**
- * Fetch full history for multiple applications (for analytics metrics).
+ * Fetch history columns needed for analytics metrics across multiple applications.
  */
-const findByAppIds = async (appIds, client) => {
+const METRICS_HISTORY_COLUMNS = 'application_id, event_date, event_type, new_status, new_stage, interview_id';
+
+const findByAppIds = async (appIds, client, columns = METRICS_HISTORY_COLUMNS) => {
     if (!appIds || appIds.length === 0) {
         return { data: [], error: null };
     }
     return await fetchAllPages(() =>
         client
             .from('application_history')
-            .select('*')
+            .select(columns)
             .in('application_id', appIds)
             .order('event_date', { ascending: true })
             .order('id', { ascending: true })

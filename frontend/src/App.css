@@ -3770,6 +3770,29 @@ td:nth-child(3) {
   font-weight: 500;
 }
 
+.an-kpi-skeleton {
+  display: inline-block;
+  border-radius: 6px;
+  background: linear-gradient(90deg, var(--bg2) 25%, var(--bg3) 50%, var(--bg2) 75%);
+  background-size: 200% 100%;
+  animation: an-shimmer 1.4s ease-in-out infinite;
+}
+
+.an-kpi-skeleton--value {
+  width: 78px;
+  height: 26px;
+}
+
+.an-kpi-skeleton--sub {
+  width: 110px;
+  height: 12px;
+}
+
+@keyframes an-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
 /* Funnel */
 .an-funnel-row {
   display: flex;
