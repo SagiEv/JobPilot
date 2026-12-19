@@ -4,14 +4,36 @@ const router = express.Router();
 const userController = require('../controllers/user.controller');
 const { authenticate } = require('../middleware/auth');
 const { validate } = require('../middleware/validate');
+const { createRateLimiter, getClientIp } = require('../middleware/rateLimit');
 const { asyncHandler } = require('../middleware/asyncHandler');
 const { signupSchema, forgotPasswordSchema } = require('../schemas/userSchemas');
+
+const FORGOT_PASSWORD_LIMIT_MESSAGE = 'Too many password reset requests. Please wait a few minutes and try again.';
+
+const forgotPasswordEmailLimiter = createRateLimiter({
+    windowMs: 15 * 60 * 1000,
+    max: 5,
+    message: FORGOT_PASSWORD_LIMIT_MESSAGE,
+    keyGenerator: (req) => `${getClientIp(req)}:${String(req.body?.email || '').trim().toLowerCase()}`,
+});
+
+const forgotPasswordIpLimiter = createRateLimiter({
+    windowMs: 15 * 60 * 1000,
+    max: 20,
+    message: FORGOT_PASSWORD_LIMIT_MESSAGE,
+});
 
 // Public Routes
 router.post('/signup', validate(signupSchema), asyncHandler(userController.signup));
 router.post('/login', asyncHandler(userController.login));
 router.post('/refresh', asyncHandler(userController.refreshToken));
-router.post('/forgot-password', validate(forgotPasswordSchema), asyncHandler(userController.forgotPassword));
+router.post(
+    '/forgot-password',
+    validate(forgotPasswordSchema),
+    forgotPasswordIpLimiter,
+    forgotPasswordEmailLimiter,
+    asyncHandler(userController.forgotPassword)
+);
 
 // Protected Routes
 router.get('/profile', authenticate, (req, res) => {

@@ -51,6 +51,24 @@ apiClient.interceptors.request.use(async (config) => {
     return config;
 }, (error) => Promise.reject(error));
 
+export const formatApiErrorData = (data) => {
+    if (!data || typeof data !== 'object') return;
+    if (data.status === 'error' && Array.isArray(data.details) && data.details.length > 0) {
+        const issues = data.details
+            .map((d) => (typeof d?.issue === 'string' ? d.issue.trim() : ''))
+            .filter(Boolean);
+        if (issues.length === 1) {
+            data.error = issues[0];
+        } else if (issues.length > 1) {
+            data.error = issues.join('. ');
+        } else if (!data.error && data.message) {
+            data.error = data.message;
+        }
+    } else if (!data.error && data.message) {
+        data.error = data.message;
+    }
+};
+
 // RESPONSE INTERCEPTOR (Handling Token Expired/401)
 apiClient.interceptors.response.use(
     (response) => response,
@@ -87,17 +105,9 @@ apiClient.interceptors.response.use(
                 isRefreshing = false;
             }
         }
-        
+
         // Format Zod validation errors for easier consumption by hooks
-        if (error.response?.data) {
-            const data = error.response.data;
-            if (data.status === 'error' && Array.isArray(data.details) && data.details.length > 0) {
-                const issues = data.details.map(d => `${d.field}: ${d.issue}`).join(', ');
-                data.error = `${data.message} - ${issues}`;
-            } else if (!data.error && data.message) {
-                data.error = data.message;
-            }
-        }
+        formatApiErrorData(error.response?.data);
 
         return Promise.reject(error);
     }
