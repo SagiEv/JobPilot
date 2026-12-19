@@ -95,6 +95,17 @@ describe('LoginPage non-blocking navigation', () => {
         dispatchSpy.mockRestore();
     });
 
+    it('renders JobPilot branding, privacy policy link, and inline Google SVG without external image hotlinking', () => {
+        const { container } = renderLogin();
+
+        expect(screen.getByText('JobPilot')).toBeInTheDocument();
+        expect(screen.getByText(/Job application & CV tracker/i)).toBeInTheDocument();
+        const privacyLink = screen.getByRole('link', { name: 'Privacy Policy' });
+        expect(privacyLink).toHaveAttribute('href', '/privacy.html');
+        expect(container.querySelector('img[src*="wikimedia"]')).toBeNull();
+        expect(container.querySelector('button svg')).toBeInTheDocument();
+    });
+
     it('renders GIS button when VITE_GOOGLE_CLIENT_ID is set and signs in via signInWithIdToken', async () => {
         vi.stubEnv('VITE_GOOGLE_CLIENT_ID', 'test-google-client-id.apps.googleusercontent.com');
         let capturedCallback = null;
