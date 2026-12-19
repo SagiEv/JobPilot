@@ -4,18 +4,20 @@ import SettingsPage from '../SettingsPage';
 import { useSettings } from '../../hooks/useSettings';
 import { useToast } from '../../components/ToastProvider';
 import { useConfirm } from '../../components/ConfirmProvider';
+import { authService } from '../../services/authService';
 
 
 vi.mock('../../hooks/useSettings', () => ({ useSettings: vi.fn() }));
 vi.mock('../../components/ToastProvider', () => ({ useToast: vi.fn() }));
 vi.mock('../../components/ConfirmProvider', () => ({ useConfirm: vi.fn() }));
 vi.mock('../../services/authService', () => ({
-    authService: { changePassword: vi.fn(), logout: vi.fn() }
+    authService: { changePassword: vi.fn(), logout: vi.fn(), getAuthProviders: vi.fn() }
 }));
 
 describe('SettingsPage', () => {
     beforeEach(() => {
         vi.clearAllMocks();
+        authService.getAuthProviders.mockResolvedValue(['email']);
         useToast.mockReturnValue({ addToast: vi.fn() });
         useConfirm.mockReturnValue(vi.fn());
         useSettings.mockReturnValue({
@@ -92,5 +94,26 @@ describe('SettingsPage', () => {
 
         fireEvent.click(screen.getByText('Mail SMTP Integration'));
         expect(screen.getByRole('status', { name: 'Loading mail sync status' })).toBeInTheDocument();
+    });
+
+    it('shows connected Google badge and Set Password label for Google-only accounts', async () => {
+        authService.getAuthProviders.mockResolvedValue(['google']);
+
+        render(<SettingsPage />);
+
+        expect(await screen.findByText('Sign-In Methods')).toBeInTheDocument();
+        expect(screen.getByText('Google')).toBeInTheDocument();
+        expect(screen.queryByText('Email & Password')).not.toBeInTheDocument();
+        expect(screen.getAllByText('Set Password').length).toBeGreaterThanOrEqual(2);
+    });
+
+    it('shows both Google and Email & Password badges for linked accounts', async () => {
+        authService.getAuthProviders.mockResolvedValue(['email', 'google']);
+
+        render(<SettingsPage />);
+
+        expect(await screen.findByText('Google')).toBeInTheDocument();
+        expect(screen.getByText('Email & Password')).toBeInTheDocument();
+        expect(screen.getByText('Change Password')).toBeInTheDocument();
     });
 });
