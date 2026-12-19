@@ -1,6 +1,6 @@
 'use strict';
 
-const { signupSchema, loginSchema } = require('../../schemas/userSchemas');
+const { signupSchema, loginSchema, forgotPasswordSchema } = require('../../schemas/userSchemas');
 
 describe('userSchemas', () => {
     describe('signupSchema', () => {
@@ -85,6 +85,17 @@ describe('userSchemas', () => {
 
             // Act & Assert
             expect(() => loginSchema.parse(input)).toThrow();
+        });
+    });
+
+    describe('forgotPasswordSchema', () => {
+        it('should accept and trim a valid email', () => {
+            const result = forgotPasswordSchema.parse({ email: ' user@example.com ' });
+            expect(result).toEqual({ email: 'user@example.com' });
+        });
+
+        it('should reject invalid email', () => {
+            expect(() => forgotPasswordSchema.parse({ email: 'not-valid' })).toThrow();
         });
     });
 });

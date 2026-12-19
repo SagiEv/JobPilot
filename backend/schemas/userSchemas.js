@@ -13,4 +13,9 @@ const loginSchema = z.object({
     password: z.string().min(1, "Password is required")
 });
 
-module.exports = { signupSchema, loginSchema };
+// Rule 3: Forgot password request
+const forgotPasswordSchema = z.object({
+    email: z.string().trim().email("Please enter a valid email address")
+});
+
+module.exports = { signupSchema, loginSchema, forgotPasswordSchema };

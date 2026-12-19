@@ -47,4 +47,24 @@ describe('useAuthSession', () => {
 
         expect(prefetchInitialData).toHaveBeenCalledWith(queryClient);
     });
+
+    it('enters password recovery mode instead of unlocking dashboard on recovery URL', async () => {
+        window.history.pushState({}, '', '/?recovery=1');
+        restoreSession.mockResolvedValue({ id: 'user-1' });
+
+        const queryClient = new QueryClient();
+        const wrapper = ({ children }) => (
+            <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+        );
+
+        const { result } = renderHook(() => useAuthSession(), { wrapper });
+
+        await waitFor(() => {
+            expect(result.current.isInitialising).toBe(false);
+            expect(result.current.isPasswordRecovery).toBe(true);
+            expect(result.current.isAuthenticated).toBe(false);
+        });
+
+        window.history.pushState({}, '', '/');
+    });
 });

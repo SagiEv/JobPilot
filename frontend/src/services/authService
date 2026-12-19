@@ -84,6 +84,11 @@ export const authService = {
         });
         if (error) throw error;
         return data;
+    },
+
+    async requestPasswordReset(email) {
+        const res = await apiClient.post('/auth/forgot-password', { email });
+        return res.data;
     }
 };
 

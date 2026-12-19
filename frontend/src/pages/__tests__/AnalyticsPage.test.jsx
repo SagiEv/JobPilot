@@ -92,7 +92,7 @@ describe('AnalyticsPage', () => {
         });
 
         render(<AnalyticsPage />);
-        
+
         // Check for section headers
         expect(screen.getByText('Conversion Funnel')).toBeInTheDocument();
         expect(screen.getByText('Monthly Volume')).toBeInTheDocument();
@@ -178,6 +178,12 @@ describe('AnalyticsPage', () => {
         // Cohort headers
         expect(screen.getByText(/With Referral \(2 applications\)/i)).toBeInTheDocument();
         expect(screen.getByText(/Direct \/ No Referral \(1 applications\)/i)).toBeInTheDocument();
+
+        // Both cohort share progress bars render with expected widths
+        const cohortBars = document.querySelectorAll('.an-referral-cohort .an-status-bar-fill');
+        expect(cohortBars).toHaveLength(2);
+        expect(cohortBars[0].style.width).toBe('66.7%');
+        expect(cohortBars[1].style.width).toBe('33.3%');
 
         // Application chips (Company • Role)
         expect(screen.getByText('Google • FE Lead')).toBeInTheDocument();
