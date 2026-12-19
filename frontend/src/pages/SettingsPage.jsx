@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useSettings } from '../hooks/useSettings';
 import { authService } from '../services/authService';
 import InlineSpinner from '../components/InlineSpinner';
@@ -193,9 +193,30 @@ const SettingsPage = () => {
     const [logsOpen, setLogsOpen]       = useState(false);
 
     // Account & Security state
+    const [authProviders, setAuthProviders] = useState([]);
     const [passwordForm, setPasswordForm] = useState({ newPassword: '', confirmPassword: '' });
     const [passwordLoading, setPasswordLoading] = useState(false);
     const [passwordExpanded, setPasswordExpanded] = useState(false);
+
+    useEffect(() => {
+        let isMounted = true;
+        const loadProviders = async () => {
+            try {
+                const providers = await authService.getAuthProviders?.();
+                if (isMounted && Array.isArray(providers)) {
+                    setAuthProviders(providers);
+                }
+            } catch {
+                // Non-critical metadata lookup
+            }
+        };
+        void loadProviders();
+        return () => { isMounted = false; };
+    }, []);
+
+    const hasEmailProvider = authProviders.includes('email');
+    const hasGoogleProvider = authProviders.includes('google');
+    const isGoogleOnlyAccount = hasGoogleProvider && !hasEmailProvider;
 
     const handleChangePassword = async (e) => {
         e.preventDefault();
@@ -211,7 +232,8 @@ const SettingsPage = () => {
         setPasswordLoading(true);
         try {
             await authService.changePassword(passwordForm.newPassword);
-            flash('success', 'Password updated successfully.');
+            setAuthProviders((prev) => (prev.includes('email') ? prev : [...prev, 'email']));
+            flash('success', isGoogleOnlyAccount ? 'Password set successfully.' : 'Password updated successfully.');
             setPasswordForm({ newPassword: '', confirmPassword: '' });
             setPasswordExpanded(false);
         } catch (err) {
@@ -336,14 +358,34 @@ const SettingsPage = () => {
                         {/* ── Account & Security ── */}
                         <div className="settings-section-label">Account & Security</div>
                         <div className="card settings-card" style={{ marginBottom: '2rem' }}>
+                            {authProviders.length > 0 && (
+                                <div className="settings-service-row" style={{ borderBottom: '1px solid var(--border)', paddingBottom: 16, marginBottom: 16 }}>
+                                    <div className="settings-service-info" style={{ flex: 1 }}>
+                                        <div className="settings-service-name">Sign-In Methods</div>
+                                        <div className="settings-service-desc">Authentication methods currently linked to your account.</div>
+                                    </div>
+                                    <div className="settings-service-status" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                                        {hasGoogleProvider && (
+                                            <span className="token-badge token-badge-active"><CheckIcon /> Google</span>
+                                        )}
+                                        {hasEmailProvider && (
+                                            <span className="token-badge token-badge-active"><CheckIcon /> Email & Password</span>
+                                        )}
+                                    </div>
+                                </div>
+                            )}
                             <div className="settings-service-row">
                                 <div className="settings-service-info" style={{ flex: 1 }}>
-                                    <div className="settings-service-name">Change Password</div>
-                                    <div className="settings-service-desc">Update your account password.</div>
+                                    <div className="settings-service-name">{isGoogleOnlyAccount ? 'Set Password' : 'Change Password'}</div>
+                                    <div className="settings-service-desc">
+                                        {isGoogleOnlyAccount
+                                            ? 'Add a password so you can also sign in with your email and password.'
+                                            : 'Update your account password.'}
+                                    </div>
                                 </div>
                                 <div className="settings-service-status">
                                     <button className="btn btn-sm" onClick={() => setPasswordExpanded(v => !v)} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                                        {passwordExpanded ? 'Cancel' : 'Change'} <ChevronIcon open={passwordExpanded} />
+                                        {passwordExpanded ? 'Cancel' : (isGoogleOnlyAccount ? 'Set Password' : 'Change')} <ChevronIcon open={passwordExpanded} />
                                     </button>
                                 </div>
                             </div>
@@ -385,7 +427,7 @@ const SettingsPage = () => {
                                             </div>
                                             <div className="smtp-field smtp-field-full" style={{ display: 'flex', gap: 8, marginTop: 8 }}>
                                                 <button type="submit" className="btn btn-primary" disabled={passwordLoading || !passwordForm.newPassword}>
-                                                    {passwordLoading ? 'Updating...' : 'Update Password'}
+                                                    {passwordLoading ? 'Updating...' : (isGoogleOnlyAccount ? 'Set Password' : 'Update Password')}
                                                 </button>
                                             </div>
                                         </form>
