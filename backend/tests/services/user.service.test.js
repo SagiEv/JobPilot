@@ -98,7 +98,7 @@ describe('user.service', () => {
             const res = await userService.requestPasswordReset('guser@gmail.com', redirectTo);
 
             expect(res.ok).toBe(true);
-            expect(res.message).toContain('Google');
+            expect(res.message).toBe(userService.PASSWORD_RESET_RESPONSE_MESSAGE);
             expect(userRepository.resetPasswordForEmail).not.toHaveBeenCalled();
         });
 
@@ -129,7 +129,7 @@ describe('user.service', () => {
             expect(userRepository.resetPasswordForEmail).not.toHaveBeenCalled();
         });
 
-        it('surfaces 429 rate-limit errors from Supabase', async () => {
+        it('returns neutral response without leaking account existence when Supabase returns 429', async () => {
             userRepository.getAuthProvidersByEmail.mockResolvedValue({
                 emailConfirmed: true,
                 providers: ['email'],
@@ -139,8 +139,12 @@ describe('user.service', () => {
                 error: { status: 429, code: 'over_email_send_rate_limit', message: 'Rate limited' },
             });
 
-            await expect(userService.requestPasswordReset('user@example.com', redirectTo))
-                .rejects.toThrow(/Too many password reset requests/i);
+            const res = await userService.requestPasswordReset('user@example.com', redirectTo);
+
+            expect(res).toEqual({
+                ok: true,
+                message: userService.PASSWORD_RESET_RESPONSE_MESSAGE,
+            });
         });
     });
 });

@@ -134,7 +134,25 @@ describe('LoginPage non-blocking navigation', () => {
         expect(
             await screen.findByText(/If a password-based account exists for this email/i)
         ).toBeInTheDocument();
+        expect(screen.getByRole('status')).toHaveStyle({ backgroundColor: '#eff6ff' });
         expect(authService.requestPasswordReset).toHaveBeenCalledWith('user@example.com');
+    });
+
+    it('validates invalid dotless email like abc@c on Forgot Password without calling backend and clears error on edit', async () => {
+        renderLogin();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Forgot password?' }));
+        const emailInput = screen.getByPlaceholderText('Email Address');
+        fireEvent.change(emailInput, { target: { value: 'abc@c' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Send Reset Link' }));
+
+        const alert = await screen.findByRole('alert');
+        expect(alert).toHaveTextContent('Please enter a valid email address.');
+        expect(alert.textContent).not.toContain('Invalid request data');
+        expect(authService.requestPasswordReset).not.toHaveBeenCalled();
+
+        fireEvent.change(emailInput, { target: { value: 'abc@c.com' } });
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     });
 
     it('renders Set new password form in recovery mode and invokes onRecoveryComplete on submit', async () => {
