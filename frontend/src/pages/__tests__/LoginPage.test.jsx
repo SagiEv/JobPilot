@@ -80,4 +80,15 @@ describe('LoginPage non-blocking navigation', () => {
         expect(prefetchInitialData).toHaveBeenCalledTimes(1);
         dispatchSpy.mockRestore();
     });
+
+    it('renders JobPilot branding, privacy policy link, and inline Google SVG without external image hotlinking', () => {
+        const { container } = renderLogin();
+
+        expect(screen.getByText('JobPilot')).toBeInTheDocument();
+        expect(screen.getByText(/Job application & CV tracker/i)).toBeInTheDocument();
+        const privacyLink = screen.getByRole('link', { name: 'Privacy Policy' });
+        expect(privacyLink).toHaveAttribute('href', '/privacy.html');
+        expect(container.querySelector('img[src*="wikimedia"]')).toBeNull();
+        expect(container.querySelector('button svg')).toBeInTheDocument();
+    });
 });
