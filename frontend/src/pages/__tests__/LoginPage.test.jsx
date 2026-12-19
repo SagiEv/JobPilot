@@ -182,6 +182,8 @@ describe('LoginPage non-blocking navigation', () => {
         const dispatchSpy = vi.spyOn(window, 'dispatchEvent');
         renderLogin();
 
+        expect(screen.getByTestId('google-signin-button-container')).toHaveStyle({ height: '44px' });
+
         await waitFor(() => {
             expect(mockGoogleId.initialize).toHaveBeenCalledWith(
                 expect.objectContaining({

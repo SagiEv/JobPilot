@@ -42,6 +42,7 @@ const LoginPage = ({ isPasswordRecovery = false, onRecoveryComplete }) => {
     const [confirmPassword, setConfirmPassword] = useState('');
     const [loading, setLoading] = useState(false);
     const [googleLoading, setGoogleLoading] = useState(false);
+    const [gisReady, setGisReady] = useState(false);
     const [gisFailed, setGisFailed] = useState(false);
     const [gisAttempt, setGisAttempt] = useState(0);
     const [error, setError] = useState(() => getInitialAuthUrlError());
@@ -134,6 +135,9 @@ const LoginPage = ({ isPasswordRecovery = false, onRecoveryComplete }) => {
                     shape: 'rectangular',
                     width: buttonWidth
                 });
+                if (isActive) {
+                    setGisReady(true);
+                }
             } catch {
                 if (isActive) {
                     setGisFailed(true);
@@ -350,18 +354,23 @@ const LoginPage = ({ isPasswordRecovery = false, onRecoveryComplete }) => {
                         </button>
                     ) : (
                         <div style={styles.googleContainer}>
-                            <div
-                                ref={googleButtonRef}
-                                data-testid="google-signin-button-container"
-                                style={{
-                                    width: '100%',
-                                    display: 'flex',
-                                    justifyContent: 'center',
-                                    minHeight: '40px',
-                                    opacity: googleLoading ? 0.6 : 1,
-                                    pointerEvents: googleLoading ? 'none' : 'auto'
-                                }}
-                            />
+                            <div style={styles.googleSlot}>
+                                {!gisReady && <div aria-hidden="true" style={styles.googlePlaceholder} />}
+                                <div
+                                    ref={googleButtonRef}
+                                    data-testid="google-signin-button-container"
+                                    style={{
+                                        width: '100%',
+                                        height: '44px',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        overflow: 'hidden',
+                                        opacity: googleLoading ? 0.6 : 1,
+                                        pointerEvents: googleLoading ? 'none' : 'auto'
+                                    }}
+                                />
+                            </div>
                             {googleLoading && <p style={styles.googleStatus}>Signing in with Google...</p>}
                         </div>
                     )}
@@ -464,8 +473,10 @@ const styles = {
         lineHeight: 1.4
     },
     button: { padding: '0.8rem', backgroundColor: '#007bff', color: 'white', border: 'none', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold' },
-    googleButton: { display: 'flex', alignItems: 'center', width: '100%', boxSizing: 'border-box', justifyContent: 'center', padding: '0.8rem', backgroundColor: 'white', border: '1px solid #ddd', borderRadius: '6px', cursor: 'pointer', marginTop: '10px' },
+    googleButton: { display: 'flex', alignItems: 'center', width: '100%', height: '44px', boxSizing: 'border-box', justifyContent: 'center', padding: '0 0.8rem', backgroundColor: 'white', border: '1px solid #ddd', borderRadius: '6px', cursor: 'pointer', marginTop: '10px' },
     googleContainer: { display: 'flex', flexDirection: 'column', alignItems: 'center', width: '100%', marginTop: '10px' },
+    googleSlot: { position: 'relative', width: '100%', height: '44px', display: 'flex', alignItems: 'center', justifyContent: 'center' },
+    googlePlaceholder: { position: 'absolute', width: '100%', maxWidth: '320px', height: '40px', borderRadius: '4px', border: '1px solid #e5e7eb', backgroundColor: '#f9fafb', pointerEvents: 'none' },
     googleStatus: { fontSize: '0.85rem', color: '#555', marginTop: '8px', marginBottom: 0 },
     error: { color: '#dc3545', fontSize: '0.88rem', marginBottom: '10px' },
     info: {
