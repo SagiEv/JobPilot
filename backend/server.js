@@ -1,7 +1,7 @@
 const express = require('express');
-const cors = require('cors');
 const compression = require('compression');
 require('dotenv').config();
+const { createCorsMiddleware } = require('./middleware/cors');
 const { errorHandler } = require('./middleware/error');
 
 const app = express();
@@ -12,7 +12,7 @@ app.disable('x-powered-by');
 app.set('trust proxy', 1);
 
 // Middleware
-app.use(cors());
+app.use(createCorsMiddleware());
 app.use(compression({
   filter: (req, res) => {
     const contentType = String(res.getHeader('Content-Type') || '');
