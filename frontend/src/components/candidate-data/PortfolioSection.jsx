@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useConfirm } from '../ConfirmProvider';
-import PageLoader from '../PageLoader';
+import InlineSpinner from '../InlineSpinner';
 
 const EMPTY_FORM = { name: '', tech: '', summary: '', link: '' };
 
@@ -39,8 +39,6 @@ const PortfolioSection = ({ projects = [], loading, addProject, updateProject, d
         }
     };
 
-    if (loading) return <PageLoader label="Loading portfolio…" />;
-
     return (
         <div id="sec-experience" className="projects-section">
             <div className="candidate-section-toolbar">
@@ -50,7 +48,12 @@ const PortfolioSection = ({ projects = [], loading, addProject, updateProject, d
                 </button>
             </div>
 
-            {projects.length === 0 ? (
+            {loading ? (
+                <div className="card section-inline-loader">
+                    <InlineSpinner size="md" label="Loading portfolio" />
+                    <span>Loading portfolio…</span>
+                </div>
+            ) : projects.length === 0 ? (
                 <div className="card" style={{ textAlign: 'center', padding: '36px 20px' }}>
                     <p className="empty-hint" style={{ fontSize: '14px', marginBottom: '12px' }}>
                         No projects added yet. Add projects so AI can highlight relevant work when analyzing role fit or tailoring your CV.

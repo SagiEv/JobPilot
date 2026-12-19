@@ -1,7 +1,7 @@
 import { useConfirm } from '../components/ConfirmProvider';
 import React, { useState, useMemo } from 'react';
 import { useContacts } from '../hooks/useContacts';
-import PageLoader from '../components/PageLoader';
+import InlineSpinner from '../components/InlineSpinner';
 import NetworkGraph from '../components/NetworkGraph';
 import '../styles/network-page.css';
 
@@ -306,15 +306,17 @@ const NetworkPage = () => {
         );
     };
 
-    if (loading) return <PageLoader label="Loading network…" />;
-
     return (
         <div className="section net-page">
             <div className="page-header net-header">
                 <div className="page-header__left desktop-only">
                     <h2 className="section-title">Network Edge</h2>
                     <p className="section-subtitle">
-                        {contacts.length} {contacts.length === 1 ? 'contact' : 'contacts'} · {uniqueCompaniesCount} {uniqueCompaniesCount === 1 ? 'company' : 'companies'}
+                        {loading ? (
+                            <InlineSpinner size="xs" tone="default" label="Loading network counts" />
+                        ) : (
+                            `${contacts.length} ${contacts.length === 1 ? 'contact' : 'contacts'} · ${uniqueCompaniesCount} ${uniqueCompaniesCount === 1 ? 'company' : 'companies'}`
+                        )}
                     </p>
                 </div>
 
@@ -419,11 +421,15 @@ const NetworkPage = () => {
 
                     <div className="net-toolbar-meta">
                         <span>
-                            {hasActiveFilters
-                                ? `Showing ${displayedContacts.length} of ${contacts.length}`
-                                : `${contacts.length} ${contacts.length === 1 ? 'contact' : 'contacts'} · ${uniqueCompaniesCount} ${uniqueCompaniesCount === 1 ? 'company' : 'companies'}`}
+                            {loading ? (
+                                <InlineSpinner size="xs" tone="default" label="Loading contact summary" />
+                            ) : hasActiveFilters ? (
+                                `Showing ${displayedContacts.length} of ${contacts.length}`
+                            ) : (
+                                `${contacts.length} ${contacts.length === 1 ? 'contact' : 'contacts'} · ${uniqueCompaniesCount} ${uniqueCompaniesCount === 1 ? 'company' : 'companies'}`
+                            )}
                         </span>
-                        {hasActiveFilters && (
+                        {!loading && hasActiveFilters && (
                             <button type="button" className="net-reset-btn" onClick={resetFilters}>
                                 Reset
                             </button>
@@ -432,7 +438,12 @@ const NetworkPage = () => {
                 </div>
             )}
 
-            {showMap ? (
+            {loading ? (
+                <div className="card section-inline-loader">
+                    <InlineSpinner size="md" label="Loading network" />
+                    <span>Loading network…</span>
+                </div>
+            ) : showMap ? (
                 <NetworkGraph contacts={contacts} onContactClick={setSelectedContact} />
             ) : displayedContacts.length === 0 ? (
                 <div className="net-empty">

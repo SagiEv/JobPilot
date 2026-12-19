@@ -180,7 +180,7 @@ describe('DashboardPage quick application search', () => {
         vi.useRealTimers();
     });
 
-    it('renders loading placeholders for daily stats while dailyStats is fetching', () => {
+    it('renders loading spinners for daily stats while dailyStats is fetching', () => {
         useDailyStats.mockReturnValue({ data: undefined, isLoading: true });
         useApplications.mockReturnValue({
             applications: [],
@@ -194,10 +194,17 @@ describe('DashboardPage quick application search', () => {
 
         const { container } = render(<DashboardPage />);
         const statsCard = container.querySelector('.dashboard-header').children[2];
-        expect(statsCard).toHaveTextContent('—Applied Today—Rejected Today');
+        expect(within(statsCard).getByRole('status', { name: 'Loading applied today' })).toBeInTheDocument();
+        expect(within(statsCard).getByRole('status', { name: 'Loading rejected today' })).toBeInTheDocument();
+        expect(statsCard).not.toHaveTextContent('—');
     });
 
-    it('shows full untruncated event details on calendar hover and interview action buttons on click', () => {
+    it('uses align-start top grid class so notifications do not stretch sibling cards', () => {
+        const { container } = render(<DashboardPage />);
+        expect(container.querySelector('.dashboard-top-grid')).toBeInTheDocument();
+    });
+
+    it('shows full untruncated event details and immediate interview actions on hover and click in a portaled popover', () => {
         vi.useFakeTimers();
         vi.setSystemTime(new Date(2026, 5, 10, 9, 0, 0));
 
@@ -225,7 +232,7 @@ describe('DashboardPage quick application search', () => {
         const dispatchSpy = vi.spyOn(window, 'dispatchEvent');
         render(<DashboardPage />);
 
-        // Hover day 18 on the calendar
+        // Hover day 18 on the calendar — actions appear immediately without a second click
         const dayCell = screen.getByText('18');
         fireEvent.mouseEnter(dayCell.parentElement);
 
@@ -239,9 +246,7 @@ describe('DashboardPage quick application search', () => {
         expect(titleEl).not.toHaveStyle({ textOverflow: 'ellipsis' });
         expect(detailsEl).not.toHaveStyle({ textOverflow: 'ellipsis' });
 
-        // Click interview item inside popover to reveal actions
-        fireEvent.click(titleEl);
-
+        // Action buttons are immediately present on hover (no 2 clicks)
         const seeAppBtn = within(popover).getByRole('button', { name: 'See Application Details' });
         const prepareBtn = within(popover).getByRole('button', { name: 'Prepare' });
         expect(seeAppBtn).toBeInTheDocument();
@@ -256,7 +261,7 @@ describe('DashboardPage quick application search', () => {
             })
         );
 
-        // Re-open by clicking calendar day (single interview auto-selects) and click Prepare
+        // Re-open by clicking calendar day and click Prepare in one step
         fireEvent.click(dayCell);
         const pinnedPopover = screen.getByRole('dialog');
         fireEvent.click(within(pinnedPopover).getByRole('button', { name: 'Prepare' }));

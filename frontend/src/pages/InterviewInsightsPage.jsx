@@ -7,7 +7,7 @@ import { useSettings } from '../hooks/useSettings';
 import { formatDate, getTextDirection, statusBadgeClass } from '../utils/helpers';
 import { INTERVIEW_STAGES } from '../utils/constants';
 import ApplicationSearchPicker from '../components/ApplicationSearchPicker';
-import PageLoader from '../components/PageLoader';
+import InlineSpinner from '../components/InlineSpinner';
 import ProviderBadge from '../components/ProviderBadge';
 
 const STAGE_SUGGESTIONS = Array.from(new Set([
@@ -609,8 +609,6 @@ const InterviewInsightsPage = ({
         </>
     );
 
-    if (loading) return <PageLoader label="Loading interview insights…" />;
-
     return (
         <div className="section" id="sec-interview-insights">
             <div className="page-header insights-header">
@@ -715,7 +713,12 @@ const InterviewInsightsPage = ({
 
             {/* Insight Entries List (Grouped by Application when linked) */}
             <div className="insights-list">
-                {groupedInsights.map((group) => {
+                {loading ? (
+                    <div className="card section-inline-loader">
+                        <InlineSpinner size="md" label="Loading interview insights" />
+                        <span>Loading interview insights…</span>
+                    </div>
+                ) : groupedInsights.map((group) => {
                     const linkedApp = group.applicationId != null ? appById.get(group.applicationId) : null;
                     const isMultiRound = group.rounds.length > 1;
                     const latestRound = group.rounds[group.rounds.length - 1];
@@ -877,7 +880,7 @@ const InterviewInsightsPage = ({
                         </div>
                     );
                 })}
-                {groupedInsights.length === 0 && (
+                {!loading && groupedInsights.length === 0 && (
                     <div style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '40px' }}>
                         {interviews.length === 0
                             ? 'No interview insights found. Add one to get started!'

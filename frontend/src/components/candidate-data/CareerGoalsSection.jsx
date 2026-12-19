@@ -1,10 +1,8 @@
 import React from 'react';
 import ExperienceEditor from '../ExperienceEditor';
-import PageLoader from '../PageLoader';
+import InlineSpinner from '../InlineSpinner';
 
 const CareerGoalsSection = ({ profile, loading, error, onProfileChange }) => {
-    if (loading) return <PageLoader label="Loading career & goals…" />;
-
     if (error) {
         return (
             <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '220px' }}>
@@ -19,27 +17,36 @@ const CareerGoalsSection = ({ profile, loading, error, onProfileChange }) => {
     return (
         <div className="card candidate-section-card">
             <div className="card-title">Career &amp; Goals</div>
-            <div className="field-group">
-                <div className="field-label">Target Roles</div>
-                <input
-                    className="field-input"
-                    value={profile.roles || ''}
-                    placeholder="e.g. Senior Backend Engineer, Staff Software Engineer"
-                    onChange={(e) => onProfileChange('roles', e.target.value)}
-                />
-            </div>
+            {loading ? (
+                <div className="section-inline-loader">
+                    <InlineSpinner size="md" label="Loading career and goals" />
+                    <span>Loading career &amp; goals…</span>
+                </div>
+            ) : (
+                <>
+                    <div className="field-group">
+                        <div className="field-label">Target Roles</div>
+                        <input
+                            className="field-input"
+                            value={profile.roles || ''}
+                            placeholder="e.g. Senior Backend Engineer, Staff Software Engineer"
+                            onChange={(e) => onProfileChange('roles', e.target.value)}
+                        />
+                    </div>
 
-            <ExperienceEditor
-                experiences={profile.experiences || []}
-                onChange={(newExps) => onProfileChange('experiences', newExps)}
-                status="current"
-            />
+                    <ExperienceEditor
+                        experiences={profile.experiences || []}
+                        onChange={(newExps) => onProfileChange('experiences', newExps)}
+                        status="current"
+                    />
 
-            <ExperienceEditor
-                experiences={profile.experiences || []}
-                onChange={(newExps) => onProfileChange('experiences', newExps)}
-                status="previous"
-            />
+                    <ExperienceEditor
+                        experiences={profile.experiences || []}
+                        onChange={(newExps) => onProfileChange('experiences', newExps)}
+                        status="previous"
+                    />
+                </>
+            )}
         </div>
     );
 };

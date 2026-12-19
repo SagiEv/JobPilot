@@ -7,6 +7,7 @@ import { useContacts } from '../hooks/useContacts';
 import { useSettings } from '../hooks/useSettings';
 import ScrapedJobsQueue from '../components/search/ScrapedJobsQueue';
 import NetworkSiteSuggestions from '../components/search/NetworkSiteSuggestions';
+import InlineSpinner from '../components/InlineSpinner';
 
 /* ── inline editable site row ─────────────────────────────────── */
 const SiteRow = ({ site, referralContacts = [], onToggle, onDelete, onSave }) => {
@@ -279,13 +280,28 @@ const SearchPage = () => {
                     <h2 className="section-title desktop-only" style={{ margin: 0 }}>Auto Job Search</h2>
                     <div className="sp-metrics-strip">
                         <span className="sp-metric-chip">
-                            <strong>{activeSitesCount}/{searchSettings.targetSites.length}</strong><span className="sp-label-ext"> active</span> sites
+                            {loading ? (
+                                <InlineSpinner size="xs" tone="inherit" label="Loading active sites" />
+                            ) : (
+                                <strong>{activeSitesCount}/{searchSettings.targetSites.length}</strong>
+                            )}
+                            <span className="sp-label-ext"> active</span> sites
                         </span>
                         <span className="sp-metric-chip">
-                            <strong>{searchSettings.keywords.length}</strong> keywords
+                            {loading ? (
+                                <InlineSpinner size="xs" tone="inherit" label="Loading keywords count" />
+                            ) : (
+                                <strong>{searchSettings.keywords.length}</strong>
+                            )}{' '}
+                            keywords
                         </span>
-                        <span className={`sp-metric-chip ${unseenJobsCount > 0 ? 'sp-metric-chip--accent' : ''}`}>
-                            <strong>{unseenJobsCount}</strong> unseen<span className="sp-label-ext"> matches</span>
+                        <span className={`sp-metric-chip ${!jobsLoading && unseenJobsCount > 0 ? 'sp-metric-chip--accent' : ''}`}>
+                            {jobsLoading ? (
+                                <InlineSpinner size="xs" tone="inherit" label="Loading unseen matches" />
+                            ) : (
+                                <strong>{unseenJobsCount}</strong>
+                            )}{' '}
+                            unseen<span className="sp-label-ext"> matches</span>
                         </span>
                     </div>
                 </div>
@@ -336,7 +352,13 @@ const SearchPage = () => {
                     onClick={() => setActiveView('queue')}
                 >
                     <span>Job Matches<span className="sp-label-ext"> Queue</span></span>
-                    <span className="sp-tab-badge">{scrapedJobs.length}</span>
+                    <span className="sp-tab-badge">
+                        {jobsLoading ? (
+                            <InlineSpinner size="xs" tone={activeView === 'queue' ? 'light' : 'inherit'} label="Loading job matches count" />
+                        ) : (
+                            scrapedJobs.length
+                        )}
+                    </span>
                 </button>
                 <button
                     type="button"
@@ -346,7 +368,13 @@ const SearchPage = () => {
                     onClick={() => setActiveView('config')}
                 >
                     <span>Sources & Keywords</span>
-                    <span className="sp-tab-badge">{activeSitesCount}</span>
+                    <span className="sp-tab-badge">
+                        {loading ? (
+                            <InlineSpinner size="xs" tone={activeView === 'config' ? 'light' : 'inherit'} label="Loading active sites count" />
+                        ) : (
+                            activeSitesCount
+                        )}
+                    </span>
                 </button>
             </div>
 
@@ -445,7 +473,11 @@ const SearchPage = () => {
                         <div className="label-row">
                             <div className="card-title" style={{ marginBottom: 0 }}>Target Sites</div>
                             <span className="count-badge">
-                                {activeSitesCount}/{searchSettings.targetSites.length} active
+                                {loading ? (
+                                    <InlineSpinner size="xs" tone="inherit" label="Loading target sites count" />
+                                ) : (
+                                    `${activeSitesCount}/${searchSettings.targetSites.length} active`
+                                )}
                             </span>
                         </div>
 
@@ -519,7 +551,11 @@ const SearchPage = () => {
                                     </button>
                                 </div>
                                 <span className="count-badge">
-                                    {feeds.filter(f => f.enabled).length}/{feeds.length} active
+                                    {feedsLoading ? (
+                                        <InlineSpinner size="xs" tone="inherit" label="Loading RSS feeds count" />
+                                    ) : (
+                                        `${feeds.filter(f => f.enabled).length}/${feeds.length} active`
+                                    )}
                                 </span>
                             </div>
 

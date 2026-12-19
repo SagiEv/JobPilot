@@ -126,8 +126,8 @@ describe('TailorPage', () => {
             refs: { fileInputRef: { current: null } },
         });
 
-        useProfile.mockReturnValue({ profile: {}, handleProfileChange: vi.fn() });
-        useTokenEstimate.mockReturnValue(5000);
+        useProfile.mockReturnValue({ profile: {}, loading: false, handleProfileChange: vi.fn() });
+        useTokenEstimate.mockReturnValue({ tokens: 5000, isCalculating: false });
     });
 
     it('renders compact tailor page, Deep/Fast modes, job metadata bar, and result summary strip', () => {
@@ -157,6 +157,15 @@ describe('TailorPage', () => {
         render(<TailorPage />);
         fireEvent.click(screen.getByRole('button', { name: /Edit Tailored CV/i }));
         expect(mockOpenStudio).toHaveBeenCalledWith('edit');
+    });
+
+    it('shows inline loading animation instead of 0 while calculating context tokens', () => {
+        useTokenEstimate.mockReturnValue({ tokens: 0, isCalculating: true });
+        render(<TailorPage />);
+
+        expect(screen.getByRole('status', { name: 'Calculating tokens' })).toBeInTheDocument();
+        expect(screen.getByText('Calculating tokens…')).toBeInTheDocument();
+        expect(screen.queryByText(/~0 ctx tokens/)).not.toBeInTheDocument();
     });
 
     it('handles run AI tailor click', () => {

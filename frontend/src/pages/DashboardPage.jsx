@@ -1,5 +1,6 @@
 import { useToast } from '../components/ToastProvider';
-import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { useApplications } from '../hooks/useApplications';
 import { useDailyStats } from '../hooks/useDailyStats';
 import { useEvents } from '../hooks/useEvents';
@@ -8,6 +9,7 @@ import { useRss } from '../hooks/useRss';
 import { useScrapedJobs } from '../hooks/useScrapedJobs';
 import apiClient from '../services/apiClient';
 import ProviderBadge from '../components/ProviderBadge';
+import InlineSpinner from '../components/InlineSpinner';
 import ConflictModal from '../components/ConflictModal';
 import ApplicationSearchPicker from '../components/ApplicationSearchPicker';
 import ApplicationDetailPage from './ApplicationDetailPage';
@@ -76,22 +78,55 @@ const DashboardPage = () => {
     const [currentDate, setCurrentDate] = useState(new Date());
     const [hoveredDay, setHoveredDay] = useState(null);
     const [pinnedDay, setPinnedDay] = useState(null);
-    const [selectedCalendarEventKey, setSelectedCalendarEventKey] = useState(null);
+    const [popoverLayout, setPopoverLayout] = useState({
+        top: 12,
+        left: 12,
+        maxHeight: 340,
+        placement: 'top',
+        arrowLeft: 24
+    });
     const calendarRef = useRef(null);
+    const popoverRef = useRef(null);
+    const dayCellRefs = useRef({});
+    const hoverCloseTimerRef = useRef(null);
     const [now, setNow] = useState(() => new Date());
+
+    const activePopoverDate = pinnedDay || hoveredDay;
+
+    const clearHoverCloseTimer = useCallback(() => {
+        if (hoverCloseTimerRef.current) {
+            clearTimeout(hoverCloseTimerRef.current);
+            hoverCloseTimerRef.current = null;
+        }
+    }, []);
+
+    const scheduleHoverClose = useCallback((dateStr) => {
+        clearHoverCloseTimer();
+        hoverCloseTimerRef.current = setTimeout(() => {
+            setHoveredDay((prev) => (prev === dateStr ? null : prev));
+        }, 150);
+    }, [clearHoverCloseTimer]);
+
+    const closeCalendarPopover = useCallback(() => {
+        clearHoverCloseTimer();
+        setPinnedDay(null);
+        setHoveredDay(null);
+    }, [clearHoverCloseTimer]);
+
+    useEffect(() => () => clearHoverCloseTimer(), [clearHoverCloseTimer]);
 
     useEffect(() => {
         if (!pinnedDay) return;
         const handleClickOutside = (e) => {
-            if (calendarRef.current && !calendarRef.current.contains(e.target)) {
-                setPinnedDay(null);
-                setSelectedCalendarEventKey(null);
+            const inCalendar = calendarRef.current && calendarRef.current.contains(e.target);
+            const inPopover = popoverRef.current && popoverRef.current.contains(e.target);
+            if (!inCalendar && !inPopover) {
+                closeCalendarPopover();
             }
         };
         const handleKeyDown = (e) => {
             if (e.key === 'Escape') {
-                setPinnedDay(null);
-                setSelectedCalendarEventKey(null);
+                closeCalendarPopover();
             }
         };
         document.addEventListener('mousedown', handleClickOutside);
@@ -100,7 +135,69 @@ const DashboardPage = () => {
             document.removeEventListener('mousedown', handleClickOutside);
             document.removeEventListener('keydown', handleKeyDown);
         };
-    }, [pinnedDay]);
+    }, [pinnedDay, closeCalendarPopover]);
+
+    const updatePopoverPosition = useCallback(() => {
+        if (!activePopoverDate) return;
+        const anchorEl = dayCellRefs.current[activePopoverDate];
+        const popoverEl = popoverRef.current;
+        if (!anchorEl || !popoverEl) return;
+
+        const VIEWPORT_MARGIN = 12;
+        const GAP = 10;
+        const DEFAULT_MAX_HEIGHT = 340;
+        const rect = anchorEl.getBoundingClientRect();
+        const vw = window.innerWidth || 1024;
+        const vh = window.innerHeight || 768;
+
+        const dialogEl = popoverEl.querySelector('[role="dialog"]') || popoverEl;
+        const popWidth = Math.min(340, Math.max(260, dialogEl.offsetWidth || 300));
+        const contentHeight = dialogEl.scrollHeight || dialogEl.offsetHeight || 200;
+        const desiredHeight = Math.min(DEFAULT_MAX_HEIGHT, contentHeight);
+
+        const spaceAbove = rect.top - VIEWPORT_MARGIN - GAP;
+        const spaceBelow = vh - rect.bottom - VIEWPORT_MARGIN - GAP;
+
+        let placement;
+        let maxHeight;
+        let top;
+
+        if (spaceAbove >= desiredHeight) {
+            placement = 'top';
+            maxHeight = Math.min(DEFAULT_MAX_HEIGHT, Math.max(120, spaceAbove));
+            const renderedHeight = Math.min(contentHeight, maxHeight);
+            top = Math.max(VIEWPORT_MARGIN, rect.top - GAP - renderedHeight);
+        } else if (spaceBelow >= desiredHeight || spaceBelow >= spaceAbove) {
+            placement = 'bottom';
+            maxHeight = Math.min(DEFAULT_MAX_HEIGHT, Math.max(120, spaceBelow));
+            top = Math.min(vh - VIEWPORT_MARGIN - Math.min(contentHeight, maxHeight), rect.bottom + GAP);
+            top = Math.max(VIEWPORT_MARGIN, top);
+        } else {
+            placement = 'top';
+            maxHeight = Math.max(120, spaceAbove);
+            const renderedHeight = Math.min(contentHeight, maxHeight);
+            top = Math.max(VIEWPORT_MARGIN, rect.top - GAP - renderedHeight);
+        }
+
+        const anchorCenterX = rect.left + rect.width / 2;
+        const rawLeft = anchorCenterX - popWidth / 2;
+        const left = Math.max(VIEWPORT_MARGIN, Math.min(rawLeft, vw - popWidth - VIEWPORT_MARGIN));
+        const arrowLeft = Math.max(16, Math.min(anchorCenterX - left, popWidth - 16));
+
+        setPopoverLayout({ top, left, maxHeight, placement, arrowLeft });
+    }, [activePopoverDate]);
+
+    useLayoutEffect(() => {
+        if (!activePopoverDate) return;
+        updatePopoverPosition();
+        const handleReposition = () => updatePopoverPosition();
+        window.addEventListener('resize', handleReposition);
+        window.addEventListener('scroll', handleReposition, true);
+        return () => {
+            window.removeEventListener('resize', handleReposition);
+            window.removeEventListener('scroll', handleReposition, true);
+        };
+    }, [activePopoverDate, updatePopoverPosition, events]);
 
     useEffect(() => {
         const timerId = setInterval(() => setNow(new Date()), 30000);
@@ -363,32 +460,47 @@ const DashboardPage = () => {
 
                 <div className="dashboard-daily-stats" style={{ display: 'flex', gap: '1.5rem', backgroundColor: '#fff', padding: '1rem', borderRadius: '12px', boxShadow: '0 4px 15px rgba(0,0,0,0.05)' }}>
                     <div className="dashboard-daily-stat" style={{ textAlign: 'center' }}>
-                        <div style={{ fontSize: '1.5rem', fontWeight: 'bold', color: dailyStatsLoading ? '#94a3b8' : '#0f6e56' }}>
-                            {dailyStatsLoading ? '—' : stats.appliedToday}
+                        <div className="dashboard-daily-stat-val" style={{ color: '#0f6e56' }}>
+                            {dailyStatsLoading ? (
+                                <InlineSpinner size="sm" tone="green" label="Loading applied today" />
+                            ) : (
+                                stats.appliedToday
+                            )}
                         </div>
                         <div style={{ fontSize: '0.85rem', color: '#666' }}>Applied Today</div>
                     </div>
                     <div style={{ width: '1px', backgroundColor: '#eee' }}></div>
                     <div className="dashboard-daily-stat" style={{ textAlign: 'center' }}>
-                        <div style={{ fontSize: '1.5rem', fontWeight: 'bold', color: dailyStatsLoading ? '#94a3b8' : '#e63946' }}>
-                            {dailyStatsLoading ? '—' : stats.rejectedToday}
+                        <div className="dashboard-daily-stat-val" style={{ color: '#e63946' }}>
+                            {dailyStatsLoading ? (
+                                <InlineSpinner size="sm" tone="danger" label="Loading rejected today" />
+                            ) : (
+                                stats.rejectedToday
+                            )}
                         </div>
                         <div style={{ fontSize: '0.85rem', color: '#666' }}>Rejected Today</div>
                     </div>
                 </div>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '1.5rem' }}>
+            <div className="dashboard-top-grid">
                 {/* Notifications & Recent Updates */}
                 <div className="card" style={{ padding: '1.5rem', borderRadius: '12px', boxShadow: '0 4px 20px rgba(0,0,0,0.05)' }}>
-                    <h2 style={{ fontSize: '1.25rem', marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
-                        Notifications & Updates
-                    </h2>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', maxHeight: '400px', overflowY: 'auto', paddingRight: '0.5rem' }} className="custom-scrollbar">
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', marginBottom: '1rem' }}>
+                        <h2 style={{ fontSize: '1.25rem', margin: 0, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
+                            Notifications & Updates
+                        </h2>
+                        {notifications.length > 0 && (
+                            <button type="button" className="btn btn-sm" style={{ color: '#0f6e56', whiteSpace: 'nowrap' }} onClick={() => markAllRead()}>
+                                Mark all as read
+                            </button>
+                        )}
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', maxHeight: '260px', overflowY: 'auto', paddingRight: '0.5rem' }} className="custom-scrollbar">
                         {notifications.length === 0 ? (
                             <div style={{ textAlign: 'center', padding: '2rem 0', color: '#888', fontSize: '0.9rem' }}>
-                                {notifLoading ? 'Loading…' : 'No notifications yet. Email sync updates will appear here.'}
+                                {notifLoading ? <InlineSpinner size="sm" tone="green" label="Loading notifications" /> : 'No notifications yet. Email sync updates will appear here.'}
                             </div>
                         ) : notifications.map(update => {
                             const isRevertible = update.application_id && (update.type === 'email_sync' || update.body?.includes('Status updated to'));
@@ -472,11 +584,6 @@ const DashboardPage = () => {
                                 </div>
                             );
                         })}
-                        {notifications.length > 0 && (
-                            <div style={{ textAlign: 'center', marginTop: '0.5rem' }}>
-                                <button className="btn btn-sm" style={{ color: '#0f6e56' }} onClick={() => markAllRead()}>Mark all as read</button>
-                            </div>
-                        )}
                     </div>
                 </div>
 
@@ -502,7 +609,6 @@ const DashboardPage = () => {
                             {Array.from({ length: firstDayOfMonth }).map((_, i) => <div key={`empty-${i}`} />)}
                             {Array.from({ length: daysInMonth }).map((_, i) => {
                                 const day = i + 1;
-                                const colIndex = (firstDayOfMonth + i) % 7;
                                 // Build dateStr in LOCAL timezone to avoid UTC-shift
                                 const cellDate = new Date(currentDate.getFullYear(), currentDate.getMonth(), day);
                                 const dateStr = localDateStr(cellDate);
@@ -515,40 +621,39 @@ const DashboardPage = () => {
                                 const hasEvent = dayEvents.length > 0;
                                 const isPinned = pinnedDay === dateStr;
                                 const isHovered = hoveredDay === dateStr;
-                                const showPopover = hasEvent && (isPinned || (!pinnedDay && isHovered));
-
-                                const popoverPosStyle = colIndex <= 1
-                                    ? { left: 0 }
-                                    : colIndex >= 5
-                                        ? { right: 0 }
-                                        : { left: '50%', transform: 'translateX(-50%)' };
-
-                                const arrowPosStyle = colIndex <= 1
-                                    ? { left: '16px' }
-                                    : colIndex >= 5
-                                        ? { right: '16px' }
-                                        : { left: '50%', transform: 'translateX(-50%)' };
 
                                 const handleDayClick = () => {
                                     if (!hasEvent) return;
+                                    clearHoverCloseTimer();
                                     if (isPinned) {
                                         setPinnedDay(null);
-                                        setSelectedCalendarEventKey(null);
+                                        setHoveredDay(null);
                                         return;
                                     }
                                     setPinnedDay(dateStr);
-                                    const dayInterviews = dayEvents
-                                        .map((ev, idx) => ({ ev, key: `${dateStr}-${ev.id ?? idx}` }))
-                                        .filter(({ ev }) => ev.type === 'interview');
-                                    setSelectedCalendarEventKey(dayInterviews.length === 1 ? dayInterviews[0].key : null);
+                                    setHoveredDay(null);
                                 };
 
                                 return (
                                     <div
                                         key={day}
+                                        ref={(el) => {
+                                            if (el) {
+                                                dayCellRefs.current[dateStr] = el;
+                                            } else {
+                                                delete dayCellRefs.current[dateStr];
+                                            }
+                                        }}
                                         style={{ position: 'relative', display: 'inline-block' }}
-                                        onMouseEnter={() => hasEvent && setHoveredDay(dateStr)}
-                                        onMouseLeave={() => setHoveredDay(null)}
+                                        onMouseEnter={() => {
+                                            if (!hasEvent) return;
+                                            clearHoverCloseTimer();
+                                            if (!pinnedDay) setHoveredDay(dateStr);
+                                        }}
+                                        onMouseLeave={() => {
+                                            if (!hasEvent || pinnedDay) return;
+                                            scheduleHoverClose(dateStr);
+                                        }}
                                     >
                                         <div
                                             onClick={handleDayClick}
@@ -573,206 +678,193 @@ const DashboardPage = () => {
                                         >
                                             {day}
                                         </div>
-                                        {showPopover && (
-                                            <div
-                                                className="calendar-event-popover-wrapper"
-                                                style={{
-                                                    position: 'absolute',
-                                                    bottom: '100%',
-                                                    paddingBottom: '8px',
-                                                    zIndex: 100,
-                                                    ...popoverPosStyle
-                                                }}
-                                            >
-                                                <div
-                                                    role="dialog"
-                                                    aria-label={`Events on ${formatDate(dateStr, settings?.timezone)}`}
-                                                    style={{
-                                                        position: 'relative',
-                                                        backgroundColor: '#1a1a2e',
-                                                        color: '#f0f0f0',
-                                                        borderRadius: '10px',
-                                                        padding: '0.75rem',
-                                                        minWidth: '260px',
-                                                        maxWidth: '340px',
-                                                        maxHeight: '320px',
-                                                        overflowY: 'auto',
-                                                        boxShadow: '0 8px 24px rgba(0,0,0,0.28)',
-                                                        fontSize: '0.8rem',
-                                                        textAlign: 'left',
-                                                        display: 'flex',
-                                                        flexDirection: 'column',
-                                                        gap: '0.6rem'
-                                                    }}
-                                                >
-                                                    {/* Arrow */}
-                                                    <div style={{
-                                                        position: 'absolute',
-                                                        bottom: '-6px',
-                                                        width: 0,
-                                                        height: 0,
-                                                        borderLeft: '6px solid transparent',
-                                                        borderRight: '6px solid transparent',
-                                                        borderTop: '6px solid #1a1a2e',
-                                                        ...arrowPosStyle
-                                                    }} />
-                                                    {isPinned && (
-                                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid rgba(255,255,255,0.12)', paddingBottom: '0.4rem' }}>
-                                                            <span style={{ fontSize: '0.74rem', color: '#94a3b8', fontWeight: 600 }}>
-                                                                {formatDate(dateStr, settings?.timezone)}
-                                                            </span>
-                                                            <button
-                                                                type="button"
-                                                                aria-label="Close event details"
-                                                                onClick={(e) => {
-                                                                    e.stopPropagation();
-                                                                    setPinnedDay(null);
-                                                                    setSelectedCalendarEventKey(null);
-                                                                }}
-                                                                style={{
-                                                                    background: 'transparent',
-                                                                    border: 'none',
-                                                                    color: '#cbd5e1',
-                                                                    cursor: 'pointer',
-                                                                    fontSize: '0.85rem',
-                                                                    lineHeight: 1,
-                                                                    padding: '2px 4px'
-                                                                }}
-                                                            >
-                                                                ✕
-                                                            </button>
-                                                        </div>
-                                                    )}
-                                                    {dayEvents.map((ev, idx) => {
-                                                        const eventKey = `${dateStr}-${ev.id ?? idx}`;
-                                                        const isInterview = ev.type === 'interview';
-                                                        const isSelected = isInterview && selectedCalendarEventKey === eventKey;
-                                                        const linkedAppId = ev.application_id ? Number(ev.application_id) : null;
-
-                                                        return (
-                                                            <div
-                                                                key={ev.id ?? idx}
-                                                                role={isInterview ? 'button' : undefined}
-                                                                tabIndex={isInterview ? 0 : undefined}
-                                                                onClick={(e) => {
-                                                                    if (!isInterview) return;
-                                                                    e.stopPropagation();
-                                                                    setPinnedDay(dateStr);
-                                                                    setSelectedCalendarEventKey(prev => prev === eventKey ? null : eventKey);
-                                                                }}
-                                                                onKeyDown={(e) => {
-                                                                    if (!isInterview) return;
-                                                                    if (e.key === 'Enter' || e.key === ' ') {
-                                                                        e.preventDefault();
-                                                                        setPinnedDay(dateStr);
-                                                                        setSelectedCalendarEventKey(prev => prev === eventKey ? null : eventKey);
-                                                                    }
-                                                                }}
-                                                                style={{
-                                                                    borderBottom: idx < dayEvents.length - 1 ? '1px solid rgba(255,255,255,0.1)' : 'none',
-                                                                    paddingBottom: idx < dayEvents.length - 1 ? '0.6rem' : 0,
-                                                                    padding: isInterview ? '0.45rem' : undefined,
-                                                                    margin: isInterview ? '-0.25rem' : undefined,
-                                                                    borderRadius: isInterview ? '8px' : undefined,
-                                                                    cursor: isInterview ? 'pointer' : 'default',
-                                                                    backgroundColor: isSelected ? 'rgba(255,255,255,0.08)' : 'transparent',
-                                                                    transition: 'background-color 0.15s ease'
-                                                                }}
-                                                            >
-                                                                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.4rem', marginBottom: '0.3rem' }}>
-                                                                    <span style={{
-                                                                        fontSize: '0.7rem',
-                                                                        padding: '1px 6px',
-                                                                        borderRadius: '999px',
-                                                                        backgroundColor: isInterview ? '#0f6e56' : '#3b4a6b',
-                                                                        color: '#fff',
-                                                                        textTransform: 'capitalize',
-                                                                        flexShrink: 0,
-                                                                        marginTop: '2px'
-                                                                    }}>{ev.type || 'event'}</span>
-                                                                    <span style={{ fontWeight: 600, fontSize: '0.84rem', lineHeight: 1.35, whiteSpace: 'normal', wordBreak: 'break-word', flex: 1 }}>
-                                                                        {ev.title || ev.company || 'Event'}
-                                                                    </span>
-                                                                </div>
-                                                                {ev.company && isInterview && (
-                                                                    <div style={{ color: '#cbd5e1', marginBottom: '0.2rem', wordBreak: 'break-word' }}>🏢 {ev.company}</div>
-                                                                )}
-                                                                <div style={{ color: '#68d391' }}>🕐 {new Date(ev.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
-                                                                {ev.details && (
-                                                                    <div style={{ color: '#cbd5e1', marginTop: '0.25rem', whiteSpace: 'pre-wrap', wordBreak: 'break-word', lineHeight: 1.4 }}>
-                                                                        📝 {ev.details}
-                                                                    </div>
-                                                                )}
-                                                                {ev.interviewers && ev.interviewers.length > 0 && (
-                                                                    <div style={{ color: '#a0aec0', marginTop: '0.25rem', wordBreak: 'break-word' }}>
-                                                                        👤 {Array.isArray(ev.interviewers) ? ev.interviewers.join(', ') : ev.interviewers}
-                                                                    </div>
-                                                                )}
-                                                                {isInterview && !isSelected && (
-                                                                    <div style={{ color: '#94a3b8', fontSize: '0.72rem', marginTop: '0.35rem' }}>
-                                                                        Click interview for actions
-                                                                    </div>
-                                                                )}
-                                                                {isSelected && (
-                                                                    <div
-                                                                        style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem', marginTop: '0.55rem' }}
-                                                                        onClick={(e) => e.stopPropagation()}
-                                                                    >
-                                                                        <button
-                                                                            type="button"
-                                                                            className="btn btn-sm"
-                                                                            disabled={!linkedAppId}
-                                                                            title={linkedAppId ? "Open application's details page" : 'No linked application'}
-                                                                            onClick={() => {
-                                                                                if (!linkedAppId) return;
-                                                                                setPinnedDay(null);
-                                                                                setSelectedCalendarEventKey(null);
-                                                                                window.dispatchEvent(new CustomEvent('jobpilot:navigate', {
-                                                                                    detail: { tab: 'applications', appId: linkedAppId }
-                                                                                }));
-                                                                            }}
-                                                                            style={{
-                                                                                backgroundColor: linkedAppId ? '#fff' : 'rgba(255,255,255,0.12)',
-                                                                                color: linkedAppId ? '#1a1a2e' : '#94a3b8',
-                                                                                border: 'none',
-                                                                                fontSize: '0.74rem',
-                                                                                padding: '4px 9px',
-                                                                                fontWeight: 600,
-                                                                                cursor: linkedAppId ? 'pointer' : 'not-allowed'
-                                                                            }}
-                                                                        >
-                                                                            See Application Details
-                                                                        </button>
-                                                                        <button
-                                                                            type="button"
-                                                                            className="btn btn-sm btn-primary"
-                                                                            onClick={() => {
-                                                                                setPinnedDay(null);
-                                                                                setSelectedCalendarEventKey(null);
-                                                                                window.dispatchEvent(new CustomEvent('jobpilot:navigate', {
-                                                                                    detail: 'interview'
-                                                                                }));
-                                                                            }}
-                                                                            style={{
-                                                                                fontSize: '0.74rem',
-                                                                                padding: '4px 9px'
-                                                                            }}
-                                                                        >
-                                                                            Prepare
-                                                                        </button>
-                                                                    </div>
-                                                                )}
-                                                            </div>
-                                                        );
-                                                    })}
-                                                </div>
-                                            </div>
-                                        )}
                                     </div>
                                 );
                             })}
                         </div>
                     </div>
+                    {(() => {
+                        if (!activePopoverDate) return null;
+                        const activeDayEvents = events.filter((e) => e.date && localDateStr(e.date) === activePopoverDate);
+                        if (activeDayEvents.length === 0) return null;
+                        const isPinnedPopover = pinnedDay === activePopoverDate;
+                        const popoverNode = (
+                            <div
+                                ref={popoverRef}
+                                className="calendar-event-popover-wrapper"
+                                onMouseEnter={clearHoverCloseTimer}
+                                onMouseLeave={() => {
+                                    if (!isPinnedPopover) {
+                                        scheduleHoverClose(activePopoverDate);
+                                    }
+                                }}
+                                style={{
+                                    position: 'fixed',
+                                    top: `${popoverLayout.top}px`,
+                                    left: `${popoverLayout.left}px`,
+                                    zIndex: 1100,
+                                }}
+                            >
+                                {/* Directional pointer arrow outside scroll container so overflow never clips it */}
+                                <div
+                                    aria-hidden="true"
+                                    style={{
+                                        position: 'absolute',
+                                        left: `${popoverLayout.arrowLeft}px`,
+                                        transform: 'translateX(-50%)',
+                                        width: 0,
+                                        height: 0,
+                                        borderLeft: '6px solid transparent',
+                                        borderRight: '6px solid transparent',
+                                        pointerEvents: 'none',
+                                        ...(popoverLayout.placement === 'bottom'
+                                            ? { top: '-6px', borderBottom: '6px solid #1a1a2e' }
+                                            : { bottom: '-6px', borderTop: '6px solid #1a1a2e' })
+                                    }}
+                                />
+                                <div
+                                    role="dialog"
+                                    aria-label={`Events on ${formatDate(activePopoverDate, settings?.timezone)}`}
+                                    style={{
+                                        position: 'relative',
+                                        backgroundColor: '#1a1a2e',
+                                        color: '#f0f0f0',
+                                        borderRadius: '10px',
+                                        padding: '0.75rem',
+                                        minWidth: '260px',
+                                        maxWidth: '340px',
+                                        maxHeight: `${popoverLayout.maxHeight}px`,
+                                        overflowY: 'auto',
+                                        boxShadow: '0 10px 28px rgba(0,0,0,0.32)',
+                                        fontSize: '0.8rem',
+                                        textAlign: 'left',
+                                        display: 'flex',
+                                        flexDirection: 'column',
+                                        gap: '0.6rem'
+                                    }}
+                                >
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid rgba(255,255,255,0.12)', paddingBottom: '0.4rem' }}>
+                                        <span style={{ fontSize: '0.74rem', color: '#94a3b8', fontWeight: 600 }}>
+                                            {formatDate(activePopoverDate, settings?.timezone)}
+                                        </span>
+                                        {isPinnedPopover && (
+                                            <button
+                                                type="button"
+                                                aria-label="Close event details"
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    closeCalendarPopover();
+                                                }}
+                                                style={{
+                                                    background: 'transparent',
+                                                    border: 'none',
+                                                    color: '#cbd5e1',
+                                                    cursor: 'pointer',
+                                                    fontSize: '0.85rem',
+                                                    lineHeight: 1,
+                                                    padding: '2px 4px'
+                                                }}
+                                            >
+                                                ✕
+                                            </button>
+                                        )}
+                                    </div>
+                                    {activeDayEvents.map((ev, idx) => {
+                                        const isInterview = ev.type === 'interview';
+                                        const linkedAppId = ev.application_id ? Number(ev.application_id) : null;
+
+                                        return (
+                                            <div
+                                                key={ev.id ?? idx}
+                                                style={{
+                                                    borderBottom: idx < activeDayEvents.length - 1 ? '1px solid rgba(255,255,255,0.1)' : 'none',
+                                                    paddingBottom: idx < activeDayEvents.length - 1 ? '0.6rem' : 0,
+                                                }}
+                                            >
+                                                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.4rem', marginBottom: '0.3rem' }}>
+                                                    <span style={{
+                                                        fontSize: '0.7rem',
+                                                        padding: '1px 6px',
+                                                        borderRadius: '999px',
+                                                        backgroundColor: isInterview ? '#0f6e56' : '#3b4a6b',
+                                                        color: '#fff',
+                                                        textTransform: 'capitalize',
+                                                        flexShrink: 0,
+                                                        marginTop: '2px'
+                                                    }}>{ev.type || 'event'}</span>
+                                                    <span style={{ fontWeight: 600, fontSize: '0.84rem', lineHeight: 1.35, whiteSpace: 'normal', wordBreak: 'break-word', flex: 1 }}>
+                                                        {ev.title || ev.company || 'Event'}
+                                                    </span>
+                                                </div>
+                                                {ev.company && isInterview && (
+                                                    <div style={{ color: '#cbd5e1', marginBottom: '0.2rem', wordBreak: 'break-word' }}>🏢 {ev.company}</div>
+                                                )}
+                                                <div style={{ color: '#68d391' }}>🕐 {new Date(ev.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
+                                                {ev.details && (
+                                                    <div style={{ color: '#cbd5e1', marginTop: '0.25rem', whiteSpace: 'pre-wrap', wordBreak: 'break-word', lineHeight: 1.4 }}>
+                                                        📝 {ev.details}
+                                                    </div>
+                                                )}
+                                                {ev.interviewers && ev.interviewers.length > 0 && (
+                                                    <div style={{ color: '#a0aec0', marginTop: '0.25rem', wordBreak: 'break-word' }}>
+                                                        👤 {Array.isArray(ev.interviewers) ? ev.interviewers.join(', ') : ev.interviewers}
+                                                    </div>
+                                                )}
+                                                {isInterview && (
+                                                    <div
+                                                        style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem', marginTop: '0.55rem' }}
+                                                        onClick={(e) => e.stopPropagation()}
+                                                    >
+                                                        <button
+                                                            type="button"
+                                                            className="btn btn-sm"
+                                                            disabled={!linkedAppId}
+                                                            title={linkedAppId ? "Open application's details page" : 'No linked application'}
+                                                            onClick={() => {
+                                                                if (!linkedAppId) return;
+                                                                closeCalendarPopover();
+                                                                window.dispatchEvent(new CustomEvent('jobpilot:navigate', {
+                                                                    detail: { tab: 'applications', appId: linkedAppId }
+                                                                }));
+                                                            }}
+                                                            style={{
+                                                                backgroundColor: linkedAppId ? '#fff' : 'rgba(255,255,255,0.12)',
+                                                                color: linkedAppId ? '#1a1a2e' : '#94a3b8',
+                                                                border: 'none',
+                                                                fontSize: '0.74rem',
+                                                                padding: '4px 9px',
+                                                                fontWeight: 600,
+                                                                cursor: linkedAppId ? 'pointer' : 'not-allowed'
+                                                            }}
+                                                        >
+                                                            See Application Details
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            className="btn btn-sm btn-primary"
+                                                            onClick={() => {
+                                                                closeCalendarPopover();
+                                                                window.dispatchEvent(new CustomEvent('jobpilot:navigate', {
+                                                                    detail: 'interview'
+                                                                }));
+                                                            }}
+                                                            style={{
+                                                                fontSize: '0.74rem',
+                                                                padding: '4px 9px'
+                                                            }}
+                                                        >
+                                                            Prepare
+                                                        </button>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        );
+                        return createPortal(popoverNode, document.body);
+                    })()}
                 </div>
 
                 {/* Upcoming Interviews */}
@@ -786,8 +878,9 @@ const DashboardPage = () => {
                     </div>
 
                     {eventsLoading ? (
-                        <div style={{ textAlign: 'center', padding: '1rem 0', color: '#888' }}>
-                            <p>Loading interviews…</p>
+                        <div className="section-inline-loader section-inline-loader--compact">
+                            <InlineSpinner size="sm" tone="green" label="Loading interviews" />
+                            <span>Loading interviews…</span>
                         </div>
                     ) : upcomingInterviews.slice(0,3).length > 0 ? (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
@@ -914,7 +1007,10 @@ const DashboardPage = () => {
 
                     <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '1rem', maxHeight: '400px', overflowY: 'auto', paddingRight: '0.5rem' }} className="custom-scrollbar">
                         {rssLoading || scrapedJobsLoading ? (
-                            <div style={{ textAlign: 'center', padding: '2rem 0', color: '#888' }}>Loading suggestions...</div>
+                            <div className="section-inline-loader">
+                                <InlineSpinner size="sm" tone="green" label="Loading suggestions" />
+                                <span>Loading suggestions…</span>
+                            </div>
                         ) : mergedJobs.length === 0 ? (
                             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', backgroundColor: '#f9f9f9', borderRadius: '8px', padding: '2rem 1rem', height: '100%', textAlign: 'center' }}>
                                 <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#ccc" strokeWidth="2" style={{ marginBottom: '1rem' }}><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>

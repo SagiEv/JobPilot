@@ -19,9 +19,12 @@ describe('ApplicationsPage Integration Test', () => {
         setAccessToken('fake-token');
     });
 
-    it('renders loader initially, then displays applications from API', async () => {
+    it('renders page structure with inline loaders initially, then displays applications from API', async () => {
         renderWithProviders(<ApplicationsPage />);
         expect(screen.getByText('Loading applications…')).toBeInTheDocument();
+        expect(screen.getByRole('status', { name: 'Loading active applications count' })).toBeInTheDocument();
+        expect(screen.getByRole('status', { name: 'Loading applications' })).toBeInTheDocument();
+        expect(screen.getByText('Company')).toBeInTheDocument();
         
         await waitFor(() => {
             expect(screen.getByText('Google')).toBeInTheDocument();
