@@ -4,9 +4,10 @@ import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react'
 import { useInterviews } from '../hooks/useInterviews';
 import { useApplications } from '../hooks/useApplications';
 import { useSettings } from '../hooks/useSettings';
-import { formatDate, getTextDirection, statusBadgeClass } from '../utils/helpers';
+import { formatDate, formatDateTimeInTimezone, getTodayInTimezone, toDateStringInTimezone, getTextDirection, statusBadgeClass } from '../utils/helpers';
 import { INTERVIEW_STAGES } from '../utils/constants';
 import ApplicationSearchPicker from '../components/ApplicationSearchPicker';
+import LocalizedDateInput from '../components/LocalizedDateInput';
 import InlineSpinner from '../components/InlineSpinner';
 import ProviderBadge from '../components/ProviderBadge';
 
@@ -30,14 +31,6 @@ const EMPTY_FORM = {
     keep: '',
     improve: '',
     application_id: null
-};
-
-const getTodayDateStr = () => {
-    const now = new Date();
-    const y = now.getFullYear();
-    const m = String(now.getMonth() + 1).padStart(2, '0');
-    const d = String(now.getDate()).padStart(2, '0');
-    return `${y}-${m}-${d}`;
 };
 
 const formatDecisionLabel = (decision) => {
@@ -260,7 +253,7 @@ const InterviewInsightsPage = ({
         setFormData({
             company: initialNewInsightDraft.company || draftLinkedApp?.COMPANY || '',
             stage: initialNewInsightDraft.stage || '',
-            date: initialNewInsightDraft.date || getTodayDateStr(),
+            date: initialNewInsightDraft.date || getTodayInTimezone(settings?.timezone),
             decision: null,
             keep: '',
             improve: '',
@@ -431,7 +424,7 @@ const InterviewInsightsPage = ({
         setFormData({
             company: int.company || '',
             stage: int.stage || '',
-            date: int.date ? new Date(int.date).toISOString().split('T')[0] : '',
+            date: int.date ? toDateStringInTimezone(int.date, settings?.timezone) : '',
             decision: int.decision === 'passed' || int.decision === 'failed' ? int.decision : null,
             keep: Array.isArray(int.keep) ? int.keep.join('\n') : '',
             improve: Array.isArray(int.improve) ? int.improve.join('\n') : '',
@@ -449,7 +442,7 @@ const InterviewInsightsPage = ({
         setFormData({
             ...EMPTY_FORM,
             company: linkedApp?.COMPANY || group.company || '',
-            date: getTodayDateStr(),
+            date: getTodayInTimezone(settings?.timezone),
             application_id: group.applicationId
         });
         setEditingId(null);
@@ -634,7 +627,10 @@ const InterviewInsightsPage = ({
                         type="button"
                         className="btn btn-primary insights-action-btn insights-action-btn--primary"
                         onClick={() => {
-                            setFormData(EMPTY_FORM);
+                            setFormData({
+                                ...EMPTY_FORM,
+                                date: getTodayInTimezone(settings?.timezone),
+                            });
                             setEditingId(null);
                             setShowModal(true);
                         }}
@@ -945,7 +941,7 @@ const InterviewInsightsPage = ({
                                         {allFlashcards[flashcardIndex].company}
                                         {allFlashcards[flashcardIndex].stage ? ` • ${allFlashcards[flashcardIndex].stage}` : ''}
                                         {' • '}
-                                        {allFlashcards[flashcardIndex].date ? new Date(allFlashcards[flashcardIndex].date).toLocaleDateString() : 'No date'}
+                                        {allFlashcards[flashcardIndex].date ? formatDate(allFlashcards[flashcardIndex].date, settings?.timezone) : 'No date'}
                                     </span>
                                     {allFlashcards[flashcardIndex].decision && (
                                         <DecisionBadge decision={allFlashcards[flashcardIndex].decision} />
@@ -1014,12 +1010,12 @@ const InterviewInsightsPage = ({
                                 </div>
                                 <div className="modal-section">
                                     <label htmlFor="insight-date">Date</label>
-                                    <input
+                                    <LocalizedDateInput
                                         id="insight-date"
-                                        className="field-input"
-                                        type="date"
                                         value={formData.date}
-                                        onChange={e => setFormData({ ...formData, date: e.target.value })}
+                                        onChange={val => setFormData({ ...formData, date: val })}
+                                        timezone={settings?.timezone}
+                                        ariaLabel="Interview Insight Date"
                                         required
                                     />
                                 </div>
@@ -1142,7 +1138,7 @@ const InterviewInsightsPage = ({
                                                     >
                                                         <span className="ai-modal__report-title">Report #{aiReports.length - idx}</span>
                                                         <span className="ai-modal__report-date">
-                                                            {new Date(report.created_at).toLocaleString()}
+                                                            {formatDateTimeInTimezone(report.created_at, settings?.timezone)}
                                                         </span>
                                                     </button>
                                                 );

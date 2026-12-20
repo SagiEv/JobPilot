@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import apiClient, { getAccessToken } from '../services/apiClient';
 import { useToast } from '../components/ToastProvider';
+import { normalizeMultilineText } from '../utils/textNormalizer';
 
 export function useApplicationHistory(applicationId) {
     const queryClient = useQueryClient();
@@ -18,8 +19,8 @@ export function useApplicationHistory(applicationId) {
     const addNoteMutation = useMutation({
         mutationFn: async ({ notes, withWho }) => {
             await apiClient.post(`/api/applications/${applicationId}/history/note`, {
-                notes,
-                with_who: withWho
+                notes: normalizeMultilineText(notes),
+                with_who: withWho?.trim() || ''
             });
         },
         onSuccess: () => {

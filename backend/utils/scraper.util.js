@@ -1,5 +1,6 @@
 const axios = require('axios');
 const AppError = require('./AppError');
+const { normalizeMultilineText } = require('./textNormalizer');
 
 const BROWSER_USER_AGENT =
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36';
@@ -313,7 +314,7 @@ const scrapeJobPage = async (rawUrl) => {
                 company: htmlJsonLd.company || parseRoleAndCompanyFromTitle(htmlTitle).company,
                 location: htmlJsonLd.location || '',
                 jobLink: cleanUrl,
-                description: htmlJsonLd.description.slice(0, MAX_DESC_LEN),
+                description: normalizeMultilineText(htmlJsonLd.description).slice(0, MAX_DESC_LEN),
             },
             warning: null,
         };
@@ -328,7 +329,7 @@ const scrapeJobPage = async (rawUrl) => {
                 company: parsedTitle.company,
                 location: '',
                 jobLink: cleanUrl,
-                description: jinaContent.slice(0, MAX_DESC_LEN),
+                description: normalizeMultilineText(jinaContent).slice(0, MAX_DESC_LEN),
             },
             warning: null,
         };
@@ -343,7 +344,7 @@ const scrapeJobPage = async (rawUrl) => {
                 company: htmlJsonLd?.company || parsedTitle.company,
                 location: htmlJsonLd?.location || '',
                 jobLink: cleanUrl,
-                description: htmlText.slice(0, MAX_DESC_LEN),
+                description: normalizeMultilineText(htmlText).slice(0, MAX_DESC_LEN),
             },
             warning: null,
         };

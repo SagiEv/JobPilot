@@ -2,8 +2,16 @@ const applicationRepository = require('../repositories/applications.repository')
 const AppError = require('../utils/AppError');
 const applicationHistoryRepo = require('../repositories/applicationHistory.repository');
 const applicationHistoryService = require('./applicationHistory.service');
+const settingsService = require('./settings.service');
 const analyticsCache = require('../utils/analyticsCache');
 const logger = require('../utils/logger');
+const { normalizeMultilineText } = require('../utils/textNormalizer');
+const {
+    formatDayInTimezone,
+    getTodayInTimezone,
+    parseDateToDay,
+    resolveTimestampInTimezone,
+} = require('../utils/timezone.util');
 
 const METRICS_APPLICATION_COLUMNS = 'id, company, role_id, date, status, stage, last_status_date';
 let loggedMissingAnalyticsRpc = false;
@@ -145,59 +153,49 @@ const getAllApplications = async (userId, supabaseClient) => {
 
 const inFlightCreations = new Map();
 
-const HAS_TIME_COMPONENT_REGEX = /(?:T|\s)\d{1,2}:\d{2}/;
-
-const normalizeDateToDay = (dateVal) => {
+const normalizeDateToDay = (dateVal, userTimezone = 'UTC') => {
     if (!dateVal) return '';
-    const str = String(dateVal).trim();
-    if (/^\d{4}-\d{2}-\d{2}/.test(str)) {
-        return str.slice(0, 10);
-    }
-    const parsed = new Date(str);
-    return !isNaN(parsed.getTime()) ? parsed.toISOString().split('T')[0] : str;
+    return formatDayInTimezone(dateVal, userTimezone) || String(dateVal).trim().slice(0, 10);
 };
 
 /**
- * Resolve an incoming date/datetime value into a canonical UTC ISO timestamp:
- * - Missing date -> current server timestamp
- * - Explicit time component -> preserve exact timestamp as ISO string
- * - Date-only matching today (UTC) -> current server timestamp
- * - Retro-filled non-today date -> default midnight UTC (YYYY-MM-DDT00:00:00.000Z)
+ * Resolve the user's configured timezone from settings, falling back safely to UTC
+ * if settings cannot be fetched (e.g. partial test mocks).
  */
-const resolveTimestamp = (dateVal, now = new Date()) => {
-    if (!dateVal) return now.toISOString();
-    const str = String(dateVal).trim();
-    if (!str) return now.toISOString();
-
-    if (HAS_TIME_COMPONENT_REGEX.test(str)) {
-        const normalized = /^\d{4}-\d{2}-\d{2}\s+\d{1,2}:\d{2}/.test(str)
-            ? str.replace(/\s+/, 'T')
-            : str;
-        const parsed = new Date(normalized);
-        if (!Number.isNaN(parsed.getTime())) {
-            return parsed.toISOString();
-        }
+const resolveUserTimezone = async (userId, supabaseClient) => {
+    if (!userId || !supabaseClient) return 'UTC';
+    try {
+        const settings = await settingsService.getSettings(userId, supabaseClient);
+        return settings?.timezone || 'Asia/Jerusalem';
+    } catch {
+        return 'UTC';
     }
-
-    const dayStr = normalizeDateToDay(str);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(dayStr)) {
-        return now.toISOString();
-    }
-
-    const todayStr = now.toISOString().slice(0, 10);
-    if (dayStr === todayStr) {
-        return now.toISOString();
-    }
-
-    return `${dayStr}T00:00:00.000Z`;
 };
 
-const buildCreationKey = (userId, data = {}) => {
+/**
+ * Resolve an incoming date/datetime value into a canonical UTC ISO timestamp
+ * using the user's configured timezone for "today" and start-of-day calculation.
+ */
+const resolveTimestamp = (dateVal, now = new Date(), userTimezone = 'UTC') => {
+    return resolveTimestampInTimezone(dateVal, now, userTimezone);
+};
+
+const buildCreationKey = (userId, data = {}, userTimezone = 'UTC') => {
     const company = (data.company || '').trim().toLowerCase();
     const roleId = (data.role_id || '').trim().toLowerCase();
     if (!company || !roleId) return null;
-    const day = normalizeDateToDay(data.date) || new Date().toISOString().split('T')[0];
+    const day = normalizeDateToDay(data.date, userTimezone) || getTodayInTimezone(userTimezone);
     return `${userId}:${company}:${roleId}:${day}`;
+};
+
+const normalizeApplicationTextFields = (payload = {}) => {
+    if (typeof payload.info === 'string') {
+        payload.info = normalizeMultilineText(payload.info);
+    }
+    if (typeof payload.rejection_reason === 'string') {
+        payload.rejection_reason = normalizeMultilineText(payload.rejection_reason);
+    }
+    return payload;
 };
 
 const markDeduplicated = (app) => {
@@ -212,15 +210,16 @@ const markDeduplicated = (app) => {
 };
 
 const createApplication = async (userId, data = {}, supabaseClient) => {
-    const payload = { ...data };
+    const userTimezone = await resolveUserTimezone(userId, supabaseClient);
+    const payload = normalizeApplicationTextFields({ ...data });
     if (payload.date) {
-        payload.date = resolveTimestamp(payload.date);
+        payload.date = resolveTimestamp(payload.date, new Date(), userTimezone);
         if (payload.last_status_date === undefined) {
             payload.last_status_date = payload.date;
         }
     }
 
-    const key = buildCreationKey(userId, payload);
+    const key = buildCreationKey(userId, payload, userTimezone);
     if (key && inFlightCreations.has(key)) {
         const coalescedApp = await inFlightCreations.get(key);
         return markDeduplicated(coalescedApp);
@@ -273,7 +272,10 @@ const updateApplication = async (userId, id, data, supabaseClient) => {
     if (!oldApp) throw new AppError("Application not found", 400);
     
     // Extract event_date and conflict_resolution so they're not saved directly in applications table
-    const { event_date, conflict_resolution, notes, with_who, ...updateData } = data;
+    const { event_date, conflict_resolution, notes: rawNotes, with_who, ...rawUpdateData } = data;
+    const updateData = normalizeApplicationTextFields({ ...rawUpdateData });
+    const notes = typeof rawNotes === 'string' ? normalizeMultilineText(rawNotes) : rawNotes;
+    const userTimezone = await resolveUserTimezone(userId, supabaseClient);
 
     // We check if the update intends to change the status or stage
     const inputStatus = updateData.status !== undefined ? updateData.status : oldApp.status;
@@ -292,11 +294,13 @@ const updateApplication = async (userId, id, data, supabaseClient) => {
         if (isStatusChange && isStageChange) eventType = 'Status & Stage Change';
         else if (isStageChange) eventType = 'Stage Change';
 
-        const resolvedEventDate = event_date ? resolveTimestamp(event_date) : null;
-        const targetDate = resolvedEventDate ? resolvedEventDate.slice(0, 10) : new Date().toISOString().split('T')[0];
+        const resolvedEventDate = event_date ? resolveTimestamp(event_date, new Date(), userTimezone) : null;
+        const targetDate = resolvedEventDate
+            ? formatDayInTimezone(resolvedEventDate, userTimezone)
+            : getTodayInTimezone(userTimezone);
         const existingEvent = history.find(h => {
             if (!h.event_date) return false;
-            const hDate = new Date(h.event_date).toISOString().split('T')[0];
+            const hDate = formatDayInTimezone(h.event_date, userTimezone);
             return hDate === targetDate && (h.event_type === 'Status Change' || h.event_type === 'Stage Change' || h.event_type === 'Status & Stage Change');
         });
 
@@ -402,10 +406,21 @@ const deleteApplication = async (userId, id, supabaseClient) => {
 };
 
 const bulkCreateApplications = async (userId, applications, supabaseClient) => {
-    const preparedApps = (applications || []).map((app) => ({
-        ...app,
-        last_status_date: app.last_status_date || app.date || null,
-    }));
+    const userTimezone = await resolveUserTimezone(userId, supabaseClient);
+    const now = new Date();
+    const preparedApps = (applications || []).map((app) => {
+        const normalized = normalizeApplicationTextFields({ ...app });
+        if (normalized.date) {
+            const parsedDay = parseDateToDay(normalized.date, userTimezone);
+            normalized.date = parsedDay
+                ? resolveTimestamp(parsedDay, now, userTimezone)
+                : resolveTimestamp(normalized.date, now, userTimezone);
+        }
+        return {
+            ...normalized,
+            last_status_date: normalized.last_status_date || normalized.date || null,
+        };
+    });
     const { data, error } = await applicationRepository.bulkInsert(userId, preparedApps, supabaseClient);
     if (error) {
         // Log internal details for debugging, but throw standard message

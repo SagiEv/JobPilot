@@ -1,39 +1,41 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
+import LocalizedDateInput from './LocalizedDateInput';
+import { DEFAULT_TIMEZONE, getTodayInTimezone } from '../utils/helpers';
+import { normalizeMultilineText } from '../utils/textNormalizer';
 
-const getTodayDate = () => {
-    const d = new Date();
-    const year = d.getFullYear();
-    const month = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    return `${year}-${month}-${day}`;
-};
-
-const RejectModal = ({ isOpen, companyName, onClose, onConfirm }) => {
-    const [rejectDate, setRejectDate] = useState(getTodayDate);
+const RejectModal = ({ isOpen, companyName, timezone = DEFAULT_TIMEZONE, onClose, onConfirm }) => {
+    const openKey = `${isOpen}|${timezone}`;
+    const [prevOpenKey, setPrevOpenKey] = useState(openKey);
+    const [rejectDate, setRejectDate] = useState(() => getTodayInTimezone(timezone));
     const [rejectReason, setRejectReason] = useState('');
     const [autoReject, setAutoReject] = useState(false);
 
-    useEffect(() => {
+    if (openKey !== prevOpenKey) {
+        setPrevOpenKey(openKey);
         if (isOpen) {
-            setRejectDate(getTodayDate());
+            setRejectDate(getTodayInTimezone(timezone));
         }
-    }, [isOpen]);
+    }
 
     if (!isOpen) return null;
 
     const handleClose = () => {
         setRejectReason('');
         setAutoReject(false);
-        setRejectDate(getTodayDate());
+        setRejectDate(getTodayInTimezone(timezone));
         onClose();
     };
 
     const handleSubmit = (e) => {
         e.preventDefault();
-        onConfirm({ reason: rejectReason, autoReject, date: rejectDate });
+        onConfirm({
+            reason: normalizeMultilineText(rejectReason),
+            autoReject,
+            date: rejectDate,
+        });
         setRejectReason('');
         setAutoReject(false);
-        setRejectDate(getTodayDate());
+        setRejectDate(getTodayInTimezone(timezone));
     };
 
     return (
@@ -47,12 +49,12 @@ const RejectModal = ({ isOpen, companyName, onClose, onConfirm }) => {
                     <div className="modal-body">
                         <div className="modal-section">
                             <label htmlFor="rejectDate">Date</label>
-                            <input
-                                type="date"
+                            <LocalizedDateInput
                                 id="rejectDate"
-                                className="field-input"
                                 value={rejectDate}
-                                onChange={e => setRejectDate(e.target.value)}
+                                onChange={setRejectDate}
+                                timezone={timezone}
+                                ariaLabel="Rejection Date"
                                 required
                             />
                         </div>
@@ -68,11 +70,11 @@ const RejectModal = ({ isOpen, companyName, onClose, onConfirm }) => {
                             />
                         </div>
                         <div className="modal-section" style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
-                            <input 
-                                type="checkbox" 
+                            <input
+                                type="checkbox"
                                 id="autoRejectCheck"
-                                checked={autoReject} 
-                                onChange={e => setAutoReject(e.target.checked)} 
+                                checked={autoReject}
+                                onChange={e => setAutoReject(e.target.checked)}
                                 style={{ width: '16px', height: '16px', cursor: 'pointer' }}
                             />
                             <label htmlFor="autoRejectCheck" style={{ margin: 0, cursor: 'pointer' }}>Automatically rejected (e.g. CV screening failed without call)</label>

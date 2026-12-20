@@ -3,6 +3,19 @@ const AppError = require('../utils/AppError');
 const applicationHistoryService = require('./applicationHistory.service');
 const analyticsCache = require('../utils/analyticsCache');
 const axios = require('axios');
+const { normalizeLineArray } = require('../utils/textNormalizer');
+
+const normalizeInterviewPayload = (data = {}) => {
+    if (!data || typeof data !== 'object') return data;
+    const payload = { ...data };
+    if (Object.prototype.hasOwnProperty.call(payload, 'keep') && payload.keep !== undefined) {
+        payload.keep = normalizeLineArray(payload.keep);
+    }
+    if (Object.prototype.hasOwnProperty.call(payload, 'improve') && payload.improve !== undefined) {
+        payload.improve = normalizeLineArray(payload.improve);
+    }
+    return payload;
+};
 
 const getAllInterviews = async (userId, supabaseClient) => {
     const { data, error } = await interviewRepository.findAll(userId, supabaseClient);
@@ -34,7 +47,7 @@ const logLinkedInterviewHistory = async (interview, supabaseClient) => {
 };
 
 const createInterview = async (userId, data, supabaseClient) => {
-    const { data: newInterview, error } = await interviewRepository.create(userId, data, supabaseClient);
+    const { data: newInterview, error } = await interviewRepository.create(userId, normalizeInterviewPayload(data), supabaseClient);
     if (error) throw new AppError(error.message, error.status || 400, error.code);
 
     await logLinkedInterviewHistory(newInterview, supabaseClient);
@@ -44,7 +57,7 @@ const createInterview = async (userId, data, supabaseClient) => {
 };
 
 const updateInterview = async (userId, id, data, supabaseClient) => {
-    const { data: updatedInterview, error } = await interviewRepository.update(userId, id, data, supabaseClient);
+    const { data: updatedInterview, error } = await interviewRepository.update(userId, id, normalizeInterviewPayload(data), supabaseClient);
     if (error) throw new AppError(error.message, error.status || 400, error.code);
 
     // Sync application_history when application_id is updated (linked, changed, or unlinked)

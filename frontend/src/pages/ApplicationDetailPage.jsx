@@ -1,7 +1,9 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import RejectModal from '../components/RejectModal';
+import LocalizedDateInput from '../components/LocalizedDateInput';
 import { useToast } from '../components/ToastProvider';
-import { statusBadgeClass, formatDate, isActiveStatus, isArchivedStatus, getTextDirection } from '../utils/helpers';
+import { statusBadgeClass, formatDate, getTodayInTimezone, isActiveStatus, isArchivedStatus, getTextDirection } from '../utils/helpers';
+import { normalizeMultilineText } from '../utils/textNormalizer';
 import { useSettings } from '../hooks/useSettings';
 import { useApplicationHistory } from '../hooks/useApplicationHistory';
 import { useEvents } from '../hooks/useEvents';
@@ -203,7 +205,7 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
             app.STATUS,
             app.STAGE,
             null,
-            retroRejectReason.trim(),
+            normalizeMultilineText(retroRejectReason),
             retroAutoReject
         );
         setIsRejectionReasonModalOpen(false);
@@ -212,7 +214,7 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
     
     const [tempStatus, setTempStatus] = useState(app.STATUS);
     const [tempStage, setTempStage] = useState(app.STAGE);
-    const [tempDate, setTempDate] = useState(new Date().toISOString().split('T')[0]);
+    const [tempDate, setTempDate] = useState(() => getTodayInTimezone(settings?.timezone));
     const [tempNotes, setTempNotes] = useState('');
     const [tempWithWho, setTempWithWho] = useState('');
 
@@ -228,7 +230,7 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
 
     const handleConfirm = () => {
         const finalStage = tempStatus?.toLowerCase() === 'interviewing' ? tempStage : '';
-        onUpdate(app.id, tempStatus, finalStage, tempDate, undefined, undefined, tempNotes, tempWithWho);
+        onUpdate(app.id, tempStatus, finalStage, tempDate, undefined, undefined, normalizeMultilineText(tempNotes), tempWithWho.trim());
         setIsEditing(false);
         setTempNotes('');
         setTempWithWho('');
@@ -237,7 +239,7 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
     const handleCancel = () => {
         setTempStatus(app.STATUS);
         setTempStage(app.STAGE);
-        setTempDate(new Date().toISOString().split('T')[0]);
+        setTempDate(getTodayInTimezone(settings?.timezone));
         setTempNotes('');
         setTempWithWho('');
         setIsEditing(false);
@@ -245,8 +247,9 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
 
     const handleAddNote = async (e) => {
         e.preventDefault();
-        if (!newNote.trim()) return;
-        await addNote(newNote, withWho);
+        const normalizedNote = normalizeMultilineText(newNote);
+        if (!normalizedNote) return;
+        await addNote(normalizedNote, withWho.trim());
         setNewNote('');
         setWithWho('');
     };
@@ -347,6 +350,7 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
                             <button className="adp-btn-edit" onClick={() => {
                                 setTempStatus(app.STATUS);
                                 setTempStage(app.STAGE);
+                                setTempDate(getTodayInTimezone(settings?.timezone));
                                 setIsEditing(true);
                             }}>
                                 ✏ Update
@@ -383,12 +387,12 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
                                         ))}
                                     </select>
                                 )}
-                                <input
-                                    type="date"
-                                    className="field-input"
+                                <LocalizedDateInput
                                     value={tempDate}
-                                    onChange={e => setTempDate(e.target.value)}
-                                    style={{ width: '130px', margin: 0 }}
+                                    onChange={setTempDate}
+                                    timezone={settings?.timezone}
+                                    ariaLabel="Status Update Date"
+                                    style={{ width: '150px', margin: 0 }}
                                 />
                                 </div>
                             <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
@@ -490,7 +494,7 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
                             </button>
                         )}
                     </div>
-                    {app.REJECTION_REASON && <p style={{ margin: '0 0 4px 0', fontSize: '13px', color: 'var(--text-main)' }}><strong>Reason:</strong> {app.REJECTION_REASON}</p>}
+                    {app.REJECTION_REASON && <p style={{ margin: '0 0 4px 0', fontSize: '13px', color: 'var(--text-main)', whiteSpace: 'pre-wrap' }}><strong>Reason:</strong> {normalizeMultilineText(app.REJECTION_REASON)}</p>}
                     {app.AUTOMATIC_REJECTION && <p style={{ margin: 0, fontSize: '13px', color: 'var(--text-muted)' }}><em>Automatically Rejected</em></p>}
                 </div>
             )}
@@ -547,7 +551,7 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
                                                         ? 'Interview Insight Added'
                                                         : evt.event_type);
                                                 const displayNotes = (evt.notes && !evt.notes.includes('Migrated to new status') && !evt.notes.includes('Application created') && !(isLinkedInsightEvt && evt.notes === 'Interview insight added'))
-                                                    ? evt.notes
+                                                    ? normalizeMultilineText(evt.notes)
                                                     : null;
                                                 const displayWithWho = (evt.with_who && !(isLinkedInsightEvt && (evt.with_who === evt.interviews?.company || evt.with_who === app.COMPANY)))
                                                     ? evt.with_who
@@ -710,15 +714,18 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
                     </div>
                     <div className="adp-notes-body">
                         {app.INFO
-                            ? (
-                                <p
-                                    className="adp-notes-text"
-                                    dir={getTextDirection(app.INFO)}
-                                    style={{ textAlign: getTextDirection(app.INFO) === 'rtl' ? 'right' : 'left' }}
-                                >
-                                    {app.INFO}
-                                </p>
-                            )
+                            ? (() => {
+                                const cleanInfo = normalizeMultilineText(app.INFO);
+                                return (
+                                    <p
+                                        className="adp-notes-text"
+                                        dir={getTextDirection(cleanInfo)}
+                                        style={{ textAlign: getTextDirection(cleanInfo) === 'rtl' ? 'right' : 'left' }}
+                                    >
+                                        {cleanInfo}
+                                    </p>
+                                );
+                            })()
                             : <p className="adp-notes-empty">No description provided for this job.</p>
                         }
                     </div>
@@ -828,6 +835,7 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
             <RejectModal
                 isOpen={isRejectModalOpen}
                 companyName={app.COMPANY}
+                timezone={settings?.timezone}
                 onClose={() => setIsRejectModalOpen(false)}
                 onConfirm={({ reason, autoReject, date }) => {
                     onUpdate(

@@ -1,4 +1,5 @@
 import { APPLICATION_STATUSES, INTERVIEW_STAGES } from './constants';
+import { normalizeMultilineText } from './textNormalizer';
 
 export const UNSUPPORTED_PASTE_MESSAGE =
     'Paste is not supported for non-JSON content. Please copy valid application JSON.';
@@ -28,7 +29,7 @@ const extractValue = (lowerMap, aliases, { allowNumber = false, preserveNewlines
         const raw = lowerMap.get(alias);
         if (typeof raw === 'string') {
             const value = preserveNewlines
-                ? raw.replace(/\r\n/g, '\n').trim()
+                ? normalizeMultilineText(raw)
                 : raw.trim();
             if (value) return value;
         } else if (allowNumber && typeof raw === 'number' && Number.isFinite(raw)) {

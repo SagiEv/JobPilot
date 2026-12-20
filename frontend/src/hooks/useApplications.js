@@ -4,6 +4,8 @@ import apiClient, { getAccessToken } from '../services/apiClient';
 import { uploadCSV } from '../services/dataService';
 import { useToast } from '../components/ToastProvider';
 import { isActiveStatus, isArchivedStatus } from '../utils/helpers';
+import { normalizeMultilineText } from '../utils/textNormalizer';
+import { applyColumnMappingToRows } from '../utils/csvApplicationMapper';
 import {
     QUERY_KEYS,
     applicationsQuery,
@@ -21,11 +23,11 @@ const toDb = (app) => {
         status: app.STATUS || '',
         stage: app.STAGE || '',
         location: app.LOCATION || '',
-        info: app.INFO || '',
+        info: normalizeMultilineText(app.INFO || ''),
         referal: app.REFERAL || '',
         link: app.LINK || '',
         cv_file: app.CV_FILE || '',
-        rejection_reason: app.REJECTION_REASON || '',
+        rejection_reason: normalizeMultilineText(app.REJECTION_REASON || ''),
         automatic_rejection: app.AUTOMATIC_REJECTION || false
     };
     if (typeof app.id === 'number') data.id = app.id;
@@ -37,6 +39,7 @@ export function useApplications() {
     const { addToast } = useToast() || {};
     const [status, setStatus] = useState('');
     const [conflict, setConflict] = useState(null);
+    const [pendingCsvImport, setPendingCsvImport] = useState(null);
     const [dismissedGhostings, setDismissedGhostings] = useState(() => {
         try {
             return JSON.parse(localStorage.getItem('dismissedGhostings') || '{}');
@@ -66,10 +69,10 @@ export function useApplications() {
             if (newStage !== undefined) payload.stage = newStage;
             if (date) payload.date = date;
             if (eventDate) payload.event_date = eventDate;
-            if (rejectionReason !== undefined) payload.rejection_reason = rejectionReason;
+            if (rejectionReason !== undefined) payload.rejection_reason = normalizeMultilineText(rejectionReason);
             if (automaticRejection !== undefined) payload.automatic_rejection = automaticRejection;
             if (conflictResolution !== undefined) payload.conflict_resolution = conflictResolution;
-            if (notes !== undefined) payload.notes = notes;
+            if (notes !== undefined) payload.notes = normalizeMultilineText(notes);
             if (withWho !== undefined) payload.with_who = withWho;
             const { data } = await apiClient.put(`/api/applications/${id}`, payload);
             return data;
@@ -230,6 +233,27 @@ export function useApplications() {
         offer: applications.filter(a => a.STATUS?.toLowerCase().includes('offer')).length
     }), [applications]);
 
+    const confirmCsvImport = async (normalizedRows) => {
+        try {
+            setStatus('Saving to database...');
+            const dbData = normalizedRows.map(toDb);
+            await bulkAddMutation.mutateAsync(dbData);
+
+            setPendingCsvImport(null);
+            setStatus('✓ Loaded successfully');
+            addToast?.(`Imported ${normalizedRows.length} application${normalizedRows.length === 1 ? '' : 's'} from spreadsheet`, 'success');
+        } catch (err) {
+            const msg = err.response?.data?.error || err.response?.data?.message || err.message;
+            setStatus(`✗ Error: ${msg}`);
+            addToast?.(`Import failed: ${msg}`, 'error');
+        }
+    };
+
+    const cancelCsvImport = () => {
+        setPendingCsvImport(null);
+        setStatus('');
+    };
+
     const handleUpload = async (e) => {
         const file = e.target.files?.[0];
         if (!file) return;
@@ -237,30 +261,46 @@ export function useApplications() {
         try {
             setStatus('Uploading and processing...');
             const result = await uploadCSV(file, 'applications');
+            const rows = Array.isArray(result.data) ? result.data : [];
+            const headers = Array.isArray(result.headers)
+                ? result.headers
+                : (rows[0] ? Object.keys(rows[0]) : []);
 
-            const normalized = result.data.map(row => ({
-                COMPANY: row.COMPANY || row.company || row['Company'] || '',
-                ROLE_ID: row.ROLE_ID || row.role_id || row['Role ID'] || '',
-                DATE: row.DATE || row.date || row['Date'] || '',
-                STATUS: row.STATUS || row.status || row['Status'] || '',
-                LOCATION: row.LOCATION || row.location || row['Location'] || '',
-                INFO: row.INFO || row.info || row['Info'] || '',
-                REFERAL: row.REFERAL || row.referal || row['Referral'] || '',
-                LINK: row.LINK || row.link || row['Link'] || '',
-                CV_FILE: row.CV_FILE || row.cv_file || row['CV File'] || row['CV_FILE'] || row['cv_file'] || row['cv file'] || ''
-            }));
+            if (result.analysis?.needsManualMapping) {
+                setStatus('');
+                setPendingCsvImport({
+                    filename: result.filename || file.name,
+                    headers,
+                    rows,
+                    autoMapping: result.analysis.autoMapping || {},
+                    timezone: result.timezone,
+                });
+                return;
+            }
 
-            // Bulk insert to DB
-            setStatus('Saving to database...');
-            const dbData = normalized.map(toDb);
-            await bulkAddMutation.mutateAsync(dbData);
+            let normalized;
+            if (result.analysis?.autoMapping) {
+                normalized = applyColumnMappingToRows(rows, result.analysis.autoMapping, result.timezone);
+            } else {
+                normalized = rows.map(row => ({
+                    COMPANY: row.COMPANY || row.company || row['Company'] || '',
+                    ROLE_ID: row.ROLE_ID || row.role_id || row['Role ID'] || '',
+                    DATE: row.DATE || row.date || row['Date'] || '',
+                    STATUS: row.STATUS || row.status || row['Status'] || '',
+                    STAGE: row.STAGE || row.stage || row['Stage'] || '',
+                    LOCATION: row.LOCATION || row.location || row['Location'] || '',
+                    INFO: normalizeMultilineText(row.INFO || row.info || row['Info'] || ''),
+                    REFERAL: row.REFERAL || row.referal || row['Referral'] || '',
+                    LINK: row.LINK || row.link || row['Link'] || '',
+                    CV_FILE: row.CV_FILE || row.cv_file || row['CV File'] || row['CV_FILE'] || row['cv_file'] || row['cv file'] || ''
+                }));
+            }
 
-            setStatus(`✓ Loaded successfully`);
-            addToast?.(`Imported ${normalized.length} application${normalized.length === 1 ? '' : 's'} from CSV`, 'success');
+            await confirmCsvImport(normalized);
         } catch (err) {
             const msg = err.response?.data?.error || err.response?.data?.message || err.message;
             setStatus(`✗ Error: ${msg}`);
-            addToast?.(`CSV import failed: ${msg}`, 'error');
+            addToast?.(`Import failed: ${msg}`, 'error');
         } finally {
             e.target.value = null;
         }
@@ -270,5 +310,23 @@ export function useApplications() {
         updateApplicationMutation.mutate({ id, newStatus });
     };
 
-    return { applications, stats, status, loading, isAdding: addApplicationMutation.isPending, handleUpload, updateAppStatus, updateApplication, addApplication, conflict, handleConflictResolution, dismissedGhostings, dismissGhosting };
+    return {
+        applications,
+        stats,
+        status,
+        loading,
+        isAdding: addApplicationMutation.isPending,
+        isImportingCsv: bulkAddMutation.isPending,
+        pendingCsvImport,
+        confirmCsvImport,
+        cancelCsvImport,
+        handleUpload,
+        updateAppStatus,
+        updateApplication,
+        addApplication,
+        conflict,
+        handleConflictResolution,
+        dismissedGhostings,
+        dismissGhosting,
+    };
 }

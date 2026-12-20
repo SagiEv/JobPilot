@@ -6,17 +6,25 @@ exports.uploadAndParse = async (req, res) => {
         throw new AppError('No file provided', 400);
     }
 
-    const { records, parseWarning } = await csvService.processUploadedCsv(
+    const type = req.body?.type || req.query?.type || '';
+    const { records, headers, parseWarning, timezone, analysis } = await csvService.processUploadedCsv(
         req.file.buffer,
         req.user?.id,
-        req.supabase
+        req.supabase,
+        {
+            filename: req.file.originalname,
+            type,
+        }
     );
 
     res.json({
         success: true,
         filename: req.file.originalname,
+        headers,
         rowCount: records.length,
         data: records,
-        warning: parseWarning || undefined
+        timezone,
+        analysis: analysis || undefined,
+        warning: parseWarning || undefined,
     });
 };

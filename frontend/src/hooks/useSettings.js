@@ -40,8 +40,14 @@ export function useSettings() {
             const res = await apiClient.put('/api/settings', payload);
             return res.data;
         },
-        onSuccess: () => {
+        onSuccess: (updatedData, variables) => {
+            if (updatedData) {
+                queryClient.setQueryData(QUERY_KEYS.SETTINGS, updatedData);
+            }
             queryClient.invalidateQueries({ queryKey: QUERY_KEYS.SETTINGS });
+            if (variables && 'timezone' in variables) {
+                queryClient.invalidateQueries({ queryKey: QUERY_KEYS.DAILY_STATS });
+            }
         },
         onError: (err) => {
             console.error('Failed to save settings:', err);
