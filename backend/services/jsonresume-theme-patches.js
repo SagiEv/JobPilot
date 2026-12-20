@@ -5,15 +5,15 @@
  *
  * Targeted, non-destructive HTML + CSS patches applied on top of the authentic
  * 6 `jsonresume-theme-*` outputs. Preserves 100% of each theme's original visual
- * design while fixing upstream missing-field bugs and tuning single-page A4 spacing
- * & typography so all sections remain readable with zero truncation.
- *
- * Density classes controlled by cv.jsonresume.service.js:
- *  - jp-spacious : gently enlarges typography & breathing room for short CVs
- *  - (default)   : balanced 14px-class readable baseline
- *  - jp-compact  : tightens padding & section gaps WITHOUT shrinking font-size
- *  - jp-dense    : tightens padding, gaps & line-height WITHOUT shrinking font-size
- *                  (font scaling is handled exclusively by the reflow-aware PDF solver)
+ * design while fixing:
+ *  1. Upstream missing-field bugs (bullets, GPA, coursework, contact bar, interests)
+ *  2. ATS PDF reading-order bugs (eliminates `position: relative/absolute` on text
+ *     elements that cause Chromium's Skia PDF generator to dump headers/bullets at
+ *     the bottom of the PDF text stream; caps heading letter-spacing so ATS parsers
+ *     never split words like `EDUCATION` into `E D U C AT I O N`; replaces PUA icon
+ *     glyphs with inline SVGs; surfaces readable LinkedIn/GitHub URLs in plain text)
+ *  3. Single-page A4 spacing & adaptive density tiers (`jp-spacious`, `jp-compact`,
+ *     `jp-dense`) without shrinking CSS font-size inside compact/dense tiers.
  */
 
 function escapeHtml(str = '') {
@@ -30,7 +30,20 @@ function safeHref(url = '') {
     return /^(https?:\/\/|mailto:|tel:)/i.test(trimmed) ? trimmed : '';
 }
 
-const PHONE_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>';
+function cleanDisplayUrl(url = '') {
+    return String(url || '')
+        .trim()
+        .replace(/^https?:\/\/(?:www\.)?/i, '')
+        .replace(/\/+$/, '');
+}
+
+const SVG_ICONS = {
+    email: '<svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="jp-icon" aria-hidden="true"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>',
+    phone: '<svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="jp-icon" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>',
+    linkedin: '<svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="currentColor" class="jp-icon jp-icon-linkedin" aria-hidden="true"><path d="M19 3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14m-.5 15.5v-5.3a3.26 3.26 0 0 0-3.26-3.26c-.85 0-1.84.52-2.28 1.3v-1.11h-2.79v8.37h2.79v-4.93c0-.77.62-1.4 1.39-1.4a1.4 1.4 0 0 1 1.4 1.4v4.93h2.75M6.88 8.56a1.68 1.68 0 0 0 1.68-1.68c0-.93-.75-1.69-1.68-1.69a1.69 1.69 0 0 0-1.69 1.69c0 .93.76 1.68 1.69 1.68m1.39 9.94v-8.37H5.5v8.37h2.77z"/></svg>',
+    github: '<svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="currentColor" class="jp-icon jp-icon-github" aria-hidden="true"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.3 3.44 9.8 8.21 11.39.6.11.79-.26.79-.58v-2.23c-3.34.73-4.03-1.42-4.03-1.42-.55-1.39-1.33-1.76-1.33-1.76-1.09-.75.08-.73.08-.73 1.2.08 1.84 1.24 1.84 1.24 1.07 1.83 2.81 1.3 3.49 1 .11-.78.42-1.31.76-1.6-2.67-.31-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.12-.3-.54-1.52.12-3.18 0 0 1.01-.32 3.3 1.23a11.5 11.5 0 0 1 6.01 0c2.29-1.55 3.3-1.23 3.3-1.23.65 1.65.24 2.87.12 3.18.77.84 1.24 1.91 1.24 3.22 0 4.61-2.81 5.62-5.48 5.92.43.37.82 1.1.82 2.22v3.29c0 .32.19.69.8.58C20.56 21.8 24 17.3 24 12c0-6.63-5.37-12-12-12z"/></svg>',
+    external: '<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="jp-icon" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>',
+};
 
 function injectStyle(html, css) {
     const styleBlock = `<style data-jobpilot-patch="true">\n${css}\n</style>`;
@@ -51,6 +64,21 @@ function appendInsideContainer(html, snippet) {
     return beforeBody.slice(0, lastDivClose) + snippet + beforeBody.slice(lastDivClose) + html.slice(bodyClose);
 }
 
+/**
+ * Replaces bare "LinkedIn" / "GitHub" link labels inside <header> with readable
+ * URLs (e.g. `linkedin.com/in/sagi-evroni`, `github.com/SagiEv`) so ATS parsers
+ * that ignore PDF hyperlink annotations still capture profile URLs cleanly.
+ */
+function expandHeaderSocialLabels(html) {
+    return html.replace(/(<header\b[^>]*>)([\s\S]*?)(<\/header>)/i, (full, open, inner, close) => {
+        const updated = inner.replace(
+            /(<a\b[^>]*href=["'](https?:\/\/[^"']+)["'][^>]*>)\s*(LinkedIn|GitHub)\s*(<\/a>)/gi,
+            (m, aOpen, href, _label, aClose) => `${aOpen}${escapeHtml(cleanDisplayUrl(href))}${aClose}`
+        );
+        return open + updated + close;
+    });
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // 1. CLAUDE PATCHES
 // ─────────────────────────────────────────────────────────────────────────────
@@ -58,8 +86,15 @@ function appendInsideContainer(html, snippet) {
 function patchClaude(html, resume) {
     const { basics = {}, work = [], education = [], projects = [], interests = [] } = resume;
 
+    // Surface clean readable LinkedIn/GitHub URLs in plain text for ATS
+    html = expandHeaderSocialLabels(html);
+    html = html.replace(
+        /(<a\b[^>]*href=["'](https?:\/\/github\.com\/[^"']+)["'][^>]*>)https?:\/\/(?:www\.)?([^<]+?)\/?(<\/a>)/gi,
+        '$1$3$4'
+    );
+
     if (basics.phone) {
-        const phoneItem = `<span class="contact-item">${PHONE_SVG}<a href="tel:${escapeHtml(basics.phone.replace(/\s+/g, ''))}">${escapeHtml(basics.phone)}</a></span>`;
+        const phoneItem = `<span class="contact-item">${SVG_ICONS.phone}<a href="tel:${escapeHtml(basics.phone.replace(/\s+/g, ''))}">${escapeHtml(basics.phone)}</a></span>`;
         html = html.replace(/(<div class="contact-row">[\s\S]*?)(<\/div>)/i, `$1\n        ${phoneItem}\n      $2`);
     }
 
@@ -148,12 +183,20 @@ html { font-size: 14.5px !important; }
 html.jp-spacious { font-size: 15.5px !important; }
 body { padding: 12px !important; background: #fafaf9; line-height: 1.44 !important; }
 .container { max-width: 794px !important; width: 100% !important; margin: 0 auto !important; }
-.header { padding: 16px 22px 11px !important; }
+/* ATS fix: keep .header position: static so Name & Contact stay at top of PDF text stream */
+.header {
+  position: static !important;
+  padding: 18px 22px 11px !important;
+  background: linear-gradient(90deg, var(--color-accent) 0%, #7c3aed 50%, #ec4899 100%) top / 100% 3.5px no-repeat !important;
+  -webkit-print-color-adjust: exact !important;
+  print-color-adjust: exact !important;
+}
+.header::before { display: none !important; content: none !important; }
 .header h1 { font-size: 1.85rem !important; margin-bottom: 4px !important; }
 .contact-row { gap: 4px 14px !important; font-size: 0.86rem !important; }
 .summary { padding: 11px 22px !important; max-width: none !important; font-size: 0.91rem !important; line-height: 1.46 !important; }
 .section { padding: 11px 22px !important; break-inside: auto !important; page-break-inside: auto !important; }
-.section-title { font-size: 0.72rem !important; margin-bottom: 7px !important; }
+.section-title { font-size: 0.74rem !important; letter-spacing: 0.05em !important; margin-bottom: 7px !important; }
 .entry { margin-bottom: 8px !important; padding-bottom: 8px !important; break-inside: auto !important; }
 .entry-title { font-size: 0.97rem !important; }
 .entry-subtitle { font-size: 0.87rem !important; margin-bottom: 3px !important; }
@@ -176,17 +219,17 @@ body { padding: 12px !important; background: #fafaf9; line-height: 1.44 !importa
 .jp-interest-row { font-size: 0.87rem; color: var(--color-text-secondary); }
 .jp-interest-row strong { color: var(--color-text); }
 
-body.jp-spacious .header { padding: 20px 26px 14px !important; }
+body.jp-spacious .header { padding: 22px 26px 14px !important; }
 body.jp-spacious .summary, body.jp-spacious .section { padding: 14px 26px !important; }
 
-body.jp-compact .header { padding: 13px 18px 9px !important; }
+body.jp-compact .header { padding: 14px 18px 9px !important; }
 body.jp-compact .summary, body.jp-compact .section { padding: 8px 18px !important; }
 body.jp-compact .section-title { margin-bottom: 5px !important; }
 body.jp-compact .entry { margin-bottom: 6px !important; padding-bottom: 6px !important; }
 body.jp-compact .project-card { padding: 6.5px 10px !important; }
 body.jp-compact .skills-grid { gap: 5px 12px !important; }
 
-body.jp-dense .header { padding: 10px 16px 7px !important; }
+body.jp-dense .header { padding: 11px 16px 7px !important; }
 body.jp-dense .summary, body.jp-dense .section { padding: 6.5px 16px !important; }
 body.jp-dense .section-title { margin-bottom: 4px !important; }
 body.jp-dense .entry { margin-bottom: 4.5px !important; padding-bottom: 4.5px !important; }
@@ -210,6 +253,22 @@ body.jp-dense .jp-bullets li { line-height: 1.3 !important; margin-bottom: 1.5px
 // ─────────────────────────────────────────────────────────────────────────────
 
 function patchStackOverflow(html) {
+    // ATS fix: replace FontAwesome PUA icon glyphs (\uf0e0, \uf3cd, \uf08c, \uf09b, \uf35d)
+    // with clean inline SVGs so PDF text extractors receive zero garbage characters!
+    html = html
+        .replace(/<span[^>]*fa-envelope[^>]*><\/span>/gi, SVG_ICONS.email)
+        .replace(/<span[^>]*fa-mobile-screen-button[^>]*><\/span>/gi, SVG_ICONS.phone)
+        .replace(/<span[^>]*fa-linkedin[^>]*><\/span>/gi, SVG_ICONS.linkedin)
+        .replace(/<span[^>]*fa-github[^>]*><\/span>/gi, SVG_ICONS.github)
+        .replace(/<span[^>]*fa-up-right-from-square[^>]*><\/span>/gi, SVG_ICONS.external);
+
+    // ATS fix: inside each timeline-item <header>, move .header-left before .date in DOM
+    // so ATS parsers read "Job Title at Company  Jul 2017 - Mar 2020" in natural order!
+    html = html.replace(
+        /(<header class="clear svelte-g3qng">)\s*(<div class="date">[\s\S]*?<\/div>)\s*(<div class="header-left svelte-g3qng">[\s\S]*?<\/div>)\s*(<\/header>)/gi,
+        '$1$3 $2$4'
+    );
+
     const css = `
 @page { size: A4 portrait; margin: 0; }
 :root {
@@ -230,9 +289,58 @@ html.jp-spacious, body.jp-spacious { font-size: 15px !important; }
   margin: 0 auto !important;
   padding: 15px 22px !important;
 }
+.jp-icon { display: inline-block; vertical-align: -2px; margin-right: 4px; color: #606d76; flex-shrink: 0; }
+.jp-icon-linkedin { color: #007bb6; }
+.jp-icon-github { color: #171515; }
 .header.svelte-10f9ycp { margin-bottom: 10px !important; }
 .section.svelte-1lncexq { margin-bottom: 10px !important; }
 .section.svelte-1lncexq:last-child { margin-bottom: 0 !important; }
+
+/* ATS fix: eliminate position: relative & wide letter-spacing on section headers and timeline headers
+   so Chromium emits EVERY section title & job/project title in exact top-to-bottom PDF reading order! */
+header.svelte-1lncexq {
+  position: static !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  margin-bottom: 6px !important;
+}
+header.svelte-1lncexq::after {
+  position: static !important;
+  flex: 1 !important;
+  top: auto !important;
+  left: auto !important;
+  width: auto !important;
+  height: 1px !important;
+  background: #d6dbe0 !important;
+  z-index: auto !important;
+}
+.section-title.svelte-1lncexq {
+  position: static !important;
+  z-index: auto !important;
+  padding-right: 0 !important;
+  letter-spacing: 0.04em !important;
+  background: transparent !important;
+}
+header.svelte-g3qng {
+  position: static !important;
+  display: flex !important;
+  justify-content: space-between !important;
+  align-items: baseline !important;
+  gap: 10px !important;
+}
+.header-left.svelte-g3qng {
+  float: none !important;
+  width: auto !important;
+  flex: 1 !important;
+}
+.timeline-item header .date {
+  float: none !important;
+  padding-top: 0 !important;
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
+}
+
 .main-summary.svelte-10f9ycp { padding: 7px 10px !important; }
 .skills-grid.svelte-18p2gu6 { column-gap: 14px !important; row-gap: 6px !important; }
 .timeline-item.svelte-g3qng { margin-top: 7px !important; }
@@ -298,14 +406,13 @@ function patchDeveloperMono(html, resume) {
     if (basics.url) {
         const href = safeHref(basics.url);
         if (href) {
-            contactParts.push(`<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(href.replace(/^https?:\/\/(?:www\.)?/i, ''))}</a>`);
+            contactParts.push(`<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(cleanDisplayUrl(href))}</a>`);
         }
     }
     for (const p of basics.profiles || []) {
         const href = safeHref(p.url);
         if (href) {
-            const label = href.replace(/^https?:\/\/(?:www\.)?/i, '').replace(/\/+$/, '');
-            contactParts.push(`<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(label)}</a>`);
+            contactParts.push(`<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(cleanDisplayUrl(href))}</a>`);
         }
     }
 
@@ -366,11 +473,26 @@ header > div a { color: #2563eb !important; text-decoration: none !important; }
 header > div .jp-sep { color: #9ca3af; }
 section { margin-bottom: 11px !important; page-break-inside: auto !important; break-inside: auto !important; }
 section:last-child { margin-bottom: 0 !important; }
-section h2 { font-size: 12.8px !important; margin-bottom: 7px !important; padding-bottom: 3px !important; }
+section h2 { font-size: 12.8px !important; letter-spacing: 0.04em !important; margin-bottom: 7px !important; padding-bottom: 3px !important; }
 section p { font-size: 12.8px !important; line-height: 1.4 !important; margin: 3px 0 !important; }
 section h3 { font-size: 14.5px !important; }
 section ul { margin: 3.5px 0 0 0 !important; padding-left: 0 !important; }
-section ul li { font-size: 12.6px !important; line-height: 1.36 !important; margin-bottom: 2px !important; padding-left: 18px !important; }
+/* ATS fix: static hanging indent instead of position: relative/absolute so bullets stay under their section */
+section ul li {
+  position: static !important;
+  font-size: 12.6px !important;
+  line-height: 1.36 !important;
+  margin-bottom: 2px !important;
+  padding-left: 16px !important;
+  text-indent: -16px !important;
+}
+section ul li::before {
+  position: static !important;
+  display: inline-block !important;
+  width: 16px !important;
+  text-indent: 0 !important;
+  left: auto !important;
+}
 .YJOQx { margin-bottom: 8px !important; padding-bottom: 8px !important; }
 .flnMay { margin-bottom: 3px !important; }
 .ddBzVk { font-size: 12.8px !important; margin-bottom: 3px !important; }
@@ -415,6 +537,8 @@ body.jp-dense section ul li { line-height: 1.28 !important; margin-bottom: 1.5px
 function patchDataDriven(html, resume) {
     const { interests = [], education = [] } = resume;
 
+    html = expandHeaderSocialLabels(html);
+
     if (interests.length) {
         const rows = interests
             .map((item) => `<div class="jp-dd-info"><strong>${escapeHtml(item.name)}:</strong> ${escapeHtml((item.keywords || []).join(', '))}</div>`)
@@ -447,14 +571,29 @@ header > div > span:empty { display: none !important; }
 header p { font-size: 12.8px !important; line-height: 1.42 !important; margin-top: 7px !important; }
 section { margin-bottom: 11px !important; page-break-inside: auto !important; break-inside: auto !important; }
 section:last-child { margin-bottom: 0 !important; }
-section h2 { font-size: 13.8px !important; margin-bottom: 6px !important; padding-bottom: 3px !important; }
+section h2 { font-size: 13.8px !important; letter-spacing: 0.04em !important; margin-bottom: 6px !important; padding-bottom: 3px !important; }
 .jAEYPJ { margin-bottom: 8px !important; page-break-inside: auto !important; }
 .jAEYPJ:last-child { margin-bottom: 0 !important; }
 .eemBGc { font-size: 14px !important; }
 .hlsnGt { font-size: 12.6px !important; }
 .jgOrbI { font-size: 11.5px !important; margin-bottom: 3px !important; }
 .dnndDB { font-size: 12.4px !important; line-height: 1.38 !important; margin-bottom: 2.5px !important; }
-.jlRJbM li { font-size: 12.6px !important; line-height: 1.38 !important; margin-bottom: 2px !important; }
+/* ATS fix: static hanging indent instead of position: relative/absolute */
+.jlRJbM li {
+  position: static !important;
+  font-size: 12.6px !important;
+  line-height: 1.38 !important;
+  margin-bottom: 2px !important;
+  padding-left: 14px !important;
+  text-indent: -14px !important;
+}
+.jlRJbM li::before {
+  position: static !important;
+  display: inline-block !important;
+  width: 14px !important;
+  text-indent: 0 !important;
+  left: auto !important;
+}
 .gAaTew { margin-bottom: 6px !important; }
 .gAaTew strong { font-size: 11.8px !important; margin-bottom: 3.5px !important; }
 .ivVfXx { gap: 4px !important; margin-top: 3px !important; }
@@ -494,6 +633,8 @@ body.jp-dense .eaZOGc { padding: 1.5px 6px !important; }
 function patchArchitectsPortfolio(html, resume) {
     const { education = [] } = resume;
 
+    html = expandHeaderSocialLabels(html);
+
     if (education.length) {
         html = html.replace(
             /(<h2[^>]*>Education<\/h2>)([\s\S]*?)(<\/section>)/i,
@@ -522,18 +663,28 @@ body { background: #ffffff !important; }
   width: 100% !important;
   padding: 18px 24px !important;
   line-height: 1.4 !important;
+  /* Use Red Hat Display (theme's secondary geometric font) first to avoid Jost WOFF2 broken line-break hyphen U+FFFD in PDFs */
+  font-family: 'Red Hat Display', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif !important;
 }
 .fFGsDJ { margin-bottom: 12px !important; padding-bottom: 9px !important; }
-.hHqSYz { font-size: 31px !important; margin-bottom: 5px !important; }
+.hHqSYz { font-size: 31px !important; line-height: 1.2 !important; margin-bottom: 10px !important; }
 .bsbbfD, .bsbbfD a { font-size: 12.2px !important; }
 .hGaCUe { font-size: 12.8px !important; line-height: 1.42 !important; margin-top: 7px !important; }
 .lbEOJK { margin-bottom: 11px !important; page-break-inside: auto !important; break-inside: auto !important; }
 .lbEOJK:last-child { margin-bottom: 0 !important; }
-.kgLkLm { font-size: 11.8px !important; margin: 0 0 11px 0 !important; letter-spacing: 2px !important; }
-.kgLkLm::after { bottom: -4px !important; }
+/* ATS fix: static border-bottom & tight letter-spacing so headings stay in place and never split into S K I L L S */
+.kgLkLm {
+  position: static !important;
+  font-size: 12px !important;
+  margin: 0 0 8px 0 !important;
+  padding-bottom: 4px !important;
+  border-bottom: 1px solid #d1d5db !important;
+  letter-spacing: 0.06em !important;
+}
+.kgLkLm::after { display: none !important; content: none !important; }
 .bqBksw { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 7px !important; margin-top: 7px !important; }
 .bnnxul { padding: 7px 9px !important; }
-.fXSMFD { font-size: 11.8px !important; margin-bottom: 3.5px !important; }
+.fXSMFD { font-size: 11.8px !important; letter-spacing: 0.04em !important; margin-bottom: 3.5px !important; }
 .ivScVE { font-size: 11.8px !important; line-height: 1.36 !important; }
 .iJEkyT { padding: 7px 0 !important; }
 .ihlWya { margin-bottom: 3.5px !important; }
@@ -541,9 +692,23 @@ body { background: #ffffff !important; }
 .hwUjmi { font-size: 12.8px !important; margin-top: 1px !important; }
 .kolJon { font-size: 11.8px !important; }
 .bgrcRn { font-size: 12.4px !important; line-height: 1.38 !important; margin: 2.5px 0 !important; }
-.hoqTkU { margin-top: 3.5px !important; padding-left: 18px !important; }
-.hoqTkU li { font-size: 12.6px !important; line-height: 1.38 !important; margin: 2px 0 !important; }
-.hoqTkU li::before { left: -18px !important; }
+/* ATS fix: static hanging indent instead of position: relative/absolute */
+.hoqTkU { margin-top: 3.5px !important; padding-left: 0 !important; }
+.hoqTkU li {
+  position: static !important;
+  font-size: 12.6px !important;
+  line-height: 1.38 !important;
+  margin: 2px 0 !important;
+  padding-left: 18px !important;
+  text-indent: -18px !important;
+}
+.hoqTkU li::before {
+  position: static !important;
+  display: inline-block !important;
+  width: 18px !important;
+  text-indent: 0 !important;
+  left: auto !important;
+}
 .flrHFw { padding: 5px 0 !important; }
 .hqIESs { font-size: 14px !important; font-weight: 500 !important; margin-bottom: 2px !important; }
 .iKHWsW { font-size: 12.8px !important; margin-bottom: 2px !important; }
@@ -557,14 +722,14 @@ body.jp-spacious .hoqTkU li, body.jp-spacious .hGaCUe { font-size: 13.5px !impor
 body.jp-compact .PtRBV { padding: 13px 20px !important; }
 body.jp-compact .fFGsDJ { margin-bottom: 9px !important; padding-bottom: 7px !important; }
 body.jp-compact .lbEOJK { margin-bottom: 8px !important; }
-body.jp-compact .kgLkLm { margin-bottom: 8px !important; }
+body.jp-compact .kgLkLm { margin-bottom: 6px !important; }
 body.jp-compact .iJEkyT { padding: 5.5px 0 !important; }
 body.jp-compact .bnnxul { padding: 5.5px 8px !important; }
 
 body.jp-dense .PtRBV { padding: 10px 16px !important; }
 body.jp-dense .fFGsDJ { margin-bottom: 7px !important; padding-bottom: 5.5px !important; }
 body.jp-dense .lbEOJK { margin-bottom: 6px !important; }
-body.jp-dense .kgLkLm { margin-bottom: 7px !important; }
+body.jp-dense .kgLkLm { margin-bottom: 5px !important; }
 body.jp-dense .iJEkyT { padding: 4.5px 0 !important; }
 body.jp-dense .bqBksw { gap: 5px !important; margin-top: 5px !important; }
 body.jp-dense .bnnxul { padding: 4.5px 7px !important; }
@@ -585,6 +750,8 @@ body.jp-dense .hoqTkU li { line-height: 1.28 !important; margin: 1.5px 0 !import
 
 function patchSalesHunter(html, resume) {
     const { education = [] } = resume;
+
+    html = expandHeaderSocialLabels(html);
 
     if (education.length) {
         html = html.replace(
@@ -620,7 +787,7 @@ body { background: #ffffff !important; }
 .fmCgiS { font-size: 12.6px !important; line-height: 1.4 !important; margin-top: 7px !important; }
 .lbEOJK { margin-bottom: 10px !important; page-break-inside: auto !important; break-inside: auto !important; }
 .lbEOJK:last-child { margin-bottom: 0 !important; }
-.cTTpLe { font-size: 14.5px !important; margin: 0 0 7px 0 !important; padding-bottom: 3.5px !important; }
+.cTTpLe { font-size: 14.5px !important; letter-spacing: 0.03em !important; margin: 0 0 7px 0 !important; padding-bottom: 3.5px !important; }
 .kKDqow { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 6.5px !important; }
 .bWhopT { padding: 7px 9px !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
 .keZNrQ { font-size: 11.8px !important; margin-bottom: 2.5px !important; }
@@ -631,9 +798,27 @@ body { background: #ffffff !important; }
 .eZXeBB { font-size: 12.8px !important; margin-top: 1px !important; }
 .cypdUZ { font-size: 11.8px !important; }
 .eaLhfm { font-size: 12.4px !important; line-height: 1.36 !important; margin: 2.5px 0 !important; }
+/* ATS fix: static hanging indent instead of position: relative/absolute */
 .fPymmu { margin-top: 3.5px !important; }
-.fPymmu li { font-size: 12.5px !important; line-height: 1.36 !important; margin: 2.5px 0 !important; padding-left: 18px !important; font-weight: 500 !important; }
-.fPymmu li::before { font-size: 9px !important; top: 2px; }
+.fPymmu li {
+  position: static !important;
+  font-size: 12.5px !important;
+  line-height: 1.36 !important;
+  margin: 2.5px 0 !important;
+  padding-left: 16px !important;
+  text-indent: -16px !important;
+  font-weight: 500 !important;
+}
+.fPymmu li::before {
+  position: static !important;
+  display: inline-block !important;
+  width: 16px !important;
+  text-indent: 0 !important;
+  left: auto !important;
+  top: auto !important;
+  font-size: 9px !important;
+  vertical-align: 1px !important;
+}
 .fPymmu li strong { font-size: 12.7px !important; }
 .lbmnni { margin-bottom: 7px !important; padding: 7px 10px !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
 .grHXzq { font-size: 14px !important; margin-bottom: 2px !important; }

@@ -93,14 +93,34 @@ describe('jsonresume-theme-patches', () => {
         expect(patched).toContain('body.jp-spacious');
     });
 
-    it('patches architects-portfolio and sales-hunter with education extras and compact A4 CSS', () => {
-        const apHtml = '<html><head></head><body><div class="PtRBV"><section><h2>Education</h2><div>BGU</div></section></div></body></html>';
+    it('patches architects-portfolio and sales-hunter with education extras, ATS static bullets, and expanded URLs', () => {
+        const apHtml = '<html><head></head><body><div class="PtRBV"><header><a href="https://linkedin.com/in/sagiev">LinkedIn</a></header><section><h2>Education</h2><div>BGU</div></section></div></body></html>';
         const apPatched = applyThemePatches(apHtml, 'architects-portfolio', SAMPLE_RESUME);
         expect(apPatched).toContain('GPA:</strong> 88');
         expect(apPatched).toContain('Operating Systems, Databases');
+        expect(apPatched).toContain('linkedin.com/in/sagiev');
+        expect(apPatched).toContain('position: static !important');
 
-        const shHtml = '<html><head></head><body><div class="cRzHef"><section><h2>Education</h2><div class="lbmnni">BGU</div></section></div></body></html>';
+        const shHtml = '<html><head></head><body><div class="cRzHef"><header><a href="https://github.com/SagiEv">GitHub</a></header><section><h2>Education</h2><div class="lbmnni">BGU</div></section></div></body></html>';
         const shPatched = applyThemePatches(shHtml, 'sales-hunter', SAMPLE_RESUME);
         expect(shPatched).toContain('Operating Systems, Databases');
+        expect(shPatched).toContain('github.com/SagiEv');
+        expect(shPatched).toContain('position: static !important');
+    });
+
+    it('patches stackoverflow for ATS: replaces FontAwesome PUA spans with SVGs, reorders timeline header before date, and enforces static positioning', () => {
+        const soHtml = [
+            '<html><head></head><body><main>',
+            '<header><span class="fa-regular fa-envelope icon"></span><span class="fa-brands fa-linkedin social"></span></header>',
+            '<section><header class="clear svelte-g3qng"><div class="date">Jul 2017 - Mar 2020</div><div class="header-left svelte-g3qng">Military Service</div></header></section>',
+            '</main></body></html>',
+        ].join('');
+
+        const patched = applyThemePatches(soHtml, 'stackoverflow', SAMPLE_RESUME);
+        expect(patched).not.toContain('fa-envelope');
+        expect(patched).not.toContain('fa-linkedin');
+        expect(patched).toContain('<svg');
+        expect(patched.indexOf('Military Service')).toBeLessThan(patched.indexOf('Jul 2017 - Mar 2020'));
+        expect(patched).toContain('position: static !important');
     });
 });
