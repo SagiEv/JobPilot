@@ -36,8 +36,8 @@ setup('authenticate', async ({ request, context }) => {
   const page = await context.newPage();
   await page.goto('http://localhost:3000/');
   
-  // Wait for the app to initialize the session
-  await page.waitForTimeout(1000);
+  // Wait for the authenticated app shell instead of a hardcoded sleep
+  await expect(page.getByText('Dashboard', { exact: true }).first()).toBeVisible({ timeout: 15000 });
 
   // Save the state
   await page.context().storageState({ path: authFile });

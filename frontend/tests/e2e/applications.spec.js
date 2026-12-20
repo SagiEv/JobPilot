@@ -92,8 +92,8 @@ test.describe('Application Management Journeys', () => {
     await page.getByPlaceholder('Add a note...').fill('Followed up with recruiter');
     await page.getByRole('button', { name: 'Add Note' }).click();
     
-    // Verify the note appears in the timeline
-    await expect(page.getByText('Followed up with recruiter')).toBeVisible();
+    // Verify the note appears in the activity timeline (scoped to avoid colliding with toasts)
+    await expect(page.locator('.activity-timeline').getByText('Followed up with recruiter').first()).toBeVisible();
   });
 
   test('can schedule an interview from dashboard', async ({ page }) => {
@@ -105,7 +105,6 @@ test.describe('Application Management Journeys', () => {
     
     await expect(page.getByRole('heading', { name: 'Schedule Interview' })).toBeVisible();
     
-    await page.getByPlaceholder('e.g. First Round Technical').fill('Final Round');
     const interviewModal = page.locator('.modal').filter({ hasText: 'Schedule Interview' });
     await interviewModal.getByPlaceholder('e.g. First Round Technical').fill('Final Round');
     await interviewModal.locator('.modal-section').filter({ hasText: 'Company' }).locator('input').fill('Test Company Inc');
@@ -121,11 +120,12 @@ test.describe('Application Management Journeys', () => {
     await dateInput.fill(formattedDate);
     await interviewModal.locator('#interview-time').fill('14:30');
     
-    await page.getByRole('button', { name: 'Save Interview' }).click();
+    await interviewModal.getByRole('button', { name: 'Save Interview' }).click();
     
     await expect(page.getByRole('heading', { name: 'Schedule Interview' })).not.toBeVisible();
     
-    // Verify it appears in upcoming interviews
-    await expect(page.getByText('Final Round')).toBeVisible();
+    // Verify it appears in the Upcoming Interviews card (scoped to avoid strict-mode toast collisions)
+    const upcomingCard = page.locator('.card').filter({ hasText: 'Upcoming Interviews' });
+    await expect(upcomingCard.getByText('Final Round').first()).toBeVisible();
   });
 });

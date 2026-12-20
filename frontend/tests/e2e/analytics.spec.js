@@ -4,18 +4,19 @@ test.describe('Analytics Journeys', () => {
 
   test('can view analytics and charts', async ({ page }) => {
     await page.goto('/');
-    await page.getByText('Analytics', { exact: true }).click();
+    await page.getByText('Analytics', { exact: true }).first().click();
     
+    const analyticsSection = page.locator('#sec-analytics');
+
     // Wait for the Analytics header to be visible
-    await expect(page.getByRole('heading', { name: 'Performance Analytics' })).toBeVisible();
+    await expect(analyticsSection.getByRole('heading', { name: 'Performance Analytics' })).toBeVisible();
 
     // Verify some of the key analytics sections are present
-    await expect(page.getByText('Conversion Funnel')).toBeVisible();
-    await expect(page.getByText('Monthly Volume')).toBeVisible();
+    await expect(analyticsSection.getByText('Conversion Funnel').first()).toBeVisible();
+    await expect(analyticsSection.getByText('Monthly Volume').first()).toBeVisible();
 
     // Verify that the RingMeter SVG charts are rendered within the analytics page content.
     // We scope to #sec-analytics to avoid matching hidden sidebar icon SVGs.
-    const analyticsSection = page.locator('#sec-analytics');
     await expect(analyticsSection.locator('svg').first()).toBeVisible();
   });
 });
