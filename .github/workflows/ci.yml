@@ -39,7 +39,9 @@ jobs:
       - name: Run Backend Unit Tests
         working-directory: ./backend
         run: npm run test:unit
-      # Note: We run integration tests in the E2E job below because it requires Supabase DB to be up.
+      - name: Run Backend Integration Tests (In-Memory Sandbox)
+        working-directory: ./backend
+        run: npm run test:integration
 
   ai-service-tests:
     runs-on: ubuntu-latest
@@ -81,9 +83,21 @@ jobs:
         working-directory: ./backend
         run: npm ci
         
-      - name: Install Playwright Browsers
+      - name: Cache Playwright Chromium
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ hashFiles('frontend/package-lock.json') }}
+
+      - name: Install Playwright Chromium
         working-directory: ./frontend
-        run: npx playwright install --with-deps
+        run: |
+          if [ "${{ steps.playwright-cache.outputs.cache-hit }}" == "true" ]; then
+            npx playwright install-deps chromium
+          else
+            npx playwright install --with-deps chromium
+          fi
         
       - name: Setup Supabase CLI
         uses: supabase/setup-cli@v1
@@ -130,10 +144,6 @@ jobs:
           echo "VITE_SUPABASE_ANON_KEY=$ANON_KEY" >> frontend/.env
           echo "VITE_API_URL=http://127.0.0.1:5000" >> frontend/.env
           
-      - name: Run Backend Integration Tests
-        working-directory: ./backend
-        run: npm run test:integration
-          
       - name: Run Playwright E2E Tests
         working-directory: ./frontend
         run: |
@@ -141,8 +151,20 @@ jobs:
           # We must do this in the same step as Playwright so GitHub Actions doesn't kill the background process!
           cd ../backend
           export NODE_ENV=development
-          npm run start &
-          sleep 5
+          npm run start > /tmp/jobpilot-backend.log 2>&1 &
+          BACKEND_READY=0
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:5000/api/health > /dev/null; then
+              BACKEND_READY=1
+              break
+            fi
+            sleep 1
+          done
+          if [ "$BACKEND_READY" -ne 1 ]; then
+            echo "Backend failed to become healthy within 30s:"
+            cat /tmp/jobpilot-backend.log
+            exit 1
+          fi
           cd ../frontend
           npm run e2e
         

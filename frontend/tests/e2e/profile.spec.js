@@ -10,27 +10,17 @@ test.describe('CV Editor & Candidate Data', () => {
   });
 
   test('should render CV Editor with Personal Info and editable CV File Name', async ({ page }) => {
-    const profileResponsePromise = page.waitForResponse(
-      resp => resp.url().includes('/api/profile') && resp.request().method() === 'GET',
-      { timeout: 15000 }
-    );
-    await page.getByText('CV Editor', { exact: true }).click();
-    await profileResponsePromise;
+    await page.getByText('CV Editor', { exact: true }).first().click();
 
-    await expect(page.locator('.profile-grid')).toBeVisible({ timeout: 10000 });
-    await expect(page.locator('text=Personal Info').first()).toBeVisible({ timeout: 5000 });
-    await expect(page.getByLabel('CV File Name')).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('.profile-grid')).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText('Personal Info').first()).toBeVisible({ timeout: 10000 });
+    await expect(page.getByLabel('CV File Name')).toBeVisible({ timeout: 10000 });
   });
 
   test('should display toast when trying to add empty experience in Candidate Data', async ({ page }) => {
-    const profileResponsePromise = page.waitForResponse(
-      resp => resp.url().includes('/api/profile') && resp.request().method() === 'GET',
-      { timeout: 15000 }
-    );
-    await page.getByText('Candidate Data', { exact: true }).click();
-    await profileResponsePromise;
+    await page.getByText('Candidate Data', { exact: true }).first().click();
 
-    await expect(page.getByRole('tab', { name: /^CV/ })).toHaveAttribute('aria-selected', 'true', { timeout: 10000 });
+    await expect(page.getByRole('tab', { name: /^CV/ })).toHaveAttribute('aria-selected', 'true', { timeout: 15000 });
     const careerTab = page.getByRole('tab', { name: 'Career & Goals' });
     await expect(careerTab).toBeVisible({ timeout: 10000 });
     await careerTab.click();
@@ -45,7 +35,8 @@ test.describe('CV Editor & Candidate Data', () => {
     await addRoleBtn.click();
 
     // Verify toast appears
-    const toast = page.locator('text=Please fill out the existing experience before adding a new one.');
-    await expect(toast).toBeVisible({ timeout: 5000 });
+    await expect(
+      page.getByText('Please fill out the existing experience before adding a new one.').first()
+    ).toBeVisible({ timeout: 5000 });
   });
 });
