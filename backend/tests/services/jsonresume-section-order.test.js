@@ -66,22 +66,58 @@ describe('jsonresume-section-order', () => {
             expect(skillsIdx).toBeLessThan(workIdx);
         });
 
-        it('should reorder claude theme sections', () => {
-            // Arrange — put interests before summary
+        it('should reorder claude theme sections while keeping all sections inside .container', () => {
+            // Arrange — Education is originally last before closing </div> of .container
             const html = [
-                '<html><body><header></header>',
-                '<section class="section"><div class="section-title">Interests</div><p>c</p></section>',
+                '<html><body><div class="container"><header></header>',
                 '<div class="summary"><p>My summary</p></div>',
-                '</body></html>',
+                '<section class="section"><div class="section-title">Experience</div><p>exp</p></section>',
+                '<section class="section"><div class="section-title">Skills</div><p>sk</p></section>',
+                '<section class="section"><div class="section-title">Projects</div><p>proj</p></section>',
+                '<section class="section"><div class="section-title">Education</div><p>edu</p></section>',
+                '</div></body></html>',
             ].join('');
 
             // Act
             const result = reorderSections(html, 'claude');
 
-            // Assert — summary should come before interests
-            const summaryIdx = result.indexOf('summary');
-            const interestsIdx = result.indexOf('Interests');
-            expect(summaryIdx).toBeLessThan(interestsIdx);
+            // Assert — canonical order AND closing </div> of .container stays at the very end before </body>
+            const summaryIdx = result.indexOf('My summary');
+            const skillsIdx = result.indexOf('Skills');
+            const eduIdx = result.indexOf('Education');
+            const projIdx = result.indexOf('Projects');
+            const expIdx = result.indexOf('Experience');
+            const containerCloseIdx = result.lastIndexOf('</div></body>');
+
+            expect(summaryIdx).toBeLessThan(skillsIdx);
+            expect(skillsIdx).toBeLessThan(eduIdx);
+            expect(eduIdx).toBeLessThan(projIdx);
+            expect(projIdx).toBeLessThan(expIdx);
+            expect(expIdx).toBeLessThan(containerCloseIdx);
+            expect(result.slice(eduIdx, projIdx)).not.toContain('</div><section');
+        });
+
+        it('should reorder data-driven sections without ejecting Professional Experience outside wrapper div', () => {
+            const html = [
+                '<html><body><div class="sc-flkahu jHZfpz"><header></header>',
+                '<section class="sc-cxBFFk hSrAzT"><h2>Professional Experience</h2><p>exp</p></section>',
+                '<section class="sc-cxBFFk hSrAzT"><h2>Education</h2><p>edu</p></section>',
+                '<section class="sc-cxBFFk hSrAzT"><h2>Technical Skills</h2><p>sk</p></section>',
+                '<section class="sc-cxBFFk hSrAzT"><h2>Key Projects</h2><p>proj</p></section>',
+                '</div></body></html>',
+            ].join('');
+
+            const result = reorderSections(html, 'data-driven');
+
+            const skillsIdx = result.indexOf('Technical Skills');
+            const eduIdx = result.indexOf('Education');
+            const projIdx = result.indexOf('Key Projects');
+            const expIdx = result.indexOf('Professional Experience');
+            expect(skillsIdx).toBeLessThan(eduIdx);
+            expect(eduIdx).toBeLessThan(projIdx);
+            expect(projIdx).toBeLessThan(expIdx);
+            // Wrapper </div> must remain AFTER Professional Experience
+            expect(result).toMatch(/Professional Experience[\s\S]*<\/section><\/div><\/body>/);
         });
     });
 });

@@ -120,10 +120,10 @@ describe('jsonresume-mapper', () => {
     });
 
     describe('education parsing', () => {
-        it('should extract degree, area, institution, dates, GPA', () => {
+        it('should extract degree, area, institution, dates, GPA, and coursework without double "of"', () => {
             // Arrange
             const cvData = {
-                education: '<p><strong>B.Sc. Software Engineering, Ben-Gurion University</strong> (October 2021 – September 2025)</p><p>GPA: 85</p>',
+                education: '<p><strong>B.Sc. of Software Engineering, Ben-Gurion University</strong> (October 2021 – September 2025)</p><p>GPA: 85</p><p>Coursework: Operating Systems, Databases</p>',
             };
 
             // Act
@@ -137,6 +137,8 @@ describe('jsonresume-mapper', () => {
             expect(result.education[0].startDate).toBe('2021-10');
             expect(result.education[0].endDate).toBe('2025-09');
             expect(result.education[0].score).toBe('85');
+            expect(result.education[0].gpa).toBe('85');
+            expect(result.education[0].courses).toEqual(['Operating Systems', 'Databases']);
         });
     });
 
