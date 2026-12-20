@@ -1,45 +1,101 @@
 const { adminSupabase } = require('../supabaseClient');
 
-const findAllFeeds = async (client) => {
+// ── Per-User API Methods (RLS-enforced via req.supabase) ─────────────────────
+
+const findFeedsByUser = async (userId, client) => {
+    const db = client || adminSupabase;
+    return await db
+        .from('rss_feeds')
+        .select('*')
+        .eq('user_id', userId)
+        .order('id', { ascending: true });
+};
+
+const createFeed = async (userId, feedData, client) => {
+    const db = client || adminSupabase;
+    return await db
+        .from('rss_feeds')
+        .insert([{ ...feedData, user_id: userId }])
+        .select()
+        .single();
+};
+
+const updateFeed = async (userId, id, updateData, client) => {
+    const db = client || adminSupabase;
+    return await db
+        .from('rss_feeds')
+        .update(updateData)
+        .eq('id', id)
+        .eq('user_id', userId)
+        .select()
+        .single();
+};
+
+const removeFeed = async (userId, id, client) => {
+    const db = client || adminSupabase;
+    return await db
+        .from('rss_feeds')
+        .delete()
+        .eq('id', id)
+        .eq('user_id', userId);
+};
+
+const findJobsByUser = async (userId, client) => {
+    const db = client || adminSupabase;
+    return await db
+        .from('rss_jobs')
+        .select('*')
+        .eq('user_id', userId)
+        .order('created_at', { ascending: false });
+};
+
+// ── Background Cron Methods (adminSupabase) ──────────────────────────────────
+
+const findAllFeeds = async () => {
     return await adminSupabase.from('rss_feeds').select('*').order('id', { ascending: true });
 };
 
-const createFeed = async (feedData, client) => {
-    return await adminSupabase.from('rss_feeds').insert([feedData]).select().single();
-};
-
-const updateFeed = async (id, updateData, client) => {
-    return await adminSupabase.from('rss_feeds').update(updateData).eq('id', id).select().single();
-};
-
-const removeFeed = async (id, client) => {
-    return await adminSupabase.from('rss_feeds').delete().eq('id', id);
-};
-
-// Jobs
-const findAllJobs = async (client) => {
+const findAllJobs = async () => {
     return await adminSupabase.from('rss_jobs').select('*').order('created_at', { ascending: false });
 };
 
-const createJob = async (jobData, client) => {
+const createJob = async (jobData) => {
     return await adminSupabase.from('rss_jobs').insert([jobData]).select().single();
 };
 
-const findJobByUrl = async (url, client) => {
-    return await adminSupabase.from('rss_jobs').select('*').eq('url', url).maybeSingle();
+const findJobByUrl = async (url, userId = null) => {
+    let query = adminSupabase.from('rss_jobs').select('*').eq('url', url);
+    if (userId) {
+        query = query.eq('user_id', userId);
+    }
+    return await query.maybeSingle();
 };
 
-const findFirstAppSettings = async (client) => {
-    return await adminSupabase.from('app_settings').select('groq_token_encrypted').limit(1).maybeSingle();
+const findFirstAppSettings = async () => {
+    return await adminSupabase
+        .from('app_settings')
+        .select('groq_token_encrypted, openai_token_encrypted, claude_token_encrypted, gemini_token_encrypted, ai_routing')
+        .limit(1)
+        .maybeSingle();
+};
+
+const deleteJobsOlderThan = async (daysAgo) => {
+    const days = Number(daysAgo);
+    if (!Number.isFinite(days) || days <= 0) return { data: null, error: null };
+    const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+    return await adminSupabase.from('rss_jobs').delete().lt('created_at', cutoff);
 };
 
 module.exports = {
+    findFeedsByUser,
     findAllFeeds,
     createFeed,
     updateFeed,
     removeFeed,
+    findJobsByUser,
     findAllJobs,
     createJob,
     findJobByUrl,
-    findFirstAppSettings
+    findFirstAppSettings,
+    deleteJobsOlderThan,
 };

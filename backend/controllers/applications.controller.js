@@ -4,7 +4,16 @@ const AppError = require('../utils/AppError');
 
 const getAll = async (req, res) => {
     const userId = req.user.id;
-    const data = await applicationService.getAllApplications(userId, req.supabase);
+    const slimArchived = String(req.query?.slim || '').toLowerCase() === 'archived';
+    const data = slimArchived
+        ? await applicationService.getAllApplications(userId, req.supabase, { slimArchived: true })
+        : await applicationService.getAllApplications(userId, req.supabase);
+    res.json(data);
+};
+
+const getById = async (req, res) => {
+    const userId = req.user.id;
+    const data = await applicationService.getApplicationById(userId, req.params.id, req.supabase);
     res.json(data);
 };
 
@@ -108,6 +117,7 @@ const getDailyStats = async (req, res) => {
 
 module.exports = {
     getAll,
+    getById,
     create,
     update,
     remove,

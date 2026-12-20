@@ -88,8 +88,11 @@ const computeLatestActivityDate = (historyRows = [], fallbackDate = null, nowMs 
     return latestDate || fallbackDate || null;
 };
 
-const getAllApplications = async (userId, supabaseClient) => {
-    const { data, error } = await applicationRepository.findAll(userId, supabaseClient);
+const getAllApplications = async (userId, supabaseClient, { slimArchived = false } = {}) => {
+    const { data, error } =
+        slimArchived && typeof applicationRepository.findAllSlimArchived === 'function'
+            ? await applicationRepository.findAllSlimArchived(userId, supabaseClient)
+            : await applicationRepository.findAll(userId, supabaseClient);
     if (error) throw new AppError(error.message, error.status || 400, error.code);
 
     const appIds = data.map(a => a.id);
@@ -149,6 +152,14 @@ const getAllApplications = async (userId, supabaseClient) => {
     }
 
     return data;
+};
+
+const getApplicationById = async (userId, id, supabaseClient) => {
+    const { data, error } = await applicationRepository.findById(userId, id, supabaseClient);
+    if (error || !data) {
+        throw new AppError(error?.message || 'Application not found', error?.code === 'PGRST116' ? 404 : (error?.status || 404), error?.code);
+    }
+    return { ...data, info_omitted: false };
 };
 
 const inFlightCreations = new Map();
@@ -694,6 +705,7 @@ const getDailyStats = async (userId, startIso, endIso, supabaseClient) => {
 
 module.exports = {
     getAllApplications,
+    getApplicationById,
     createApplication,
     updateApplication,
     deleteApplication,

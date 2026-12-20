@@ -50,11 +50,22 @@ const gatherUserContext = async (userId, supabaseClient) => {
         category
     }));
 
-    const cleanProjects = (projectsResult?.data || []).map(({ title, description, tech_stack }) => ({
-        title,
-        description,
-        tech_stack
-    }));
+    const cleanProjects = (projectsResult?.data || []).map((p) => {
+        const title = p.title || p.name || '';
+        const techStack = p.tech_stack || p.tech || '';
+        const bullets = Array.isArray(p.bullets)
+            ? p.bullets.map((b) => String(b || '').trim()).filter(Boolean)
+            : [];
+        const description = p.description || bullets.join(' ');
+        return {
+            title,
+            description,
+            tech_stack: techStack,
+            name: p.name || title,
+            tech: p.tech || techStack,
+            bullets,
+        };
+    });
 
     return {
         profile: profileResult?.data || null,

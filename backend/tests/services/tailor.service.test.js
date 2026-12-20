@@ -1,6 +1,10 @@
 'use strict';
 
-const { buildBaseCvFromProfile, rankByKeywordOverlap } = require('../../services/tailor.service');
+const {
+    buildBaseCvFromProfile,
+    rankByKeywordOverlap,
+    normalizeProjectForAi,
+} = require('../../services/tailor.service');
 
 describe('tailor.service — buildBaseCvFromProfile', () => {
     it('builds complete CV text from personal info and cv_data even when profile.cv is a filename without .pdf', () => {
@@ -59,5 +63,23 @@ describe('tailor.service — rankByKeywordOverlap', () => {
         );
         expect(ranked).toHaveLength(2);
         expect(ranked.map((p) => p.title)).toEqual(['CI/CD Pipeline Debugger', 'K8s Monitoring Tool']);
+    });
+});
+
+describe('tailor.service — normalizeProjectForAi', () => {
+    it('normalizes real Supabase projects schema (name, tech, bullets) for AI prompts', () => {
+        const normalized = normalizeProjectForAi({
+            id: 1,
+            name: 'TubeFlow',
+            tech: 'React, Node.js, Gemini',
+            bullets: ['Automated video pipeline', 'Built dashboard'],
+        });
+
+        expect(normalized.title).toBe('TubeFlow');
+        expect(normalized.name).toBe('TubeFlow');
+        expect(normalized.tech_stack).toBe('React, Node.js, Gemini');
+        expect(normalized.tech).toBe('React, Node.js, Gemini');
+        expect(normalized.description).toBe('Automated video pipeline Built dashboard');
+        expect(normalized.bullets).toEqual(['Automated video pipeline', 'Built dashboard']);
     });
 });

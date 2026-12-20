@@ -1,6 +1,8 @@
 import { useToast } from '../components/ToastProvider';
 import React, { useState, useMemo, useEffect, useDeferredValue, useCallback, useRef } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useApplications } from '../hooks/useApplications';
+import { QUERY_KEYS, applicationDetailQuery } from '../queries/queryDefinitions';
 import { useSettings } from '../hooks/useSettings';
 import { useProfile } from '../hooks/useProfile';
 import { useContacts } from '../hooks/useContacts';
@@ -48,6 +50,43 @@ const createInitialAppForm = (defaultCv = '', timezone = undefined) => ({
 
 const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
     const { addToast } = useToast();
+    const queryClient = useQueryClient();
+    const hoverPrefetchTimerRef = useRef(null);
+
+    const handleHydrateApplicationInfo = useCallback((appId, info) => {
+        queryClient.setQueryData(QUERY_KEYS.APPLICATIONS, (old) =>
+            old?.map((item) =>
+                item.id === appId
+                    ? { ...item, INFO: info || '', INFO_OMITTED: false }
+                    : item
+            )
+        );
+    }, [queryClient]);
+
+    const cancelArchivedHoverPrefetch = useCallback(() => {
+        if (hoverPrefetchTimerRef.current) {
+            clearTimeout(hoverPrefetchTimerRef.current);
+            hoverPrefetchTimerRef.current = null;
+        }
+    }, []);
+
+    const scheduleArchivedHoverPrefetch = useCallback((app) => {
+        if (!app?.id || !app?.INFO_OMITTED || app?.INFO) return;
+        cancelArchivedHoverPrefetch();
+        hoverPrefetchTimerRef.current = setTimeout(() => {
+            hoverPrefetchTimerRef.current = null;
+            queryClient
+                .fetchQuery(applicationDetailQuery(app.id))
+                .then((fullApp) => {
+                    if (fullApp) {
+                        handleHydrateApplicationInfo(app.id, fullApp.INFO || '');
+                    }
+                })
+                .catch(() => {});
+        }, 250);
+    }, [cancelArchivedHoverPrefetch, handleHydrateApplicationInfo, queryClient]);
+
+    useEffect(() => () => cancelArchivedHoverPrefetch(), [cancelArchivedHoverPrefetch]);
     const {
         applications,
         stats,
@@ -437,6 +476,7 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                     onUpdate={updateApplication}
                     dismissedGhostings={dismissedGhostings}
                     dismissGhosting={dismissGhosting}
+                    onHydrateInfo={handleHydrateApplicationInfo}
                 />
                 {conflict && <ConflictModal conflict={conflict} onResolve={handleConflictResolution} />}
             </>
@@ -603,6 +643,8 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                                         <tr
                                             key={app.id}
                                             onClick={() => setViewingAppId(app.id)}
+                                            onMouseEnter={() => scheduleArchivedHoverPrefetch(app)}
+                                            onMouseLeave={cancelArchivedHoverPrefetch}
                                             style={{ cursor: 'pointer' }}
                                             className="clickable-row"
                                         >

@@ -1,12 +1,14 @@
+import asyncio
+import logging
 from router.llm_router import LLMRouter
 from langchain_core.messages import HumanMessage, SystemMessage
-import logging
 from .models import MessageRequest
 from llm import extract_text
 
 logger = logging.getLogger(__name__)
 
-async def generate_networking_message(payload: MessageRequest) -> str:
+
+def _generate_networking_message_sync(payload: MessageRequest) -> str:
     llm = LLMRouter.get_model(
         provider=payload.provider,
         model=payload.model,
@@ -70,3 +72,8 @@ async def generate_networking_message(payload: MessageRequest) -> str:
     
     response = llm.invoke(messages)
     return extract_text(response).strip()
+
+
+async def generate_networking_message(payload: MessageRequest) -> str:
+    """Offload synchronous LLM invocation to a worker thread so Uvicorn's event loop stays responsive."""
+    return await asyncio.to_thread(_generate_networking_message_sync, payload)

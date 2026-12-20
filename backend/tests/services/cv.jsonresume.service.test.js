@@ -4,7 +4,11 @@ jest.mock('puppeteer', () => ({
     launch: jest.fn(),
 }));
 
-const { findOptimalPdfScale } = require('../../services/cv.jsonresume.service');
+const {
+    findOptimalPdfScale,
+    withPdfSlot,
+    configurePdfLimiter,
+} = require('../../services/cv.jsonresume.service');
 
 describe('cv.jsonresume.service - findOptimalPdfScale', () => {
     it('returns maxScale (1.0) immediately when content already fits at full scale', async () => {
@@ -49,5 +53,51 @@ describe('cv.jsonresume.service - findOptimalPdfScale', () => {
         });
 
         expect(scale).toBe(0.55);
+    });
+});
+
+describe('cv.jsonresume.service - PDF concurrency limiter', () => {
+    afterEach(() => {
+        configurePdfLimiter({ maxConcurrency: 1, queueTimeoutMs: 45000 });
+    });
+
+    it('serializes concurrent PDF jobs when maxConcurrency is 1', async () => {
+        configurePdfLimiter({ maxConcurrency: 1, queueTimeoutMs: 2000 });
+
+        let active = 0;
+        let maxObserved = 0;
+        const order = [];
+
+        const runTask = (id, delayMs) =>
+            withPdfSlot(async () => {
+                active += 1;
+                maxObserved = Math.max(maxObserved, active);
+                order.push(`start-${id}`);
+                await new Promise((r) => setTimeout(r, delayMs));
+                order.push(`end-${id}`);
+                active -= 1;
+                return id;
+            });
+
+        const results = await Promise.all([runTask(1, 40), runTask(2, 20)]);
+        expect(results).toEqual([1, 2]);
+        expect(maxObserved).toBe(1);
+        expect(order).toEqual(['start-1', 'end-1', 'start-2', 'end-2']);
+    });
+
+    it('rejects queued job with 503 when queue timeout elapses', async () => {
+        configurePdfLimiter({ maxConcurrency: 1, queueTimeoutMs: 30 });
+
+        let releaseFirst;
+        const firstDone = withPdfSlot(
+            () => new Promise((resolve) => { releaseFirst = resolve; })
+        );
+
+        await expect(withPdfSlot(async () => 'never')).rejects.toMatchObject({
+            status: 503,
+        });
+
+        releaseFirst('ok');
+        await expect(firstDone).resolves.toBe('ok');
     });
 });

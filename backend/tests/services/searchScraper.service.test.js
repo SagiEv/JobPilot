@@ -6,7 +6,11 @@ jest.mock('../../repositories/searchSettings.repository');
 
 const axios = require('axios');
 const scrapedJobsRepo = require('../../repositories/scrapedJobs.repository');
-const { scrapeCareerLinks } = require('../../utils/scraper.util');
+const {
+    scrapeCareerLinks,
+    scheduleJinaRequest,
+    configureJinaPacer,
+} = require('../../utils/scraper.util');
 const {
     filterByKeywords,
     matchesKeyword,
@@ -155,6 +159,65 @@ describe('JFrog Career Scraping & Keyword Filtering', () => {
                 },
             ]);
             expect(scrapedJobsRepo.markSiteScraped).toHaveBeenCalledWith(42);
+        });
+
+        it('reuses cached career links across multiple users in the same cron cycle', async () => {
+            axios.get.mockResolvedValueOnce({ status: 200, data: JFROG_MARKDOWN_FIXTURE });
+            scrapedJobsRepo.createJobsBatch.mockResolvedValue({ data: [], error: null });
+            scrapedJobsRepo.markSiteScraped.mockResolvedValue({ error: null });
+
+            const cycleCache = new Map();
+            const siteA = { id: 101, name: 'JFrog', url: JFROG_CAREERS_URL, enabled: true };
+            const siteB = { id: 102, name: 'JFrog', url: `${JFROG_CAREERS_URL}?utm_source=test`, enabled: true };
+
+            const countA = await scrapeAndSaveForUser(
+                'user-a',
+                siteA,
+                { keywords: ['Full Stack'], exclude_keywords: [] },
+                { cycleCache }
+            );
+            const countB = await scrapeAndSaveForUser(
+                'user-b',
+                siteB,
+                { keywords: ['AI'], exclude_keywords: [] },
+                { cycleCache }
+            );
+
+            // Only 1 outbound HTTP scrape despite 2 users tracking the same career page
+            expect(axios.get).toHaveBeenCalledTimes(1);
+            expect(countA).toBe(1);
+            expect(countB).toBe(1);
+        });
+    });
+
+    describe('scheduleJinaRequest priority pacing', () => {
+        afterEach(() => {
+            configureJinaPacer({ minIntervalMs: 0 });
+        });
+
+        it('executes high-priority interactive requests ahead of queued normal-priority scrapes', async () => {
+            configureJinaPacer({ minIntervalMs: 15 });
+            const order = [];
+
+            const first = scheduleJinaRequest(async () => {
+                await new Promise((r) => setTimeout(r, 25));
+                order.push('first-normal');
+                return 1;
+            }, { priority: 'normal' });
+
+            const queuedNormal = scheduleJinaRequest(async () => {
+                order.push('second-normal');
+                return 2;
+            }, { priority: 'normal' });
+
+            const queuedHigh = scheduleJinaRequest(async () => {
+                order.push('high-interactive');
+                return 3;
+            }, { priority: 'high' });
+
+            const results = await Promise.all([first, queuedNormal, queuedHigh]);
+            expect(results).toEqual([1, 2, 3]);
+            expect(order).toEqual(['first-normal', 'high-interactive', 'second-normal']);
         });
     });
 });

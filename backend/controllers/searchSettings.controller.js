@@ -1,6 +1,8 @@
 const searchService = require('../services/searchSettings.service');
 const scraperService = require('../services/searchScraper.service');
 const scrapedJobsService = require('../services/scrapedJobs.service');
+const jobService = require('../services/job.service');
+const AppError = require('../utils/AppError');
 
 exports.getSettings = async (req, res) => {
     const data = await searchService.getSettings(req.user.id, req.supabase);
@@ -35,8 +37,35 @@ exports.deleteSite = async (req, res) => {
 /* ── Scraped Jobs & Search Execution ──────────────────────────────────── */
 
 exports.runSearch = async (req, res) => {
-    const result = await scraperService.runSearchForUser(req.user.id, req.supabase);
-    res.status(200).json(result);
+    const userId = req.user.id;
+    const jobId = await jobService.createJob(userId, 'career_search', req.supabase);
+
+    res.status(202).json({ jobId, status: 'pending' });
+
+    scraperService
+        .runSearchForUserAsync(userId, jobId, req.supabase)
+        .catch((err) => console.error('Async career search background error:', err));
+};
+
+exports.getRunSearchStatus = async (req, res) => {
+    const jobId = req.params.id;
+    const job = await jobService.getJob(jobId, req.supabase);
+
+    if (job.user_id !== req.user.id) {
+        throw new AppError('Unauthorized', 403);
+    }
+
+    if (job.status === 'pending' || job.status === 'processing') {
+        const progress =
+            typeof jobService.getJobProgress === 'function'
+                ? jobService.getJobProgress(jobId)
+                : null;
+        if (progress) {
+            return res.json({ ...job, progress });
+        }
+    }
+
+    res.json(job);
 };
 
 exports.getScrapedJobs = async (req, res) => {

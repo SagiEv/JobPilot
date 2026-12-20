@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import apiClient, { getAccessToken } from '../services/apiClient';
 
@@ -191,10 +192,40 @@ export function useSearch() {
         }
     };
 
+    const [searchProgress, setSearchProgress] = useState(null);
+
     const runSearchMutation = useMutation({
         mutationFn: async () => {
+            setSearchProgress(null);
             const { data } = await apiClient.post('/api/search-settings/run-search');
-            return data;
+
+            // Backward-compatible: if backend returned a synchronous summary directly
+            if (!data?.jobId) {
+                return data;
+            }
+
+            const pollIntervalMs = 2000;
+            const maxAttempts = 150; // 5 minutes ceiling
+            for (let attempt = 0; attempt < maxAttempts; attempt++) {
+                await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
+                const { data: job } = await apiClient.get(`/api/search-settings/run-search/${data.jobId}`);
+
+                if (job?.progress) {
+                    setSearchProgress(job.progress);
+                }
+
+                if (job?.status === 'completed') {
+                    return job.result_data || { totalFound: 0, sitesScraped: 0 };
+                }
+                if (job?.status === 'failed') {
+                    throw new Error(job.error_message || 'Search failed');
+                }
+            }
+
+            throw new Error('Search timed out. Check back in a moment for newly scraped matches.');
+        },
+        onSettled: () => {
+            setSearchProgress(null);
         },
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['searchSettings'] });
@@ -218,6 +249,7 @@ export function useSearch() {
         toggleSite, 
         clearResults,
         runSearch,
+        searchProgress,
         isSearching: runSearchMutation.isPending
     };
 }

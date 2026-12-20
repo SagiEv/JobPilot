@@ -1,33 +1,43 @@
 const rssRepo = require('../repositories/rss.repository');
 const AppError = require('../utils/AppError');
 
-const getFeeds = async (supabaseClient) => {
-    const { data, error } = await rssRepo.findAllFeeds(supabaseClient);
+const MAX_RSS_FEEDS_PER_USER = Math.max(1, Number(process.env.MAX_RSS_FEEDS_PER_USER) || 20);
+
+const getFeeds = async (userId, supabaseClient) => {
+    const { data, error } = await rssRepo.findFeedsByUser(userId, supabaseClient);
     if (error) throw new AppError(error.message, error.status || 400, error.code);
     return data;
 };
 
-const addFeed = async (feedData, supabaseClient) => {
-    const { data, error } = await rssRepo.createFeed(feedData, supabaseClient);
+const addFeed = async (userId, feedData, supabaseClient) => {
+    const existingRes = await rssRepo.findFeedsByUser(userId, supabaseClient);
+    if (existingRes?.error) {
+        throw new AppError(existingRes.error.message, existingRes.error.status || 400, existingRes.error.code);
+    }
+    if ((existingRes?.data || []).length >= MAX_RSS_FEEDS_PER_USER) {
+        throw new AppError(`Maximum of ${MAX_RSS_FEEDS_PER_USER} RSS feeds allowed per user.`, 400);
+    }
+
+    const { data, error } = await rssRepo.createFeed(userId, feedData, supabaseClient);
     if (error) throw new AppError(error.message, error.status || 400, error.code);
     return data;
 };
 
-const updateFeed = async (id, updateData, supabaseClient) => {
-    updateData.updated_at = new Date().toISOString();
-    const { data, error } = await rssRepo.updateFeed(id, updateData, supabaseClient);
+const updateFeed = async (userId, id, updateData, supabaseClient) => {
+    const payload = { ...updateData, updated_at: new Date().toISOString() };
+    const { data, error } = await rssRepo.updateFeed(userId, id, payload, supabaseClient);
     if (error) throw new AppError(error.message, error.status || 400, error.code);
     return data;
 };
 
-const deleteFeed = async (id, supabaseClient) => {
-    const { error } = await rssRepo.removeFeed(id, supabaseClient);
+const deleteFeed = async (userId, id, supabaseClient) => {
+    const { error } = await rssRepo.removeFeed(userId, id, supabaseClient);
     if (error) throw new AppError(error.message, error.status || 400, error.code);
     return { success: true };
 };
 
-const getJobs = async (supabaseClient) => {
-    const { data, error } = await rssRepo.findAllJobs(supabaseClient);
+const getJobs = async (userId, supabaseClient) => {
+    const { data, error } = await rssRepo.findJobsByUser(userId, supabaseClient);
     if (error) throw new AppError(error.message, error.status || 400, error.code);
     return data;
 };
@@ -37,5 +47,6 @@ module.exports = {
     addFeed,
     updateFeed,
     deleteFeed,
-    getJobs
+    getJobs,
+    MAX_RSS_FEEDS_PER_USER,
 };

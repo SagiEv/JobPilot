@@ -1,10 +1,53 @@
 const supabase = require('../supabaseClient');
 
+const ARCHIVED_STATUSES = ['Rejected', 'Ignored', 'Withdrawn'];
+const SLIM_APPLICATION_COLUMNS =
+    'id, company, role_id, date, status, stage, location, referal, link, cv_file, last_status_date, rejection_reason, automatic_rejection, fit_score_deterministic, fit_analysis_ai, user_id';
+
 const findAll = async (userId, client, columns = '*') => {
     return await client
         .from('applications')
         .select(columns)
         .eq('user_id', userId);
+};
+
+/**
+ * Fetch active/non-archived applications with all columns (including full `info` JD text),
+ * while fetching archived applications (Rejected / Ignored / Withdrawn) without the multi-KB
+ * `info` column to cut Supabase egress and Node JSON/gzip overhead by ~58-80%.
+ */
+const findAllSlimArchived = async (userId, client) => {
+    const archivedFilter = `(${ARCHIVED_STATUSES.map((s) => `"${s}"`).join(',')})`;
+    const [activeRes, archivedRes] = await Promise.all([
+        client
+            .from('applications')
+            .select('*')
+            .eq('user_id', userId)
+            .or(`status.is.null,status.not.in.${archivedFilter}`),
+        client
+            .from('applications')
+            .select(SLIM_APPLICATION_COLUMNS)
+            .eq('user_id', userId)
+            .in('status', ARCHIVED_STATUSES),
+    ]);
+
+    if (activeRes.error) return { data: null, error: activeRes.error };
+    if (archivedRes.error) return { data: null, error: archivedRes.error };
+
+    const activeRows = (activeRes.data || []).map((row) => ({
+        ...row,
+        info_omitted: false,
+    }));
+    const archivedRows = (archivedRes.data || []).map((row) => ({
+        ...row,
+        info: null,
+        info_omitted: true,
+    }));
+
+    return {
+        data: [...activeRows, ...archivedRows],
+        error: null,
+    };
 };
 
 const findById = async (userId, id, client) => {
@@ -80,10 +123,13 @@ const bulkInsert = async (userId, applications, client) => {
 
 module.exports = {
     findAll,
+    findAllSlimArchived,
     findById,
     findDuplicate,
     create,
     update,
     remove,
-    bulkInsert
+    bulkInsert,
+    ARCHIVED_STATUSES,
+    SLIM_APPLICATION_COLUMNS,
 };

@@ -1,3 +1,4 @@
+import hashlib
 import inspect
 import logging
 import random
@@ -18,12 +19,14 @@ from router.progress_events import emit_progress, pretty_provider
 
 logger = logging.getLogger(__name__)
 
-# In-memory cooldowns so consecutive pipeline stages skip unhealthy or quota-exhausted models
+# In-memory cooldowns scoped per (provider, model, api_key_hash) so one BYOK user
+# hitting a quota/429 never poisons other users' requests.
 MODEL_COOLDOWN_SECONDS = 300.0        # 5 min for 503/504/RPM spikes
 DAILY_QUOTA_MIN_COOLDOWN = 1800.0     # 30 min floor for daily quota exhaustion
 DAILY_QUOTA_MAX_COOLDOWN = 21600.0    # 6 hr cap for daily quota exhaustion
-_MODEL_COOLDOWN_UNTIL: dict[tuple[str, str], float] = {}
-_DAILY_EXHAUSTED_UNTIL: dict[tuple[str, str], float] = {}
+MAX_COOLDOWN_ENTRIES = 2000
+_MODEL_COOLDOWN_UNTIL: dict[tuple[str, str, str], float] = {}
+_DAILY_EXHAUSTED_UNTIL: dict[tuple[str, str, str], float] = {}
 
 # Preferred cross-provider fallback order when all models of the primary provider are unavailable
 CROSS_PROVIDER_ORDER = ("groq", "openai", "claude", "gemini")
@@ -32,30 +35,63 @@ CROSS_PROVIDER_ORDER = ("groq", "openai", "claude", "gemini")
 TRANSIENT_RETRY_BACKOFFS = (2.5, 5.0)
 
 
+def _api_key_scope(api_key: str | None) -> str:
+    """Return a short non-reversible scope hash for a BYOK API key."""
+    if not api_key or not isinstance(api_key, str) or not api_key.strip():
+        return "global"
+    return hashlib.sha256(api_key.strip().encode("utf-8")).hexdigest()[:12]
+
+
+def _prune_cooldown_map(store: dict[tuple[str, str, str], float], now: float) -> None:
+    if len(store) < MAX_COOLDOWN_ENTRIES:
+        return
+    expired = [k for k, until in store.items() if now >= until]
+    for k in expired:
+        store.pop(k, None)
+    while len(store) >= MAX_COOLDOWN_ENTRIES:
+        oldest_key = next(iter(store))
+        store.pop(oldest_key, None)
+
+
 def clear_model_cooldowns() -> None:
     """Clear in-memory model cooldown & daily quota caches (used in tests and resets)."""
     _MODEL_COOLDOWN_UNTIL.clear()
     _DAILY_EXHAUSTED_UNTIL.clear()
 
 
-def _is_model_on_cooldown(provider_name: str, model_name: str) -> bool:
+def _is_model_on_cooldown(provider_name: str, model_name: str, key_scope: str = "global") -> bool:
     now = time.monotonic()
-    return now < _MODEL_COOLDOWN_UNTIL.get((provider_name, model_name), 0.0)
+    return now < _MODEL_COOLDOWN_UNTIL.get((provider_name, model_name, key_scope), 0.0)
 
 
-def _is_model_daily_exhausted(provider_name: str, model_name: str) -> bool:
-    return time.monotonic() < _DAILY_EXHAUSTED_UNTIL.get((provider_name, model_name), 0.0)
+def _is_model_daily_exhausted(provider_name: str, model_name: str, key_scope: str = "global") -> bool:
+    return time.monotonic() < _DAILY_EXHAUSTED_UNTIL.get((provider_name, model_name, key_scope), 0.0)
 
 
-def _mark_model_cooldown(provider_name: str, model_name: str, ttl: float = MODEL_COOLDOWN_SECONDS) -> None:
-    _MODEL_COOLDOWN_UNTIL[(provider_name, model_name)] = time.monotonic() + ttl
+def _mark_model_cooldown(
+    provider_name: str,
+    model_name: str,
+    ttl: float = MODEL_COOLDOWN_SECONDS,
+    key_scope: str = "global",
+) -> None:
+    now = time.monotonic()
+    _prune_cooldown_map(_MODEL_COOLDOWN_UNTIL, now)
+    _MODEL_COOLDOWN_UNTIL[(provider_name, model_name, key_scope)] = now + ttl
 
 
-def _mark_model_daily_exhausted(provider_name: str, model_name: str, ttl: float) -> None:
+def _mark_model_daily_exhausted(
+    provider_name: str,
+    model_name: str,
+    ttl: float,
+    key_scope: str = "global",
+) -> None:
+    now = time.monotonic()
     clamped = min(max(ttl, DAILY_QUOTA_MIN_COOLDOWN), DAILY_QUOTA_MAX_COOLDOWN)
-    until = time.monotonic() + clamped
-    _DAILY_EXHAUSTED_UNTIL[(provider_name, model_name)] = until
-    _MODEL_COOLDOWN_UNTIL[(provider_name, model_name)] = until
+    until = now + clamped
+    _prune_cooldown_map(_DAILY_EXHAUSTED_UNTIL, now)
+    _prune_cooldown_map(_MODEL_COOLDOWN_UNTIL, now)
+    _DAILY_EXHAUSTED_UNTIL[(provider_name, model_name, key_scope)] = until
+    _MODEL_COOLDOWN_UNTIL[(provider_name, model_name, key_scope)] = until
 
 
 def _detect_daily_quota_cooldown(exc: Exception) -> Optional[float]:
@@ -115,11 +151,13 @@ class _FallbackChatModel(Runnable):
         model_names: list[str],
         provider_name: str,
         provider_names: list[str] | None = None,
+        key_scopes: list[str] | None = None,
     ) -> None:
         self._models = models
         self._model_names = model_names
         self._provider_name = provider_name
         self._provider_names = provider_names or [provider_name] * len(models)
+        self._key_scopes = key_scopes or ["global"] * len(models)
         self.last_used_provider: str | None = None
         self.last_used_model: str | None = None
 
@@ -133,21 +171,21 @@ class _FallbackChatModel(Runnable):
         error_str = f"{type(exc).__name__}: {exc}".lower()
         return any(phrase in error_str for phrase in cls._TRANSIENT_ERROR_PHRASES)
 
-    def _ordered_candidates(self, runnables: list[Any]) -> list[tuple[Any, str, str]]:
-        triples = list(zip(runnables, self._model_names, self._provider_names))
+    def _ordered_candidates(self, runnables: list[Any]) -> list[tuple[Any, str, str, str]]:
+        quads = list(zip(runnables, self._model_names, self._provider_names, self._key_scopes))
         healthy = [
-            t for t in triples
-            if not _is_model_daily_exhausted(t[2], t[1]) and not _is_model_on_cooldown(t[2], t[1])
+            q for q in quads
+            if not _is_model_daily_exhausted(q[2], q[1], q[3]) and not _is_model_on_cooldown(q[2], q[1], q[3])
         ]
         transient_cooled = [
-            t for t in triples
-            if not _is_model_daily_exhausted(t[2], t[1]) and _is_model_on_cooldown(t[2], t[1])
+            q for q in quads
+            if not _is_model_daily_exhausted(q[2], q[1], q[3]) and _is_model_on_cooldown(q[2], q[1], q[3])
         ]
         # Skip daily-quota-exhausted models completely whenever any non-exhausted model exists
         non_exhausted = healthy + transient_cooled
         if non_exhausted:
             return non_exhausted
-        return triples
+        return quads
 
     def _invoke_with_resilience(self, runnables: list[Any], *args: Any, **kwargs: Any) -> Any:
         if not runnables:
@@ -160,7 +198,7 @@ class _FallbackChatModel(Runnable):
             candidates = self._ordered_candidates(runnables)
             saw_retryable_transient = False
 
-            for idx, (candidate_runnable, candidate_name, candidate_provider) in enumerate(candidates):
+            for idx, (candidate_runnable, candidate_name, candidate_provider, candidate_scope) in enumerate(candidates):
                 try:
                     result = candidate_runnable.invoke(*args, **kwargs)
                     self.last_used_provider = candidate_provider
@@ -173,14 +211,16 @@ class _FallbackChatModel(Runnable):
                     daily_ttl = _detect_daily_quota_cooldown(e)
 
                     if daily_ttl is not None:
-                        _mark_model_daily_exhausted(candidate_provider, candidate_name, daily_ttl)
+                        _mark_model_daily_exhausted(
+                            candidate_provider, candidate_name, daily_ttl, key_scope=candidate_scope
+                        )
                         logger.warning(
                             f"Model '{candidate_name}' ({candidate_provider}) hit daily quota; "
                             f"skipping for {int(min(max(daily_ttl, DAILY_QUOTA_MIN_COOLDOWN), DAILY_QUOTA_MAX_COOLDOWN))}s."
                         )
                     elif transient:
                         saw_retryable_transient = True
-                        _mark_model_cooldown(candidate_provider, candidate_name)
+                        _mark_model_cooldown(candidate_provider, candidate_name, key_scope=candidate_scope)
 
                     has_more_in_pass = idx < len(candidates) - 1
                     if has_more_in_pass and recoverable:
@@ -317,20 +357,10 @@ class LLMRouter:
         return provider_impl.get_model(**kwargs)
 
     @classmethod
-    def _validate_and_prepare(cls, provider: str, api_keys: dict[str, Any]) -> tuple[str, str, LLMProvider]:
+    def _validate_and_prepare(cls, provider: str, api_keys: dict[str, Any]) -> tuple[str, str, LLMProvider, str]:
         provider_name = (provider or "groq").lower()
         if provider_name not in cls._providers:
             raise HTTPException(status_code=400, detail=f"Unsupported LLM provider: {provider}")
-
-        if rate_limiter.is_limited(provider_name):
-            available = list(cls._providers.keys())
-            alt_provider = rate_limiter.get_alternative_provider(provider_name, available)
-
-            error_payload = {"error": "Service busy", "provider": provider_name}
-            if alt_provider:
-                error_payload["suggested_model"] = alt_provider
-
-            raise HTTPException(status_code=429, detail=error_payload)
 
         token_key = f"{provider_name}_token"
         api_key = api_keys.get(token_key)
@@ -338,8 +368,27 @@ class LLMRouter:
         if not api_key or not isinstance(api_key, str):
             raise HTTPException(status_code=400, detail=f"API key for {provider} is not configured.")
 
-        rate_limiter.record_request(provider_name)
-        return provider_name, api_key, cls._providers[provider_name]
+        key_scope = _api_key_scope(api_key)
+
+        if rate_limiter.is_limited(provider_name, scope=key_scope):
+            available = list(cls._providers.keys())
+            alt_scopes = {
+                p: _api_key_scope(api_keys.get(f"{p}_token"))
+                for p in available
+                if isinstance(api_keys, dict) and api_keys.get(f"{p}_token")
+            }
+            alt_provider = rate_limiter.get_alternative_provider(
+                provider_name, available, scopes=alt_scopes
+            )
+
+            error_payload = {"error": "Service busy", "provider": provider_name}
+            if alt_provider:
+                error_payload["suggested_model"] = alt_provider
+
+            raise HTTPException(status_code=429, detail=error_payload)
+
+        rate_limiter.record_request(provider_name, scope=key_scope)
+        return provider_name, api_key, cls._providers[provider_name], key_scope
 
     @classmethod
     def _append_provider_candidates(
@@ -347,6 +396,7 @@ class LLMRouter:
         *,
         provider_name: str,
         api_key: str,
+        key_scope: str,
         models_to_try: list[str],
         temperature: float,
         max_tokens: int,
@@ -354,7 +404,7 @@ class LLMRouter:
         timeout: int,
         thinking_budget: Optional[int],
         is_primary_provider: bool,
-        instantiated: list[tuple[BaseChatModel, str, str]],
+        instantiated: list[tuple[BaseChatModel, str, str, str]],
     ) -> None:
         provider_impl = cls._providers[provider_name]
         for idx, candidate in enumerate(models_to_try):
@@ -370,7 +420,7 @@ class LLMRouter:
                     timeout=timeout,
                     thinking_budget=thinking_budget,
                 )
-                instantiated.append((llm_instance, candidate, provider_name))
+                instantiated.append((llm_instance, candidate, provider_name, key_scope))
             except Exception as e:
                 has_more = idx < len(models_to_try) - 1
                 if (has_more or not is_primary_provider) and _FallbackChatModel.is_recoverable(e):
@@ -394,7 +444,7 @@ class LLMRouter:
         thinking_budget: Optional[int] = None,
         enable_cross_provider_fallback: bool = True,
     ) -> Any:
-        provider_name, api_key, _ = cls._validate_and_prepare(provider, api_keys)
+        provider_name, api_key, _, primary_scope = cls._validate_and_prepare(provider, api_keys)
 
         primary_model = model or get_default_model(provider_name)
         models_to_try: list[str] = [primary_model] if primary_model else []
@@ -402,10 +452,11 @@ class LLMRouter:
             if isinstance(fb, str) and fb and fb not in models_to_try:
                 models_to_try.append(fb)
 
-        instantiated: list[tuple[BaseChatModel, str, str]] = []
+        instantiated: list[tuple[BaseChatModel, str, str, str]] = []
         cls._append_provider_candidates(
             provider_name=provider_name,
             api_key=api_key,
+            key_scope=primary_scope,
             models_to_try=models_to_try,
             temperature=temperature,
             max_tokens=max_tokens,
@@ -424,7 +475,8 @@ class LLMRouter:
                 alt_key = api_keys.get(f"{alt_provider}_token")
                 if not alt_key or not isinstance(alt_key, str) or not alt_key.strip():
                     continue
-                if rate_limiter.is_limited(alt_provider):
+                alt_scope = _api_key_scope(alt_key)
+                if rate_limiter.is_limited(alt_provider, scope=alt_scope):
                     continue
                 alt_models: list[str] = []
                 alt_default = get_default_model(alt_provider)
@@ -437,6 +489,7 @@ class LLMRouter:
                     cls._append_provider_candidates(
                         provider_name=alt_provider,
                         api_key=alt_key,
+                        key_scope=alt_scope,
                         models_to_try=alt_models,
                         temperature=temperature,
                         max_tokens=max_tokens,
@@ -454,10 +507,11 @@ class LLMRouter:
             return instantiated[0][0]
 
         return _FallbackChatModel(
-            models=[m for m, _, _ in instantiated],
-            model_names=[n for _, n, _ in instantiated],
+            models=[m for m, _, _, _ in instantiated],
+            model_names=[n for _, n, _, _ in instantiated],
             provider_name=provider_name,
-            provider_names=[p for _, _, p in instantiated],
+            provider_names=[p for _, _, p, _ in instantiated],
+            key_scopes=[s for _, _, _, s in instantiated],
         )
 
     @classmethod

@@ -266,6 +266,45 @@ class TestLLMRouter:
         assert exhausted_llm.invoke.call_count == 1
         assert healthy_llm.invoke.call_count == 2
 
+    @patch("router.llm_router.rate_limiter")
+    def test_daily_quota_cooldown_is_isolated_per_api_key(self, mock_limiter):
+        """User A hitting Gemini daily quota does NOT skip Gemini for User B's different API key."""
+        mock_limiter.is_limited.return_value = False
+
+        from router.llm_router import LLMRouter, clear_model_cooldowns
+        from langchain_core.messages import AIMessage
+
+        clear_model_cooldowns()
+
+        user_a_primary = MagicMock()
+        user_a_primary.invoke.side_effect = Exception(
+            "429 RESOURCE_EXHAUSTED: GenerateRequestsPerDayPerProjectPerModel-FreeTier, retryDelay: '65641s'"
+        )
+        user_a_fallback = MagicMock()
+        user_a_fallback.invoke.return_value = AIMessage(content="User A fallback")
+
+        user_b_primary = MagicMock()
+        user_b_primary.invoke.return_value = AIMessage(content="User B primary ok")
+        user_b_fallback = MagicMock()
+
+        mock_provider = MagicMock()
+        mock_provider.get_model.side_effect = [
+            user_a_primary, user_a_fallback, user_a_fallback,
+            user_b_primary, user_b_fallback, user_b_fallback,
+        ]
+
+        with patch.dict(LLMRouter._providers, {"gemini": mock_provider}):
+            llm_a = LLMRouter.get_model(provider="gemini", model=None, api_keys={"gemini_token": "user-a-key"})
+            res_a = llm_a.invoke(["Call A"])
+
+            llm_b = LLMRouter.get_model(provider="gemini", model=None, api_keys={"gemini_token": "user-b-key"})
+            res_b = llm_b.invoke(["Call B"])
+
+        assert res_a.content == "User A fallback"
+        assert res_b.content == "User B primary ok"
+        assert user_b_primary.invoke.call_count == 1
+        assert user_b_fallback.invoke.call_count == 0
+
     @patch("cv_tailor.graph._apply_delay")
     @patch("cv_tailor.graph.ats_polish_node")
     @patch("cv_tailor.graph.cv_restructurer_node")
@@ -343,3 +382,20 @@ class TestRateLimiter:
         # is_limited for openai will check redis and return False
         result = limiter.get_alternative_provider("groq", ["groq", "openai"])
         assert result == "openai"
+
+    def test_scoped_rate_limit_keys_isolate_api_keys(self):
+        """Passing scope isolates Redis RPM and cooldown keys per BYOK API key."""
+        from router.rate_limiter import RateLimiter
+
+        mock_redis = MagicMock()
+        mock_redis.exists.return_value = False
+        mock_redis.get.side_effect = lambda key: "60" if key.endswith(":userA") else "1"
+
+        limiter = RateLimiter.__new__(RateLimiter)
+        limiter.redis_client = mock_redis
+        limiter.limits = {"gemini": {"rpm": 60}}
+
+        assert limiter.is_limited("gemini", scope="userA") is True
+        assert limiter.is_limited("gemini", scope="userB") is False
+        mock_redis.get.assert_any_call("rate_limit:rpm:gemini:userA")
+        mock_redis.get.assert_any_call("rate_limit:rpm:gemini:userB")

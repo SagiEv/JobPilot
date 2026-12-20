@@ -216,4 +216,33 @@ describe('SearchPage (Auto Search Overhaul)', () => {
         expect(screen.getByRole('status', { name: 'Loading target sites count' })).toBeInTheDocument();
         expect(screen.getByRole('status', { name: 'Loading RSS feeds count' })).toBeInTheDocument();
     });
+
+    it('displays live async search progress on the Run Search button while polling', () => {
+        useSearch.mockReturnValue({
+            loading: false,
+            searchSettings: {
+                id: 1,
+                keywords: ['Full Stack'],
+                excludeKeywords: [],
+                targetSites: mockSites,
+                scheduleFrequency: 'daily',
+                lastResults: [],
+            },
+            addTag: vi.fn(),
+            removeTag: vi.fn(),
+            addSite: mockAddSite,
+            removeSite: vi.fn(),
+            updateSite: vi.fn(),
+            toggleSite: mockToggleSite,
+            updateSettings: vi.fn(),
+            clearResults: vi.fn(),
+            runSearch: vi.fn(),
+            searchProgress: { step: 2, totalSteps: 5, label: 'Scraping JFrog (2/5)…' },
+            isSearching: true,
+        });
+
+        render(<SearchPage />);
+        const btn = screen.getByRole('button', { name: /Searching… \(2\/5\)/i });
+        expect(btn).toBeDisabled();
+    });
 });

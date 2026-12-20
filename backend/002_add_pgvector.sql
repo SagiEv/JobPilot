@@ -5,7 +5,9 @@ CREATE EXTENSION IF NOT EXISTS vector;
 ALTER TABLE skills ADD COLUMN IF NOT EXISTS embedding vector(384);
 ALTER TABLE projects ADD COLUMN IF NOT EXISTS embedding vector(384);
 
--- 3. Create a function to match projects
+-- 3. Create a function to match projects (uses actual projects schema: name, tech, bullets)
+DROP FUNCTION IF EXISTS match_projects(vector(384), float, int, uuid);
+
 CREATE OR REPLACE FUNCTION match_projects(
   query_embedding vector(384),
   match_threshold float,
@@ -13,10 +15,10 @@ CREATE OR REPLACE FUNCTION match_projects(
   p_user_id uuid
 )
 RETURNS TABLE (
-  id uuid,
-  title text,
-  description text,
-  tech_stack text,
+  id bigint,
+  name text,
+  tech text,
+  bullets jsonb,
   similarity float
 )
 LANGUAGE plpgsql
@@ -24,10 +26,10 @@ AS $$
 BEGIN
   RETURN QUERY
   SELECT
-    projects.id,
-    projects.title,
-    projects.description,
-    projects.tech_stack,
+    projects.id::bigint,
+    projects.name,
+    projects.tech,
+    to_jsonb(projects.bullets),
     1 - (projects.embedding <=> query_embedding) AS similarity
   FROM projects
   WHERE projects.user_id = p_user_id

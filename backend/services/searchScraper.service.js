@@ -1,7 +1,7 @@
 const axios = require('axios');
 const scrapedJobsRepo = require('../repositories/scrapedJobs.repository');
 const searchSettingsRepo = require('../repositories/searchSettings.repository');
-const { scrapeCareerLinks } = require('../utils/scraper.util');
+const { scrapeCareerLinks, normalizeUrlCacheKey } = require('../utils/scraper.util');
 const AppError = require('../utils/AppError');
 
 const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -91,11 +91,28 @@ const filterByKeywords = (jobs, keywords = [], excludeKeywords = []) => {
 
 /**
  * Scrape a specific site for a user, filter, and save to DB.
+ * When `cycleCache` (Map<normalizedUrl, links[]>) is provided by the cron job,
+ * shared career URLs tracked by multiple users are scraped once per cycle and
+ * filtered per user's keywords in memory.
  */
-const scrapeAndSaveForUser = async (userId, site, settings = {}) => {
-    console.log(`[Scraper] Scraping site ${site.name} for user ${userId}`);
-    
-    const { links: allLinks } = await scrapeCareerLinks(site.url);
+const scrapeAndSaveForUser = async (userId, site, settings = {}, { cycleCache = null } = {}) => {
+    const cacheKey = normalizeUrlCacheKey(site.url);
+    let allLinks;
+    let fromCache = false;
+
+    if (cycleCache && cycleCache.has(cacheKey)) {
+        allLinks = cycleCache.get(cacheKey);
+        fromCache = true;
+        console.log(`[Scraper] Reusing cached links for ${site.name} (user ${userId})`);
+    } else {
+        console.log(`[Scraper] Scraping site ${site.name} for user ${userId}`);
+        const scraped = await scrapeCareerLinks(site.url);
+        allLinks = scraped?.links || [];
+        if (cycleCache) {
+            cycleCache.set(cacheKey, allLinks);
+        }
+    }
+
     if (!allLinks || allLinks.length === 0) {
          console.log(`[Scraper] No links found for ${site.name}`);
          return 0;
@@ -105,7 +122,7 @@ const scrapeAndSaveForUser = async (userId, site, settings = {}) => {
     const excludeKeywords = settings.exclude_keywords || settings.excludeKeywords || [];
     
     const filteredLinks = filterByKeywords(allLinks, keywords, excludeKeywords);
-    console.log(`[Scraper] Site ${site.name}: found ${allLinks.length}, filtered to ${filteredLinks.length}`);
+    console.log(`[Scraper] Site ${site.name}: found ${allLinks.length}${fromCache ? ' (cached)' : ''}, filtered to ${filteredLinks.length}`);
 
     if (filteredLinks.length > 0) {
         const jobsToInsert = filteredLinks.map(link => ({
@@ -125,8 +142,9 @@ const scrapeAndSaveForUser = async (userId, site, settings = {}) => {
 
 /**
  * Run a manual search for all enabled sites of a user.
+ * Supports an optional `onProgress` callback for async job polling updates.
  */
-const runSearchForUser = async (userId, supabaseClient) => {
+const runSearchForUser = async (userId, supabaseClient, { onProgress = null } = {}) => {
     const { data: settings, error: settingsError } = await searchSettingsRepo.findSettings(userId, supabaseClient);
     if (settingsError && settingsError.code !== 'PGRST116') {
         throw new AppError('Failed to load search settings: ' + settingsError.message, 400);
@@ -144,12 +162,17 @@ const runSearchForUser = async (userId, supabaseClient) => {
         return { message: 'No enabled sites found.', totalFound: 0, sitesScraped: 0 };
     }
 
+    const cycleCache = new Map();
     let totalFound = 0;
-    for (const site of enabledSites) {
-        const found = await scrapeAndSaveForUser(userId, site, userSettings);
+    for (let i = 0; i < enabledSites.length; i++) {
+        const site = enabledSites[i];
+        onProgress?.({
+            step: i + 1,
+            totalSteps: enabledSites.length,
+            label: `Scraping ${site.name} (${i + 1}/${enabledSites.length})…`,
+        });
+        const found = await scrapeAndSaveForUser(userId, site, userSettings, { cycleCache });
         totalFound += found;
-        // Wait a bit to avoid hitting Jina AI rate limits too hard even in manual mode
-        await new Promise(r => setTimeout(r, 2000));
     }
     
     await scrapedJobsRepo.markUserScraped(userId);
@@ -174,8 +197,30 @@ const runSearchForUser = async (userId, supabaseClient) => {
     };
 };
 
+/**
+ * Execute manual career search asynchronously and persist final result into `ai_jobs`.
+ */
+const runSearchForUserAsync = async (userId, jobId, supabaseClient) => {
+    const jobService = require('./job.service');
+    jobService.setJobProgress(jobId, {
+        step: 0,
+        totalSteps: 0,
+        label: 'Loading enabled career sites…',
+    });
+
+    try {
+        const result = await runSearchForUser(userId, supabaseClient, {
+            onProgress: (progress) => jobService.setJobProgress(jobId, progress),
+        });
+        await jobService.completeJob(jobId, result, supabaseClient);
+    } catch (error) {
+        await jobService.failJob(jobId, error?.message || 'Career search failed', supabaseClient);
+    }
+};
+
 module.exports = {
     runSearchForUser,
+    runSearchForUserAsync,
     scrapeAndSaveForUser,
     filterByKeywords,
     normalizeForMatch,

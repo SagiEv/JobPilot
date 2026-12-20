@@ -10,7 +10,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/search")
 
 @router.post("/analyze-site")
-async def analyze_site(payload: AnalyzeSiteRequest):
+def analyze_site(payload: AnalyzeSiteRequest):
     """
     Run the AI analysis pipeline for one careers site.
     Saves a reusable recipe. Typically called once per new company.
@@ -66,7 +66,7 @@ async def analyze_site(payload: AnalyzeSiteRequest):
         raise HTTPException(status_code=500, detail=str(e))
 
 @router.post("/run")
-async def run_search(payload: SearchRequest):
+def run_search(payload: SearchRequest):
     """
     Daily job search across multiple companies.
     - If a recipe exists → dumb scraper runs (zero AI)
@@ -157,7 +157,7 @@ async def run_search(payload: SearchRequest):
     }
 
 @router.post("/debug-fetch")
-async def debug_fetch(payload: AnalyzeSiteRequest):
+def debug_fetch(payload: AnalyzeSiteRequest):
     """
     Debug endpoint — shows exactly what the site explorer fetches.
     Use to diagnose recipe failures.
@@ -216,15 +216,34 @@ def invalidate_recipe(company_domain: str):
 def classify_job(payload: JobClassificationRequest):
     """
     Classify a job posting to determine if it is relevant to a Junior Software Engineer.
+    Supports per-user multi-provider routing (`api_keys`, `provider`, `model`) while
+    remaining backward-compatible with legacy `groq_api_key`.
     """
     from llm import get_fast_llm
     from job_search.models import JobClassificationResponse
-    
-    if not payload.groq_api_key:
-        raise HTTPException(status_code=400, detail="groq_api_key is required")
+
+    api_keys = dict(payload.api_keys or {})
+    if payload.groq_api_key and not api_keys.get("groq_token"):
+        api_keys["groq_token"] = payload.groq_api_key
+
+    provider = (payload.provider or "").strip().lower()
+    if not provider:
+        # Pick groq if available, else first configured key
+        if api_keys.get("groq_token"):
+            provider = "groq"
+        else:
+            for candidate in ("gemini", "openai", "claude"):
+                if api_keys.get(f"{candidate}_token"):
+                    provider = candidate
+                    break
+            else:
+                provider = "groq"
+
+    if not api_keys.get(f"{provider}_token"):
+        raise HTTPException(status_code=400, detail=f"API key for {provider} is required")
 
     try:
-        llm = get_fast_llm({"groq_token": payload.groq_api_key})
+        llm = get_fast_llm(api_keys, provider=provider, model=payload.model)
         structured_llm = llm.with_structured_output(JobClassificationResponse)
         
         prompt = f"""
@@ -248,6 +267,8 @@ def classify_job(payload: JobClassificationRequest):
         response = structured_llm.invoke(prompt)
         return response
         
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Classification failed for {payload.title}: {e}")
         raise HTTPException(status_code=500, detail=str(e))
