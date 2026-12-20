@@ -56,7 +56,7 @@ test.describe('Authentication and Smoke Test', () => {
     // Verify modal closes
     await expect(page.getByRole('heading', { name: 'New Application' })).not.toBeVisible();
     
-    // Verify the application appears in the list/board
-    await expect(page.getByText('Smoke Test Corp')).toBeVisible();
+    // Verify the application appears in the table (scoped to cell to avoid colliding with the success toast)
+    await expect(page.getByRole('cell', { name: 'Smoke Test Corp' }).first()).toBeVisible();
   });
 });
