@@ -348,7 +348,7 @@ describe('ApplicationDetailPage', () => {
 
         render(<ApplicationDetailPage app={rejectedApp} onBack={mockOnBack} onUpdate={mockOnUpdate} />);
 
-        expect(screen.getByText('18-11-2026')).toBeInTheDocument();
-        expect(screen.getByText('Applied 01-11-2026')).toBeInTheDocument();
+        expect(screen.getByText('18/11/2026')).toBeInTheDocument();
+        expect(screen.getByText('Applied 01/11/2026')).toBeInTheDocument();
     });
 });

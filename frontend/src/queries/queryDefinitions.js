@@ -1,4 +1,5 @@
 import apiClient from '../services/apiClient';
+import { DEFAULT_TIMEZONE, getDayBoundsInTimezone } from '../utils/helpers';
 
 export const QUERY_KEYS = {
     APPLICATIONS: ['applications'],
@@ -69,12 +70,11 @@ export const eventsQuery = {
 
 export const dailyStatsQuery = {
     queryKey: QUERY_KEYS.DAILY_STATS,
-    queryFn: async () => {
-        const today = new Date();
-        const startOfDay = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-        const endOfDay = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 23, 59, 59, 999);
+    queryFn: async ({ client } = {}) => {
+        const tz = client?.getQueryData?.(QUERY_KEYS.SETTINGS)?.timezone || DEFAULT_TIMEZONE;
+        const { startIso, endIso } = getDayBoundsInTimezone(tz);
         const { data } = await apiClient.get(
-            `/api/applications/stats/daily?start=${startOfDay.toISOString()}&end=${endOfDay.toISOString()}`
+            `/api/applications/stats/daily?start=${startIso}&end=${endIso}`
         );
         return data;
     },

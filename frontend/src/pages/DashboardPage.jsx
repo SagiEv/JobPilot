@@ -12,9 +12,24 @@ import ProviderBadge from '../components/ProviderBadge';
 import InlineSpinner from '../components/InlineSpinner';
 import ConflictModal from '../components/ConflictModal';
 import ApplicationSearchPicker from '../components/ApplicationSearchPicker';
+import LocalizedDateInput from '../components/LocalizedDateInput';
 import ApplicationDetailPage from './ApplicationDetailPage';
 import { useSettings } from '../hooks/useSettings';
-import { formatDate, isActiveStatus } from '../utils/helpers';
+import {
+    formatDate,
+    formatTimeInTimezone,
+    getTodayInTimezone,
+    toDateStringInTimezone,
+    zonedDateTimeToIso,
+    isActiveStatus,
+} from '../utils/helpers';
+import { normalizeMultilineText } from '../utils/textNormalizer';
+
+const TIME_SLOTS_24H = Array.from({ length: 48 }, (_, idx) => {
+    const hh = String(Math.floor(idx / 2)).padStart(2, '0');
+    const mm = idx % 2 === 0 ? '00' : '30';
+    return `${hh}:${mm}`;
+});
 
 const stripEmojis = (str) => {
     if (!str) return str;
@@ -48,15 +63,11 @@ const DashboardPage = () => {
         });
     }, [rssJobs, scrapedJobs]);
 
-    // Returns 'YYYY-MM-DD' in the USER'S local timezone (no UTC shift)
-    const localDateStr = (date) => {
-        const d = typeof date === 'string' ? new Date(date) : date;
-        if (!d || isNaN(d.getTime())) return '';
-        const y = d.getFullYear();
-        const m = String(d.getMonth() + 1).padStart(2, '0');
-        const day = String(d.getDate()).padStart(2, '0');
-        return `${y}-${m}-${day}`;
-    };
+    // Returns 'YYYY-MM-DD' in the user's configured timezone
+    const localDateStr = useCallback(
+        (date) => toDateStringInTimezone(date, settings?.timezone),
+        [settings?.timezone]
+    );
 
     const stats = useMemo(() => {
         const appliedToday = dailyStats?.appliedToday || 0;
@@ -253,7 +264,7 @@ const DashboardPage = () => {
     
     // Interview Form
     const [interviewForm, setInterviewForm] = useState({
-        title: '', company: '', date: '', type: 'phone', details: '', interviewers: '', application_id: '', application_search: ''
+        title: '', company: '', date: '', time: '', type: 'phone', details: '', interviewers: '', application_id: '', application_search: ''
     });
 
     const [emailComposer, setEmailComposer] = useState({
@@ -344,18 +355,19 @@ const DashboardPage = () => {
 
     const handleEventSubmit = async (e) => {
         e.preventDefault();
-        // Combine date + time into a single ISO string, or use date-only if all-day
-        let finalDate;
-        if (!eventForm.allDay && eventForm.date && eventForm.time) {
-            finalDate = new Date(`${eventForm.date}T${eventForm.time}`).toISOString();
-        } else if (eventForm.allDay && eventForm.date) {
-            finalDate = new Date(`${eventForm.date}T00:00:00`).toISOString();
-        } else if (eventForm.date) {
-            // Default to local midnight if time is omitted
-            finalDate = new Date(`${eventForm.date}T00:00:00`).toISOString();
-        }
+        // Combine date + time in the user's configured timezone into a canonical UTC ISO string
+        const finalDate = zonedDateTimeToIso(
+            eventForm.date,
+            eventForm.allDay ? '' : eventForm.time,
+            settings?.timezone
+        );
 
-        await addEvent({ ...eventForm, date: finalDate, allDay: eventForm.allDay });
+        await addEvent({
+            ...eventForm,
+            details: normalizeMultilineText(eventForm.details),
+            date: finalDate,
+            allDay: eventForm.allDay,
+        });
         setIsEventModalOpen(false);
         setEventForm({ title: '', date: '', time: '', allDay: false, type: 'generic', details: '' });
     };
@@ -368,20 +380,25 @@ const DashboardPage = () => {
             .map(i => i.trim())
             .filter(i => i);
             
-        // Ensure date is sent as a UTC ISO string so timezone offset is preserved
-        const finalDate = interviewForm.date ? new Date(interviewForm.date).toISOString() : null;
+        // Convert date + time in the user's configured timezone to UTC ISO string
+        const finalDate = zonedDateTimeToIso(
+            interviewForm.date,
+            interviewForm.time,
+            settings?.timezone
+        );
 
-        const { application_search, ...payload } = interviewForm;
+        const { application_search, time, ...payload } = interviewForm;
 
         await addEvent({
             ...payload,
+            details: normalizeMultilineText(interviewForm.details),
             date: finalDate,
             type: 'interview',
             interviewers: parsedInterviewers,
             application_id: interviewForm.application_id ? parseInt(interviewForm.application_id) : null
         });
         setIsInterviewModalOpen(false);
-        setInterviewForm({ title: '', company: '', date: '', type: 'phone', details: '', interviewers: '', application_id: '', application_search: '' });
+        setInterviewForm({ title: '', company: '', date: '', time: '', type: 'phone', details: '', interviewers: '', application_id: '', application_search: '' });
     };
 
 
@@ -594,7 +611,22 @@ const DashboardPage = () => {
                             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
                             Upcoming Events
                         </h2>
-                        <button className="btn btn-sm btn-primary" onClick={() => setIsEventModalOpen(true)}>+ Add Event</button>
+                        <button
+                            className="btn btn-sm btn-primary"
+                            onClick={() => {
+                                setEventForm({
+                                    title: '',
+                                    date: getTodayInTimezone(settings?.timezone),
+                                    time: '',
+                                    allDay: false,
+                                    type: 'generic',
+                                    details: '',
+                                });
+                                setIsEventModalOpen(true);
+                            }}
+                        >
+                            + Add Event
+                        </button>
                     </div>
                     
                     {/* Simple Calendar */}
@@ -609,10 +641,8 @@ const DashboardPage = () => {
                             {Array.from({ length: firstDayOfMonth }).map((_, i) => <div key={`empty-${i}`} />)}
                             {Array.from({ length: daysInMonth }).map((_, i) => {
                                 const day = i + 1;
-                                // Build dateStr in LOCAL timezone to avoid UTC-shift
-                                const cellDate = new Date(currentDate.getFullYear(), currentDate.getMonth(), day);
-                                const dateStr = localDateStr(cellDate);
-                                const todayStr = localDateStr(new Date());
+                                const dateStr = `${currentDate.getFullYear()}-${String(currentDate.getMonth() + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+                                const todayStr = getTodayInTimezone(settings?.timezone);
                                 const isToday = dateStr === todayStr;
                                 const dayEvents = events.filter(e => {
                                     if (!e.date) return false;
@@ -799,10 +829,10 @@ const DashboardPage = () => {
                                                 {ev.company && isInterview && (
                                                     <div style={{ color: '#cbd5e1', marginBottom: '0.2rem', wordBreak: 'break-word' }}>🏢 {ev.company}</div>
                                                 )}
-                                                <div style={{ color: '#68d391' }}>🕐 {new Date(ev.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
+                                                <div style={{ color: '#68d391' }}>🕐 {formatTimeInTimezone(ev.date, settings?.timezone)}</div>
                                                 {ev.details && (
                                                     <div style={{ color: '#cbd5e1', marginTop: '0.25rem', whiteSpace: 'pre-wrap', wordBreak: 'break-word', lineHeight: 1.4 }}>
-                                                        📝 {ev.details}
+                                                        📝 {normalizeMultilineText(ev.details)}
                                                     </div>
                                                 )}
                                                 {ev.interviewers && ev.interviewers.length > 0 && (
@@ -874,7 +904,25 @@ const DashboardPage = () => {
                             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
                             Upcoming Interviews
                         </h2>
-                        <button className="btn btn-sm btn-primary" onClick={() => setIsInterviewModalOpen(true)}>+ Add Interview</button>
+                        <button
+                            className="btn btn-sm btn-primary"
+                            onClick={() => {
+                                setInterviewForm({
+                                    title: '',
+                                    company: '',
+                                    date: getTodayInTimezone(settings?.timezone),
+                                    time: '10:00',
+                                    type: 'phone',
+                                    details: '',
+                                    interviewers: '',
+                                    application_id: '',
+                                    application_search: '',
+                                });
+                                setIsInterviewModalOpen(true);
+                            }}
+                        >
+                            + Add Interview
+                        </button>
                     </div>
 
                     {eventsLoading ? (
@@ -926,7 +974,7 @@ const DashboardPage = () => {
                                         </div>
                                         <div style={{ textAlign: 'right', display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.25rem' }}>
                                             <div style={{ color: '#0f6e56', fontWeight: 500 }}>{formatDate(interview.date, settings?.timezone)}</div>
-                                            <div style={{ fontSize: '0.85rem', color: '#888' }}>{interviewDateObj.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
+                                            <div style={{ fontSize: '0.85rem', color: '#888' }}>{formatTimeInTimezone(interview.date, settings?.timezone)}</div>
                                             {hasPassedToday ? (
                                                 <button
                                                     type="button"
@@ -1227,30 +1275,37 @@ const DashboardPage = () => {
                                         </label>
                                     </div>
                                     {eventForm.allDay ? (
-                                        <input
-                                            type="date"
-                                            className="field-input"
-                                            required
+                                        <LocalizedDateInput
+                                            id="event-date"
                                             value={eventForm.date}
-                                            onChange={e => setEventForm({ ...eventForm, date: e.target.value })}
+                                            onChange={val => setEventForm({ ...eventForm, date: val })}
+                                            timezone={settings?.timezone}
+                                            ariaLabel="Event Date"
+                                            required
                                         />
                                     ) : (
                                         <div style={{ display: 'flex', gap: '0.75rem' }}>
-                                            <input
-                                                type="date"
-                                                className="field-input"
-                                                required
+                                            <LocalizedDateInput
+                                                id="event-date"
                                                 value={eventForm.date}
-                                                onChange={e => setEventForm({ ...eventForm, date: e.target.value })}
+                                                onChange={val => setEventForm({ ...eventForm, date: val })}
+                                                timezone={settings?.timezone}
+                                                ariaLabel="Event Date"
+                                                required
                                                 style={{ flex: 1 }}
                                             />
                                             <input
-                                                type="time"
+                                                type="text"
+                                                inputMode="numeric"
+                                                list="dashboard-time-slots"
                                                 className="field-input"
                                                 value={eventForm.time}
                                                 onChange={e => setEventForm({ ...eventForm, time: e.target.value })}
+                                                pattern="^([01]?\d|2[0-3]):[0-5]\d$"
+                                                title="Enter time in 24-hour HH:mm format (e.g. 14:30)"
                                                 style={{ flex: 1 }}
-                                                placeholder="Optional"
+                                                placeholder="HH:mm (optional)"
+                                                dir="ltr"
                                             />
                                         </div>
                                     )}
@@ -1288,8 +1343,34 @@ const DashboardPage = () => {
                                     <input className="field-input" required value={interviewForm.company} onChange={e => setInterviewForm({...interviewForm, company: e.target.value})} />
                                 </div>
                                 <div className="modal-section">
-                                    <label>Date & Time</label>
-                                    <input type="datetime-local" className="field-input" required value={interviewForm.date} onChange={e => setInterviewForm({...interviewForm, date: e.target.value})} />
+                                    <label htmlFor="interview-date">Date &amp; Time</label>
+                                    <div style={{ display: 'flex', gap: '0.75rem' }}>
+                                        <LocalizedDateInput
+                                            id="interview-date"
+                                            value={interviewForm.date}
+                                            onChange={val => setInterviewForm({ ...interviewForm, date: val })}
+                                            timezone={settings?.timezone}
+                                            ariaLabel="Interview Date"
+                                            required
+                                            style={{ flex: 1.3 }}
+                                        />
+                                        <input
+                                            id="interview-time"
+                                            type="text"
+                                            inputMode="numeric"
+                                            list="dashboard-time-slots"
+                                            className="field-input"
+                                            required
+                                            value={interviewForm.time}
+                                            onChange={e => setInterviewForm({ ...interviewForm, time: e.target.value })}
+                                            pattern="^([01]?\d|2[0-3]):[0-5]\d$"
+                                            title="Enter time in 24-hour HH:mm format (e.g. 14:30)"
+                                            placeholder="HH:mm"
+                                            aria-label="Interview Time"
+                                            style={{ flex: 0.7 }}
+                                            dir="ltr"
+                                        />
+                                    </div>
                                 </div>
                                 <div className="modal-section">
                                     <label>Type</label>
@@ -1342,6 +1423,11 @@ const DashboardPage = () => {
                     </div>
                 </div>
             )}
+            <datalist id="dashboard-time-slots">
+                {TIME_SLOTS_24H.map((slot) => (
+                    <option key={slot} value={slot} />
+                ))}
+            </datalist>
         </div>
     );
 };

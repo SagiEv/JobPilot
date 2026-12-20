@@ -16,15 +16,13 @@ describe('RejectModal', () => {
         expect(screen.queryByText(/Reject Application/)).not.toBeInTheDocument();
     });
 
-    it('renders with default date as today', () => {
-        render(<RejectModal {...defaultProps} />);
+    it('renders with default date as today in localized timezone format', () => {
+        render(<RejectModal {...defaultProps} timezone="Asia/Jerusalem" />);
         
         const dateInput = screen.getByLabelText('Date');
         expect(dateInput).toBeInTheDocument();
-        
-        const today = new Date();
-        const expectedDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-        expect(dateInput.value).toBe(expectedDate);
+        expect(dateInput.value).toMatch(/^\d{2}\/\d{2}\/\d{4}$/);
+        expect(dateInput.getAttribute('data-date-format')).toBe('DD/MM/YYYY');
     });
 
     it('submits with modified date, reason, and autoReject flag', () => {

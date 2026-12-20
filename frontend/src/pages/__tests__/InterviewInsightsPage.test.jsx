@@ -85,9 +85,9 @@ describe('InterviewInsightsPage application linking', () => {
         // Company auto-filled
         expect(screen.getByPlaceholderText('e.g. Google')).toHaveValue('Figma');
 
-        // Fill date and submit
-        const dateInput = document.querySelector('input[type="date"]');
-        fireEvent.change(dateInput, { target: { value: '2026-06-10' } });
+        // Fill date in Israel DD/MM/YYYY format and submit
+        const dateInput = screen.getByLabelText('Date');
+        fireEvent.change(dateInput, { target: { value: '10/06/2026' } });
 
         fireEvent.click(screen.getByText('Save Insights'));
 
@@ -272,7 +272,7 @@ describe('InterviewInsightsPage application linking', () => {
         expect(screen.getByText('New Interview Insight')).toBeInTheDocument();
         expect(screen.getByLabelText('Company Name')).toHaveValue('Stripe');
         expect(screen.getByLabelText('Interview Round / Stage')).toHaveValue('System Design');
-        expect(screen.getByLabelText('Date')).toHaveValue('2026-06-20');
+        expect(screen.getByLabelText('Date')).toHaveValue('20/06/2026');
         expect(screen.getByLabelText('Unlink application')).toBeInTheDocument();
     });
 

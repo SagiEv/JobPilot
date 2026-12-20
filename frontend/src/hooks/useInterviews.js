@@ -2,6 +2,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import apiClient, { getAccessToken } from '../services/apiClient';
 import { useToast } from '../components/ToastProvider';
 import { QUERY_KEYS, interviewsQuery, aiReportsQuery } from '../queries/queryDefinitions';
+import { normalizeLineArray } from '../utils/textNormalizer';
 
 export function useInterviews({ includeReports = false } = {}) {
     const queryClient = useQueryClient();
@@ -88,12 +89,8 @@ export function useInterviews({ includeReports = false } = {}) {
             stage: normalizeStage(newInt.stage),
             decision: normalizeDecision(newInt.decision),
             // Then define the arrays so they override the strings in newInt
-            keep: typeof newInt.keep === 'string'
-                ? newInt.keep.split('\n').filter(line => line.trim())
-                : (Array.isArray(newInt.keep) ? newInt.keep : []),
-            improve: typeof newInt.improve === 'string'
-                ? newInt.improve.split('\n').filter(line => line.trim())
-                : (Array.isArray(newInt.improve) ? newInt.improve : [])
+            keep: normalizeLineArray(newInt.keep),
+            improve: normalizeLineArray(newInt.improve)
         };
         return addInterviewMutation.mutateAsync(interview);
     };
@@ -110,14 +107,10 @@ export function useInterviews({ includeReports = false } = {}) {
             interview.decision = normalizeDecision(updatedInt.decision);
         }
         if (Object.prototype.hasOwnProperty.call(updatedInt, 'keep')) {
-            interview.keep = typeof updatedInt.keep === 'string'
-                ? updatedInt.keep.split('\n').filter(line => line.trim())
-                : updatedInt.keep;
+            interview.keep = normalizeLineArray(updatedInt.keep);
         }
         if (Object.prototype.hasOwnProperty.call(updatedInt, 'improve')) {
-            interview.improve = typeof updatedInt.improve === 'string'
-                ? updatedInt.improve.split('\n').filter(line => line.trim())
-                : updatedInt.improve;
+            interview.improve = normalizeLineArray(updatedInt.improve);
         }
         return updateInterviewMutation.mutateAsync({ id, interview });
     };

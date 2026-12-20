@@ -5,11 +5,15 @@ import { useSettings } from '../hooks/useSettings';
 import { useProfile } from '../hooks/useProfile';
 import { useContacts } from '../hooks/useContacts';
 import ApplicationDetailPage from './ApplicationDetailPage';
-import { statusBadgeClass, formatDate, isActiveStatus, isArchivedStatus, getApplicationSortTimestamp } from '../utils/helpers';
+import { statusBadgeClass, formatDate, getTodayInTimezone, isActiveStatus, isArchivedStatus, getApplicationSortTimestamp } from '../utils/helpers';
+import { normalizeMultilineText } from '../utils/textNormalizer';
+import { fetchJobFromUrl } from '../services/dataService';
 import InlineSpinner from '../components/InlineSpinner';
 import RejectModal from '../components/RejectModal';
 import ConflictModal from '../components/ConflictModal';
 import ContactAutocompleteInput from '../components/ContactAutocompleteInput';
+import LocalizedDateInput from '../components/LocalizedDateInput';
+import CsvColumnMappingModal from '../components/CsvColumnMappingModal';
 import { GHOSTING_THRESHOLD_DAYS, APPLICATION_STATUSES, INTERVIEW_STAGES } from '../utils/constants';
 import { parseApplicationJson, UNSUPPORTED_PASTE_MESSAGE } from '../utils/applicationJsonParser';
 
@@ -21,14 +25,14 @@ const isEditableElement = (el) => {
     return Boolean(typeof el.closest === 'function' && el.closest('[contenteditable="true"]'));
 };
 
-const createInitialAppForm = (defaultCv = '') => ({
+const createInitialAppForm = (defaultCv = '', timezone = undefined) => ({
     COMPANY: '',
     ROLE_ID: '',
     STATUS: 'Applied',
     STAGE: '',
     LINK: '',
     INFO: '',
-    DATE: new Date().toISOString().split('T')[0],
+    DATE: getTodayInTimezone(timezone),
     CV_FILE: defaultCv,
     REFERAL: '',
     LOCATION: '',
@@ -36,7 +40,24 @@ const createInitialAppForm = (defaultCv = '') => ({
 
 const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
     const { addToast } = useToast();
-    const { applications, stats, status, handleUpload, updateApplication, addApplication, isAdding, loading, conflict, handleConflictResolution, dismissedGhostings, dismissGhosting } = useApplications();
+    const {
+        applications,
+        stats,
+        status,
+        handleUpload,
+        updateApplication,
+        addApplication,
+        isAdding,
+        isImportingCsv,
+        pendingCsvImport,
+        confirmCsvImport,
+        cancelCsvImport,
+        loading,
+        conflict,
+        handleConflictResolution,
+        dismissedGhostings,
+        dismissGhosting,
+    } = useApplications();
     const { settings } = useSettings();
     const { profile } = useProfile();
     const { contacts = [] } = useContacts();
@@ -76,8 +97,9 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
     }, [initialAppId, onInitialAppConsumed]);
 
 
-    const [newAppForm, setNewAppForm] = useState(() => createInitialAppForm(''));
+    const [newAppForm, setNewAppForm] = useState(() => createInitialAppForm('', settings?.timezone));
     const [cvFileOverride, setCvFileOverride] = useState(null);
+    const [isFetchingLink, setIsFetchingLink] = useState(false);
     /* In-modal JSON paste UI is commented out (Ctrl+V remains active)
     const [showJsonBox, setShowJsonBox] = useState(false);
     const [jsonInput, setJsonInput] = useState('');
@@ -95,20 +117,68 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
 
     const closeAddModal = useCallback(() => {
         setIsAddModalOpen(false);
+        setIsFetchingLink(false);
         // resetJsonBox();
     }, []);
 
     const openAddModal = () => {
         setCvFileOverride(null);
-        setNewAppForm(createInitialAppForm(''));
+        setNewAppForm(createInitialAppForm('', settings?.timezone));
         // resetJsonBox();
         setIsAddModalOpen(true);
+    };
+
+    const handleFetchJobLink = async () => {
+        const rawUrl = (newAppForm.LINK || '').trim();
+        if (!rawUrl) {
+            addToast('Enter a job link first.', 'warn');
+            return;
+        }
+        const normalizedUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`;
+        setIsFetchingLink(true);
+        try {
+            const res = await fetchJobFromUrl(normalizedUrl);
+            const fetchedJob = res?.job || {};
+            const filledLabels = [];
+
+            setNewAppForm((prev) => {
+                const next = { ...prev, LINK: fetchedJob.jobLink || normalizedUrl };
+                if (fetchedJob.company?.trim()) {
+                    next.COMPANY = fetchedJob.company.trim();
+                    filledLabels.push('Company');
+                }
+                if (fetchedJob.roleTitle?.trim()) {
+                    next.ROLE_ID = fetchedJob.roleTitle.trim();
+                    filledLabels.push('Role');
+                }
+                if (fetchedJob.location?.trim()) {
+                    next.LOCATION = fetchedJob.location.trim();
+                    filledLabels.push('Location');
+                }
+                if (fetchedJob.description?.trim()) {
+                    next.INFO = normalizeMultilineText(fetchedJob.description);
+                    filledLabels.push('Description');
+                }
+                return next;
+            });
+
+            if (filledLabels.length > 0) {
+                addToast(`Auto-filled ${filledLabels.join(', ')} from job link`, 'success');
+            } else {
+                addToast('Fetched page, but no job fields could be extracted.', 'info');
+            }
+        } catch (err) {
+            const msg = err.response?.data?.message || err.response?.data?.error || err.message || 'Failed to fetch job details from link.';
+            addToast(msg, 'error');
+        } finally {
+            setIsFetchingLink(false);
+        }
     };
 
     const applyParsedApplication = useCallback((parsed, { openIfClosed = false } = {}) => {
         const fieldLabel = parsed.matchedCount === 1 ? '1 field' : `${parsed.matchedCount} fields`;
         if (openIfClosed) {
-            setNewAppForm({ ...createInitialAppForm(''), ...parsed.fields });
+            setNewAppForm({ ...createInitialAppForm('', settings?.timezone), ...parsed.fields });
             setCvFileOverride(parsed.cvFile ?? null);
             // resetJsonBox();
             setIsAddModalOpen(true);
@@ -121,7 +191,7 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
             // resetJsonBox();
             addToast(`Filled ${fieldLabel} from JSON`, 'success');
         }
-    }, [addToast]);
+    }, [addToast, settings?.timezone]);
 
     /*
     const handlePasteJsonClick = async () => {
@@ -371,8 +441,8 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                     <label
                         className="btn apps-btn-csv"
                         htmlFor="app-csv"
-                        title="Import CSV"
-                        aria-label="Import CSV"
+                        title="Import CSV or Excel (.csv, .xlsx, .xls)"
+                        aria-label="Import CSV or Excel"
                     >
                         <svg
                             viewBox="0 0 24 24"
@@ -389,9 +459,9 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                             <polyline points="17 8 12 3 7 8" />
                             <line x1="12" y1="3" x2="12" y2="15" />
                         </svg>
-                        <span className="desktop-only-inline">Import CSV</span>
-                        <span className="mobile-only-inline apps-btn-csv-label">CSV</span>
-                        <input id="app-csv" type="file" accept=".csv" onChange={handleUpload} style={{ display: 'none' }} />
+                        <span className="desktop-only-inline">Import CSV / Excel</span>
+                        <span className="mobile-only-inline apps-btn-csv-label">Import</span>
+                        <input id="app-csv" type="file" accept=".csv,.xlsx,.xls" onChange={handleUpload} style={{ display: 'none' }} />
                     </label>
                 </div>
             </div>
@@ -588,10 +658,14 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                             e.preventDefault();
                             if (isAdding) return;
                             try {
-                                await addApplication({ ...newAppForm, CV_FILE: effectiveCvFile });
+                                await addApplication({
+                                    ...newAppForm,
+                                    INFO: normalizeMultilineText(newAppForm.INFO),
+                                    CV_FILE: effectiveCvFile,
+                                });
                                 closeAddModal();
                                 setCvFileOverride(null);
-                                setNewAppForm(createInitialAppForm(''));
+                                setNewAppForm(createInitialAppForm('', settings?.timezone));
                             } catch (error) {
                                 addToast(`Failed to create application: ${error.response?.data?.error || error.message || 'Unknown error'}`, 'error');
                             }
@@ -693,12 +767,13 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                                     />
                                 </div>
                                 <div className="modal-section">
-                                    <label>Date</label>
-                                    <input
-                                        type="date"
-                                        className="field-input"
+                                    <label htmlFor="new-app-date">Date</label>
+                                    <LocalizedDateInput
+                                        id="new-app-date"
                                         value={newAppForm.DATE}
-                                        onChange={e => setNewAppForm({ ...newAppForm, DATE: e.target.value })}
+                                        onChange={val => setNewAppForm({ ...newAppForm, DATE: val })}
+                                        timezone={settings?.timezone}
+                                        ariaLabel="Application Date"
                                         required
                                     />
                                 </div>
@@ -728,14 +803,34 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                                     </select>
                                 </div>
                                 <div className="modal-section">
-                                    <label>Job Link</label>
-                                    <input
-                                        className="field-input"
-                                        value={newAppForm.LINK}
-                                        onChange={e => setNewAppForm({ ...newAppForm, LINK: e.target.value })}
-                                        placeholder="https://..."
-                                        dir="auto"
-                                    />
+                                    <label htmlFor="new-app-link">Job Link</label>
+                                    <div className="app-link-fetch-row">
+                                        <input
+                                            id="new-app-link"
+                                            className="field-input"
+                                            value={newAppForm.LINK}
+                                            onChange={e => setNewAppForm({ ...newAppForm, LINK: e.target.value })}
+                                            placeholder="https://..."
+                                            dir="auto"
+                                            disabled={isFetchingLink}
+                                        />
+                                        <button
+                                            type="button"
+                                            className="btn app-link-fetch-btn"
+                                            onClick={handleFetchJobLink}
+                                            disabled={isFetchingLink || isAdding || !newAppForm.LINK.trim()}
+                                            title="Fetch company, role, location & description from this job link"
+                                        >
+                                            {isFetchingLink ? (
+                                                <>
+                                                    <InlineSpinner size="xs" tone="inherit" label="Fetching job details" />
+                                                    <span>Fetching…</span>
+                                                </>
+                                            ) : (
+                                                'Fetch'
+                                            )}
+                                        </button>
+                                    </div>
                                 </div>
                                 <div className="modal-section">
                                     <label>Description</label>
@@ -799,10 +894,20 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                 </div>
             )}
 
+            {/* CSV / Excel Column Mapping Modal */}
+            <CsvColumnMappingModal
+                pendingImport={pendingCsvImport}
+                timezone={settings?.timezone}
+                isImporting={isImportingCsv}
+                onCancel={cancelCsvImport}
+                onConfirm={confirmCsvImport}
+            />
+
             {/* Reject Application Modal */}
             <RejectModal
                 isOpen={!!rejectModalApp}
                 companyName={rejectModalApp?.COMPANY}
+                timezone={settings?.timezone}
                 onClose={() => setRejectModalApp(null)}
                 onConfirm={({ reason, autoReject, date }) => {
                     updateApplication(

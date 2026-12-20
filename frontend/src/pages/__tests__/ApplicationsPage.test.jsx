@@ -494,5 +494,98 @@ describe('ApplicationsPage Integration Test', () => {
             expect(container.querySelector('.apps-tbl-head')).toBeInTheDocument();
             expect(container.querySelector('.apps-tbl-body')).toBeInTheDocument();
         });
+
+        it('auto-fills fields when clicking Fetch next to Job Link in Add Application modal', async () => {
+            server.use(
+                http.post(`${API_URL}/api/tailor/fetch-job`, async ({ request }) => {
+                    const body = await request.json();
+                    return HttpResponse.json({
+                        success: true,
+                        source: 'jsonld',
+                        job: {
+                            company: 'Wiz',
+                            roleTitle: 'Senior Fullstack Engineer',
+                            location: 'Tel Aviv, Israel',
+                            jobLink: body.url,
+                            description: 'About Wiz\n\n\n\nBuild cloud security tools.\n\n',
+                        },
+                    });
+                })
+            );
+
+            renderWithProviders(<ApplicationsPage />);
+            await waitFor(() => {
+                expect(screen.getByText('Google')).toBeInTheDocument();
+            });
+
+            fireEvent.click(screen.getByText('+ New Application'));
+            const linkInput = screen.getByPlaceholderText('https://...');
+            fireEvent.change(linkInput, { target: { value: 'https://wiz.io/jobs/123' } });
+
+            fireEvent.click(screen.getByRole('button', { name: 'Fetch' }));
+
+            await waitFor(() => {
+                expect(screen.getByPlaceholderText('e.g. Google')).toHaveValue('Wiz');
+            });
+            expect(screen.getByPlaceholderText('e.g. Frontend Engineer')).toHaveValue('Senior Fullstack Engineer');
+            expect(screen.getByPlaceholderText('e.g. Tel Aviv / Remote')).toHaveValue('Tel Aviv, Israel');
+            expect(screen.getByPlaceholderText('Job description, notes, etc.')).toHaveValue(
+                'About Wiz\n\nBuild cloud security tools.'
+            );
+        });
+
+        it('opens CSV column mapping modal when uploaded spreadsheet has unmatched mandatory columns', async () => {
+            const bulkPayloads = [];
+            server.use(
+                http.post(`${API_URL}/api/csv/upload`, () =>
+                    HttpResponse.json({
+                        success: true,
+                        filename: 'custom.xlsx',
+                        headers: ['Firm', 'Role', 'When', 'Outcome'],
+                        rowCount: 1,
+                        timezone: 'Asia/Jerusalem',
+                        data: [{ Firm: 'Apple', Role: 'SWE', When: '15/12/2026', Outcome: 'Applied' }],
+                        analysis: {
+                            autoMapping: { ROLE_ID: 'Role', STATUS: 'Outcome' },
+                            unmatchedMandatory: ['COMPANY', 'DATE'],
+                            needsManualMapping: true,
+                        },
+                    })
+                ),
+                http.post(`${API_URL}/api/applications/bulk`, async ({ request }) => {
+                    const body = await request.json();
+                    bulkPayloads.push(body);
+                    return HttpResponse.json({ success: true, count: body.applications.length });
+                })
+            );
+
+            const { container } = renderWithProviders(<ApplicationsPage />);
+            await waitFor(() => {
+                expect(screen.getByText('Google')).toBeInTheDocument();
+            });
+
+            const fileInput = container.querySelector('#app-csv');
+            const file = new window.File(['dummy'], 'custom.xlsx', {
+                type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            });
+            fireEvent.change(fileInput, { target: { files: [file] } });
+
+            expect(await screen.findByText('Match Spreadsheet Columns')).toBeInTheDocument();
+            fireEvent.change(screen.getByLabelText(/Company/i), { target: { value: 'Firm' } });
+            fireEvent.change(screen.getByLabelText(/Date/i), { target: { value: 'When' } });
+
+            fireEvent.click(screen.getByRole('button', { name: /Import 1 Application/i }));
+
+            await waitFor(() => {
+                expect(screen.queryByText('Match Spreadsheet Columns')).not.toBeInTheDocument();
+            });
+            expect(bulkPayloads).toHaveLength(1);
+            expect(bulkPayloads[0].applications[0]).toMatchObject({
+                company: 'Apple',
+                role_id: 'SWE',
+                date: '2026-12-15',
+                status: 'Applied',
+            });
+        });
     });
 });

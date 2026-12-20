@@ -1,5 +1,15 @@
 const applicationHistoryRepo = require('../repositories/applicationHistory.repository');
 const AppError = require('../utils/AppError');
+const { normalizeMultilineText } = require('../utils/textNormalizer');
+
+const normalizeHistoryPayload = (historyData = {}) => {
+    if (!historyData || typeof historyData !== 'object') return historyData;
+    const payload = { ...historyData };
+    if (typeof payload.notes === 'string') {
+        payload.notes = normalizeMultilineText(payload.notes);
+    }
+    return payload;
+};
 
 const getHistoryByApplicationId = async (applicationId, supabaseClient) => {
     const { data, error } = await applicationHistoryRepo.findAllByApplicationId(applicationId, supabaseClient);
@@ -8,13 +18,13 @@ const getHistoryByApplicationId = async (applicationId, supabaseClient) => {
 };
 
 const addHistory = async (historyData, supabaseClient) => {
-    const { data, error } = await applicationHistoryRepo.create(historyData, supabaseClient);
+    const { data, error } = await applicationHistoryRepo.create(normalizeHistoryPayload(historyData), supabaseClient);
     if (error) throw new AppError(error.message, error.status || 400, error.code);
     return data;
 };
 
 const updateHistory = async (id, historyData, supabaseClient) => {
-    const { data, error } = await applicationHistoryRepo.update(id, historyData, supabaseClient);
+    const { data, error } = await applicationHistoryRepo.update(id, normalizeHistoryPayload(historyData), supabaseClient);
     if (error) throw new AppError(error.message, error.status || 400, error.code);
     return data;
 };

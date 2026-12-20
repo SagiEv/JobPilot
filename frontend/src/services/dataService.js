@@ -1,9 +1,12 @@
 // all data-fetching logic here
 import apiClient from './apiClient';
 
-export const uploadCSV = async (file) => {
+export const uploadCSV = async (file, type = '') => {
     const formData = new FormData();
     formData.append('file', file);
+    if (type) {
+        formData.append('type', type);
+    }
     const response = await apiClient.post('/api/csv/upload', formData);
     return response.data;
 };

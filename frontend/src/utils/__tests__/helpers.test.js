@@ -1,5 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { getTextDirection } from '../helpers';
+import {
+    getTextDirection,
+    formatDate,
+    formatTimeInTimezone,
+    getTodayInTimezone,
+    zonedDateTimeToIso,
+    parseLocalizedDateInput,
+} from '../helpers';
 
 describe('getTextDirection', () => {
     it('returns rtl when Hebrew characters outnumber English characters, even with English prefix', () => {
@@ -14,5 +21,36 @@ describe('getTextDirection', () => {
         expect(getTextDirection('')).toBe('ltr');
         expect(getTextDirection(null)).toBe('ltr');
         expect(getTextDirection('12345 - 67890')).toBe('ltr');
+    });
+});
+
+describe('timezone date helpers', () => {
+    it('formats dates with slashes as DD/MM/YYYY for Israel/Europe/UTC and MM/DD/YYYY for US', () => {
+        expect(formatDate('2026-04-15', 'Asia/Jerusalem')).toBe('15/04/2026');
+        expect(formatDate('2026-04-15', 'Europe/London')).toBe('15/04/2026');
+        expect(formatDate('2026-04-15', 'UTC')).toBe('15/04/2026');
+        expect(formatDate('2026-04-15', 'America/New_York')).toBe('04/15/2026');
+    });
+
+    it('converts full ISO timestamps across UTC midnight into the user timezone', () => {
+        // 2026-04-14 21:30 UTC === 2026-04-15 00:30 in Asia/Jerusalem (UTC+3)
+        expect(formatDate('2026-04-14T21:30:00.000Z', 'Asia/Jerusalem')).toBe('15/04/2026');
+        expect(formatTimeInTimezone('2026-04-14T21:30:00.000Z', 'Asia/Jerusalem')).toBe('00:30');
+        expect(formatDate('2026-04-14T21:30:00.000Z', 'America/New_York')).toBe('04/14/2026');
+    });
+
+    it('computes today in the configured timezone and converts zoned datetime to UTC ISO', () => {
+        const instant = new Date('2026-04-14T21:30:00.000Z');
+        expect(getTodayInTimezone('Asia/Jerusalem', instant)).toBe('2026-04-15');
+        expect(getTodayInTimezone('America/New_York', instant)).toBe('2026-04-14');
+
+        // 2026-04-15 14:30 Asia/Jerusalem (UTC+3) === 2026-04-15T11:30:00.000Z
+        expect(zonedDateTimeToIso('2026-04-15', '14:30', 'Asia/Jerusalem')).toBe('2026-04-15T11:30:00.000Z');
+    });
+
+    it('parses localized typed dates with slash, dash, or dot separators', () => {
+        expect(parseLocalizedDateInput('05/08/2026', 'Asia/Jerusalem')).toBe('2026-08-05');
+        expect(parseLocalizedDateInput('05-08-2026', 'Asia/Jerusalem')).toBe('2026-08-05');
+        expect(parseLocalizedDateInput('05/08/2026', 'America/New_York')).toBe('2026-05-08');
     });
 });
