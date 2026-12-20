@@ -48,9 +48,13 @@ const RoleFitAnalysis = ({ app }) => {
                         )}
                     </div>
                 ) : (
-                    <div style={{ fontSize: '13px', color: 'var(--text-muted)' }}>
-                        <p>This is a deterministically calculated baseline score based on keyword matching.</p>
-                        <p>No AI analysis is available for this application yet. Ensure AI Role Fit Analysis is enabled in settings.</p>
+                    <div style={{ fontSize: '13px', color: 'var(--text-muted)', lineHeight: '1.5' }}>
+                        <p style={{ marginBottom: '6px' }}>
+                            <strong style={{ color: 'var(--text-main)' }}>Profile Match Estimate</strong> — Calculated from your profile&apos;s skills and years of experience.
+                        </p>
+                        <p style={{ margin: 0 }}>
+                            Enable <strong>AI Role Fit Analysis</strong> in <strong>Settings</strong> for a deeper breakdown.
+                        </p>
                     </div>
                 )}
             </div>

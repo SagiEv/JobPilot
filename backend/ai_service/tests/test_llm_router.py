@@ -158,6 +158,56 @@ class TestLLMRouter:
         assert res == {"ok": True}
         assert mock_sleep.call_count == 1
 
+    @patch("router.llm_router.rate_limiter")
+    def test_lcel_pipe_with_fallback_models_and_structured_output(self, mock_limiter):
+        """Both _FallbackChatModel and _FallbackStructuredRunnable work with LCEL pipe syntax."""
+        mock_limiter.is_limited.return_value = False
+
+        from langchain_core.messages import AIMessage
+        from langchain_core.prompts import ChatPromptTemplate
+        from role_fit.models import FitAnalysisResponse
+        from router.llm_router import LLMRouter, clear_model_cooldowns
+
+        clear_model_cooldowns()
+
+        primary_llm = MagicMock()
+        primary_llm.invoke.side_effect = Exception("503 UNAVAILABLE")
+        primary_structured = MagicMock()
+        primary_structured.invoke.side_effect = Exception("503 UNAVAILABLE")
+        primary_llm.with_structured_output.return_value = primary_structured
+
+        fallback_llm = MagicMock()
+        fallback_llm.invoke.return_value = AIMessage(content="LCEL fallback ok")
+        fallback_structured = MagicMock()
+        expected_fit = FitAnalysisResponse(
+            ai_score=78,
+            short_summary="Solid skills alignment.",
+            percentage_matches={"Skills Match": "85%", "Experience Match": "70%"},
+        )
+        fallback_structured.invoke.return_value = expected_fit
+        fallback_llm.with_structured_output.return_value = fallback_structured
+
+        mock_provider = MagicMock()
+        mock_provider.get_model.side_effect = [primary_llm, fallback_llm, fallback_llm]
+
+        with patch.dict(LLMRouter._providers, {"groq": mock_provider}):
+            llm = LLMRouter.get_model(
+                provider="groq",
+                model=None,
+                api_keys={"groq_token": "test-groq-key"},
+            )
+            prompt = ChatPromptTemplate.from_template("Analyze {role}")
+
+            chat_res = (prompt | llm).invoke({"role": "Backend Engineer"})
+            assert chat_res.content == "LCEL fallback ok"
+
+            clear_model_cooldowns()
+            structured_chain = prompt | llm.with_structured_output(FitAnalysisResponse)
+            fit_res = structured_chain.invoke({"role": "Backend Engineer"})
+            assert fit_res == expected_fit
+            assert primary_structured.invoke.call_count == 1
+            assert fallback_structured.invoke.call_count == 1
+
     def test_gemini_provider_respects_custom_timeout_and_thinking_budget(self):
         """GeminiProvider applies custom timeout and caps thinking_budget on non-lite models only."""
         from providers.gemini_provider import GeminiProvider

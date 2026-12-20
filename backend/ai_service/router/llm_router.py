@@ -6,6 +6,7 @@ import time
 from typing import Any, Optional
 from fastapi import HTTPException
 from langchain_core.language_models.chat_models import BaseChatModel
+from langchain_core.runnables import Runnable, RunnableConfig
 from interfaces.llm_provider import LLMProvider
 from providers.groq_provider import GroqProvider
 from providers.openai_provider import OpenAIProvider
@@ -88,7 +89,7 @@ def _detect_daily_quota_cooldown(exc: Exception) -> Optional[float]:
     return None
 
 
-class _FallbackChatModel:
+class _FallbackChatModel(Runnable):
     """Wraps primary + fallback BaseChatModels (including cross-provider fallbacks),
     automatically falling back on runtime model-not-found, 503, 504, or 429 errors,
     skipping daily-quota-exhausted models, and retrying transient spikes with backoff."""
@@ -231,8 +232,15 @@ class _FallbackChatModel:
 
         raise RuntimeError(f"No models available to invoke for provider {self._provider_name}")
 
-    def invoke(self, *args: Any, **kwargs: Any) -> Any:
-        return self._invoke_with_resilience(self._models, *args, **kwargs)
+    def invoke(
+        self,
+        input: Any,
+        config: Optional[RunnableConfig] = None,
+        **kwargs: Any,
+    ) -> Any:
+        if config is not None:
+            return self._invoke_with_resilience(self._models, input, config=config, **kwargs)
+        return self._invoke_with_resilience(self._models, input, **kwargs)
 
     def with_structured_output(self, schema: Any, **kwargs: Any) -> Any:
         structured_models = [m.with_structured_output(schema, **kwargs) for m in self._models]
@@ -242,15 +250,22 @@ class _FallbackChatModel:
         return getattr(self._models[0], name)
 
 
-class _FallbackStructuredRunnable:
+class _FallbackStructuredRunnable(Runnable):
     """Structured-output wrapper routing invoke() through _FallbackChatModel's resilience loop."""
 
     def __init__(self, parent: _FallbackChatModel, runnables: list[Any]) -> None:
         self._parent = parent
         self._runnables = runnables
 
-    def invoke(self, *args: Any, **kwargs: Any) -> Any:
-        return self._parent._invoke_with_resilience(self._runnables, *args, **kwargs)
+    def invoke(
+        self,
+        input: Any,
+        config: Optional[RunnableConfig] = None,
+        **kwargs: Any,
+    ) -> Any:
+        if config is not None:
+            return self._parent._invoke_with_resilience(self._runnables, input, config=config, **kwargs)
+        return self._parent._invoke_with_resilience(self._runnables, input, **kwargs)
 
     @property
     def last_used_provider(self) -> str | None:
