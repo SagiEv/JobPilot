@@ -21,10 +21,70 @@ const THEME_PACKAGES = {
 };
 
 const DEFAULT_THEME = 'claude';
-const IDLE_CLOSE_MS = 5 * 60 * 1000; // Close idle browser after 5 min to save Oracle Cloud RAM
+const IDLE_CLOSE_MS = Math.max(10_000, Number(process.env.PDF_BROWSER_IDLE_MS) || 60 * 1000); // Close idle browser after 60s to protect 956 MiB Oracle Cloud RAM
+const DEFAULT_PDF_MAX_CONCURRENCY = Math.max(1, Number(process.env.PDF_MAX_CONCURRENCY) || 1);
+const DEFAULT_PDF_QUEUE_TIMEOUT_MS = Math.max(1_000, Number(process.env.PDF_QUEUE_TIMEOUT_MS) || 45 * 1000);
 const A4_WIDTH_PX = 794;             // 210mm @ 96 DPI
 const A4_TARGET_HEIGHT_PX = 1114;    // 297mm @ 96 DPI (1122.5px) minus 8.5px anti-spill buffer
 const SPACIOUS_THRESHOLD_PX = 920;   // Short CVs below ~82% height get comfortable spacious typography
+
+// FIFO concurrency limiter for Chromium PDF rendering (prevents multi-tab RAM OOM spikes)
+let pdfMaxConcurrency = DEFAULT_PDF_MAX_CONCURRENCY;
+let pdfQueueTimeoutMs = DEFAULT_PDF_QUEUE_TIMEOUT_MS;
+let activePdfJobs = 0;
+const pdfWaitQueue = [];
+
+function acquirePdfSlot() {
+    if (activePdfJobs < pdfMaxConcurrency) {
+        activePdfJobs += 1;
+        return Promise.resolve();
+    }
+
+    return new Promise((resolve, reject) => {
+        const entry = { resolve, reject, timer: null, settled: false };
+        entry.timer = setTimeout(() => {
+            if (entry.settled) return;
+            entry.settled = true;
+            const idx = pdfWaitQueue.indexOf(entry);
+            if (idx !== -1) pdfWaitQueue.splice(idx, 1);
+            reject(new AppError('PDF generator is currently busy. Please try again in a few seconds.', 503));
+        }, pdfQueueTimeoutMs);
+        if (typeof entry.timer.unref === 'function') {
+            entry.timer.unref();
+        }
+        pdfWaitQueue.push(entry);
+    });
+}
+
+function releasePdfSlot() {
+    while (pdfWaitQueue.length > 0) {
+        const next = pdfWaitQueue.shift();
+        if (next.settled) continue;
+        next.settled = true;
+        if (next.timer) clearTimeout(next.timer);
+        next.resolve();
+        return;
+    }
+    activePdfJobs = Math.max(0, activePdfJobs - 1);
+}
+
+async function withPdfSlot(fn) {
+    await acquirePdfSlot();
+    try {
+        return await fn();
+    } finally {
+        releasePdfSlot();
+    }
+}
+
+function configurePdfLimiter({ maxConcurrency, queueTimeoutMs } = {}) {
+    if (maxConcurrency !== undefined) {
+        pdfMaxConcurrency = Math.max(1, Number(maxConcurrency) || 1);
+    }
+    if (queueTimeoutMs !== undefined) {
+        pdfQueueTimeoutMs = Math.max(10, Number(queueTimeoutMs) || DEFAULT_PDF_QUEUE_TIMEOUT_MS);
+    }
+}
 
 // Cache loaded theme render functions in memory (avoids re-importing on every preview/PDF)
 const themeRenderCache = new Map();
@@ -224,79 +284,82 @@ const previewCvJsonResume = async (personalInfo, cvData, themeId) => {
 
 const generateCvJsonResumePdf = async (personalInfo, cvData, themeId) => {
     const html = await previewCvJsonResume(personalInfo, cvData, themeId);
-    const browser = await getWarmBrowser();
-    const page = await browser.newPage();
 
-    const measureContentHeight = () => page.evaluate(() => {
-        const bodyRect = document.body ? document.body.getBoundingClientRect().height : 0;
-        const bodyScroll = document.body ? document.body.scrollHeight : 0;
-        return Math.ceil(Math.max(bodyRect, bodyScroll));
-    });
+    return withPdfSlot(async () => {
+        const browser = await getWarmBrowser();
+        const page = await browser.newPage();
 
-    const setDensityClass = (density) => page.evaluate((cls) => {
-        const classes = ['jp-spacious', 'jp-compact', 'jp-dense'];
-        document.body.classList.remove(...classes);
-        document.documentElement.classList.remove(...classes);
-        if (cls) {
-            document.body.classList.add(cls);
-            document.documentElement.classList.add(cls);
-        }
-    }, density);
-
-    try {
-        await page.setViewport({ width: A4_WIDTH_PX, height: 100 });
-        if (typeof page.emulateMediaType === 'function') {
-            await page.emulateMediaType('print');
-        }
-
-        // Fast load: avoid 2-4s networkidle0 stall; cap webfont wait at 600ms
-        await page.setContent(html, { waitUntil: 'domcontentloaded' });
-        await Promise.race([
-            page.evaluate(() => (document.fonts ? document.fonts.ready : Promise.resolve())).catch(() => {}),
-            new Promise((resolve) => setTimeout(resolve, 600)),
-        ]);
-
-        // Stage 1: Fit at full scale = 1.0 using spacing tiers (spacious -> normal -> compact -> dense)
-        let scale = 1.0;
-        let h = await measureContentHeight();
-
-        if (h <= SPACIOUS_THRESHOLD_PX) {
-            await setDensityClass('jp-spacious');
-            const spaciousH = await measureContentHeight();
-            if (spaciousH > A4_TARGET_HEIGHT_PX) {
-                await setDensityClass(null);
-            }
-        } else if (h > A4_TARGET_HEIGHT_PX) {
-            await setDensityClass('jp-compact');
-            h = await measureContentHeight();
-
-            if (h > A4_TARGET_HEIGHT_PX) {
-                await setDensityClass('jp-dense');
-                h = await measureContentHeight();
-
-                // Stage 2: Reflow-aware binary search for the highest scale that fits 1 A4 page
-                if (h > A4_TARGET_HEIGHT_PX) {
-                    scale = await findOptimalPdfScale(async (candidateScale) => {
-                        const reflowWidth = Math.round(A4_WIDTH_PX / candidateScale);
-                        await page.setViewport({ width: reflowWidth, height: 100 });
-                        return measureContentHeight();
-                    });
-                }
-            }
-        }
-
-        const pdfBuffer = await page.pdf({
-            format: 'A4',
-            printBackground: true,
-            scale,
-            margin: { top: '0mm', bottom: '0mm', left: '0mm', right: '0mm' },
-            preferCSSPageSize: false,
+        const measureContentHeight = () => page.evaluate(() => {
+            const bodyRect = document.body ? document.body.getBoundingClientRect().height : 0;
+            const bodyScroll = document.body ? document.body.scrollHeight : 0;
+            return Math.ceil(Math.max(bodyRect, bodyScroll));
         });
 
-        return pdfBuffer;
-    } finally {
-        await page.close().catch(() => {});
-    }
+        const setDensityClass = (density) => page.evaluate((cls) => {
+            const classes = ['jp-spacious', 'jp-compact', 'jp-dense'];
+            document.body.classList.remove(...classes);
+            document.documentElement.classList.remove(...classes);
+            if (cls) {
+                document.body.classList.add(cls);
+                document.documentElement.classList.add(cls);
+            }
+        }, density);
+
+        try {
+            await page.setViewport({ width: A4_WIDTH_PX, height: 100 });
+            if (typeof page.emulateMediaType === 'function') {
+                await page.emulateMediaType('print');
+            }
+
+            // Fast load: avoid 2-4s networkidle0 stall; cap webfont wait at 600ms
+            await page.setContent(html, { waitUntil: 'domcontentloaded' });
+            await Promise.race([
+                page.evaluate(() => (document.fonts ? document.fonts.ready : Promise.resolve())).catch(() => {}),
+                new Promise((resolve) => setTimeout(resolve, 600)),
+            ]);
+
+            // Stage 1: Fit at full scale = 1.0 using spacing tiers (spacious -> normal -> compact -> dense)
+            let scale = 1.0;
+            let h = await measureContentHeight();
+
+            if (h <= SPACIOUS_THRESHOLD_PX) {
+                await setDensityClass('jp-spacious');
+                const spaciousH = await measureContentHeight();
+                if (spaciousH > A4_TARGET_HEIGHT_PX) {
+                    await setDensityClass(null);
+                }
+            } else if (h > A4_TARGET_HEIGHT_PX) {
+                await setDensityClass('jp-compact');
+                h = await measureContentHeight();
+
+                if (h > A4_TARGET_HEIGHT_PX) {
+                    await setDensityClass('jp-dense');
+                    h = await measureContentHeight();
+
+                    // Stage 2: Reflow-aware binary search for the highest scale that fits 1 A4 page
+                    if (h > A4_TARGET_HEIGHT_PX) {
+                        scale = await findOptimalPdfScale(async (candidateScale) => {
+                            const reflowWidth = Math.round(A4_WIDTH_PX / candidateScale);
+                            await page.setViewport({ width: reflowWidth, height: 100 });
+                            return measureContentHeight();
+                        });
+                    }
+                }
+            }
+
+            const pdfBuffer = await page.pdf({
+                format: 'A4',
+                printBackground: true,
+                scale,
+                margin: { top: '0mm', bottom: '0mm', left: '0mm', right: '0mm' },
+                preferCSSPageSize: false,
+            });
+
+            return pdfBuffer;
+        } finally {
+            await page.close().catch(() => {});
+        }
+    });
 };
 
 module.exports = {
@@ -304,4 +367,6 @@ module.exports = {
     generateCvJsonResumePdf,
     closeWarmBrowser,
     findOptimalPdfScale,
+    withPdfSlot,
+    configurePdfLimiter,
 };

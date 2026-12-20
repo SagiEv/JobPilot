@@ -116,6 +116,23 @@ const tokenizeForRank = (text = '') =>
         .split(/\s+/)
         .filter((tok) => tok.length >= 2 && !STOP_WORDS.has(tok));
 
+const normalizeProjectForAi = (p = {}) => {
+    const title = p.title || p.name || '';
+    const techStack = p.tech_stack || p.tech || '';
+    const bullets = Array.isArray(p.bullets)
+        ? p.bullets.map((b) => String(b || '').trim()).filter(Boolean)
+        : [];
+    const description = p.description || bullets.join(' ');
+    return {
+        title,
+        description,
+        tech_stack: techStack,
+        name: p.name || title,
+        tech: p.tech || techStack,
+        bullets,
+    };
+};
+
 /**
  * Deterministic keyword-overlap fallback ranker when vector embeddings are unavailable.
  * Keeps the most job-relevant items (plus any items already referenced in baseCv) capped at `limit`.
@@ -231,31 +248,45 @@ const runTailoring = async (userId, jobDescription, mode = 'full', useProfile = 
 
     if (jobEmbedding) {
         // Run vector search via Supabase RPC
-        const { data: matchedProjects } = await supabaseClient.rpc('match_projects', {
-            query_embedding: jobEmbedding,
-            match_threshold: 0.1,
-            match_count: 5,
-            p_user_id: userId
-        });
-        const { data: matchedSkills } = await supabaseClient.rpc('match_skills', {
-            query_embedding: jobEmbedding,
-            match_threshold: 0.1,
-            match_count: 20,
-            p_user_id: userId
-        });
-        projects = matchedProjects || [];
-        skills = matchedSkills || [];
-    } else {
-        // Fallback when embeddings are unavailable: rank locally by keyword overlap & cap size
+        const [projRpc, skillRpc] = await Promise.all([
+            supabaseClient.rpc('match_projects', {
+                query_embedding: jobEmbedding,
+                match_threshold: 0.1,
+                match_count: 5,
+                p_user_id: userId,
+            }),
+            supabaseClient.rpc('match_skills', {
+                query_embedding: jobEmbedding,
+                match_threshold: 0.1,
+                match_count: 20,
+                p_user_id: userId,
+            }),
+        ]);
+        if (projRpc?.error) {
+            console.warn('[tailor.service] match_projects RPC failed, using keyword fallback:', projRpc.error.message);
+        } else {
+            projects = projRpc?.data || [];
+        }
+        if (skillRpc?.error) {
+            console.warn('[tailor.service] match_skills RPC failed, using keyword fallback:', skillRpc.error.message);
+        } else {
+            skills = skillRpc?.data || [];
+        }
+    }
+
+    // Fallback when embeddings are unavailable OR RPC returned empty (e.g. unembedded rows)
+    if (projects.length === 0) {
         const { data: allProjects } = await experienceRepository.findAllProjects(userId, supabaseClient);
-        const { data: allSkills } = await skillsRepository.findAll(userId, supabaseClient);
         projects = rankByKeywordOverlap(
-            allProjects || [],
+            (allProjects || []).map(normalizeProjectForAi),
             safeJobDesc,
             (p) => `${p.title || ''} ${p.tech_stack || ''} ${p.description || ''}`,
             8,
             safeBaseCv
         );
+    }
+    if (skills.length === 0) {
+        const { data: allSkills } = await skillsRepository.findAll(userId, supabaseClient);
         skills = rankByKeywordOverlap(
             allSkills || [],
             safeJobDesc,
@@ -272,11 +303,7 @@ const runTailoring = async (userId, jobDescription, mode = 'full', useProfile = 
         category: s.category
     }));
 
-    const cleanProjects = projects.map(p => ({
-        title: p.title,
-        description: p.description,
-        tech_stack: p.tech_stack
-    }));
+    const cleanProjects = projects.map(normalizeProjectForAi);
 
     const payload = {
         job_description: safeJobDesc,
@@ -438,4 +465,4 @@ const fetchJobFromUrl = async (url) => {
     return await scrapeJobPage(url);
 };
 
-module.exports = { runTailoring, runTailoringAsync, fetchJobFromUrl, buildBaseCvFromProfile, rankByKeywordOverlap };
+module.exports = { runTailoring, runTailoringAsync, fetchJobFromUrl, buildBaseCvFromProfile, rankByKeywordOverlap, normalizeProjectForAi };

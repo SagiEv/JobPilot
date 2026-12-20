@@ -1,15 +1,18 @@
 
+const supabase = require('../supabaseClient');
 const { getEmbedding } = require('../services/embedding.service');
 
 const findAll = async (userId, client) => {
-    return await client.from('skills').select('*').eq('user_id', userId);
+    const db = client || supabase;
+    return await db.from('skills').select('*').eq('user_id', userId);
 };
 
 const create = async (userId, skillData, client) => {
-    const textToEmbed = `${skillData.name || ''} ${skillData.category || ''} ${skillData.level || ''}`;
+    const db = client || supabase;
+    const textToEmbed = `${skillData.name || ''} ${skillData.category || ''} ${skillData.level || ''}`.trim();
     const embedding = await getEmbedding(textToEmbed);
 
-    return await supabase
+    return await db
         .from('skills')
         .insert([{ user_id: userId, ...skillData, embedding }])
         .select()
@@ -17,12 +20,13 @@ const create = async (userId, skillData, client) => {
 };
 
 const update = async (userId, id, updateData, client) => {
+    const db = client || supabase;
     let embedding = undefined;
     if (updateData.name !== undefined || updateData.category !== undefined || updateData.level !== undefined) {
-        const { data: current } = await client.from('skills').select('*').eq('id', id).single();
+        const { data: current } = await db.from('skills').select('*').eq('id', id).single();
         if (current) {
             const merged = { ...current, ...updateData };
-            const textToEmbed = `${merged.name || ''} ${merged.category || ''} ${merged.level || ''}`;
+            const textToEmbed = `${merged.name || ''} ${merged.category || ''} ${merged.level || ''}`.trim();
             embedding = await getEmbedding(textToEmbed);
         }
     }
@@ -30,7 +34,7 @@ const update = async (userId, id, updateData, client) => {
     const payload = { ...updateData };
     if (embedding) payload.embedding = embedding;
 
-    return await supabase
+    return await db
         .from('skills')
         .update(payload)
         .eq('id', id)
@@ -40,7 +44,8 @@ const update = async (userId, id, updateData, client) => {
 };
 
 const remove = async (userId, id, client) => {
-    return await supabase
+    const db = client || supabase;
+    return await db
         .from('skills')
         .delete()
         .eq('id', id)

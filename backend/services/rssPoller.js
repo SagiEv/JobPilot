@@ -7,13 +7,56 @@ const { decrypt } = require('../utils/encryption');
 const parser = new Parser();
 const AI_SERVICE_URL = process.env.AI_SERVICE_URL || 'http://127.0.0.1:8001';
 
+// In-memory TTL cache of AI-rejected or failed RSS item URLs so they are not
+// re-sent to /search/classify-job every 15 minutes indefinitely.
+const SEEN_URL_TTL_MS = 24 * 60 * 60 * 1000;
+const MAX_SEEN_URLS = 2000;
+const seenFeedUrls = new Map(); // url -> expiresAt
+
+let isPolling = false;
+
+const isUrlRecentlyHandled = (url) => {
+    const expiresAt = seenFeedUrls.get(url);
+    if (!expiresAt) return false;
+    if (Date.now() >= expiresAt) {
+        seenFeedUrls.delete(url);
+        return false;
+    }
+    return true;
+};
+
+const markUrlHandled = (url, ttlMs = SEEN_URL_TTL_MS) => {
+    if (!url) return;
+    const now = Date.now();
+    if (seenFeedUrls.size >= MAX_SEEN_URLS && !seenFeedUrls.has(url)) {
+        for (const [k, exp] of seenFeedUrls.entries()) {
+            if (now >= exp) seenFeedUrls.delete(k);
+        }
+        if (seenFeedUrls.size >= MAX_SEEN_URLS) {
+            const oldest = seenFeedUrls.keys().next().value;
+            if (oldest !== undefined) seenFeedUrls.delete(oldest);
+        }
+    }
+    seenFeedUrls.set(url, now + ttlMs);
+};
+
+const clearSeenUrlCache = () => {
+    seenFeedUrls.clear();
+};
+
 const pollRssFeeds = async () => {
+    if (isPolling) {
+        console.log('⏳ [RSS Poller] Previous cycle still running, skipping...');
+        return;
+    }
+
+    isPolling = true;
     console.log('🔄 [RSS Poller] Starting feed polling cycle...');
     try {
         const { data: feeds, error } = await rssRepo.findAllFeeds();
         if (error) throw new AppError(error.message, error.status || 400, error.code);
 
-        const enabledFeeds = feeds.filter(f => f.enabled);
+        const enabledFeeds = (feeds || []).filter(f => f.enabled);
         if (enabledFeeds.length === 0) {
             console.log('ℹ️ [RSS Poller] No enabled feeds found.');
             return;
@@ -23,6 +66,24 @@ const pollRssFeeds = async () => {
         let totalDuplicates = 0;
         let totalRejected = 0;
         let totalErrors = 0;
+
+        // Lazily load Groq key once per cycle (instead of N+1 per RSS item)
+        let groqKeyLoaded = false;
+        let cachedGroqApiKey = '';
+        const getCycleGroqKey = async () => {
+            if (!groqKeyLoaded) {
+                groqKeyLoaded = true;
+                const { data: appSettings } = await rssRepo.findFirstAppSettings();
+                const decrypted = appSettings?.groq_token_encrypted
+                    ? decrypt(appSettings.groq_token_encrypted)
+                    : null;
+                if (!decrypted) {
+                    console.warn('⚠️ groq_token_encrypted is missing in app_settings table! AI classification will fail.');
+                }
+                cachedGroqApiKey = decrypted || '';
+            }
+            return cachedGroqApiKey;
+        };
 
         for (const feed of enabledFeeds) {
             console.log(`📡 [RSS Poller] Fetching feed: ${feed.url}`);
@@ -34,7 +95,13 @@ const pollRssFeeds = async () => {
                     const jobUrl = item.link || item.guid;
                     if (!jobUrl) continue;
 
-                    // Deduplication check
+                    // Skip URLs already rejected or failed within the TTL window
+                    if (isUrlRecentlyHandled(jobUrl)) {
+                        totalDuplicates++;
+                        continue;
+                    }
+
+                    // Deduplication check against saved jobs in DB
                     const existingJob = await rssRepo.findJobByUrl(jobUrl);
                     if (existingJob.data) {
                         totalDuplicates++;
@@ -58,13 +125,7 @@ const pollRssFeeds = async () => {
                         normalizedJob.title = titleParts.slice(0, -1).join(' - ').trim();
                     }
 
-                    // Add GROQ API Key for the AI service by reading it from the DB
-                    const { data: appSettings } = await rssRepo.findFirstAppSettings();
-                    const groqApiKey = appSettings?.groq_token_encrypted ? decrypt(appSettings.groq_token_encrypted) : null;
-                    if (!groqApiKey) {
-                        console.warn('⚠️ groq_token_encrypted is missing in app_settings table! AI classification will fail.');
-                    }
-                    normalizedJob.groq_api_key = groqApiKey || '';
+                    normalizedJob.groq_api_key = await getCycleGroqKey();
 
                     // Send to AI for classification
                     let classificationResult;
@@ -73,7 +134,8 @@ const pollRssFeeds = async () => {
                         classificationResult = aiResponse.data;
                     } catch (aiErr) {
                         console.warn(`   └─ ⚠️ AI Classification failed for ${jobUrl}: ${aiErr.message}`);
-                        // If AI fails, we skip this job rather than assuming it's good or bad
+                        // Cache failed item to prevent hammering AI every 15m on broken/unparseable entries
+                        markUrlHandled(jobUrl);
                         totalErrors++;
                         continue;
                     }
@@ -94,6 +156,7 @@ const pollRssFeeds = async () => {
                         totalNewJobs++;
                         console.log(`   └─ ✅ Saved relevant job: ${normalizedJob.title}`);
                     } else {
+                        markUrlHandled(jobUrl);
                         totalRejected++;
                     }
                 }
@@ -111,9 +174,12 @@ const pollRssFeeds = async () => {
 
     } catch (err) {
         console.error('❌ [RSS Poller] Critical failure in polling cycle:', err);
+    } finally {
+        isPolling = false;
     }
 };
 
 module.exports = {
-    pollRssFeeds
+    pollRssFeeds,
+    clearSeenUrlCache,
 };

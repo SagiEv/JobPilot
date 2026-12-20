@@ -36,11 +36,12 @@ jest.mock('axios', () => {
 });
 const mockAxios = require('axios');
 
-const { pollRssFeeds } = require('../../services/rssPoller');
+const { pollRssFeeds, clearSeenUrlCache } = require('../../services/rssPoller');
 
 describe('Integration: RSS → AI Classification Pipeline', () => {
     beforeEach(() => {
         sandbox.reset();
+        clearSeenUrlCache();
         mockFeedItems.length = 0;
         jest.clearAllMocks();
         if (mockAxios) {
@@ -224,5 +225,38 @@ describe('Integration: RSS → AI Classification Pipeline', () => {
 
         const jobInserts = sandbox.getCallsTo('rss_jobs', 'insert');
         expect(jobInserts.length).toBe(1);
+    });
+
+    // ── Test 6: Rejected / failed URLs are cached and not re-classified ──
+
+    it('should not re-send AI-rejected or failed URLs to AI on subsequent cycles', async () => {
+        sandbox.onTable('rss_feeds').forSelect({
+            data: [{ id: 1, url: 'https://test.rss/feed', enabled: true }],
+            error: null,
+        });
+
+        mockFeedItems.push({
+            title: 'Broken News Article',
+            link: 'https://news.example.com/failing-item',
+            contentSnippet: 'Not a job...',
+            pubDate: new Date().toISOString(),
+        });
+
+        sandbox.onTable('rss_jobs').forSelect({ data: null, error: null });
+        sandbox.onTable('app_settings').forSelect({
+            data: { groq_token_encrypted: 'test-key' },
+            error: null,
+        });
+
+        if (mockAxios) {
+            mockAxios.post.mockRejectedValue(new Error('429 rate limit'));
+        }
+
+        await pollRssFeeds();
+        await pollRssFeeds();
+
+        if (mockAxios) {
+            expect(mockAxios.post).toHaveBeenCalledTimes(1);
+        }
     });
 });

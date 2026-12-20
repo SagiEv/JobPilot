@@ -40,16 +40,22 @@ class RateLimiter:
             )
         self._redis_down_until = time.monotonic() + REDIS_DOWN_CIRCUIT_SECONDS
 
-    def is_limited(self, provider: str) -> bool:
-        """Returns True if the provider is currently rate limited."""
+    @staticmethod
+    def _scoped_key(prefix: str, provider: str, scope: str | None = None) -> str:
+        if scope:
+            return f"{prefix}:{provider}:{scope}"
+        return f"{prefix}:{provider}"
+
+    def is_limited(self, provider: str, scope: str | None = None) -> bool:
+        """Returns True if the provider (for the given API-key scope) is currently rate limited."""
         if self._is_circuit_open():
             return False
         try:
-            cooldown_key = f"rate_limit:cooldown:{provider}"
+            cooldown_key = self._scoped_key("rate_limit:cooldown", provider, scope)
             if self.redis_client.exists(cooldown_key):
                 return True
 
-            rpm_key = f"rate_limit:rpm:{provider}"
+            rpm_key = self._scoped_key("rate_limit:rpm", provider, scope)
             current_reqs = self.redis_client.get(rpm_key)
             limit = self.limits.get(provider, {}).get("rpm", 30)
 
@@ -61,12 +67,12 @@ class RateLimiter:
             self._trip_circuit(err)
             return False
 
-    def record_request(self, provider: str):
-        """Record that a request was made, to track RPM."""
+    def record_request(self, provider: str, scope: str | None = None):
+        """Record that a request was made, to track RPM per API-key scope."""
         if self._is_circuit_open():
             return
         try:
-            rpm_key = f"rate_limit:rpm:{provider}"
+            rpm_key = self._scoped_key("rate_limit:rpm", provider, scope)
             pipe = self.redis_client.pipeline()
             pipe.incr(rpm_key)
             pipe.execute()
@@ -76,21 +82,28 @@ class RateLimiter:
         except redis.RedisError as err:
             self._trip_circuit(err)
 
-    def set_cooldown(self, provider: str, seconds: int):
-        """Set a hard cooldown for a provider (e.g. when receiving a 429)."""
+    def set_cooldown(self, provider: str, seconds: int, scope: str | None = None):
+        """Set a hard cooldown for a provider (scoped to API key when provided)."""
         if self._is_circuit_open():
             return
         try:
-            cooldown_key = f"rate_limit:cooldown:{provider}"
+            cooldown_key = self._scoped_key("rate_limit:cooldown", provider, scope)
             self.redis_client.setex(cooldown_key, max(1, seconds), "1")
         except redis.RedisError as err:
             self._trip_circuit(err)
 
-    def get_alternative_provider(self, current_provider: str, available_providers: list) -> str:
+    def get_alternative_provider(
+        self,
+        current_provider: str,
+        available_providers: list,
+        scopes: dict[str, str] | None = None,
+    ) -> str:
         """Returns an alternative provider that is not rate limited."""
         for provider in available_providers:
-            if provider != current_provider and not self.is_limited(provider):
-                return provider
+            if provider != current_provider:
+                alt_scope = scopes.get(provider) if scopes else None
+                if not self.is_limited(provider, scope=alt_scope):
+                    return provider
         return None
 
 

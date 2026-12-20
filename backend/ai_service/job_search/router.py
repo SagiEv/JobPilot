@@ -10,7 +10,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/search")
 
 @router.post("/analyze-site")
-async def analyze_site(payload: AnalyzeSiteRequest):
+def analyze_site(payload: AnalyzeSiteRequest):
     """
     Run the AI analysis pipeline for one careers site.
     Saves a reusable recipe. Typically called once per new company.
@@ -66,7 +66,7 @@ async def analyze_site(payload: AnalyzeSiteRequest):
         raise HTTPException(status_code=500, detail=str(e))
 
 @router.post("/run")
-async def run_search(payload: SearchRequest):
+def run_search(payload: SearchRequest):
     """
     Daily job search across multiple companies.
     - If a recipe exists → dumb scraper runs (zero AI)
@@ -157,7 +157,7 @@ async def run_search(payload: SearchRequest):
     }
 
 @router.post("/debug-fetch")
-async def debug_fetch(payload: AnalyzeSiteRequest):
+def debug_fetch(payload: AnalyzeSiteRequest):
     """
     Debug endpoint — shows exactly what the site explorer fetches.
     Use to diagnose recipe failures.
