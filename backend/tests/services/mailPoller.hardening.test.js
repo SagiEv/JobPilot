@@ -1,0 +1,134 @@
+'use strict';
+
+jest.mock('imapflow', () => ({
+    ImapFlow: jest.fn(),
+}));
+
+jest.mock('mailparser', () => ({
+    simpleParser: jest.fn(),
+}));
+
+jest.mock('../../utils/encryption', () => ({
+    decrypt: jest.fn(() => 'secret-pass'),
+}));
+
+jest.mock('../../supabaseClient', () => {
+    const chain = {
+        select: jest.fn().mockReturnThis(),
+        eq: jest.fn().mockReturnThis(),
+        not: jest.fn().mockReturnThis(),
+        lt: jest.fn().mockResolvedValue({ data: null, error: null }),
+        update: jest.fn().mockReturnThis(),
+        delete: jest.fn().mockReturnThis(),
+        single: jest.fn().mockResolvedValue({ data: null, error: null }),
+    };
+    const mockClient = { from: jest.fn(() => chain), _chain: chain };
+    return {
+        supabase: mockClient,
+        adminSupabase: mockClient,
+    };
+});
+
+jest.mock('../../repositories/applications.repository', () => ({
+    findAll: jest.fn(),
+}));
+
+jest.mock('../../repositories/emailLogs.repository', () => {
+    const actual = jest.requireActual('../../repositories/emailLogs.repository');
+    return {
+        ...actual,
+        findByMessageId: jest.fn(),
+        bulkInsert: jest.fn().mockResolvedValue({ error: null }),
+    };
+});
+
+const { ImapFlow } = require('imapflow');
+const { simpleParser } = require('mailparser');
+const applicationRepo = require('../../repositories/applications.repository');
+const emailLogsRepo = require('../../repositories/emailLogs.repository');
+const { adminSupabase } = require('../../supabaseClient');
+const {
+    pollUserInbox,
+    runWithConcurrency,
+    MAX_MESSAGE_BYTES,
+} = require('../../services/mailPoller.service');
+const jobService = require('../../services/job.service');
+
+describe('Phase 2 Hardening — IMAP Poller & Retention Cleanup', () => {
+    beforeEach(() => {
+        jest.clearAllMocks();
+    });
+
+    it('runWithConcurrency bounds concurrent workers strictly to the configured limit', async () => {
+        let active = 0;
+        let maxActive = 0;
+        const visited = [];
+
+        await runWithConcurrency([1, 2, 3, 4, 5], 2, async (item) => {
+            active += 1;
+            maxActive = Math.max(maxActive, active);
+            await new Promise((r) => setTimeout(r, 20));
+            visited.push(item);
+            active -= 1;
+        });
+
+        expect(maxActive).toBe(2);
+        expect(visited.sort()).toEqual([1, 2, 3, 4, 5]);
+    });
+
+    it('pollUserInbox skips oversized attachment emails without parsing and advances smtp_last_uid', async () => {
+        const fakeClient = {
+            connect: jest.fn().mockResolvedValue(undefined),
+            getMailboxLock: jest.fn().mockResolvedValue({ release: jest.fn() }),
+            fetch: jest.fn(async function* () {
+                yield {
+                    uid: 500,
+                    size: MAX_MESSAGE_BYTES + 1024,
+                    source: Buffer.from('tiny-placeholder'),
+                    envelope: {},
+                };
+            }),
+            logout: jest.fn().mockResolvedValue(undefined),
+        };
+        ImapFlow.mockImplementation(() => fakeClient);
+
+        applicationRepo.findAll.mockResolvedValue({
+            data: [{ id: 1, company: 'Acme', position: 'SWE', status: 'Applied' }],
+        });
+
+        await pollUserInbox({
+            user_id: 'user-1',
+            smtp_email: 'u@example.com',
+            smtp_host: 'imap.example.com',
+            smtp_port: 993,
+            smtp_password_encrypted: 'enc',
+            smtp_last_uid: '400',
+        });
+
+        // Oversized message was skipped before simpleParser
+        expect(simpleParser).not.toHaveBeenCalled();
+        // smtp_last_uid still advanced to 500 so it won't be re-fetched forever
+        expect(adminSupabase._chain.update).toHaveBeenCalledWith(
+            expect.objectContaining({ smtp_last_uid: '500' })
+        );
+    });
+
+    it('emailLogsRepo.deleteOlderThan and jobService.deleteOlderThan enforce retention and no-op for <= 0', async () => {
+        const mockLt = jest.fn().mockResolvedValue({ data: null, error: null });
+        const mockDelete = jest.fn().mockReturnValue({ lt: mockLt });
+        const mockClient = { from: jest.fn().mockReturnValue({ delete: mockDelete }) };
+
+        await emailLogsRepo.deleteOlderThan(90, mockClient);
+        expect(mockClient.from).toHaveBeenCalledWith('email_logs');
+        expect(mockLt).toHaveBeenCalledWith('received_at', expect.any(String));
+
+        await jobService.deleteOlderThan(30, mockClient);
+        expect(mockClient.from).toHaveBeenCalledWith('ai_jobs');
+        expect(mockLt).toHaveBeenCalledWith('created_at', expect.any(String));
+
+        mockClient.from.mockClear();
+        await emailLogsRepo.deleteOlderThan(0, mockClient);
+        await jobService.deleteOlderThan(0, mockClient);
+        expect(mockClient.from).not.toHaveBeenCalled();
+    });
+});

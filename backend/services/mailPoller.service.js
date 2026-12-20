@@ -10,6 +10,28 @@ const notificationsRepo = require('../repositories/notifications.repository');
 
 const AUTO_UPDATE_THRESHOLD = 0.7;
 const MAX_BODY_SNIPPET = 3000;
+const IMAP_POLL_CONCURRENCY = Math.max(1, Number(process.env.IMAP_POLL_CONCURRENCY) || 4);
+const MAX_MESSAGE_BYTES = Math.max(256 * 1024, Number(process.env.IMAP_MAX_MESSAGE_BYTES) || 2 * 1024 * 1024);
+const MAX_FIRST_SYNC_MESSAGES = Math.max(10, Number(process.env.IMAP_MAX_FIRST_SYNC_MESSAGES) || 150);
+const LOG_FLUSH_BATCH_SIZE = 25;
+
+/**
+ * Bounded async worker pool to process items concurrently without unbounded socket/RAM growth.
+ */
+async function runWithConcurrency(items, concurrency, workerFn) {
+    if (!Array.isArray(items) || items.length === 0) return;
+    const limit = Math.max(1, Math.min(concurrency, items.length));
+    let cursor = 0;
+
+    const runWorker = async () => {
+        while (cursor < items.length) {
+            const idx = cursor++;
+            await workerFn(items[idx], idx);
+        }
+    };
+
+    await Promise.all(Array.from({ length: limit }, () => runWorker()));
+}
 
 // Statuses that must never be overwritten by automated email classification.
 // Once an application reaches one of these states, only the user can change it.
@@ -36,7 +58,7 @@ const STATUS_TRANSITIONS = {
 async function pollAllUsers() {
     const { data: users, error } = await supabase
         .from('app_settings')
-        .select('user_id, smtp_email, smtp_host, smtp_port, smtp_password_encrypted, smtp_last_uid, smtp_poll_interval_min')
+        .select('user_id, smtp_email, smtp_host, smtp_port, smtp_password_encrypted, smtp_last_uid, smtp_poll_interval_min, smtp_last_polled_at')
         .eq('smtp_enabled', true)
         .not('smtp_email', 'is', null)
         .not('smtp_password_encrypted', 'is', null);
@@ -48,28 +70,42 @@ async function pollAllUsers() {
 
     if (!users || users.length === 0) return;
 
+    const dueUsers = [];
     for (const userSettings of users) {
-        // Check if user is due for polling
-        const { data: current } = await supabase
-            .from('app_settings')
-            .select('smtp_last_polled_at, smtp_poll_interval_min')
-            .eq('user_id', userSettings.user_id)
-            .single();
+        // Avoid N+1 DB lookup when smtp_last_polled_at was already returned in the initial query;
+        // fall back to single-row lookup only if omitted (e.g. partial test fixtures).
+        let lastPolledAt = userSettings.smtp_last_polled_at;
+        let pollIntervalMin = userSettings.smtp_poll_interval_min;
+        if (!Object.prototype.hasOwnProperty.call(userSettings, 'smtp_last_polled_at')) {
+            const { data: current } = await supabase
+                .from('app_settings')
+                .select('smtp_last_polled_at, smtp_poll_interval_min')
+                .eq('user_id', userSettings.user_id)
+                .single();
+            lastPolledAt = current?.smtp_last_polled_at;
+            pollIntervalMin = current?.smtp_poll_interval_min ?? pollIntervalMin;
+        }
 
-        if (current?.smtp_last_polled_at) {
-            const lastPolled = new Date(current.smtp_last_polled_at);
-            const intervalMs = (current.smtp_poll_interval_min || 15) * 60 * 1000;
+        if (lastPolledAt) {
+            const lastPolled = new Date(lastPolledAt);
+            const intervalMs = (pollIntervalMin || 15) * 60 * 1000;
             if (Date.now() - lastPolled.getTime() < intervalMs) {
                 continue; // Not due yet
             }
         }
 
+        dueUsers.push(userSettings);
+    }
+
+    if (dueUsers.length === 0) return;
+
+    await runWithConcurrency(dueUsers, IMAP_POLL_CONCURRENCY, async (userSettings) => {
         try {
             await pollUserInbox(userSettings);
         } catch (err) {
             console.error(`[MAIL POLLER] Error polling user ${userSettings.user_id}:`, err.message);
         }
-    }
+    });
 }
 
 /**
@@ -92,6 +128,9 @@ async function pollUserInbox(settings) {
             user: settings.smtp_email,
             pass: password,
         },
+        connectionTimeout: 15000,
+        greetingTimeout: 10000,
+        socketTimeout: 30000,
         logger: false,
     });
 
@@ -104,11 +143,12 @@ async function pollUserInbox(settings) {
         try {
             // Determine fetch range
             let searchCriteria;
-            if (settings.smtp_last_uid) {
+            const isFirstSync = !settings.smtp_last_uid;
+            if (!isFirstSync) {
                 const startUid = parseInt(settings.smtp_last_uid) + 1;
                 searchCriteria = `${startUid}:*`;
             } else {
-                // First run: fetch last 30 days
+                // First run: fetch last 30 days (capped at MAX_FIRST_SYNC_MESSAGES)
                 const since = new Date();
                 since.setDate(since.getDate() - 30);
                 searchCriteria = { since };
@@ -126,52 +166,54 @@ async function pollUserInbox(settings) {
             // Only pass active applications to the classifier so it won't match old rejected ones
             const applications = allApplications.filter(app => !TERMINAL_STATUSES.has(app.status));
 
-            // Fetch messages
-            const messages = [];
-            
-            if (typeof searchCriteria === 'object') {
-                // Date-based search for first run
-                for await (const msg of client.fetch(
-                    { since: searchCriteria.since },
-                    { uid: true, envelope: true, source: true },
-                    { uid: true }
-                )) {
-                    messages.push(msg);
+            // Stream messages one-by-one instead of buffering all MIME sources in RAM
+            let fetchedCount = 0;
+            let skippedOversized = 0;
+            let logsToInsert = [];
+            const batchSeenMessageIds = new Set();
+
+            const flushLogs = async () => {
+                if (logsToInsert.length === 0) return;
+                const batch = logsToInsert;
+                logsToInsert = [];
+                const { error: insertError } = await emailLogsRepo.bulkInsert(batch, supabase);
+                if (insertError) {
+                    console.error(`[MAIL POLLER] Failed to insert email logs:`, insertError.message);
                 }
-            } else {
-                // UID-based search for subsequent runs
-                try {
-                    for await (const msg of client.fetch(searchCriteria, { uid: true, envelope: true, source: true })) {
-                        if (settings.smtp_last_uid && msg.uid <= parseInt(settings.smtp_last_uid)) {
-                            continue;
-                        }
-                        messages.push(msg);
+            };
+
+            const processMessage = async (msg) => {
+                const trackUid = () => {
+                    if (msg.uid && (!newLastUid || msg.uid > parseInt(newLastUid))) {
+                        newLastUid = String(msg.uid);
                     }
-                } catch (fetchErr) {
-                    // If UID range is invalid (no new messages), that's fine
-                    if (!fetchErr.message?.includes('Nothing to fetch')) {
-                        throw fetchErr;
-                    }
+                };
+
+                // Guard against huge attachment-heavy emails blowing Node's 256 MB heap
+                const reportedSize = Number(msg.size || 0);
+                const sourceSize = msg.source ? Buffer.byteLength(msg.source) : 0;
+                if (reportedSize > MAX_MESSAGE_BYTES || sourceSize > MAX_MESSAGE_BYTES) {
+                    skippedOversized++;
+                    trackUid();
+                    return;
                 }
-            }
 
-            console.log(`[MAIL POLLER] User ${userId}: fetched ${messages.length} new messages`);
-
-            const logsToInsert = [];
-
-            for (const msg of messages) {
                 try {
                     const parsed = await simpleParser(msg.source);
                     const messageId = parsed.messageId || `uid-${msg.uid}`;
+
+                    if (batchSeenMessageIds.has(messageId)) {
+                        trackUid();
+                        return;
+                    }
+                    batchSeenMessageIds.add(messageId);
 
                     // Check if we already processed this message
                     const { data: existingEmail } = await emailLogsRepo.findByMessageId(userId, messageId, supabase);
                     if (existingEmail) {
                         console.log(`[MAIL POLLER] Skipping already processed message ${messageId}`);
-                        if (msg.uid && (!newLastUid || msg.uid > parseInt(newLastUid))) {
-                            newLastUid = String(msg.uid);
-                        }
-                        continue;
+                        trackUid();
+                        return;
                     }
 
                     const fromAddress = parsed.from?.value?.[0]?.address || '';
@@ -259,22 +301,56 @@ async function pollUserInbox(settings) {
                         }
                     }
 
-                    // Track highest UID
-                    if (msg.uid && (!newLastUid || msg.uid > parseInt(newLastUid))) {
-                        newLastUid = String(msg.uid);
+                    trackUid();
+
+                    if (logsToInsert.length >= LOG_FLUSH_BATCH_SIZE) {
+                        await flushLogs();
                     }
                 } catch (parseErr) {
                     console.error(`[MAIL POLLER] Failed to parse message UID ${msg.uid}:`, parseErr.message);
                 }
-            }
+            };
 
-            // Bulk insert logs
-            if (logsToInsert.length > 0) {
-                const { error: insertError } = await emailLogsRepo.bulkInsert(logsToInsert, supabase);
-                if (insertError) {
-                    console.error(`[MAIL POLLER] Failed to insert email logs:`, insertError.message);
+            if (typeof searchCriteria === 'object') {
+                // Date-based search for first run (bounded to MAX_FIRST_SYNC_MESSAGES)
+                for await (const msg of client.fetch(
+                    { since: searchCriteria.since },
+                    { uid: true, size: true, envelope: true, source: true },
+                    { uid: true }
+                )) {
+                    fetchedCount++;
+                    await processMessage(msg);
+                    if (fetchedCount >= MAX_FIRST_SYNC_MESSAGES) {
+                        console.log(`[MAIL POLLER] User ${userId}: hit first-sync cap (${MAX_FIRST_SYNC_MESSAGES} messages)`);
+                        break;
+                    }
+                }
+            } else {
+                // UID-based search for subsequent runs
+                try {
+                    for await (const msg of client.fetch(
+                        searchCriteria,
+                        { uid: true, size: true, envelope: true, source: true }
+                    )) {
+                        if (settings.smtp_last_uid && msg.uid <= parseInt(settings.smtp_last_uid)) {
+                            continue;
+                        }
+                        fetchedCount++;
+                        await processMessage(msg);
+                    }
+                } catch (fetchErr) {
+                    // If UID range is invalid (no new messages), that's fine
+                    if (!fetchErr.message?.includes('Nothing to fetch')) {
+                        throw fetchErr;
+                    }
                 }
             }
+
+            await flushLogs();
+            console.log(
+                `[MAIL POLLER] User ${userId}: fetched ${fetchedCount} new messages` +
+                (skippedOversized > 0 ? ` (${skippedOversized} oversized skipped)` : '')
+            );
         } finally {
             lock.release();
         }
@@ -323,4 +399,11 @@ async function testImapConnection({ host, port, email, password }) {
     }
 }
 
-module.exports = { pollAllUsers, pollUserInbox, testImapConnection };
+module.exports = {
+    pollAllUsers,
+    pollUserInbox,
+    testImapConnection,
+    runWithConcurrency,
+    MAX_MESSAGE_BYTES,
+    MAX_FIRST_SYNC_MESSAGES,
+};

@@ -1,9 +1,36 @@
 const cron = require('node-cron');
 const searchScraperService = require('../services/searchScraper.service');
 const scrapedJobsRepo = require('../repositories/scrapedJobs.repository');
+const emailLogsRepo = require('../repositories/emailLogs.repository');
+const jobService = require('../services/job.service');
 
 const CRON_SCHEDULE = '*/30 * * * *'; // Every 30 minutes
+const RETENTION_INTERVAL_MS = 24 * 60 * 60 * 1000; // Run DB retention cleanup once per day
+const EMAIL_LOGS_RETENTION_DAYS = Number(process.env.EMAIL_LOGS_RETENTION_DAYS ?? 90);
+const AI_JOBS_RETENTION_DAYS = Number(process.env.AI_JOBS_RETENTION_DAYS ?? 30);
+
 let isRunning = false;
+let lastRetentionCleanupAt = 0;
+
+const runDailyRetentionCleanup = async () => {
+    const now = Date.now();
+    if (now - lastRetentionCleanupAt < RETENTION_INTERVAL_MS) return;
+    lastRetentionCleanupAt = now;
+
+    try {
+        if (EMAIL_LOGS_RETENTION_DAYS > 0) {
+            await emailLogsRepo.deleteOlderThan(EMAIL_LOGS_RETENTION_DAYS);
+        }
+        if (AI_JOBS_RETENTION_DAYS > 0) {
+            await jobService.deleteOlderThan(AI_JOBS_RETENTION_DAYS);
+        }
+        console.log(
+            `🧹 [Retention] Pruned email_logs (>${EMAIL_LOGS_RETENTION_DAYS}d) and ai_jobs (>${AI_JOBS_RETENTION_DAYS}d)`
+        );
+    } catch (err) {
+        console.error('[Retention] Daily cleanup warning:', err.message);
+    }
+};
 
 const startSearchScrapeCron = () => {
     cron.schedule(CRON_SCHEDULE, async () => {
@@ -19,6 +46,7 @@ const startSearchScrapeCron = () => {
             // 1. Cleanup old data
             await scrapedJobsRepo.deleteOlderThan(30);
             await scrapedJobsRepo.deleteSeenOlderThan(1);
+            await runDailyRetentionCleanup();
             
             // 2. Find users who need scraping
             const users = await scrapedJobsRepo.findUsersDueForScrape();
@@ -42,6 +70,10 @@ const startSearchScrapeCron = () => {
             
             console.log(`[Search Cron] Found ${dueUsers.length} users due for scrape`);
             
+            // Shared per-cycle URL cache so multiple users tracking the same career page
+            // trigger only ONE outbound scrape (Jina pacing is coordinated in scraper.util.js).
+            const cycleCache = new Map();
+
             // 3. Process each due user
             for (const user of dueUsers) {
                 try {
@@ -55,11 +87,13 @@ const startSearchScrapeCron = () => {
                     let totalFound = 0;
                     
                     for (const site of sitesToScrape) {
-                        const found = await searchScraperService.scrapeAndSaveForUser(user.user_id, site, user);
+                        const found = await searchScraperService.scrapeAndSaveForUser(
+                            user.user_id,
+                            site,
+                            user,
+                            { cycleCache }
+                        );
                         totalFound += found;
-                        
-                        // RATE LIMITING: Jina allows ~20/min. We wait 3 seconds between requests.
-                        await new Promise(r => setTimeout(r, 3000));
                     }
                     
                     await scrapedJobsRepo.markUserScraped(user.user_id);
@@ -80,4 +114,4 @@ const startSearchScrapeCron = () => {
     console.log('⏰ [Search Cron] Scheduled (every 30m)');
 };
 
-module.exports = { startSearchScrapeCron };
+module.exports = { startSearchScrapeCron, runDailyRetentionCleanup };

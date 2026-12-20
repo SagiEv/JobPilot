@@ -35,4 +35,15 @@ const bulkInsert = async (logs, client) => {
         .select();
 };
 
-module.exports = { findByUser, findByMessageId, insert, bulkInsert };
+const deleteOlderThan = async (daysAgo, client) => {
+    const days = Number(daysAgo);
+    if (!Number.isFinite(days) || days <= 0) return { data: null, error: null };
+    const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+    const db = client || require('../supabaseClient').adminSupabase;
+    return await db
+        .from(TABLE)
+        .delete()
+        .lt('received_at', cutoff);
+};
+
+module.exports = { findByUser, findByMessageId, insert, bulkInsert, deleteOlderThan };

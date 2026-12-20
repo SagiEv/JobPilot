@@ -1,7 +1,7 @@
 const axios = require('axios');
 const scrapedJobsRepo = require('../repositories/scrapedJobs.repository');
 const searchSettingsRepo = require('../repositories/searchSettings.repository');
-const { scrapeCareerLinks } = require('../utils/scraper.util');
+const { scrapeCareerLinks, normalizeUrlCacheKey } = require('../utils/scraper.util');
 const AppError = require('../utils/AppError');
 
 const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -91,11 +91,28 @@ const filterByKeywords = (jobs, keywords = [], excludeKeywords = []) => {
 
 /**
  * Scrape a specific site for a user, filter, and save to DB.
+ * When `cycleCache` (Map<normalizedUrl, links[]>) is provided by the cron job,
+ * shared career URLs tracked by multiple users are scraped once per cycle and
+ * filtered per user's keywords in memory.
  */
-const scrapeAndSaveForUser = async (userId, site, settings = {}) => {
-    console.log(`[Scraper] Scraping site ${site.name} for user ${userId}`);
-    
-    const { links: allLinks } = await scrapeCareerLinks(site.url);
+const scrapeAndSaveForUser = async (userId, site, settings = {}, { cycleCache = null } = {}) => {
+    const cacheKey = normalizeUrlCacheKey(site.url);
+    let allLinks;
+    let fromCache = false;
+
+    if (cycleCache && cycleCache.has(cacheKey)) {
+        allLinks = cycleCache.get(cacheKey);
+        fromCache = true;
+        console.log(`[Scraper] Reusing cached links for ${site.name} (user ${userId})`);
+    } else {
+        console.log(`[Scraper] Scraping site ${site.name} for user ${userId}`);
+        const scraped = await scrapeCareerLinks(site.url);
+        allLinks = scraped?.links || [];
+        if (cycleCache) {
+            cycleCache.set(cacheKey, allLinks);
+        }
+    }
+
     if (!allLinks || allLinks.length === 0) {
          console.log(`[Scraper] No links found for ${site.name}`);
          return 0;
@@ -105,7 +122,7 @@ const scrapeAndSaveForUser = async (userId, site, settings = {}) => {
     const excludeKeywords = settings.exclude_keywords || settings.excludeKeywords || [];
     
     const filteredLinks = filterByKeywords(allLinks, keywords, excludeKeywords);
-    console.log(`[Scraper] Site ${site.name}: found ${allLinks.length}, filtered to ${filteredLinks.length}`);
+    console.log(`[Scraper] Site ${site.name}: found ${allLinks.length}${fromCache ? ' (cached)' : ''}, filtered to ${filteredLinks.length}`);
 
     if (filteredLinks.length > 0) {
         const jobsToInsert = filteredLinks.map(link => ({

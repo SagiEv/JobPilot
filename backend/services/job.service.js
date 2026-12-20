@@ -139,11 +139,23 @@ async function getJob(jobId, client) {
     return data;
 }
 
+async function deleteOlderThan(daysAgo, client) {
+    const days = Number(daysAgo);
+    if (!Number.isFinite(days) || days <= 0) return { data: null, error: null };
+    const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+    const db = client || require('../supabaseClient').adminSupabase;
+    return await db
+        .from('ai_jobs')
+        .delete()
+        .lt('created_at', cutoff);
+}
+
 module.exports = {
     createJob,
     completeJob,
     failJob,
     getJob,
+    deleteOlderThan,
     setJobProgress,
     getJobProgress,
     clearJobProgress,
