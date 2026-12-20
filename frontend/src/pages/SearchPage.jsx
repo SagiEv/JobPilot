@@ -173,7 +173,7 @@ const SearchPage = () => {
         addSite, removeSite, updateSite, toggleSite,
         updateSettings,
         clearResults,
-        runSearch, isSearching
+        runSearch, searchProgress, isSearching
     } = useSearch();
 
     const {
@@ -336,8 +336,13 @@ const SearchPage = () => {
                         className="btn btn-primary sp-run-btn"
                         onClick={handleRunSearch}
                         disabled={isSearching}
+                        title={searchProgress?.label || undefined}
                     >
-                        {isSearching ? 'Searching…' : <>▶ Run Search<span className="sp-label-ext"> Now</span></>}
+                        {isSearching
+                            ? (searchProgress?.step && searchProgress?.totalSteps
+                                ? `Searching… (${searchProgress.step}/${searchProgress.totalSteps})`
+                                : 'Searching…')
+                            : <>▶ Run Search<span className="sp-label-ext"> Now</span></>}
                     </button>
                 </div>
             </div>

@@ -28,7 +28,10 @@ class JobClassificationRequest(BaseModel):
     location: str
     url: str
     description: str
-    groq_api_key: str
+    groq_api_key: Optional[str] = None
+    api_keys: Optional[Dict[str, Optional[str]]] = None
+    provider: Optional[str] = None
+    model: Optional[str] = None
 
 class JobClassificationResponse(BaseModel):
     is_relevant: bool

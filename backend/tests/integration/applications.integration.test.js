@@ -51,6 +51,46 @@ describe('Integration: Applications API ↔ Database', () => {
                 .get('/api/applications')
                 .expect(401);
         });
+
+        it('should return slim archived rows and full active rows when ?slim=archived is passed', async () => {
+            const activeApp = buildApplication({ id: 1, status: 'Interviewing', info: 'Full active JD' });
+            const archivedApp = buildApplication({ id: 2, status: 'Rejected' });
+            delete archivedApp.info;
+
+            // findAllSlimArchived makes two parallel selects (active + archived)
+            sandbox.onTable('applications')
+                .forSelect({ data: [activeApp], error: null })
+                .forSelect({ data: [archivedApp], error: null });
+
+            sandbox.onTable('application_history').forSelect({ data: [], error: null });
+
+            const res = await request(app)
+                .get('/api/applications?slim=archived')
+                .set('Authorization', AUTH_HEADER)
+                .expect(200);
+
+            expect(res.body).toHaveLength(2);
+            const active = res.body.find((a) => a.id === 1);
+            const archived = res.body.find((a) => a.id === 2);
+            expect(active.info).toBe('Full active JD');
+            expect(active.info_omitted).toBe(false);
+            expect(archived.info).toBeNull();
+            expect(archived.info_omitted).toBe(true);
+        });
+
+        it('should return full single application including info on GET /api/applications/:id', async () => {
+            const archivedFull = buildApplication({ id: 99, status: 'Rejected', info: 'Full archived JD text' });
+            sandbox.onTable('applications').forSelect({ data: archivedFull, error: null });
+
+            const res = await request(app)
+                .get('/api/applications/99')
+                .set('Authorization', AUTH_HEADER)
+                .expect(200);
+
+            expect(res.body.id).toBe(99);
+            expect(res.body.info).toBe('Full archived JD text');
+            expect(res.body.info_omitted).toBe(false);
+        });
     });
 
     // ── POST /api/applications ────────────────────────────────────────────

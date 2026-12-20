@@ -46,6 +46,7 @@ describe('SettingsPage', () => {
         fireEvent.click(screen.getByText('AI Integration'));
         expect(screen.getByText('AI Providers')).toBeInTheDocument();
         expect(screen.getByText('AI Feature Routing')).toBeInTheDocument();
+        expect(screen.getByText('RSS Classification')).toBeInTheDocument();
     });
 
     it('shows password change form when expanded', () => {

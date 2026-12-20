@@ -142,8 +142,9 @@ const scrapeAndSaveForUser = async (userId, site, settings = {}, { cycleCache = 
 
 /**
  * Run a manual search for all enabled sites of a user.
+ * Supports an optional `onProgress` callback for async job polling updates.
  */
-const runSearchForUser = async (userId, supabaseClient) => {
+const runSearchForUser = async (userId, supabaseClient, { onProgress = null } = {}) => {
     const { data: settings, error: settingsError } = await searchSettingsRepo.findSettings(userId, supabaseClient);
     if (settingsError && settingsError.code !== 'PGRST116') {
         throw new AppError('Failed to load search settings: ' + settingsError.message, 400);
@@ -161,12 +162,17 @@ const runSearchForUser = async (userId, supabaseClient) => {
         return { message: 'No enabled sites found.', totalFound: 0, sitesScraped: 0 };
     }
 
+    const cycleCache = new Map();
     let totalFound = 0;
-    for (const site of enabledSites) {
-        const found = await scrapeAndSaveForUser(userId, site, userSettings);
+    for (let i = 0; i < enabledSites.length; i++) {
+        const site = enabledSites[i];
+        onProgress?.({
+            step: i + 1,
+            totalSteps: enabledSites.length,
+            label: `Scraping ${site.name} (${i + 1}/${enabledSites.length})…`,
+        });
+        const found = await scrapeAndSaveForUser(userId, site, userSettings, { cycleCache });
         totalFound += found;
-        // Wait a bit to avoid hitting Jina AI rate limits too hard even in manual mode
-        await new Promise(r => setTimeout(r, 2000));
     }
     
     await scrapedJobsRepo.markUserScraped(userId);
@@ -191,8 +197,30 @@ const runSearchForUser = async (userId, supabaseClient) => {
     };
 };
 
+/**
+ * Execute manual career search asynchronously and persist final result into `ai_jobs`.
+ */
+const runSearchForUserAsync = async (userId, jobId, supabaseClient) => {
+    const jobService = require('./job.service');
+    jobService.setJobProgress(jobId, {
+        step: 0,
+        totalSteps: 0,
+        label: 'Loading enabled career sites…',
+    });
+
+    try {
+        const result = await runSearchForUser(userId, supabaseClient, {
+            onProgress: (progress) => jobService.setJobProgress(jobId, progress),
+        });
+        await jobService.completeJob(jobId, result, supabaseClient);
+    } catch (error) {
+        await jobService.failJob(jobId, error?.message || 'Career search failed', supabaseClient);
+    }
+};
+
 module.exports = {
     runSearchForUser,
+    runSearchForUserAsync,
     scrapeAndSaveForUser,
     filterByKeywords,
     normalizeForMatch,

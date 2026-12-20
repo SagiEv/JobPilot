@@ -628,9 +628,16 @@ const SettingsPage = () => {
                                     <div className="section-inline-loader">
                                         <InlineSpinner size="md" label="Loading AI feature routing" />
                                     </div>
-                                ) : ['cvTailoring', 'mailCreator', 'interviewInsights', 'jobFitAnalysis'].map(feature => {
+                                ) : ['cvTailoring', 'mailCreator', 'interviewInsights', 'jobFitAnalysis', 'rssClassification'].map(feature => {
                                     const routing = settings.ai_routing?.[feature] || { provider: 'groq', model: '', enabled: true };
                                     const availableProviders = Object.keys(PROVIDER_CONFIGS).filter(p => settings[`${p}_token_set`]);
+                                    const featureDisplayNames = {
+                                        cvTailoring: 'CV Tailoring',
+                                        mailCreator: 'Mail Creator',
+                                        interviewInsights: 'Interview Insights',
+                                        jobFitAnalysis: 'Job Fit Analysis',
+                                        rssClassification: 'RSS Classification',
+                                    };
                                     
                                     const customOptions = availableProviders.map(p => ({
                                         value: p,
@@ -642,7 +649,7 @@ const SettingsPage = () => {
                                         <div key={feature} className="ai-routing-row">
                                             <div className="ai-routing-row__inner">
                                                 <div className="ai-routing-label">
-                                                    <div className="settings-service-name" style={{ textTransform: 'capitalize' }}>{feature.replace(/([A-Z])/g, ' $1').trim()}</div>
+                                                    <div className="settings-service-name">{featureDisplayNames[feature] || feature.replace(/([A-Z])/g, ' $1').trim()}</div>
                                                     <div className="settings-service-desc">Select the LLM provider for this feature.</div>
                                                 </div>
                                                 <div className="ai-routing-controls">

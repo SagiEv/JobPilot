@@ -11,6 +11,7 @@ router.post('/sites', authenticate, asyncHandler(ctrl.postSite));
 router.put('/sites/:id', authenticate, asyncHandler(ctrl.putSite));
 router.delete('/sites/:id', authenticate, asyncHandler(ctrl.deleteSite));
 router.post('/run-search', authenticate, asyncHandler(ctrl.runSearch));
+router.get('/run-search/:id', authenticate, asyncHandler(ctrl.getRunSearchStatus));
 
 // Scraped Jobs
 router.get('/scraped-jobs', authenticate, asyncHandler(ctrl.getScrapedJobs));

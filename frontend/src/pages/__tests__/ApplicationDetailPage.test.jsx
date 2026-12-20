@@ -1,6 +1,7 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import ApplicationDetailPage from '../ApplicationDetailPage';
+import apiClient from '../../services/apiClient';
 import { useSettings } from '../../hooks/useSettings';
 import { useApplicationHistory } from '../../hooks/useApplicationHistory';
 import { useEvents } from '../../hooks/useEvents';
@@ -350,5 +351,36 @@ describe('ApplicationDetailPage', () => {
 
         expect(screen.getByText('18/11/2026')).toBeInTheDocument();
         expect(screen.getByText('Applied 01/11/2026')).toBeInTheDocument();
+    });
+
+    it('lazy-fetches full description for archived rows with INFO_OMITTED and calls onHydrateInfo', async () => {
+        const getSpy = vi.spyOn(apiClient, 'get').mockResolvedValueOnce({
+            data: { id: 77, info: 'Hydrated archived JD content' },
+        });
+        const onHydrateInfo = vi.fn();
+
+        const slimArchivedApp = {
+            ...mockApp,
+            id: 77,
+            STATUS: 'Rejected',
+            INFO: '',
+            INFO_OMITTED: true,
+        };
+
+        render(
+            <ApplicationDetailPage
+                app={slimArchivedApp}
+                onBack={mockOnBack}
+                onUpdate={mockOnUpdate}
+                onHydrateInfo={onHydrateInfo}
+            />
+        );
+
+        await waitFor(() => {
+            expect(screen.getByText('Hydrated archived JD content')).toBeInTheDocument();
+        });
+        expect(getSpy).toHaveBeenCalledWith('/api/applications/77');
+        expect(onHydrateInfo).toHaveBeenCalledWith(77, 'Hydrated archived JD content');
+        getSpy.mockRestore();
     });
 });

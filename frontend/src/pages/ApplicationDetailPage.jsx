@@ -11,6 +11,7 @@ import { useInterviews } from '../hooks/useInterviews';
 import { GHOSTING_THRESHOLD_DAYS, INTERVIEW_STAGES as STAGES } from '../utils/constants';
 import RoleFitAnalysis from '../components/RoleFitAnalysis';
 import InlineSpinner from '../components/InlineSpinner';
+import apiClient from '../services/apiClient';
 
 // ── Status pipeline order ─────────────────────────────────────────────────────
 const STATUS_PIPELINE = [
@@ -147,7 +148,7 @@ function calculateDaysDifference(date1, date2) {
 }
 
 // ── Main component ────────────────────────────────────────────────────────────
-const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {}, dismissGhosting = () => {}, backLabel = 'Back to Tracker' }) => {
+const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {}, dismissGhosting = () => {}, backLabel = 'Back to Tracker', onHydrateInfo }) => {
     const { addToast } = useToast();
     const { settings } = useSettings();
     const [isActivityLogOpen, setIsActivityLogOpen] = useState(false);
@@ -222,6 +223,31 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
     const [newNote, setNewNote] = useState('');
     const [withWho, setWithWho] = useState('');
     const [expandedEvents, setExpandedEvents] = useState({});
+
+    // Lazy-fetch full job description (`info`) only when omitted on archived rows
+    const [hydratedState, setHydratedState] = useState(null); // { appId, info } | null
+    const hasHydratedForApp = hydratedState !== null && hydratedState.appId === app?.id;
+    const isFetchingInfo = Boolean(app?.id && app?.INFO_OMITTED && !app?.INFO && !hasHydratedForApp);
+
+    useEffect(() => {
+        if (!app?.id || !app?.INFO_OMITTED || app?.INFO) return;
+        let cancelled = false;
+        apiClient.get(`/api/applications/${app.id}`)
+            .then(({ data }) => {
+                if (cancelled) return;
+                const fetchedInfo = data?.info || '';
+                setHydratedState({ appId: app.id, info: fetchedInfo });
+                onHydrateInfo?.(app.id, fetchedInfo);
+            })
+            .catch(() => {
+                if (!cancelled) {
+                    setHydratedState({ appId: app.id, info: '' });
+                }
+            });
+        return () => { cancelled = true; };
+    }, [app?.id, app?.INFO_OMITTED, app?.INFO, onHydrateInfo]);
+
+    const resolvedInfo = app?.INFO || (hasHydratedForApp ? hydratedState.info : '');
 
     const toggleEvent = (id) => {
         setExpandedEvents(prev => ({ ...prev, [id]: !prev[id] }));
@@ -697,12 +723,12 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
                             <span className="adp-notes-icon">📝</span>
                             <h2 className="adp-notes-title">Description</h2>
                         </div>
-                        {app.INFO && (
+                        {resolvedInfo && (
                             <button 
                                 className="btn btn-sm"
                                 style={{ padding: '4px 8px', fontSize: '0.8rem', display: 'flex', alignItems: 'center', gap: '4px' }}
                                 onClick={() => {
-                                    navigator.clipboard.writeText(app.INFO);
+                                    navigator.clipboard.writeText(resolvedInfo);
                                     addToast("Description copied to clipboard!", 'success');
                                 }}
                             >
@@ -712,9 +738,13 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
                         )}
                     </div>
                     <div className="adp-notes-body">
-                        {app.INFO
+                        {isFetchingInfo ? (
+                            <div className="section-inline-loader" style={{ padding: '12px 0' }}>
+                                <InlineSpinner size="sm" label="Loading job description" />
+                            </div>
+                        ) : resolvedInfo
                             ? (() => {
-                                const cleanInfo = normalizeMultilineText(app.INFO);
+                                const cleanInfo = normalizeMultilineText(resolvedInfo);
                                 return (
                                     <p
                                         className="adp-notes-text"

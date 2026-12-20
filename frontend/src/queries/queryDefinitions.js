@@ -3,6 +3,7 @@ import { DEFAULT_TIMEZONE, getDayBoundsInTimezone } from '../utils/helpers';
 
 export const QUERY_KEYS = {
     APPLICATIONS: ['applications'],
+    APPLICATION_DETAIL: (id) => ['applicationDetail', id],
     ANALYTICS_METRICS: ['analytics', 'metrics'],
     APPLICATION_HISTORY: (id) => (id !== undefined ? ['applicationHistory', id] : ['applicationHistory']),
     EVENTS: ['events'],
@@ -33,6 +34,7 @@ export const fromDbApplication = (row) => ({
     STAGE: row.stage || '',
     LOCATION: row.location || '',
     INFO: row.info || '',
+    INFO_OMITTED: Boolean(row.info_omitted),
     REFERAL: row.referal || '',
     LINK: row.link || '',
     CV_FILE: row.cv_file || '',
@@ -47,10 +49,21 @@ export const fromDbApplication = (row) => ({
 export const applicationsQuery = {
     queryKey: QUERY_KEYS.APPLICATIONS,
     queryFn: async () => {
-        const { data } = await apiClient.get('/api/applications');
+        const { data } = await apiClient.get('/api/applications', {
+            params: { slim: 'archived' },
+        });
         return (data || []).map(fromDbApplication);
     },
 };
+
+export const applicationDetailQuery = (id) => ({
+    queryKey: QUERY_KEYS.APPLICATION_DETAIL(id),
+    queryFn: async () => {
+        const { data } = await apiClient.get(`/api/applications/${id}`);
+        return fromDbApplication(data);
+    },
+    staleTime: Infinity,
+});
 
 export const analyticsMetricsQuery = {
     queryKey: QUERY_KEYS.ANALYTICS_METRICS,
