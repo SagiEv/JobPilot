@@ -67,6 +67,26 @@ describe('tailor.controller', () => {
                 })
             );
         });
+
+        it('should return 422 JSON cleanly without throwing on SITE_NOT_FETCHABLE', async () => {
+            const { req, res } = buildReqRes({
+                body: { url: 'https://play-perfect.com/careers/job' },
+            });
+            const err = Object.assign(new Error('Blocked by security check'), {
+                status: 422,
+                code: 'SITE_NOT_FETCHABLE',
+            });
+            tailorService.fetchJobFromUrl.mockRejectedValue(err);
+
+            await controller.fetchJobFromUrl(req, res);
+
+            expect(res.status).toHaveBeenCalledWith(422);
+            expect(res.json).toHaveBeenCalledWith({
+                status: 'error',
+                code: 'SITE_NOT_FETCHABLE',
+                message: 'Blocked by security check',
+            });
+        });
     });
 
     describe('getJobStatus', () => {

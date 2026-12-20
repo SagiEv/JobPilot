@@ -16,7 +16,14 @@ import LocalizedDateInput from '../components/LocalizedDateInput';
 import CsvColumnMappingModal from '../components/CsvColumnMappingModal';
 import { GHOSTING_THRESHOLD_DAYS, APPLICATION_STATUSES, INTERVIEW_STAGES } from '../utils/constants';
 import { parseApplicationJson, UNSUPPORTED_PASTE_MESSAGE } from '../utils/applicationJsonParser';
-import { normalizeFetchUrl, looksLikeJobUrl, getFailedUrlReason, recordFailedUrl } from '../utils/jobFetchGuard';
+import {
+    normalizeFetchUrl,
+    looksLikeJobUrl,
+    getFailedUrlReason,
+    recordFailedUrl,
+    FAILED_URL_TTL_MS,
+    TRANSIENT_FAILED_URL_TTL_MS,
+} from '../utils/jobFetchGuard';
 
 const isEditableElement = (el) => {
     if (!el || typeof el !== 'object') return false;
@@ -239,16 +246,19 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                 err.message ||
                 'This site could not be fetched automatically.';
 
-            if (
+            const isPermanentFailure =
                 errCode === 'SITE_NOT_FETCHABLE' ||
                 statusCode === 422 ||
                 statusCode === 400 ||
                 statusCode === 403 ||
-                statusCode === 404
-            ) {
-                recordFailedUrl(normalizedUrl, msg);
-                setFailedFetchVersion((v) => v + 1);
-            }
+                statusCode === 404;
+
+            recordFailedUrl(
+                normalizedUrl,
+                msg,
+                isPermanentFailure ? FAILED_URL_TTL_MS : TRANSIENT_FAILED_URL_TTL_MS
+            );
+            setFailedFetchVersion((v) => v + 1);
 
             addToast(msg, 'error');
         } finally {

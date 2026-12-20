@@ -4,7 +4,13 @@ import { runTailor, fetchJobFromUrl } from '../services/dataService';
 import { useJobs } from '../components/JobProvider';
 import { parseJobJson, formatJobInputForAi } from '../utils/jobInputNormalizer';
 import { markdownToTailoredCvData, tailoredCvDataToMarkdown } from '../utils/tailoredCvMapper';
-import { normalizeFetchUrl, getFailedUrlReason, recordFailedUrl } from '../utils/jobFetchGuard';
+import {
+    normalizeFetchUrl,
+    getFailedUrlReason,
+    recordFailedUrl,
+    FAILED_URL_TTL_MS,
+    TRANSIENT_FAILED_URL_TTL_MS,
+} from '../utils/jobFetchGuard';
 
 const HISTORY_STORAGE_KEY = 'jobpilot_tailor_history_v1';
 const LEGACY_DRAFT_KEY = 'jobpilot_tailored_draft_v1';
@@ -369,16 +375,18 @@ export const useTailor = (
                 err.response?.data?.error ||
                 err.message ||
                 'Failed to fetch job description from URL.';
-            if (
+            const isPermanentFailure =
                 errCode === 'SITE_NOT_FETCHABLE' ||
                 statusCode === 422 ||
                 statusCode === 400 ||
                 statusCode === 403 ||
-                statusCode === 404
-            ) {
-                recordFailedUrl(normalizedUrl, msg);
-                setFailedFetchVersion((v) => v + 1);
-            }
+                statusCode === 404;
+            recordFailedUrl(
+                normalizedUrl,
+                msg,
+                isPermanentFailure ? FAILED_URL_TTL_MS : TRANSIENT_FAILED_URL_TTL_MS
+            );
+            setFailedFetchVersion((v) => v + 1);
             addToast(msg, 'error');
             setErrorMsg(msg);
             return null;

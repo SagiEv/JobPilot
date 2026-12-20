@@ -2,7 +2,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import apiClient, { getAccessToken } from '../services/apiClient';
 import { QUERY_KEYS, notificationsQuery, unreadCountQuery } from '../queries/queryDefinitions';
 
-export function useNotifications() {
+export function useNotifications({ includeList = true } = {}) {
     const queryClient = useQueryClient();
 
     const {
@@ -12,14 +12,16 @@ export function useNotifications() {
         refetch,
     } = useQuery({
         ...notificationsQuery,
-        enabled: !!getAccessToken(),
-        refetchInterval: 60_000, // auto-poll every 60s
+        enabled: includeList && !!getAccessToken(),
+        refetchInterval: 120_000, // auto-poll every 2 min while tab is active
+        refetchIntervalInBackground: false,
     });
 
     const { data: unreadCountData } = useQuery({
         ...unreadCountQuery,
         enabled: !!getAccessToken(),
-        refetchInterval: 60_000,
+        refetchInterval: 120_000,
+        refetchIntervalInBackground: false,
     });
 
     const unreadCount = unreadCountData ?? 0;

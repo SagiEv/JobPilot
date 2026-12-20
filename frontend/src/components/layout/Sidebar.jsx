@@ -1,11 +1,31 @@
-import React from 'react';
+import React, { useRef, useEffect, useCallback } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNotifications } from '../../hooks/useNotifications';
 import { prefetchTabData } from '../../services/prefetchService';
 
+const HOVER_PREFETCH_DELAY_MS = 180;
+
 const Sidebar = ({ activeTab, setActiveTab, backendStatus, isOpen, onClose }) => {
     const queryClient = useQueryClient();
-    const { unreadCount } = useNotifications(0);
+    const { unreadCount } = useNotifications({ includeList: false });
+    const hoverTimerRef = useRef(null);
+
+    const cancelHoverPrefetch = useCallback(() => {
+        if (hoverTimerRef.current) {
+            clearTimeout(hoverTimerRef.current);
+            hoverTimerRef.current = null;
+        }
+    }, []);
+
+    const scheduleHoverPrefetch = useCallback((tabId) => {
+        cancelHoverPrefetch();
+        hoverTimerRef.current = setTimeout(() => {
+            hoverTimerRef.current = null;
+            prefetchTabData(queryClient, tabId);
+        }, HOVER_PREFETCH_DELAY_MS);
+    }, [cancelHoverPrefetch, queryClient]);
+
+    useEffect(() => cancelHoverPrefetch, [cancelHoverPrefetch]);
     const tabs = [
         { id: 'dashboard', label: 'Dashboard' },
         { id: 'applications', label: 'Applications' },
@@ -40,9 +60,14 @@ const Sidebar = ({ activeTab, setActiveTab, backendStatus, isOpen, onClose }) =>
                     <div
                         key={tab.id}
                         className={`nav-item ${activeTab === tab.id ? 'active' : ''}`}
-                        onClick={() => setActiveTab(tab.id)}
-                        onMouseEnter={() => prefetchTabData(queryClient, tab.id)}
-                        onFocus={() => prefetchTabData(queryClient, tab.id)}
+                        onClick={() => {
+                            cancelHoverPrefetch();
+                            setActiveTab(tab.id);
+                        }}
+                        onMouseEnter={() => scheduleHoverPrefetch(tab.id)}
+                        onMouseLeave={cancelHoverPrefetch}
+                        onFocus={() => scheduleHoverPrefetch(tab.id)}
+                        onBlur={cancelHoverPrefetch}
                     >
                         <span>{tab.label}</span>
                         {tab.id === 'dashboard' && unreadCount > 0 && (
@@ -61,9 +86,14 @@ const Sidebar = ({ activeTab, setActiveTab, backendStatus, isOpen, onClose }) =>
                     <div
                         key={tab.id}
                         className={`nav-item ${activeTab === tab.id ? 'active' : ''}`}
-                        onClick={() => setActiveTab(tab.id)}
-                        onMouseEnter={() => prefetchTabData(queryClient, tab.id)}
-                        onFocus={() => prefetchTabData(queryClient, tab.id)}
+                        onClick={() => {
+                            cancelHoverPrefetch();
+                            setActiveTab(tab.id);
+                        }}
+                        onMouseEnter={() => scheduleHoverPrefetch(tab.id)}
+                        onMouseLeave={cancelHoverPrefetch}
+                        onFocus={() => scheduleHoverPrefetch(tab.id)}
+                        onBlur={cancelHoverPrefetch}
                     >
                         <span>{tab.label}</span>
                     </div>

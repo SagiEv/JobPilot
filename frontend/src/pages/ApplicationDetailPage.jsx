@@ -150,7 +150,8 @@ function calculateDaysDifference(date1, date2) {
 const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {}, dismissGhosting = () => {}, backLabel = 'Back to Tracker' }) => {
     const { addToast } = useToast();
     const { settings } = useSettings();
-    const { history, isLoading: historyLoading, addNote } = useApplicationHistory(app.id);
+    const [isActivityLogOpen, setIsActivityLogOpen] = useState(false);
+    const { history, isLoading: historyLoading, addNote } = useApplicationHistory(app.id, { enabled: isActivityLogOpen });
     const { events } = useEvents();
     const { interviews = [] } = useInterviews();
     const linkedInsights = useMemo(
@@ -217,8 +218,6 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
     const [tempDate, setTempDate] = useState(() => getTodayInTimezone(settings?.timezone));
     const [tempNotes, setTempNotes] = useState('');
     const [tempWithWho, setTempWithWho] = useState('');
-
-    const [isActivityLogOpen, setIsActivityLogOpen] = useState(false);
     
     const [newNote, setNewNote] = useState('');
     const [withWho, setWithWho] = useState('');
