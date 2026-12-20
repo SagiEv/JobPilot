@@ -1,9 +1,11 @@
 from fastapi import APIRouter, HTTPException
 import json
+import logging
 from langchain_core.prompts import ChatPromptTemplate
 from role_fit.models import FitAnalysisRequest, FitAnalysisResponse
 from llm import get_fast_llm
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/role-fit", tags=["Role Fit Analysis"])
 
 PROMPT_TEMPLATE = """
@@ -35,7 +37,7 @@ Return the result matching this JSON structure:
 """
 
 @router.post("/analyze", response_model=FitAnalysisResponse)
-async def analyze_fit(request: FitAnalysisRequest):
+def analyze_fit(request: FitAnalysisRequest):
     try:
         llm = get_fast_llm(request.api_keys, request.provider, request.model)
         
@@ -53,5 +55,8 @@ async def analyze_fit(request: FitAnalysisRequest):
         
         return result
         
+    except HTTPException:
+        raise
     except Exception as e:
+        logger.exception("Role-fit analysis failed")
         raise HTTPException(status_code=500, detail=str(e))

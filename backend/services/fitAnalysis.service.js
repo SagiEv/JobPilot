@@ -259,6 +259,7 @@ exports.triggerAsyncAiAnalysis = (userId, applicationId, jobDescription, supabas
             const axios = require('axios');
             const aiServiceUrl = process.env.AI_SERVICE_URL || 'http://127.0.0.1:8001';
             const safeJobDesc = (jobDescription || '').substring(0, 15000);
+            const normalizedProvider = aiProvider === 'anthropic' ? 'claude' : aiProvider;
             const response = await axios.post(`${aiServiceUrl}/role-fit/analyze`, {
                 job_description: safeJobDesc,
                 candidate_data: candidateData,
@@ -268,7 +269,7 @@ exports.triggerAsyncAiAnalysis = (userId, applicationId, jobDescription, supabas
                     claude_token: aiConfigs?.claude_token,
                     gemini_token: aiConfigs?.gemini_token
                 },
-                provider: aiProvider,
+                provider: normalizedProvider,
                 model: fitConfig.model || null
             });
             
@@ -280,7 +281,12 @@ exports.triggerAsyncAiAnalysis = (userId, applicationId, jobDescription, supabas
                     .eq('user_id', userId);
             }
         } catch (err) {
-            console.error('AI Fit Analysis failed:', err.message);
+            const status = err.response?.status;
+            const detail = err.response?.data?.detail || err.response?.data || err.message;
+            console.error(
+                status ? `AI Fit Analysis failed (${status}):` : 'AI Fit Analysis failed:',
+                detail
+            );
         }
     })();
 };
