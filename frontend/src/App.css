@@ -5398,3 +5398,14 @@ td:nth-child(3) {
     gap: 6px;
   }
 }
+
+.app-link-fetch-error {
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--danger-c, #dc2626);
+  background: rgba(239, 68, 68, 0.06);
+  border: 1px solid rgba(239, 68, 68, 0.22);
+  border-radius: 6px;
+  padding: 6px 9px;
+}

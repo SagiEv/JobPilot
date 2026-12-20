@@ -4,6 +4,7 @@ import { runTailor, fetchJobFromUrl } from '../services/dataService';
 import { useJobs } from '../components/JobProvider';
 import { parseJobJson, formatJobInputForAi } from '../utils/jobInputNormalizer';
 import { markdownToTailoredCvData, tailoredCvDataToMarkdown } from '../utils/tailoredCvMapper';
+import { normalizeFetchUrl, getFailedUrlReason, recordFailedUrl } from '../utils/jobFetchGuard';
 
 const HISTORY_STORAGE_KEY = 'jobpilot_tailor_history_v1';
 const LEGACY_DRAFT_KEY = 'jobpilot_tailored_draft_v1';
@@ -305,6 +306,17 @@ export const useTailor = (
         setJobMetadata(null);
     }, []);
 
+    const [failedFetchVersion, setFailedFetchVersion] = useState(0);
+
+    const normalizedJobUrl = useMemo(() => normalizeFetchUrl(jobUrl), [jobUrl]);
+    const failedFetchReason = useMemo(
+        () => (normalizedJobUrl ? getFailedUrlReason(normalizedJobUrl) : null),
+        // failedFetchVersion intentionally invalidates memo on sessionStorage updates
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [normalizedJobUrl, failedFetchVersion]
+    );
+    const isFetchBlocked = Boolean(failedFetchReason);
+
     const handleFetchJobUrl = useCallback(async (overrideUrl = null) => {
         const targetUrl = String(overrideUrl ?? jobUrl).trim();
         if (!targetUrl) {
@@ -312,16 +324,21 @@ export const useTailor = (
             return null;
         }
 
+        const normalizedUrl = normalizeFetchUrl(targetUrl) || targetUrl;
+        if (getFailedUrlReason(normalizedUrl)) {
+            return null;
+        }
+
         setIsFetchingJob(true);
         setErrorMsg(null);
         try {
-            const res = await fetchJobFromUrl(targetUrl);
+            const res = await fetchJobFromUrl(normalizedUrl);
             const fetchedJob = res?.job || {};
             const meta = {
                 roleTitle: fetchedJob.roleTitle || '',
                 company: fetchedJob.company || '',
                 location: fetchedJob.location || '',
-                jobLink: fetchedJob.jobLink || targetUrl,
+                jobLink: fetchedJob.jobLink || normalizedUrl,
                 source: res?.source || 'url',
             };
             setJobUrl(meta.jobLink);
@@ -329,11 +346,13 @@ export const useTailor = (
             setJobDescription(fetchedJob.description || '');
 
             const sourceLabel =
-                res?.source === 'jsonld'
-                    ? 'JobPosting metadata'
-                    : res?.source === 'jina'
-                        ? 'Jina Reader'
-                        : 'page HTML';
+                res?.source === 'ats_api'
+                    ? 'ATS API'
+                    : res?.source === 'jsonld'
+                        ? 'JobPosting metadata'
+                        : res?.source === 'jina'
+                            ? 'Jina Reader'
+                            : 'page HTML';
             const titleLabel = [meta.roleTitle, meta.company].filter(Boolean).join(' @ ');
             addToast(
                 titleLabel
@@ -343,11 +362,23 @@ export const useTailor = (
             );
             return { metadata: meta, description: fetchedJob.description || '' };
         } catch (err) {
+            const statusCode = err.response?.status;
+            const errCode = err.response?.data?.code;
             const msg =
                 err.response?.data?.message ||
                 err.response?.data?.error ||
                 err.message ||
                 'Failed to fetch job description from URL.';
+            if (
+                errCode === 'SITE_NOT_FETCHABLE' ||
+                statusCode === 422 ||
+                statusCode === 400 ||
+                statusCode === 403 ||
+                statusCode === 404
+            ) {
+                recordFailedUrl(normalizedUrl, msg);
+                setFailedFetchVersion((v) => v + 1);
+            }
             addToast(msg, 'error');
             setErrorMsg(msg);
             return null;
@@ -553,6 +584,8 @@ export const useTailor = (
             elapsedSeconds,
             errorMsg,
             normalizedJobTextForAi,
+            isFetchBlocked,
+            failedFetchReason,
         },
         actions: {
             setJobUrl,
