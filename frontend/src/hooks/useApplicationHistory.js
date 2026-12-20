@@ -3,12 +3,12 @@ import apiClient, { getAccessToken } from '../services/apiClient';
 import { useToast } from '../components/ToastProvider';
 import { normalizeMultilineText } from '../utils/textNormalizer';
 
-export function useApplicationHistory(applicationId) {
+export function useApplicationHistory(applicationId, { enabled = true } = {}) {
     const queryClient = useQueryClient();
     const { addToast } = useToast() || {};
 
     const { data: history = [], isLoading } = useQuery({
-        enabled: !!getAccessToken() && !!applicationId,
+        enabled: Boolean(enabled) && !!getAccessToken() && !!applicationId,
         queryKey: ['applicationHistory', applicationId],
         queryFn: async () => {
             const { data } = await apiClient.get(`/api/applications/${applicationId}/history`);

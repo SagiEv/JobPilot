@@ -1,6 +1,7 @@
 const tailorService = require('../services/tailor.service');
 const jobService = require('../services/job.service');
 const AppError = require('../utils/AppError');
+const logger = require('../utils/logger');
 
 exports.tailorCv = async (req, res) => {
     const userId = req.user.id;
@@ -39,8 +40,22 @@ exports.fetchJobFromUrl = async (req, res) => {
         throw new AppError('url is required', 400);
     }
 
-    const result = await tailorService.fetchJobFromUrl(url.trim());
-    res.json({ success: true, ...result });
+    try {
+        const result = await tailorService.fetchJobFromUrl(url.trim());
+        res.json({ success: true, ...result });
+    } catch (err) {
+        if (err?.status === 422 || err?.code === 'SITE_NOT_FETCHABLE' || err?.code === 'JOB_EXPIRED') {
+            if (!err.fromNegativeCache) {
+                logger.warn({ url: url.trim(), code: err.code || 'SITE_NOT_FETCHABLE' }, '[SCRAPER] Job URL not fetchable');
+            }
+            return res.status(422).json({
+                status: 'error',
+                code: err.code || 'SITE_NOT_FETCHABLE',
+                message: err.message,
+            });
+        }
+        throw err;
+    }
 };
 
 exports.getJobStatus = async (req, res) => {

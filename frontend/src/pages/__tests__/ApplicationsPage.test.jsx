@@ -620,8 +620,8 @@ describe('ApplicationsPage Integration Test', () => {
             expect(screen.getByRole('alert')).toHaveTextContent(/bot\/security check/i);
             expect(fetchCount).toBe(1);
 
-            // Re-pasting the same failed URL must not trigger another server request
-            dispatchPaste(linkInput, 'https://play-perfect.com/careers/co/tel-aviv/61.773/backend-developer/all/');
+            // Re-pasting the same failed URL (even with different tracking params) must not trigger another server request
+            dispatchPaste(linkInput, 'https://play-perfect.com/careers/co/tel-aviv/61.773/backend-developer/all/?trk=retry_123');
             expect(fetchCount).toBe(1);
 
             // Editing to a different URL re-enables the Fetch button

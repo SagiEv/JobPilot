@@ -86,7 +86,7 @@ export const notificationsQuery = {
         const res = await apiClient.get('/api/notifications');
         return res.data || [];
     },
-    staleTime: 30_000,
+    staleTime: 60_000,
 };
 
 export const unreadCountQuery = {
@@ -95,7 +95,7 @@ export const unreadCountQuery = {
         const res = await apiClient.get('/api/notifications/unread-count');
         return res.data?.count ?? 0;
     },
-    staleTime: 30_000,
+    staleTime: 60_000,
 };
 
 export const settingsQuery = {

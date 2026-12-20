@@ -13,7 +13,7 @@ const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 1000 * 60 * 5, // Data fresh for 5 mins
-      refetchOnWindowFocus: true,
+      refetchOnWindowFocus: false,
       retry: 1
     },
   },
