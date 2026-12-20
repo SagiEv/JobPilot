@@ -4,9 +4,9 @@ export const CV_THEMES = [
     { id: 'claude', name: 'Claude', desc: 'Clean & minimal', accent: '#6c8ebf' },
     { id: 'stackoverflow', name: 'Stack Overflow', desc: 'Dev community style', accent: '#f48024' },
     { id: 'developer-mono', name: 'Developer Mono', desc: 'Monospace & sharp', accent: '#00b4d8' },
-    { id: 'data-driven', name: 'Data Driven', desc: 'Bold & analytical', accent: '#7b2d8b' },
+    { id: 'data-driven', name: 'Data Driven', desc: 'Bold & analytical', accent: '#0ea5e9' },
     { id: 'architects-portfolio', name: 'Architects Portfolio', desc: 'Structured & elegant', accent: '#2d6a4f' },
-    { id: 'sales-hunter', name: 'Sales Hunter', desc: 'Bold & persuasive', accent: '#c1121f' },
+    { id: 'sales-hunter', name: 'Sales Hunter', desc: 'Bold & persuasive', accent: '#16a34a' },
 ];
 
 const CVDesignPreview = ({
@@ -17,29 +17,66 @@ const CVDesignPreview = ({
     refreshKey = 0,
 }) => {
     const requestKey = `${selectedTheme}:${refreshKey}`;
-    const [previewState, setPreviewState] = useState({ key: null, html: '' });
-    const isLoading = previewState.key !== requestKey;
-    const previewHtml = previewState.html;
+    const [cache, setCache] = useState({
+        fetcher: fetchPreviewHtml,
+        refreshKey,
+        entries: {},
+        lastHtml: '',
+    });
+
+    // Reset cache cleanly when fetcher or refreshKey changes
+    const activeEntries =
+        cache.fetcher === fetchPreviewHtml && cache.refreshKey === refreshKey
+            ? cache.entries
+            : {};
+
+    const hasCached = Object.prototype.hasOwnProperty.call(activeEntries, requestKey);
+    const isLoading = !hasCached;
+    const previewHtml = hasCached ? activeEntries[requestKey] : cache.lastHtml;
 
     useEffect(() => {
+        if (hasCached) return undefined;
         let cancelled = false;
         Promise.resolve()
             .then(() => fetchPreviewHtml(selectedTheme))
             .then((html) => {
+                const resolved = html || '';
                 if (!cancelled) {
-                    setPreviewState({ key: requestKey, html: html || '' });
+                    setCache((prev) => {
+                        const baseEntries =
+                            prev.fetcher === fetchPreviewHtml && prev.refreshKey === refreshKey
+                                ? prev.entries
+                                : {};
+                        return {
+                            fetcher: fetchPreviewHtml,
+                            refreshKey,
+                            entries: { ...baseEntries, [requestKey]: resolved },
+                            lastHtml: resolved,
+                        };
+                    });
                 }
             })
             .catch((err) => {
                 if (!cancelled) {
-                    setPreviewState((prev) => ({ key: requestKey, html: prev.html }));
+                    setCache((prev) => {
+                        const baseEntries =
+                            prev.fetcher === fetchPreviewHtml && prev.refreshKey === refreshKey
+                                ? prev.entries
+                                : {};
+                        return {
+                            fetcher: fetchPreviewHtml,
+                            refreshKey,
+                            entries: { ...baseEntries, [requestKey]: prev.lastHtml },
+                            lastHtml: prev.lastHtml,
+                        };
+                    });
                     if (onError) onError(err);
                 }
             });
         return () => {
             cancelled = true;
         };
-    }, [selectedTheme, requestKey, fetchPreviewHtml, onError]);
+    }, [selectedTheme, requestKey, refreshKey, hasCached, fetchPreviewHtml, onError]);
 
     return (
         <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>

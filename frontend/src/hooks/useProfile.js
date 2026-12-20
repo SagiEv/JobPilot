@@ -147,6 +147,7 @@ export function useProfile() {
             document.body.appendChild(link);
             link.click();
             link.parentNode.removeChild(link);
+            window.URL.revokeObjectURL(url);
         } catch (err) {
             console.error("Failed to generate JSONResume CV", err);
             addToast("Failed to generate JSONResume CV", 'error');

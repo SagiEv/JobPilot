@@ -14,45 +14,31 @@
  *   6. Experience / Work
  *   7. Additional Information / Interests
  *
- * Strategy: Each theme uses `<section>` or `<div class="summary">` elements as
- * direct siblings inside the body wrapper.  We extract those sibling blocks,
- * identify each by its heading text or element type, sort them, and stitch the
- * HTML back together.
- *
- * `stackoverflow` already honours `meta.theme.sectionOrder` natively, so it
- * is skipped here.
+ * IMPORTANT: Preserves outer container closing tags (e.g. `</div>` closing
+ * `<div class="container">` or `<div class="sc-flkahu ...">`) inside `suffix`
+ * so reordering never ejects sections outside the page wrapper.
  */
 
-// ---------------------------------------------------------------------------
-// Canonical priority map  (lower number = appears first)
-// "summary" is always 0 — handled as a special case per-theme
-// ---------------------------------------------------------------------------
 const SECTION_PRIORITY = {
-    // summary / about
-    summary:                 0,
-    about:                   0,
-    // skills
-    skills:                  1,
-    'technical skills':      1,
-    'skill':                 1,
-    // education
-    education:               2,
-    // projects
-    projects:                3,
-    'key projects':          3,
-    // work / experience
-    work:                    4,
-    experience:              4,
-    'work experience':       4,
+    summary: 0,
+    about: 0,
+    skills: 1,
+    'technical skills': 1,
+    skill: 1,
+    education: 2,
+    projects: 3,
+    'key projects': 3,
+    work: 4,
+    experience: 4,
+    'work experience': 4,
     'professional experience': 4,
-    // interests / additional
-    interests:               5,
+    interests: 5,
     'additional information': 5,
-    'additional':            5,
-    volunteering:            6,
-    awards:                  7,
-    publications:            8,
-    references:              9,
+    additional: 5,
+    volunteering: 6,
+    awards: 7,
+    publications: 8,
+    references: 9,
 };
 
 function sectionPriority(headingText) {
@@ -61,30 +47,59 @@ function sectionPriority(headingText) {
     for (const [key, val] of Object.entries(SECTION_PRIORITY)) {
         if (lower === key || lower.startsWith(key)) return val;
     }
-    return 50; // unknown sections sink to the bottom
+    return 50;
 }
 
-// ---------------------------------------------------------------------------
-// Generic section splitter
-//
-// Works on themes where sections are direct siblings inside the body wrapper
-// and each section starts with a consistent open-tag pattern.
-//
-// splitPattern : RegExp that matches the OPENING of each new section block.
-//                Must NOT use global flag — we add it ourselves.
-// getHeading   : function(sectionHtml) → heading string (or '' for summary)
-// ---------------------------------------------------------------------------
+/**
+ * Splits off trailing wrapper closing tags (like `</div>`, `</main>`) that belong
+ * to the outer container rather than the last section blob.
+ */
+function detachTrailingWrapperClose(lastBlob) {
+    // Case 1: Section starts with <section ...> → ends at its last </section>
+    if (/^\s*<section\b/i.test(lastBlob)) {
+        const lower = lastBlob.toLowerCase();
+        const lastClose = lower.lastIndexOf('</section>');
+        if (lastClose !== -1) {
+            const cutIdx = lastClose + '</section>'.length;
+            return {
+                sectionHtml: lastBlob.slice(0, cutIdx),
+                trailingHtml: lastBlob.slice(cutIdx),
+            };
+        }
+    }
+
+    // Case 2: Section starts with <div ...> → track <div> nesting depth
+    if (/^\s*<div\b/i.test(lastBlob)) {
+        const tagRe = /<\/?div\b[^>]*>/gi;
+        let depth = 0;
+        let m;
+        while ((m = tagRe.exec(lastBlob)) !== null) {
+            if (/^<\/div/i.test(m[0])) {
+                depth -= 1;
+                if (depth === 0) {
+                    const cutIdx = m.index + m[0].length;
+                    return {
+                        sectionHtml: lastBlob.slice(0, cutIdx),
+                        trailingHtml: lastBlob.slice(cutIdx),
+                    };
+                }
+            } else {
+                depth += 1;
+            }
+        }
+    }
+
+    return { sectionHtml: lastBlob, trailingHtml: '' };
+}
+
 function reorderBySplitting(html, splitPattern, getHeading) {
-    // Find the position of </header> — everything before that is immutable
     const headerEnd = html.search(/<\/header>/i);
-    if (headerEnd === -1) return html; // can't locate header; bail out
+    if (headerEnd === -1) return html;
 
     const headerClose = html.indexOf('</header>', headerEnd) + '</header>'.length;
-    const prefix  = html.slice(0, headerClose);         // <head>…</header>
-    const rest    = html.slice(headerClose);            // sections + closing tags
+    const prefix = html.slice(0, headerClose);
+    const rest = html.slice(headerClose);
 
-    // Find where the body/wrapper closing tags begin (after last section)
-    // We split `rest` into section blobs + the trailing suffix (</div></body>…)
     const globalPattern = new RegExp(splitPattern.source, 'gi');
     const positions = [];
     let m;
@@ -92,145 +107,80 @@ function reorderBySplitting(html, splitPattern, getHeading) {
         positions.push(m.index);
     }
 
-    if (positions.length < 2) return html; // nothing to reorder
-
-    // Suffix = everything after the last section's end
-    // Find the end of the last section: next occurrence of a closing </div> or </body>
-    // Strategy: the suffix starts at the closing tag after the last section blob
-    // We'll define section blobs as [positions[i], positions[i+1]) and use the
-    // tail after positions[last] as the "last blob + suffix".  We then find the
-    // boundary of the last section by looking for the first top-level closing wrapper.
+    if (positions.length < 2) return html;
 
     const blobs = positions.map((pos, i) => {
         const end = i + 1 < positions.length ? positions[i + 1] : rest.length;
         return rest.slice(pos, end);
     });
 
-    // Anything before the first section (e.g. whitespace / newlines)
-    const intro  = rest.slice(0, positions[0]);
+    const intro = rest.slice(0, positions[0]);
 
-    // Suffix: capture trailing </div></body></html> by stripping from last blob
-    // The last blob ends at rest.length; the actual closing tags are NOT part of
-    // any section so they appear after the last section's closing tag.
-    // We find the suffix by looking for `</body` in the last blob.
+    // Extract </body>... AND any outer container closing tags (e.g. </div>) from last blob
     let suffix = '';
-    const lastBlob  = blobs[blobs.length - 1];
+    const lastBlob = blobs[blobs.length - 1];
     const bodyClose = lastBlob.search(/<\/body/i);
+    let lastContent = lastBlob;
     if (bodyClose !== -1) {
         suffix = lastBlob.slice(bodyClose);
-        blobs[blobs.length - 1] = lastBlob.slice(0, bodyClose);
+        lastContent = lastBlob.slice(0, bodyClose);
     }
 
-    // Sort blobs by their heading priority
-    blobs.sort((a, b) => {
-        return sectionPriority(getHeading(a)) - sectionPriority(getHeading(b));
-    });
+    const { sectionHtml, trailingHtml } = detachTrailingWrapperClose(lastContent);
+    blobs[blobs.length - 1] = sectionHtml;
+    suffix = trailingHtml + suffix;
+
+    blobs.sort((a, b) => sectionPriority(getHeading(a)) - sectionPriority(getHeading(b)));
 
     return prefix + intro + blobs.join('') + suffix;
 }
 
-// ---------------------------------------------------------------------------
-// Extract heading text from a section blob
-// ---------------------------------------------------------------------------
-
-/**
- * For the React-based themes: sections contain <h2>...</h2> as the title.
- */
 function getH2(blob) {
     const m = blob.match(/<h2[^>]*>([^<]+)/i);
     return m ? m[1].trim() : '';
 }
 
-/**
- * For the `claude` theme: sections use <div class="section-title">...</div>
- * or the special <div class="summary"> (no heading).
- */
 function getClaudeHeading(blob) {
-    // summary block has class "summary" — no inner heading
     if (/class="summary"/i.test(blob)) return 'summary';
     const m = blob.match(/class="section-title">([^<]+)/i);
     return m ? m[1].trim() : '';
 }
 
-// ---------------------------------------------------------------------------
-// Theme-specific reorder functions
-// ---------------------------------------------------------------------------
-
-/**
- * claude theme:
- *   Sections are:  <div class="summary">  and  <section class="section">
- *   The split pattern is the start of either element.
- */
 function reorderClaude(html) {
     return reorderBySplitting(
         html,
         /<div class="summary"|<section class="section"/i,
-        getClaudeHeading,
+        getClaudeHeading
     );
 }
 
-/**
- * architects-portfolio / sales-hunter:
- *   Sections are:  <section class="...resume-section...">
- */
 function reorderResumeSections(html) {
     return reorderBySplitting(
         html,
         /<section[^>]+resume-section[^>]*>/i,
-        getH2,
+        getH2
     );
 }
 
-/**
- * data-driven:
- *   Sections are generic <section class="sc-..."> without the resume-section class.
- *   Identified by the sc-cxBFFk class that is consistent across all section wrappers.
- *   We use the first <h2> inside each to identify the section type.
- */
 function reorderDataDriven(html) {
-    // data-driven sections start with <section class="sc-cxBFFk ...">
     return reorderBySplitting(
         html,
         /<section class="sc-[a-zA-Z]+\s/i,
-        getH2,
+        getH2
     );
 }
 
-/**
- * developer-mono:
- *   Has an unlabelled summary section (first child, different class) + labelled sections.
- *   Summary block:  <section class="...resume-section sc-QIYgV...">
- *   Other sections: <section class="...resume-section sc-enXOiP...">
- *   Both contain `resume-section` so we can reuse reorderResumeSections.
- *   The summary block has no <h2> so getH2 returns '' → sectionPriority → 50.
- *   We override getHeading to return 'summary' for the no-h2 case.
- */
 function reorderDeveloperMono(html) {
     return reorderBySplitting(
         html,
         /<section[^>]+resume-section[^>]*>/i,
-        (blob) => {
-            const h = getH2(blob);
-            return h || 'summary'; // unnamed section = summary block
-        },
+        (blob) => getH2(blob) || 'summary'
     );
 }
 
-// ---------------------------------------------------------------------------
-// Public API
-// ---------------------------------------------------------------------------
-
-/**
- * Apply section reordering for themes that don't natively support sectionOrder.
- *
- * @param {string} html     - Raw HTML string from theme.render()
- * @param {string} themeId  - One of the 6 theme IDs
- * @returns {string}        - HTML with sections in canonical order
- */
 function reorderSections(html, themeId) {
     switch (themeId) {
         case 'stackoverflow':
-            // Already ordered by meta.theme.sectionOrder — no post-processing needed
             return html;
         case 'claude':
             return reorderClaude(html);
