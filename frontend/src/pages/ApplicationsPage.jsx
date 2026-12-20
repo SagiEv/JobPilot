@@ -1,5 +1,5 @@
 import { useToast } from '../components/ToastProvider';
-import React, { useState, useMemo, useEffect, useDeferredValue, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useDeferredValue, useCallback, useRef } from 'react';
 import { useApplications } from '../hooks/useApplications';
 import { useSettings } from '../hooks/useSettings';
 import { useProfile } from '../hooks/useProfile';
@@ -16,6 +16,7 @@ import LocalizedDateInput from '../components/LocalizedDateInput';
 import CsvColumnMappingModal from '../components/CsvColumnMappingModal';
 import { GHOSTING_THRESHOLD_DAYS, APPLICATION_STATUSES, INTERVIEW_STAGES } from '../utils/constants';
 import { parseApplicationJson, UNSUPPORTED_PASTE_MESSAGE } from '../utils/applicationJsonParser';
+import { normalizeFetchUrl, looksLikeJobUrl, getFailedUrlReason, recordFailedUrl } from '../utils/jobFetchGuard';
 
 const isEditableElement = (el) => {
     if (!el || typeof el !== 'object') return false;
@@ -100,6 +101,27 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
     const [newAppForm, setNewAppForm] = useState(() => createInitialAppForm('', settings?.timezone));
     const [cvFileOverride, setCvFileOverride] = useState(null);
     const [isFetchingLink, setIsFetchingLink] = useState(false);
+    const [failedFetchVersion, setFailedFetchVersion] = useState(0);
+    const newAppFormRef = useRef(newAppForm);
+    const isFetchingLinkRef = useRef(false);
+    const lastFetchedUrlRef = useRef('');
+    const activeFetchIdRef = useRef(0);
+
+    useEffect(() => {
+        newAppFormRef.current = newAppForm;
+    }, [newAppForm]);
+
+    const normalizedCurrentLink = useMemo(
+        () => normalizeFetchUrl(newAppForm.LINK),
+        [newAppForm.LINK]
+    );
+    const currentLinkFailure = useMemo(
+        () => (normalizedCurrentLink ? getFailedUrlReason(normalizedCurrentLink) : null),
+        // failedFetchVersion intentionally invalidates this memo when sessionStorage is updated
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [normalizedCurrentLink, failedFetchVersion]
+    );
+    const isFetchBlocked = Boolean(currentLinkFailure);
     /* In-modal JSON paste UI is commented out (Ctrl+V remains active)
     const [showJsonBox, setShowJsonBox] = useState(false);
     const [jsonInput, setJsonInput] = useState('');
@@ -116,64 +138,126 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
     */
 
     const closeAddModal = useCallback(() => {
+        activeFetchIdRef.current += 1;
+        isFetchingLinkRef.current = false;
+        lastFetchedUrlRef.current = '';
         setIsAddModalOpen(false);
         setIsFetchingLink(false);
         // resetJsonBox();
     }, []);
 
     const openAddModal = () => {
+        activeFetchIdRef.current += 1;
+        isFetchingLinkRef.current = false;
+        lastFetchedUrlRef.current = '';
         setCvFileOverride(null);
         setNewAppForm(createInitialAppForm('', settings?.timezone));
         // resetJsonBox();
         setIsAddModalOpen(true);
     };
 
-    const handleFetchJobLink = async () => {
-        const rawUrl = (newAppForm.LINK || '').trim();
-        if (!rawUrl) {
-            addToast('Enter a job link first.', 'warn');
+    const handleFetchJobLink = useCallback(async (overrideUrl = null, { isAuto = false } = {}) => {
+        const currentForm = newAppFormRef.current;
+        const rawUrl = String(overrideUrl ?? currentForm.LINK ?? '').trim();
+        const normalizedUrl = normalizeFetchUrl(rawUrl);
+
+        if (!normalizedUrl) {
+            if (!isAuto) {
+                addToast('Enter a valid job link first.', 'warn');
+            }
             return;
         }
-        const normalizedUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`;
+
+        if (getFailedUrlReason(normalizedUrl)) {
+            return;
+        }
+
+        if (isFetchingLinkRef.current) {
+            return;
+        }
+
+        if (isAuto) {
+            const hasEmptyAutoFillField =
+                !currentForm.COMPANY.trim() ||
+                !currentForm.ROLE_ID.trim() ||
+                !currentForm.LOCATION.trim() ||
+                !currentForm.INFO.trim();
+            if (!hasEmptyAutoFillField || lastFetchedUrlRef.current === normalizedUrl) {
+                return;
+            }
+        }
+
+        const fetchId = ++activeFetchIdRef.current;
+        isFetchingLinkRef.current = true;
         setIsFetchingLink(true);
+
         try {
             const res = await fetchJobFromUrl(normalizedUrl);
+            if (activeFetchIdRef.current !== fetchId) return;
+
             const fetchedJob = res?.job || {};
+            const snap = newAppFormRef.current;
             const filledLabels = [];
+
+            if (!snap.COMPANY.trim() && fetchedJob.company?.trim()) filledLabels.push('Company');
+            if (!snap.ROLE_ID.trim() && fetchedJob.roleTitle?.trim()) filledLabels.push('Role');
+            if (!snap.LOCATION.trim() && fetchedJob.location?.trim()) filledLabels.push('Location');
+            if (!snap.INFO.trim() && fetchedJob.description?.trim()) filledLabels.push('Description');
 
             setNewAppForm((prev) => {
                 const next = { ...prev, LINK: fetchedJob.jobLink || normalizedUrl };
-                if (fetchedJob.company?.trim()) {
+                if (!prev.COMPANY.trim() && fetchedJob.company?.trim()) {
                     next.COMPANY = fetchedJob.company.trim();
-                    filledLabels.push('Company');
                 }
-                if (fetchedJob.roleTitle?.trim()) {
+                if (!prev.ROLE_ID.trim() && fetchedJob.roleTitle?.trim()) {
                     next.ROLE_ID = fetchedJob.roleTitle.trim();
-                    filledLabels.push('Role');
                 }
-                if (fetchedJob.location?.trim()) {
+                if (!prev.LOCATION.trim() && fetchedJob.location?.trim()) {
                     next.LOCATION = fetchedJob.location.trim();
-                    filledLabels.push('Location');
                 }
-                if (fetchedJob.description?.trim()) {
+                if (!prev.INFO.trim() && fetchedJob.description?.trim()) {
                     next.INFO = normalizeMultilineText(fetchedJob.description);
-                    filledLabels.push('Description');
                 }
                 return next;
             });
 
+            lastFetchedUrlRef.current = normalizedUrl;
+
             if (filledLabels.length > 0) {
                 addToast(`Auto-filled ${filledLabels.join(', ')} from job link`, 'success');
-            } else {
-                addToast('Fetched page, but no job fields could be extracted.', 'info');
+            } else if (!isAuto) {
+                addToast('All extractable fields are already filled.', 'info');
             }
         } catch (err) {
-            const msg = err.response?.data?.message || err.response?.data?.error || err.message || 'Failed to fetch job details from link.';
+            if (activeFetchIdRef.current !== fetchId) return;
+
+            const statusCode = err.response?.status;
+            const errCode = err.response?.data?.code;
+            const msg =
+                err.response?.data?.message ||
+                err.response?.data?.error ||
+                err.message ||
+                'This site could not be fetched automatically.';
+
+            if (
+                errCode === 'SITE_NOT_FETCHABLE' ||
+                statusCode === 422 ||
+                statusCode === 400 ||
+                statusCode === 403 ||
+                statusCode === 404
+            ) {
+                recordFailedUrl(normalizedUrl, msg);
+                setFailedFetchVersion((v) => v + 1);
+            }
+
             addToast(msg, 'error');
         } finally {
-            setIsFetchingLink(false);
+            if (activeFetchIdRef.current === fetchId) {
+                isFetchingLinkRef.current = false;
+                setIsFetchingLink(false);
+            }
         }
-    };
+    }, [addToast]);
 
     const applyParsedApplication = useCallback((parsed, { openIfClosed = false } = {}) => {
         const fieldLabel = parsed.matchedCount === 1 ? '1 field' : `${parsed.matchedCount} fields`;
@@ -809,7 +893,17 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                                             id="new-app-link"
                                             className="field-input"
                                             value={newAppForm.LINK}
-                                            onChange={e => setNewAppForm({ ...newAppForm, LINK: e.target.value })}
+                                            onChange={e => {
+                                                const nextVal = e.target.value;
+                                                setNewAppForm((prev) => ({ ...prev, LINK: nextVal }));
+                                            }}
+                                            onPaste={(e) => {
+                                                const pastedText = e.clipboardData?.getData('text/plain') || '';
+                                                if (!pastedText || parseApplicationJson(pastedText)) return;
+                                                const pastedUrl = looksLikeJobUrl(pastedText);
+                                                if (!pastedUrl) return;
+                                                handleFetchJobLink(pastedUrl, { isAuto: true });
+                                            }}
                                             placeholder="https://..."
                                             dir="auto"
                                             disabled={isFetchingLink}
@@ -817,20 +911,31 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                                         <button
                                             type="button"
                                             className="btn app-link-fetch-btn"
-                                            onClick={handleFetchJobLink}
-                                            disabled={isFetchingLink || isAdding || !newAppForm.LINK.trim()}
-                                            title="Fetch company, role, location & description from this job link"
+                                            onClick={() => handleFetchJobLink()}
+                                            disabled={isFetchingLink || isAdding || !newAppForm.LINK.trim() || isFetchBlocked}
+                                            title={
+                                                isFetchBlocked
+                                                    ? 'This URL could not be fetched automatically. Enter a different link to retry.'
+                                                    : 'Fetch empty company, role, location & description fields from this job link'
+                                            }
                                         >
                                             {isFetchingLink ? (
                                                 <>
                                                     <InlineSpinner size="xs" tone="inherit" label="Fetching job details" />
                                                     <span>Fetching…</span>
                                                 </>
+                                            ) : isFetchBlocked ? (
+                                                'Unavailable'
                                             ) : (
                                                 'Fetch'
                                             )}
                                         </button>
                                     </div>
+                                    {currentLinkFailure && (
+                                        <div className="app-link-fetch-error" role="alert">
+                                            ⚠ {currentLinkFailure}
+                                        </div>
+                                    )}
                                 </div>
                                 <div className="modal-section">
                                     <label>Description</label>

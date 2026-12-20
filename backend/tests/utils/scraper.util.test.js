@@ -2,10 +2,13 @@
 
 jest.mock('axios');
 const axios = require('axios');
-const { scrapeJobPage, validateSafeHttpUrl } = require('../../utils/scraper.util');
+const { scrapeJobPage, validateSafeHttpUrl, clearFailedUrlCache } = require('../../utils/scraper.util');
 
 describe('scraper.util — scrapeJobPage', () => {
-    beforeEach(() => jest.clearAllMocks());
+    beforeEach(() => {
+        jest.clearAllMocks();
+        clearFailedUrlCache();
+    });
 
     it('rejects non-HTTP and private/localhost URLs (SSRF protection)', () => {
         expect(() => validateSafeHttpUrl('ftp://example.com/job')).toThrow();
@@ -137,5 +140,97 @@ Email*
         await expect(scrapeJobPage('https://www.linkedin.com/jobs/view/4446836244/')).rejects.toThrow(
             /requires login or blocked/i
         );
+    });
+
+    it('rejects Robot Challenge / cookie security screens with 422 SITE_NOT_FETCHABLE and caches failure', async () => {
+        const targetUrl = 'https://play-perfect.com/careers/co/tel-aviv/61.773/backend-developer/all/';
+        axios.get.mockResolvedValueOnce({
+            status: 200,
+            data: {
+                data: {
+                    title: 'Robot Challenge Screen',
+                    content:
+                        '# play-perfect.com\n\nChecking the site connection security\n\nThis page requires cookies to be enabled in your browser settings. Please check this setting and enable cookies (if disabled)',
+                },
+            },
+        });
+        axios.get.mockResolvedValueOnce({
+            status: 200,
+            data: '<html><head><title>Robot Challenge Screen</title></head><body>Checking the site connection security. This page requires cookies to be enabled.</body></html>',
+        });
+
+        await expect(scrapeJobPage(targetUrl)).rejects.toMatchObject({
+            status: 422,
+            code: 'SITE_NOT_FETCHABLE',
+        });
+        expect(axios.get).toHaveBeenCalledTimes(2);
+
+        // Repeat call must short-circuit from negative cache with 0 extra HTTP requests
+        await expect(scrapeJobPage(targetUrl)).rejects.toMatchObject({
+            status: 422,
+            code: 'SITE_NOT_FETCHABLE',
+        });
+        expect(axios.get).toHaveBeenCalledTimes(2);
+    });
+
+    it('falls back to static HTML JSON-LD when Jina receives a Robot Challenge Screen', async () => {
+        axios.get.mockResolvedValueOnce({
+            status: 200,
+            data: {
+                data: {
+                    title: 'Robot Challenge Screen',
+                    content: 'Checking the site connection security. This page requires cookies to be enabled.',
+                },
+            },
+        });
+        axios.get.mockResolvedValueOnce({
+            status: 200,
+            data: `
+                <html>
+                    <head>
+                        <script type="application/ld+json">
+                            {
+                                "@type": "JobPosting",
+                                "title": "Backend Developer",
+                                "hiringOrganization": { "name": "Acme Gaming" },
+                                "jobLocation": { "address": { "addressLocality": "Tel Aviv", "addressCountry": "IL" } },
+                                "description": "<p>Design and build high-throughput backend services in Node.js and Go for real-time gaming workloads.</p>"
+                            }
+                        </script>
+                    </head>
+                    <body>Careers</body>
+                </html>
+            `,
+        });
+
+        const result = await scrapeJobPage('https://acme-gaming.example/careers/backend');
+        expect(result.source).toBe('jsonld');
+        expect(result.job.roleTitle).toBe('Backend Developer');
+        expect(result.job.company).toBe('Acme Gaming');
+        expect(result.job.location).toBe('Tel Aviv, IL');
+    });
+
+    it('uses public Greenhouse ATS JSON fast-path for boards.greenhouse.io job URLs', async () => {
+        axios.get.mockResolvedValueOnce({
+            status: 200,
+            data: {
+                title: 'Staff Frontend Engineer',
+                company_name: 'Wiz',
+                location: { name: 'Tel Aviv, Israel' },
+                content:
+                    '&lt;p&gt;Join our frontend platform team to build cloud security visualizations using React, TypeScript, and GraphQL.&lt;/p&gt;',
+            },
+        });
+
+        const result = await scrapeJobPage('https://boards.greenhouse.io/wiz/jobs/987654');
+        expect(result.source).toBe('ats_api');
+        expect(result.job).toEqual({
+            roleTitle: 'Staff Frontend Engineer',
+            company: 'Wiz',
+            location: 'Tel Aviv, Israel',
+            jobLink: 'https://boards.greenhouse.io/wiz/jobs/987654',
+            description: expect.stringContaining('React, TypeScript, and GraphQL'),
+        });
+        expect(axios.get).toHaveBeenCalledTimes(1);
     });
 });

@@ -21,6 +21,87 @@ const PRIVATE_HOST_PATTERNS = [
     /\.internal$/i,
 ];
 
+const BLOCKED_TITLE_PATTERNS = [
+    /\brobot\s+challenge\b/i,
+    /\b(?:human|bot|security)\s+(?:verification|check|challenge)\b/i,
+    /\bjust\s+a\s+moment\b/i,
+    /\battention\s+required\b/i,
+    /\baccess\s+denied\b/i,
+    /\bpardon\s+our\s+interruption\b/i,
+    /\bchecking\s+(?:your\s+browser|the\s+site\s+connection|if\s+the\s+site\s+connection)\b/i,
+    /\b(?:403\s+forbidden|404\s+not\s+found|page\s+not\s+found|error\s+40[34])\b/i,
+    /\b(?:are\s+you\s+a\s+robot|verify\s+you\s+are\s+human|ddos\s+protection|captcha)\b/i,
+    /^(?:sign\s+in|log\s+in|login|blocked|forbidden|unavailable)\b/i,
+];
+
+const BLOCKED_BODY_SIGNALS = [
+    'sign in to view',
+    'join now to see',
+    'authwall',
+    'log in to continue',
+    'security verification',
+    'verify you are human',
+    'confirm you are not a robot',
+    'robot challenge',
+    'checking the site connection security',
+    'checking if the site connection is secure',
+    'checking your browser',
+    'requires cookies to be enabled',
+    'enable javascript and cookies',
+    'please enable cookies',
+    'cookies are disabled',
+    'attention required! | cloudflare',
+    'pardon our interruption',
+    'access denied',
+    'request blocked',
+    'unusual traffic',
+    '403 forbidden',
+    '404 not found',
+    'this job is no longer available',
+    'position has been filled',
+    'job has expired',
+];
+
+const FAILED_URL_CACHE_TTL_MS = 15 * 60 * 1000;
+const FAILED_URL_CACHE_MAX_SIZE = 200;
+const failedUrlCache = new Map();
+
+const normalizeUrlCacheKey = (rawUrl) => {
+    try {
+        const parsed = new URL(rawUrl);
+        const pathname = parsed.pathname.length > 1 ? parsed.pathname.replace(/\/+$/, '') : parsed.pathname;
+        return `${parsed.protocol}//${parsed.hostname.toLowerCase()}${parsed.port ? `:${parsed.port}` : ''}${pathname}${parsed.search}`;
+    } catch {
+        return String(rawUrl || '').trim().toLowerCase();
+    }
+};
+
+const getCachedFailure = (cacheKey) => {
+    const entry = failedUrlCache.get(cacheKey);
+    if (!entry) return null;
+    if (Date.now() > entry.expiresAt) {
+        failedUrlCache.delete(cacheKey);
+        return null;
+    }
+    return entry;
+};
+
+const recordCachedFailure = (cacheKey, message, code = 'SITE_NOT_FETCHABLE', ttlMs = FAILED_URL_CACHE_TTL_MS) => {
+    if (failedUrlCache.size >= FAILED_URL_CACHE_MAX_SIZE) {
+        const oldestKey = failedUrlCache.keys().next().value;
+        if (oldestKey !== undefined) failedUrlCache.delete(oldestKey);
+    }
+    failedUrlCache.set(cacheKey, {
+        message,
+        code,
+        expiresAt: Date.now() + ttlMs,
+    });
+};
+
+const clearFailedUrlCache = () => {
+    failedUrlCache.clear();
+};
+
 const validateSafeHttpUrl = (rawUrl) => {
     if (!rawUrl || typeof rawUrl !== 'string') {
         throw new AppError('Please provide a valid job URL.', 400);
@@ -140,20 +221,79 @@ const cleanJinaMarkdown = (markdown = '') => {
         .trim();
 };
 
-const isAuthWallOrBlocked = (text = '') => {
-    const sample = String(text || '').slice(0, 1500).toLowerCase();
-    if (!sample) return true;
-    const blockSignals = [
-        'sign in to view',
-        'join now to see',
-        'authwall',
-        'security verification',
-        'verify you are human',
-        'checking if the site connection is secure',
-        'attention required! | cloudflare',
-        'enable javascript and cookies to continue',
-    ];
-    return blockSignals.some((sig) => sample.includes(sig)) && sample.length < 1800;
+const isBlockedTitle = (title = '') => {
+    const clean = String(title || '').trim();
+    if (!clean) return false;
+    return BLOCKED_TITLE_PATTERNS.some((re) => re.test(clean));
+};
+
+const isAuthWallOrBlocked = (text = '', title = '') => {
+    if (isBlockedTitle(title)) return true;
+
+    const fullText = String(text || '').trim();
+    if (!fullText) return true;
+
+    const sample = fullText.slice(0, 2500).toLowerCase();
+    const isShortOrMedium = fullText.length < 3000;
+
+    if (isShortOrMedium && BLOCKED_BODY_SIGNALS.some((sig) => sample.includes(sig))) {
+        return true;
+    }
+
+    if (isShortOrMedium && /\bcloudflare\b[\s\S]{0,400}\bray\s+id\b/i.test(sample)) {
+        return true;
+    }
+
+    if (fullText.length < 1800 && /\bcaptcha\b/i.test(sample)) {
+        return true;
+    }
+
+    return false;
+};
+
+const countMeaningfulWords = (text = '') => {
+    const cleaned = String(text || '')
+        .replace(/https?:\/\/\S+/gi, ' ')
+        .replace(/[^A-Za-z0-9\u0590-\u05FF\u0600-\u06FF]+/g, ' ')
+        .trim();
+    if (!cleaned) return 0;
+    return cleaned.split(/\s+/).filter((w) => w.length >= 2).length;
+};
+
+const isDomainOnlyLabel = (val = '') => {
+    const trimmed = String(val || '').trim();
+    return /^(?:https?:\/\/)?(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(trimmed);
+};
+
+const sanitizeMetadataField = (val = '') => {
+    const trimmed = String(val || '').trim();
+    if (!trimmed) return '';
+    if (isBlockedTitle(trimmed) || isDomainOnlyLabel(trimmed)) return '';
+    return trimmed;
+};
+
+const validateExtractedJob = (job, { structured = false } = {}) => {
+    if (!job || typeof job !== 'object') return null;
+
+    const rawTitle = String(job.roleTitle || '').trim();
+    const description = normalizeMultilineText(job.description || '');
+    if (isAuthWallOrBlocked(description, rawTitle)) {
+        return null;
+    }
+
+    const minChars = structured ? 60 : 120;
+    const minWords = structured ? 10 : 18;
+    if (description.length < minChars || countMeaningfulWords(description) < minWords) {
+        return null;
+    }
+
+    return {
+        roleTitle: sanitizeMetadataField(rawTitle),
+        company: sanitizeMetadataField(job.company || ''),
+        location: String(job.location || '').trim(),
+        jobLink: job.jobLink || '',
+        description,
+    };
 };
 
 const extractLocationFromJsonLd = (jobLocation) => {
@@ -227,7 +367,7 @@ const extractHtmlTitle = (html = '') => {
 };
 
 const parseRoleAndCompanyFromTitle = (pageTitle = '') => {
-    if (!pageTitle) return { roleTitle: '', company: '' };
+    if (!pageTitle || isBlockedTitle(pageTitle)) return { roleTitle: '', company: '' };
     const cleaned = pageTitle
         .replace(/\s*\|\s*(LinkedIn|Glassdoor|Indeed|Greenhouse|Lever|Workday|Comeet|Ashby).*$/i, '')
         .trim();
@@ -244,12 +384,158 @@ const parseRoleAndCompanyFromTitle = (pageTitle = '') => {
     return { roleTitle: cleaned, company: '' };
 };
 
+const humanizeSlug = (slug = '') =>
+    String(slug || '')
+        .replace(/[-_]+/g, ' ')
+        .replace(/\b\w/g, (c) => c.toUpperCase())
+        .trim();
+
+/**
+ * General public ATS JSON endpoints (documented, unauthenticated job-board APIs).
+ * Only invoked when the URL explicitly matches a supported public ATS job URL.
+ */
+const tryFetchPublicAtsJob = async (cleanUrl, maxDescLen) => {
+    // 1. Greenhouse: boards.greenhouse.io/<board>/jobs/<id> or job-boards.greenhouse.io/<board>/jobs/<id>
+    const ghMatch = cleanUrl.match(/^https?:\/\/(?:job-)?boards(?:\.eu)?\.greenhouse\.io\/([^/?#]+)\/jobs\/(\d+)/i);
+    if (ghMatch) {
+        try {
+            const [, boardToken, jobId] = ghMatch;
+            const res = await axios.get(`https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(boardToken)}/jobs/${jobId}`, {
+                timeout: 10000,
+            });
+            const data = res?.data;
+            if (res?.status === 200 && data && data.content) {
+                const candidate = validateExtractedJob(
+                    {
+                        roleTitle: decodeHtmlEntities(data.title || ''),
+                        company: decodeHtmlEntities(data.company_name || humanizeSlug(boardToken)),
+                        location: decodeHtmlEntities(data.location?.name || ''),
+                        jobLink: cleanUrl,
+                        description: htmlToReadableText(decodeHtmlEntities(data.content)).slice(0, maxDescLen),
+                    },
+                    { structured: true }
+                );
+                if (candidate) {
+                    return { source: 'ats_api', job: candidate, warning: null };
+                }
+            }
+        } catch {
+            // Fall through to Jina / static HTML
+        }
+    }
+
+    // 2. Lever: jobs.lever.co/<company>/<uuid>
+    const leverMatch = cleanUrl.match(/^https?:\/\/jobs(?:\.eu)?\.lever\.co\/([^/?#]+)\/([a-f0-9-]{8,})/i);
+    if (leverMatch) {
+        try {
+            const [, companySlug, postingId] = leverMatch;
+            const res = await axios.get(`https://api.lever.co/v0/postings/${encodeURIComponent(companySlug)}/${encodeURIComponent(postingId)}`, {
+                timeout: 10000,
+            });
+            const data = res?.data;
+            if (res?.status === 200 && data && (data.descriptionPlain || data.description)) {
+                const listSections = Array.isArray(data.lists)
+                    ? data.lists
+                          .map((l) => `${l.text || ''}\n${htmlToReadableText(l.content || '')}`.trim())
+                          .filter(Boolean)
+                    : [];
+                const combinedDesc = [
+                    data.descriptionPlain || htmlToReadableText(data.description || ''),
+                    ...listSections,
+                    data.additionalPlain || htmlToReadableText(data.additional || ''),
+                ]
+                    .filter(Boolean)
+                    .join('\n\n');
+
+                const candidate = validateExtractedJob(
+                    {
+                        roleTitle: decodeHtmlEntities(data.text || ''),
+                        company: humanizeSlug(companySlug),
+                        location: decodeHtmlEntities(data.categories?.location || ''),
+                        jobLink: cleanUrl,
+                        description: combinedDesc.slice(0, maxDescLen),
+                    },
+                    { structured: true }
+                );
+                if (candidate) {
+                    return { source: 'ats_api', job: candidate, warning: null };
+                }
+            }
+        } catch {
+            // Fall through to Jina / static HTML
+        }
+    }
+
+    // 3. SmartRecruiters: jobs.smartrecruiters.com/<company>/<postingId>
+    const srMatch = cleanUrl.match(/^https?:\/\/jobs\.smartrecruiters\.com\/([^/?#]+)\/(\d+[^/?#]*)/i);
+    if (srMatch) {
+        try {
+            const [, companySlug, rawPostingId] = srMatch;
+            const postingId = rawPostingId.split('-')[0];
+            const res = await axios.get(
+                `https://api.smartrecruiters.com/v1/companies/${encodeURIComponent(companySlug)}/postings/${encodeURIComponent(postingId)}`,
+                { timeout: 10000 }
+            );
+            const data = res?.data;
+            const sections = data?.jobAd?.sections;
+            if (res?.status === 200 && data && sections) {
+                const descParts = [
+                    sections.companyDescription?.text,
+                    sections.jobDescription?.text,
+                    sections.qualifications?.text,
+                    sections.additionalInformation?.text,
+                ]
+                    .filter(Boolean)
+                    .map((html) => htmlToReadableText(html));
+                const loc = [data.location?.city, data.location?.region, data.location?.country]
+                    .filter(Boolean)
+                    .join(', ');
+                const candidate = validateExtractedJob(
+                    {
+                        roleTitle: decodeHtmlEntities(data.name || ''),
+                        company: decodeHtmlEntities(data.company?.name || humanizeSlug(companySlug)),
+                        location: decodeHtmlEntities(loc),
+                        jobLink: cleanUrl,
+                        description: descParts.join('\n\n').slice(0, maxDescLen),
+                    },
+                    { structured: true }
+                );
+                if (candidate) {
+                    return { source: 'ats_api', job: candidate, warning: null };
+                }
+            }
+        } catch {
+            // Fall through to Jina / static HTML
+        }
+    }
+
+    return null;
+};
+
 /**
  * Scrape a single job posting page and return structured metadata + clean description text.
- * Strategy: Jina AI Reader primary + static HTML (JSON-LD JobPosting + cleaned body) fallback.
+ * Strategy:
+ * 1. Check negative cache for previously failed/unfetchable URLs.
+ * 2. Public ATS JSON fast-path (Greenhouse, Lever, SmartRecruiters).
+ * 3. Jina AI Reader primary + static HTML (JSON-LD JobPosting + cleaned body) fallback.
+ * 4. Strict challenge/authwall filtering and job-content sanity validation.
  */
 const scrapeJobPage = async (rawUrl) => {
     const cleanUrl = validateSafeHttpUrl(rawUrl);
+    const cacheKey = normalizeUrlCacheKey(cleanUrl);
+
+    const cachedFailure = getCachedFailure(cacheKey);
+    if (cachedFailure) {
+        throw new AppError(cachedFailure.message, 422, cachedFailure.code);
+    }
+
+    const MAX_DESC_LEN = 15000;
+
+    // ── Fast-Path: Documented public ATS JSON endpoints ──────────
+    const atsResult = await tryFetchPublicAtsJob(cleanUrl, MAX_DESC_LEN);
+    if (atsResult) {
+        return atsResult;
+    }
 
     let jinaContent = '';
     let jinaTitle = '';
@@ -275,7 +561,7 @@ const scrapeJobPage = async (rawUrl) => {
                 jinaTitle = titleLine ? titleLine[1].trim() : '';
                 jinaContent = cleanJinaMarkdown(jinaRes.data);
             }
-            jinaBlocked = isAuthWallOrBlocked(jinaContent);
+            jinaBlocked = isAuthWallOrBlocked(jinaContent, jinaTitle);
         }
     } catch {
         // Fall through to direct HTML fetch
@@ -285,8 +571,21 @@ const scrapeJobPage = async (rawUrl) => {
     let htmlJsonLd = null;
     let htmlText = '';
     let htmlTitle = '';
+    let htmlBlocked = false;
 
-    const needsStaticFetch = !jinaContent || jinaContent.length < 150 || jinaBlocked;
+    const jinaCandidate = !jinaBlocked
+        ? validateExtractedJob(
+              {
+                  ...parseRoleAndCompanyFromTitle(jinaTitle),
+                  location: '',
+                  jobLink: cleanUrl,
+                  description: jinaContent.slice(0, MAX_DESC_LEN),
+              },
+              { structured: false }
+          )
+        : null;
+
+    const needsStaticFetch = !jinaCandidate;
     if (needsStaticFetch) {
         try {
             const htmlRes = await axios.get(cleanUrl, {
@@ -298,69 +597,58 @@ const scrapeJobPage = async (rawUrl) => {
                 htmlTitle = extractHtmlTitle(htmlRes.data);
                 htmlJsonLd = extractJobPostingJsonLd(htmlRes.data);
                 htmlText = htmlToReadableText(htmlRes.data);
+                htmlBlocked = isAuthWallOrBlocked(htmlText, htmlTitle);
             }
         } catch {
             // Static fallback also failed
         }
     }
 
-    const MAX_DESC_LEN = 15000;
-
-    if (htmlJsonLd && htmlJsonLd.description && htmlJsonLd.description.length >= 80) {
-        return {
-            source: 'jsonld',
-            job: {
-                roleTitle: htmlJsonLd.roleTitle || parseRoleAndCompanyFromTitle(htmlTitle).roleTitle,
-                company: htmlJsonLd.company || parseRoleAndCompanyFromTitle(htmlTitle).company,
+    if (htmlJsonLd && htmlJsonLd.description) {
+        const parsedTitle = parseRoleAndCompanyFromTitle(htmlTitle);
+        const jsonLdCandidate = validateExtractedJob(
+            {
+                roleTitle: htmlJsonLd.roleTitle || parsedTitle.roleTitle,
+                company: htmlJsonLd.company || parsedTitle.company,
                 location: htmlJsonLd.location || '',
                 jobLink: cleanUrl,
-                description: normalizeMultilineText(htmlJsonLd.description).slice(0, MAX_DESC_LEN),
+                description: htmlJsonLd.description.slice(0, MAX_DESC_LEN),
             },
-            warning: null,
-        };
+            { structured: true }
+        );
+        if (jsonLdCandidate) {
+            return { source: 'jsonld', job: jsonLdCandidate, warning: null };
+        }
     }
 
-    if (jinaContent && jinaContent.length >= 150 && !jinaBlocked) {
-        const parsedTitle = parseRoleAndCompanyFromTitle(jinaTitle);
-        return {
-            source: 'jina',
-            job: {
-                roleTitle: parsedTitle.roleTitle,
-                company: parsedTitle.company,
-                location: '',
-                jobLink: cleanUrl,
-                description: normalizeMultilineText(jinaContent).slice(0, MAX_DESC_LEN),
-            },
-            warning: null,
-        };
+    if (jinaCandidate) {
+        return { source: 'jina', job: jinaCandidate, warning: null };
     }
 
-    if (htmlText && htmlText.length >= 150 && !isAuthWallOrBlocked(htmlText)) {
+    if (htmlText && !htmlBlocked) {
         const parsedTitle = parseRoleAndCompanyFromTitle(htmlTitle);
-        return {
-            source: 'html',
-            job: {
+        const htmlCandidate = validateExtractedJob(
+            {
                 roleTitle: htmlJsonLd?.roleTitle || parsedTitle.roleTitle,
                 company: htmlJsonLd?.company || parsedTitle.company,
                 location: htmlJsonLd?.location || '',
                 jobLink: cleanUrl,
-                description: normalizeMultilineText(htmlText).slice(0, MAX_DESC_LEN),
+                description: htmlText.slice(0, MAX_DESC_LEN),
             },
-            warning: null,
-        };
-    }
-
-    if (jinaBlocked || isAuthWallOrBlocked(htmlText)) {
-        throw new AppError(
-            'This job page requires login or blocked automated scraping (common on LinkedIn). Please paste the job description or JSON directly.',
-            422
+            { structured: false }
         );
+        if (htmlCandidate) {
+            return { source: 'html', job: htmlCandidate, warning: null };
+        }
     }
 
-    throw new AppError(
-        'Could not extract job description from this URL. Please paste the job description or JSON directly.',
-        422
-    );
+    const errorMessage =
+        jinaBlocked || htmlBlocked
+            ? 'This job page requires login or blocked automated scraping (bot/security check). Please paste or fill in the job details manually.'
+            : 'Could not extract job details from this URL. Please paste or fill in the job details manually.';
+
+    recordCachedFailure(cacheKey, errorMessage, 'SITE_NOT_FETCHABLE');
+    throw new AppError(errorMessage, 422, 'SITE_NOT_FETCHABLE');
 };
 
 /**
@@ -412,7 +700,7 @@ const scrapeCareerLinks = async (url) => {
             }
             source = 'jina';
         }
-    } catch (e) {
+    } catch {
         // Jina failed — fall through to static fallback
     }
 
@@ -442,7 +730,7 @@ const scrapeCareerLinks = async (url) => {
                 }
                 source = 'static';
             }
-        } catch (e) {
+        } catch {
             // Both strategies failed
         }
     }
@@ -479,7 +767,6 @@ const scrapeCareerLinks = async (url) => {
         if (jobPatterns.some(p => lowerUrl.includes(p))) return true;
 
         // If no pattern matched, include links whose titles look like job postings
-        // (contains words like engineer, manager, designer, analyst, etc.)
         const jobTitleWords = ['engineer', 'developer', 'manager', 'designer', 'analyst',
             'specialist', 'coordinator', 'architect', 'lead', 'director',
             'consultant', 'advisor', 'associate', 'intern', 'scientist',
@@ -511,4 +798,11 @@ const scrapeCareerLinks = async (url) => {
     };
 };
 
-module.exports = { scrapeCareerLinks, scrapeJobPage, validateSafeHttpUrl };
+module.exports = {
+    scrapeCareerLinks,
+    scrapeJobPage,
+    validateSafeHttpUrl,
+    isAuthWallOrBlocked,
+    validateExtractedJob,
+    clearFailedUrlCache,
+};

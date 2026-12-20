@@ -53,6 +53,8 @@ const TailorPage = () => {
         jobDescription,
         jobMetadata,
         isFetchingJob,
+        isFetchBlocked,
+        failedFetchReason,
         cvFile,
         useProfileCv,
         selectedCvVersionId,
@@ -216,12 +218,18 @@ const TailorPage = () => {
                         <button
                             type="button"
                             className="btn"
-                            disabled={isFetchingJob || !jobUrl.trim()}
+                            disabled={isFetchingJob || !jobUrl.trim() || isFetchBlocked}
+                            title={isFetchBlocked ? failedFetchReason : undefined}
                             onClick={() => actions.handleFetchJobUrl()}
                         >
-                            {isFetchingJob ? 'Fetching…' : 'Fetch'}
+                            {isFetchingJob ? 'Fetching…' : isFetchBlocked ? 'Unavailable' : 'Fetch'}
                         </button>
                     </div>
+                    {failedFetchReason && (
+                        <div className="app-link-fetch-error" role="alert">
+                            ⚠ {failedFetchReason}
+                        </div>
+                    )}
 
                     {jobMetadata && (jobMetadata.roleTitle || jobMetadata.company || jobMetadata.location) && (
                         <div className="tailor-meta-bar" data-testid="job-metadata-bar">

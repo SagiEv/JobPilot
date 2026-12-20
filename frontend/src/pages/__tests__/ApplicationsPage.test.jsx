@@ -6,6 +6,7 @@ import { renderWithProviders } from '../../test-utils';
 import { setAccessToken } from '../../services/apiClient';
 import { server } from '../../tests/setup';
 import { UNSUPPORTED_PASTE_MESSAGE } from '../../utils/applicationJsonParser';
+import { clearFailedUrls } from '../../utils/jobFetchGuard';
 
 const API_URL = import.meta.env?.VITE_API_URL || 'http://localhost:5000';
 
@@ -532,6 +533,101 @@ describe('ApplicationsPage Integration Test', () => {
             expect(screen.getByPlaceholderText('Job description, notes, etc.')).toHaveValue(
                 'About Wiz\n\nBuild cloud security tools.'
             );
+        });
+
+        it('auto-fetches on pasting a job URL without overwriting user-filled fields, and skips when all fields are filled', async () => {
+            clearFailedUrls();
+            let fetchCount = 0;
+            server.use(
+                http.post(`${API_URL}/api/tailor/fetch-job`, async ({ request }) => {
+                    fetchCount += 1;
+                    const body = await request.json();
+                    return HttpResponse.json({
+                        success: true,
+                        source: 'jsonld',
+                        job: {
+                            company: 'Scraped Co',
+                            roleTitle: 'Backend Developer',
+                            location: 'Tel Aviv',
+                            jobLink: body.url,
+                            description: 'Build distributed services in Go and Node.js.',
+                        },
+                    });
+                })
+            );
+
+            renderWithProviders(<ApplicationsPage />);
+            await waitFor(() => {
+                expect(screen.getByText('Google')).toBeInTheDocument();
+            });
+
+            fireEvent.click(screen.getByText('+ New Application'));
+            // User already filled Company manually
+            fireEvent.change(screen.getByPlaceholderText('e.g. Google'), { target: { value: 'My Custom Company' } });
+
+            const linkInput = screen.getByPlaceholderText('https://...');
+            linkInput.focus();
+            dispatchPaste(linkInput, 'https://example.com/jobs/backend-1');
+
+            await waitFor(() => {
+                expect(screen.getByPlaceholderText('e.g. Frontend Engineer')).toHaveValue('Backend Developer');
+            });
+            // User-filled Company must NOT be overwritten
+            expect(screen.getByPlaceholderText('e.g. Google')).toHaveValue('My Custom Company');
+            expect(screen.getByPlaceholderText('e.g. Tel Aviv / Remote')).toHaveValue('Tel Aviv');
+            expect(screen.getByPlaceholderText('Job description, notes, etc.')).toHaveValue(
+                'Build distributed services in Go and Node.js.'
+            );
+            expect(fetchCount).toBe(1);
+
+            // Pasting a second URL when all 4 fields are already populated should NOT fire another fetch
+            dispatchPaste(linkInput, 'https://example.com/jobs/another-2');
+            expect(fetchCount).toBe(1);
+        });
+
+        it('locks the Fetch button for a failed URL so it cannot re-fire until changed to a different URL', async () => {
+            clearFailedUrls();
+            let fetchCount = 0;
+            server.use(
+                http.post(`${API_URL}/api/tailor/fetch-job`, () => {
+                    fetchCount += 1;
+                    return HttpResponse.json(
+                        {
+                            status: 'error',
+                            code: 'SITE_NOT_FETCHABLE',
+                            message: 'This job page requires login or blocked automated scraping (bot/security check).',
+                        },
+                        { status: 422 }
+                    );
+                })
+            );
+
+            renderWithProviders(<ApplicationsPage />);
+            await waitFor(() => {
+                expect(screen.getByText('Google')).toBeInTheDocument();
+            });
+
+            fireEvent.click(screen.getByText('+ New Application'));
+            const linkInput = screen.getByPlaceholderText('https://...');
+            fireEvent.change(linkInput, {
+                target: { value: 'https://play-perfect.com/careers/co/tel-aviv/61.773/backend-developer/all/' },
+            });
+
+            fireEvent.click(screen.getByRole('button', { name: 'Fetch' }));
+
+            const unavailableBtn = await screen.findByRole('button', { name: 'Unavailable' });
+            expect(unavailableBtn).toBeDisabled();
+            expect(screen.getByRole('alert')).toHaveTextContent(/bot\/security check/i);
+            expect(fetchCount).toBe(1);
+
+            // Re-pasting the same failed URL must not trigger another server request
+            dispatchPaste(linkInput, 'https://play-perfect.com/careers/co/tel-aviv/61.773/backend-developer/all/');
+            expect(fetchCount).toBe(1);
+
+            // Editing to a different URL re-enables the Fetch button
+            fireEvent.change(linkInput, { target: { value: 'https://boards.greenhouse.io/wiz/jobs/123' } });
+            const fetchBtnAgain = screen.getByRole('button', { name: 'Fetch' });
+            expect(fetchBtnAgain).not.toBeDisabled();
         });
 
         it('opens CSV column mapping modal when uploaded spreadsheet has unmatched mandatory columns', async () => {
