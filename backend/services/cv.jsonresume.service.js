@@ -23,7 +23,8 @@ const THEME_PACKAGES = {
 const DEFAULT_THEME = 'claude';
 const IDLE_CLOSE_MS = 5 * 60 * 1000; // Close idle browser after 5 min to save Oracle Cloud RAM
 const A4_WIDTH_PX = 794;             // 210mm @ 96 DPI
-const A4_TARGET_HEIGHT_PX = 1118;    // 297mm @ 96 DPI (1122.5px) minus 4.5px anti-spill buffer
+const A4_TARGET_HEIGHT_PX = 1114;    // 297mm @ 96 DPI (1122.5px) minus 8.5px anti-spill buffer
+const SPACIOUS_THRESHOLD_PX = 920;   // Short CVs below ~82% height get comfortable spacious typography
 
 // Cache loaded theme render functions in memory (avoids re-importing on every preview/PDF)
 const themeRenderCache = new Map();
@@ -54,6 +55,45 @@ async function getThemeRenderFn(themeId) {
     const renderFn = resolveRender(themeModule);
     themeRenderCache.set(themeId, renderFn);
     return renderFn;
+}
+
+// ---------------------------------------------------------------------------
+// Reflow-aware binary search for maximum readable single-page A4 scale
+//
+// Chromium's page.pdf({ format: 'A4', scale: s }) widens the CSS layout
+// viewport to (794 / s) before wrapping text, then scales by s. Measuring at
+// width = Math.round(794 / s) finds the exact largest scale where content
+// fills 95-99% of page 1 without spilling onto page 2.
+// ---------------------------------------------------------------------------
+
+async function findOptimalPdfScale(measureHeightAtScale, {
+    targetHeightPx = A4_TARGET_HEIGHT_PX,
+    minScale = 0.55,
+    maxScale = 1.0,
+    iterations = 8,
+    safetyMargin = 0.005,
+} = {}) {
+    const heightAtMax = await measureHeightAtScale(maxScale);
+    if (heightAtMax <= targetHeightPx / maxScale) {
+        return maxScale;
+    }
+
+    let low = minScale;
+    let high = maxScale;
+    let best = minScale;
+
+    for (let i = 0; i < iterations; i++) {
+        const mid = (low + high) / 2;
+        const h = await measureHeightAtScale(mid);
+        if (h <= targetHeightPx / mid) {
+            best = mid;
+            low = mid;
+        } else {
+            high = mid;
+        }
+    }
+
+    return Math.max(minScale, Number((best - safetyMargin).toFixed(4)));
 }
 
 // ---------------------------------------------------------------------------
@@ -179,13 +219,29 @@ const previewCvJsonResume = async (personalInfo, cvData, themeId) => {
 };
 
 // ---------------------------------------------------------------------------
-// PDF generation — fast warm browser + 2-stage 1-page A4 auto-fit (zero cutoff)
+// PDF generation — warm browser + adaptive density + reflow-aware scale solver
 // ---------------------------------------------------------------------------
 
 const generateCvJsonResumePdf = async (personalInfo, cvData, themeId) => {
     const html = await previewCvJsonResume(personalInfo, cvData, themeId);
     const browser = await getWarmBrowser();
     const page = await browser.newPage();
+
+    const measureContentHeight = () => page.evaluate(() => {
+        const bodyRect = document.body ? document.body.getBoundingClientRect().height : 0;
+        const bodyScroll = document.body ? document.body.scrollHeight : 0;
+        return Math.ceil(Math.max(bodyRect, bodyScroll));
+    });
+
+    const setDensityClass = (density) => page.evaluate((cls) => {
+        const classes = ['jp-spacious', 'jp-compact', 'jp-dense'];
+        document.body.classList.remove(...classes);
+        document.documentElement.classList.remove(...classes);
+        if (cls) {
+            document.body.classList.add(cls);
+            document.documentElement.classList.add(cls);
+        }
+    }, density);
 
     try {
         await page.setViewport({ width: A4_WIDTH_PX, height: 100 });
@@ -200,33 +256,33 @@ const generateCvJsonResumePdf = async (personalInfo, cvData, themeId) => {
             new Promise((resolve) => setTimeout(resolve, 600)),
         ]);
 
-        // Stage 1: Compact spacing density first so font remains maximally readable
-        // Use body.getBoundingClientRect().height (independent of viewport height!)
-        const scrollHeight = await page.evaluate(() => {
-            const getH = () => {
-                const bodyRect = document.body ? document.body.getBoundingClientRect().height : 0;
-                const bodyScroll = document.body ? document.body.scrollHeight : 0;
-                return Math.ceil(Math.max(bodyRect, bodyScroll));
-            };
+        // Stage 1: Fit at full scale = 1.0 using spacing tiers (spacious -> normal -> compact -> dense)
+        let scale = 1.0;
+        let h = await measureContentHeight();
 
-            let h = getH();
-            if (h <= 1118) return h;
+        if (h <= SPACIOUS_THRESHOLD_PX) {
+            await setDensityClass('jp-spacious');
+            const spaciousH = await measureContentHeight();
+            if (spaciousH > A4_TARGET_HEIGHT_PX) {
+                await setDensityClass(null);
+            }
+        } else if (h > A4_TARGET_HEIGHT_PX) {
+            await setDensityClass('jp-compact');
+            h = await measureContentHeight();
 
-            document.body.classList.add('jp-compact');
-            h = getH();
-            if (h <= 1118) return h;
+            if (h > A4_TARGET_HEIGHT_PX) {
+                await setDensityClass('jp-dense');
+                h = await measureContentHeight();
 
-            document.body.classList.remove('jp-compact');
-            document.body.classList.add('jp-dense');
-            document.documentElement.classList.add('jp-dense');
-            return getH();
-        });
-
-        // Stage 2: Smooth proportional scale only if still taller than 1 A4 page
-        // No artificial 0.65 cliff and no pageRanges: '1' silent truncation!
-        let scale = 1;
-        if (scrollHeight > A4_TARGET_HEIGHT_PX) {
-            scale = Math.max(0.55, Math.min(1, (A4_TARGET_HEIGHT_PX - 4) / scrollHeight));
+                // Stage 2: Reflow-aware binary search for the highest scale that fits 1 A4 page
+                if (h > A4_TARGET_HEIGHT_PX) {
+                    scale = await findOptimalPdfScale(async (candidateScale) => {
+                        const reflowWidth = Math.round(A4_WIDTH_PX / candidateScale);
+                        await page.setViewport({ width: reflowWidth, height: 100 });
+                        return measureContentHeight();
+                    });
+                }
+            }
         }
 
         const pdfBuffer = await page.pdf({
@@ -247,4 +303,5 @@ module.exports = {
     previewCvJsonResume,
     generateCvJsonResumePdf,
     closeWarmBrowser,
+    findOptimalPdfScale,
 };

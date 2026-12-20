@@ -89,7 +89,8 @@ describe('jsonresume-theme-patches', () => {
         const patched = applyThemePatches(html, 'data-driven', SAMPLE_RESUME);
         expect(patched).toContain('Additional Information');
         expect(patched).toContain('Hebrew (Native), English (Highly proficient)');
-        expect(patched).toContain('font-size: 13px !important');
+        expect(patched).toContain('font-size: 13.5px !important');
+        expect(patched).toContain('body.jp-spacious');
     });
 
     it('patches architects-portfolio and sales-hunter with education extras and compact A4 CSS', () => {
