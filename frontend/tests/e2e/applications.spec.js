@@ -110,9 +110,16 @@ test.describe('Application Management Journeys', () => {
     await interviewModal.getByPlaceholder('e.g. First Round Technical').fill('Final Round');
     await interviewModal.locator('.modal-section').filter({ hasText: 'Company' }).locator('input').fill('Test Company Inc');
     
-    // Fill date time with a dynamic future date so it always appears in Upcoming Interviews
-    const futureDate = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 16);
-    await page.locator('input[type="datetime-local"]').fill(futureDate);
+    // Fill localized date and 24h time with a dynamic future date so it always appears in Upcoming Interviews
+    const future = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    const dd = String(future.getUTCDate()).padStart(2, '0');
+    const mm = String(future.getUTCMonth() + 1).padStart(2, '0');
+    const yyyy = future.getUTCFullYear();
+    const dateInput = interviewModal.locator('#interview-date');
+    const dateFormat = await dateInput.getAttribute('data-date-format');
+    const formattedDate = dateFormat === 'MM/DD/YYYY' ? `${mm}/${dd}/${yyyy}` : `${dd}/${mm}/${yyyy}`;
+    await dateInput.fill(formattedDate);
+    await interviewModal.locator('#interview-time').fill('14:30');
     
     await page.getByRole('button', { name: 'Save Interview' }).click();
     
