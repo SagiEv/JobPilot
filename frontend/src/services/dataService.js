@@ -37,3 +37,28 @@ export const runTailor = async (jobDescription, mode = 'full', cvFile = null, us
     const response = await apiClient.post('/api/tailor', formData);
     return response.data;
 };
+
+/**
+ * Download a binary export (Excel, Word .docx, or vCard .vcf) from `/api/export/*`
+ * and trigger a native browser file download.
+ */
+export const downloadExportFile = async (endpoint, fallbackFilename) => {
+    const response = await apiClient.get(endpoint, { responseType: 'blob' });
+    const disposition = response.headers?.['content-disposition'] || '';
+    const match = disposition.match(/filename="?([^";\n]+)"?/i);
+    const filename = (match && match[1]) ? match[1].trim() : fallbackFilename;
+
+    const blob = response.data instanceof Blob ? response.data : new Blob([response.data]);
+    const url = window.URL.createObjectURL(blob);
+    try {
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+    } finally {
+        setTimeout(() => window.URL.revokeObjectURL(url), 1000);
+    }
+    return filename;
+};
