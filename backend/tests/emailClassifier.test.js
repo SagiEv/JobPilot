@@ -1002,4 +1002,182 @@ Noa Maman`;
             expect(result.applicationId).toBeNull();
         });
     });
+
+    describe('Hebrew statuses, cancelled-meeting guards, expanded ATS & noise coverage', () => {
+        test('[Hebrew Rejection + Israeli ATS] adamtotal Hebrew rejection matches multi-word acronym company, NOT similar 4-letter company', () => {
+            const apps = [
+                { id: 601, company: 'AI-BI', role_id: 'Data Engineer', status: 'Applied' },
+                { id: 602, company: 'QRS Investment House', role_id: 'Junior Software Developer', status: 'Interviewing' },
+            ];
+            const result = classifyEmail({
+                from: '"HR Team" <mailer@adamtotal.co.il>',
+                subject: "מועמדותך למשרה מתכנת/ת ג'וניור בבית ההשקעות QRS",
+                bodySnippet: 'שלום אלכס, ברצוננו להודות לך על הגשת מועמדותך. בשלב זה בחרנו לא להתקדם בתהליך.',
+            }, apps);
+
+            expect(result.applicationId).toBe(602);
+            expect(result.matchedCompany).toBe('QRS Investment House');
+            expect(result.classifiedStatus).toBe('Rejected');
+            expect(result.confidence).toBeGreaterThanOrEqual(0.7);
+        });
+
+        test('[Hebrew Assessment & Interview] short domain matches QRS Investment House, NOT AI-BI', () => {
+            const apps = [
+                { id: 601, company: 'AI-BI', role_id: 'Data Engineer', status: 'Applied' },
+                { id: 602, company: 'QRS Investment House', role_id: 'Junior Software Developer', status: 'Applied' },
+            ];
+
+            const assessmentRes = classifyEmail({
+                from: 'Recruiter <hr@qrs.co.il>',
+                subject: 'מבחנים ממוחשבים - בית השקעות QRS',
+                bodySnippet: 'היי אלכס, בהמשך לשיחתנו, מצ"ב לינק לביצוע מבדקי התאמה ממוחשבים.',
+            }, apps);
+            expect(assessmentRes.applicationId).toBe(602);
+            expect(assessmentRes.classifiedStatus).toBe('Assessment');
+
+            const interviewRes = classifyEmail({
+                from: 'Coordinator <coord@qrs.co.il>',
+                subject: "אלכס ראיון למשרת מתכנת ג'וניור",
+                bodySnippet: '',
+            }, apps);
+            expect(interviewRes.applicationId).toBe(602);
+            expect(interviewRes.classifiedStatus).toBe('Interviewing');
+        });
+
+        test('[Hebrew Rejection + HunterHRMS] "תהליך הגיוס למשרה זו הסתיים והמשרה נסגרה" → Rejected', () => {
+            const apps = [{ id: 603, company: 'KLM', role_id: 'מפתח.ת Backend Junior', status: 'Applied' }];
+            const result = classifyEmail({
+                from: 'info@hunterhrms.com',
+                subject: 'KLM - מפתח.ת Backend Junior',
+                bodySnippet: 'שלום רב, ברצוננו לעדכן כי תהליך הגיוס למשרה זו הסתיים והמשרה נסגרה.',
+            }, apps);
+
+            expect(result.applicationId).toBe(603);
+            expect(result.classifiedStatus).toBe('Rejected');
+        });
+
+        test('[Cancelled Interview Guards] English and Hebrew meeting cancellations must NOT trigger Interviewing', () => {
+            const apps = [
+                { id: 604, company: 'PairTech', role_id: 'Junior Full Stack Developer', status: 'Screening' },
+                { id: 605, company: 'CloudFrog', role_id: 'Developer Support Engineer', status: 'Interviewing' },
+            ];
+
+            const cancel1 = classifyEmail({
+                from: 'HR <hr@pairtech.example>',
+                subject: 'Re: Junior Full Stack Developer | Alex | PairTech',
+                bodySnippet: 'Hi Alex, due to some constraints, I need to cancel our interview tomorrow.',
+            }, apps);
+            expect(cancel1.classifiedStatus).not.toBe('Interviewing');
+
+            const cancel2 = classifyEmail({
+                from: 'HR <hr@pairtech.example>',
+                subject: 'הפגישה בוטלה: Junior Full Stack Developer | PairTech',
+                bodySnippet: 'הפגישה בוטלה על ידי המארגן.',
+            }, apps);
+            expect(cancel2.classifiedStatus).not.toBe('Interviewing');
+
+            const cancel3 = classifyEmail({
+                from: 'calendars@cloudfrog.example',
+                subject: 'Urgent: Meeting Cancelled - Room Priority',
+                bodySnippet: 'Hello, Your meeting "*On-site* Interview: Alex - Developer Support Engineer" has been cancelled.',
+            }, apps);
+            expect(cancel3.classifiedStatus).not.toBe('Interviewing');
+        });
+
+        test('[Community Meetup Guard] Hebrew conference invite at company office must NOT trigger Interviewing', () => {
+            const apps = [{ id: 605, company: 'CloudFrog', role_id: 'Developer Support Engineer', status: 'Applied' }];
+            const result = classifyEmail({
+                from: 'Organizer <events@community.example>',
+                subject: 'הזמנה משולח לא מוכר: כנס מפתחים ב-CloudFrog',
+                bodySnippet: 'כנס מפתחים ב-CloudFrog. הצטרפות באמצעות Google Meet https://meet.google.com/abc-defg-hij',
+            }, apps);
+
+            expect(result.classifiedStatus).not.toBe('Interviewing');
+        });
+
+        test('[Typo Calendar Invite] "הזמנה: Inetrview" with Google Meet link → Interviewing', () => {
+            const apps = [{ id: 606, company: 'CardFlow, Inc.', role_id: 'Junior Developer', status: 'Applied' }];
+            const result = classifyEmail({
+                from: 'Recruiter <recruiter@cardflow.example>',
+                subject: 'הזמנה: Inetrview @CardFlow - Alex',
+                bodySnippet: 'הצטרפות באמצעות Google Meet https://meet.google.com/xyz-abcd-efg',
+            }, apps);
+
+            expect(result.applicationId).toBe(606);
+            expect(result.classifiedStatus).toBe('Interviewing');
+        });
+
+        test('[Screening Phrases] video-call booking link & grade-sheet request → Screening', () => {
+            const apps = [{ id: 607, company: 'PairTech', role_id: 'Junior Full Stack Developer', status: 'Applied' }];
+            const res1 = classifyEmail({
+                from: 'HR <hr@pairtech.example>',
+                subject: 'Junior Full Stack Developer | Alex | PairTech',
+                bodySnippet: 'We would like to schedule a first video-call, please feel free to choose the best time for you: https://calendar.app.google/abc123',
+            }, apps);
+            expect(res1.applicationId).toBe(607);
+            expect(res1.classifiedStatus).toBe('Screening');
+
+            const res2 = classifyEmail({
+                from: 'Admin <office@pairtech.example>',
+                subject: 'Re: PairTech opportunity',
+                bodySnippet: 'Further to your application, please forward your grade sheet in a return email.',
+            }, apps);
+            expect(res2.classifiedStatus).toBe('Screening');
+        });
+
+        test('[Expanded English Rejections] canceled search, closed/filled, unable to move forward, other applicants', () => {
+            const cases = [
+                {
+                    app: { id: 610, company: 'RadioTech Solutions', role_id: 'SW Developer', status: 'Applied' },
+                    mail: { from: 'RadioTech <radiotech@myworkday.com>', subject: 'Thank you in your interest in SW Developer', bodySnippet: 'Thank you for applying. We have reevaluated our needs, and the search for this role has been canceled.' },
+                },
+                {
+                    app: { id: 611, company: 'NetCore', role_id: 'SWE Graduate (2004776)', status: 'Applied' },
+                    mail: { from: 'NetCore@myworkday.com', subject: 'NetCore Application Status Update', bodySnippet: 'Thank you for applying. Currently we are unable to move you forward to the next step.' },
+                },
+                {
+                    app: { id: 612, company: 'AuditCo', role_id: 'Junior Technology Consultant', status: 'Applied' },
+                    mail: { from: 'AuditCo <talent@auditco.example>', subject: '1730940 Junior Technology Consultant Has Been Closed or Filled', bodySnippet: 'The requisition you applied for has been closed/filled.' },
+                },
+                {
+                    app: { id: 613, company: 'VoiceCloud', role_id: 'Software Engineer (JR113070)', status: 'Applied' },
+                    mail: { from: 'VoiceCloud <notifications@voicecloud.example>', subject: 'VoiceCloud - Thank you for your interest', bodySnippet: 'We have decided to move forward with other applicants whose qualifications more closely meet our needs.' },
+                },
+                {
+                    app: { id: 614, company: 'ShieldApp', role_id: 'Software Engineer', status: 'Applied' },
+                    mail: { from: 'ShieldApp <no-reply@careers.shieldapp.example>', subject: 'Thank you for applying for Software Engineer at ShieldApp', bodySnippet: "This position has now been closed, so we won't be able to move forward with your candidacy." },
+                },
+            ];
+
+            for (const c of cases) {
+                const res = classifyEmail(c.mail, [c.app]);
+                expect(res.applicationId).toBe(c.app.id);
+                expect(res.classifiedStatus).toBe('Rejected');
+            }
+        });
+
+        test('[Expanded Noise] Indeed Match, Jobify digest, and ATS password-reset/verify emails → isNoise', () => {
+            const apps = [
+                { id: 620, company: 'VoiceCloud', role_id: 'Software Engineer', status: 'Applied' },
+                { id: 621, company: 'StorageNet', role_id: 'Junior UI Engineer', status: 'Applied' },
+            ];
+            const noiseEmails = [
+                { from: 'Indeed <donotreply@match.indeed.com>', subject: 'Software Engineer @ VoiceCloud', bodySnippet: 'It looks like your background could be a match for this Software Engineer role. Please submit a quick application if you have any interest.' },
+                { from: 'Jobify <info@jobify360.co.il>', subject: 'Alex, 7 משרות בהתאמה גבוהה עבורך ב-Jobify', bodySnippet: 'מייל המשרות השבועי של Jobify Junior UI Engineer StorageNet' },
+                { from: 'VoiceCloud <notifications@voicecloud.example>', subject: 'Reset your password for your candidate account', bodySnippet: 'Click this link to reset your password' },
+                { from: 'RadioTech <radiotech@otp.workday.com>', subject: 'Verify your candidate account', bodySnippet: 'Click this link to confirm your email address' },
+            ];
+
+            for (const mail of noiseEmails) {
+                const res = classifyEmail(mail, apps);
+                expect(res.isNoise).toBe(true);
+                expect(res.applicationId).toBeNull();
+            }
+        });
+
+        test('[White-label ATS Subdomains] joinus.* and recruitment.* resolve clean company domain', () => {
+            expect(extractDomain('LogStream <no-reply@joinus.logstream.com>')).toBe('logstream');
+            expect(extractDomain('SiteBuilder <notification@recruitment.sitebuilder.io>')).toBe('sitebuilder');
+        });
+    });
 });
