@@ -21,6 +21,7 @@ const createCorsMiddleware = (rawOrigins = process.env.CORS_ORIGIN || '') => {
       return callback(null, false);
     },
     credentials: true,
+    exposedHeaders: ['Content-Disposition'],
   });
 };
 

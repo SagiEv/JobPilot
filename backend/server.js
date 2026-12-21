@@ -47,6 +47,7 @@ const rssRoutes = require('./routes/rss.routes');
 const { startRssPolling } = require('./cron/rss-poll-cron');
 const { startSearchScrapeCron } = require('./cron/search-scrape-cron');
 const rolesRoutes = require('./routes/roles.routes');
+const exportRoutes = require('./routes/export.routes');
 
 // --- Mount Routes ---
 app.use('/auth', userRoutes);
@@ -67,6 +68,7 @@ app.use('/api/events', eventsRoutes);
 app.use('/api/notifications', notificationsRoutes);
 app.use('/api/rss-feeds', rssRoutes);
 app.use('/api/roles-bank', rolesRoutes);
+app.use('/api/export', exportRoutes);
 
 // Health check
 app.get('/api/health', (req, res) => {

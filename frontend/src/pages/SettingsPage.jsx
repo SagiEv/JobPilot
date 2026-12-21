@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useSettings } from '../hooks/useSettings';
 import { authService } from '../services/authService';
+import { downloadExportFile } from '../services/dataService';
 import InlineSpinner from '../components/InlineSpinner';
 import { useToast } from '../components/ToastProvider';
 import { useConfirm } from '../components/ConfirmProvider';
@@ -252,6 +253,22 @@ const SettingsPage = () => {
         }
     };
 
+    // Data Export state (key of currently downloading export, or null)
+    const [exportingKey, setExportingKey] = useState(null);
+
+    const handleExportDownload = async (key, endpoint, fallbackFilename, label) => {
+        if (exportingKey) return;
+        setExportingKey(key);
+        try {
+            await downloadExportFile(endpoint, fallbackFilename);
+            flash('success', `${label} exported successfully.`);
+        } catch (err) {
+            flash('error', err?.response?.data?.message || `Failed to export ${label.toLowerCase()}.`);
+        } finally {
+            setExportingKey(null);
+        }
+    };
+
     // Sync SMTP form from loaded settings
     const [prevSettings, setPrevSettings] = useState(null);
     if (!loading && rawSettings && rawSettings !== prevSettings) {
@@ -478,6 +495,106 @@ const SettingsPage = () => {
                                             <option value="Europe/Paris">Central Europe (CET/CEST)</option>
                                         </select>
                                     )}
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* ── Data Export ── */}
+                        <div className="settings-section-label" style={{ marginTop: '2rem' }}>Data Export</div>
+                        <div className="card settings-card">
+                            <div className="settings-service-row" style={{ borderBottom: '1px solid var(--border)', paddingBottom: 14, marginBottom: 14 }}>
+                                <div className="settings-service-info" style={{ flex: 1 }}>
+                                    <div className="settings-service-name">Job Applications</div>
+                                    <div className="settings-service-desc">Branded Excel workbook with Summary KPIs, filterable tracker, status pills, links, and descriptions.</div>
+                                </div>
+                                <div className="settings-service-status" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                                    <button
+                                        type="button"
+                                        className="btn btn-sm"
+                                        disabled={Boolean(exportingKey)}
+                                        onClick={() => handleExportDownload('apps-xlsx', '/api/export/applications', 'JobPilot_Applications.xlsx', 'Applications Excel')}
+                                        style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                                    >
+                                        {exportingKey === 'apps-xlsx' && <InlineSpinner size="xs" tone="inherit" label="Exporting applications" />}
+                                        Excel (.xlsx)
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div className="settings-service-row" style={{ borderBottom: '1px solid var(--border)', paddingBottom: 14, marginBottom: 14 }}>
+                                <div className="settings-service-info" style={{ flex: 1 }}>
+                                    <div className="settings-service-name">Interview Insights</div>
+                                    <div className="settings-service-desc">Editable Word report with AI analysis, per-company rounds, and automatic Hebrew RTL / English LTR layout.</div>
+                                </div>
+                                <div className="settings-service-status" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                                    <button
+                                        type="button"
+                                        className="btn btn-primary btn-sm"
+                                        disabled={Boolean(exportingKey)}
+                                        onClick={() => handleExportDownload('interviews-docx', '/api/export/interviews?format=docx', 'JobPilot_Interview_Insights.docx', 'Interview Insights Word report')}
+                                        style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                                    >
+                                        {exportingKey === 'interviews-docx' && <InlineSpinner size="xs" tone="light" label="Exporting interview insights Word document" />}
+                                        Word (.docx)
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="btn btn-sm"
+                                        disabled={Boolean(exportingKey)}
+                                        onClick={() => handleExportDownload('interviews-xlsx', '/api/export/interviews?format=xlsx', 'JobPilot_Interview_Insights.xlsx', 'Interview Insights Excel')}
+                                        style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                                    >
+                                        {exportingKey === 'interviews-xlsx' && <InlineSpinner size="xs" tone="inherit" label="Exporting interview insights Excel" />}
+                                        Excel (.xlsx)
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div className="settings-service-row" style={{ borderBottom: '1px solid var(--border)', paddingBottom: 14, marginBottom: 14 }}>
+                                <div className="settings-service-info" style={{ flex: 1 }}>
+                                    <div className="settings-service-name">Network Edge Contacts</div>
+                                    <div className="settings-service-desc">Styled contact directory with clickable LinkedIn, email, and careers links, or vCard for phone import.</div>
+                                </div>
+                                <div className="settings-service-status" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                                    <button
+                                        type="button"
+                                        className="btn btn-sm"
+                                        disabled={Boolean(exportingKey)}
+                                        onClick={() => handleExportDownload('contacts-xlsx', '/api/export/contacts?format=xlsx', 'JobPilot_Network_Contacts.xlsx', 'Network Contacts Excel')}
+                                        style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                                    >
+                                        {exportingKey === 'contacts-xlsx' && <InlineSpinner size="xs" tone="inherit" label="Exporting contacts Excel" />}
+                                        Excel (.xlsx)
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="btn btn-sm"
+                                        disabled={Boolean(exportingKey)}
+                                        onClick={() => handleExportDownload('contacts-vcf', '/api/export/contacts?format=vcf', 'JobPilot_Network_Contacts.vcf', 'Network Contacts vCard')}
+                                        style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                                    >
+                                        {exportingKey === 'contacts-vcf' && <InlineSpinner size="xs" tone="inherit" label="Exporting contacts vCard" />}
+                                        vCard (.vcf)
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div className="settings-service-row">
+                                <div className="settings-service-info" style={{ flex: 1 }}>
+                                    <div className="settings-service-name">Full Workspace Backup</div>
+                                    <div className="settings-service-desc">Download Applications, Interview Insights, and Network Contacts together in one branded workbook.</div>
+                                </div>
+                                <div className="settings-service-status">
+                                    <button
+                                        type="button"
+                                        className="btn btn-sm"
+                                        disabled={Boolean(exportingKey)}
+                                        onClick={() => handleExportDownload('all-xlsx', '/api/export/all', 'JobPilot_Workspace.xlsx', 'Full Workspace Excel')}
+                                        style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                                    >
+                                        {exportingKey === 'all-xlsx' && <InlineSpinner size="xs" tone="inherit" label="Exporting full workspace" />}
+                                        Export All (.xlsx)
+                                    </button>
                                 </div>
                             </div>
                         </div>

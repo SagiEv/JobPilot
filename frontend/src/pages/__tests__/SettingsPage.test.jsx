@@ -1,10 +1,11 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import SettingsPage from '../SettingsPage';
 import { useSettings } from '../../hooks/useSettings';
 import { useToast } from '../../components/ToastProvider';
 import { useConfirm } from '../../components/ConfirmProvider';
 import { authService } from '../../services/authService';
+import { downloadExportFile } from '../../services/dataService';
 
 
 vi.mock('../../hooks/useSettings', () => ({ useSettings: vi.fn() }));
@@ -12,6 +13,9 @@ vi.mock('../../components/ToastProvider', () => ({ useToast: vi.fn() }));
 vi.mock('../../components/ConfirmProvider', () => ({ useConfirm: vi.fn() }));
 vi.mock('../../services/authService', () => ({
     authService: { changePassword: vi.fn(), logout: vi.fn(), getAuthProviders: vi.fn() }
+}));
+vi.mock('../../services/dataService', () => ({
+    downloadExportFile: vi.fn(),
 }));
 
 describe('SettingsPage', () => {
@@ -116,5 +120,32 @@ describe('SettingsPage', () => {
         expect(await screen.findByText('Google')).toBeInTheDocument();
         expect(screen.getByText('Email & Password')).toBeInTheDocument();
         expect(screen.getByText('Change Password')).toBeInTheDocument();
+    });
+
+    it('renders Data Export section in General tab and triggers Word/Excel/vCard downloads', async () => {
+        downloadExportFile.mockResolvedValue('JobPilot_Interview_Insights.docx');
+        render(<SettingsPage />);
+
+        expect(screen.getByText('Data Export')).toBeInTheDocument();
+        expect(screen.getByText('Job Applications')).toBeInTheDocument();
+        expect(screen.getByText('Interview Insights')).toBeInTheDocument();
+        expect(screen.getByText('Network Edge Contacts')).toBeInTheDocument();
+        expect(screen.getByText('Full Workspace Backup')).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Word (.docx)' }));
+        await waitFor(() => {
+            expect(downloadExportFile).toHaveBeenCalledWith(
+                '/api/export/interviews?format=docx',
+                'JobPilot_Interview_Insights.docx'
+            );
+        });
+
+        fireEvent.click(screen.getByRole('button', { name: 'Export All (.xlsx)' }));
+        await waitFor(() => {
+            expect(downloadExportFile).toHaveBeenCalledWith(
+                '/api/export/all',
+                'JobPilot_Workspace.xlsx'
+            );
+        });
     });
 });
