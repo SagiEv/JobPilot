@@ -48,12 +48,19 @@ const NOISE_SENDER_ADDRESSES = new Set([
     'notifications@github.com',
     'noreply@github.com',
     'info@glassdoor.com',
+    'donotreply@match.indeed.com',
+    'info@jobify360.co.il',
 ]);
 
 const NOISE_SENDER_DOMAINS = new Set([
     'github.com',
     'secrethunter.io',
+    'jobify360.co.il',
 ]);
+
+const ACCOUNT_SETUP_NOISE_SUBJECT_PATTERNS = [
+    /^(?:reset your password|verify your (?:candidate )?account|confirm your email|activate your (?:candidate )?account|welcome to .+?'s career site)/i,
+];
 
 const PERSONAL_EMAIL_DOMAINS = new Set([
     'gmail', 'yahoo', 'outlook', 'hotmail', 'icloud', 'live', 'msn', 'aol', 'proton', 'protonmail',
@@ -94,6 +101,8 @@ const AGGREGATOR_NOISE_BODY_PHRASES = [
     'new jobs match your preferences',
     'a new job matches your preferences',
     'this is based on your alert for',
+    'it looks like your background could be a match',
+    'please submit a quick application if you have any interest',
 ];
 
 // ── Status keyword dictionaries ──────────────────────────────────────────────
@@ -104,23 +113,57 @@ const STRONG_REJECTION_KEYWORDS = [
     'decided not to move forward',
     "won't be moving forward",
     'will not be moving forward',
+    "won't be able to move forward",
+    'will not be able to move forward',
+    'unable to move you forward',
+    'unable to move forward',
     'will not be advancing',
     'decided not to proceed',
     'not to proceed',
     'other candidates',
     'another candidate',
     'pursue other candidates',
+    'moving ahead with other candidates',
+    'move ahead with other candidates',
+    'other applicants',
+    'another applicant',
     'regret to inform',
     'not selected',
     'position has been filled',
     'role has been filled',
     'role was recently closed',
     'position has been closed',
+    'position has now been closed',
+    'position has recently been closed',
+    'has been closed/filled',
+    'has been closed or filled',
+    'position closed',
     'position is now closed',
     'role has been closed',
+    'search for this role has been canceled',
+    'search for this role has been cancelled',
+    'role has been canceled',
+    'role has been cancelled',
+    'is no longer open',
+    'no longer open',
+    'is no longer relevant',
     'not a fit',
     'not quite the right fit',
     'not the right fit',
+    "didn't find it to be a good match",
+    'did not find it to be a good match',
+    'not a good match',
+    // Hebrew explicit rejection phrases
+    'בחרנו לא להתקדם',
+    'לא להתקדם בתהליך',
+    'לא נמשיך בתהליך',
+    'הוחלט שלא להתקדם',
+    'הוחלט לא להתקדם',
+    'תהליך הגיוס למשרה זו הסתיים',
+    'המשרה נסגרה',
+    'לא נמצאה התאמה',
+    'מועמדים אחרים',
+    'לצערנו',
 ];
 
 const STATUS_KEYWORDS = {
@@ -130,6 +173,8 @@ const STATUS_KEYWORDS = {
         'teams meeting', 'phone screen', 'on-site interview', 'onsite interview',
         'in-person interview', 'virtual interview', 'calendar invite',
         'interview slot', 'book a time', 'interview availability',
+        // Hebrew interview phrases
+        'ראיון', 'ריאיון', 'זימון לראיון', 'נקבעה פגישה', 'תיאום ראיון', 'תאום ראיון',
     ],
     Rejected: [
         ...STRONG_REJECTION_KEYWORDS,
@@ -146,10 +191,14 @@ const STATUS_KEYWORDS = {
         'home exercise', 'home assignment', 'technical exercise', 'coding exercise',
         'technical test', 'online test', 'hackerrank', 'codility', 'coderpad',
         'leetcode', 'assignment',
+        // Hebrew assessment phrases
+        'מבחנים ממוחשבים', 'מבדקי התאמה', 'מבחן בית', 'מטלת בית', 'תרגיל בית',
     ],
     Screening: [
         'fill in more details', 'additional details needed', 'screening',
         'quick chat', 'hr screen', 'recruiter screen', 'more information required',
+        'first video-call', 'first video call', 'choose the best time for you',
+        'calendar.app.google/', 'grade sheet', 'university transcript',
         'שיחת טלפון קצרה',
     ],
     // Informational only — application received/confirmation. Never triggers a status
@@ -193,14 +242,32 @@ const EXPLICIT_INVITE_SIGNALS = [
     'interview slot', 'book a time', 'scheduling your', 'הזמנה:', 'הזמנה משולח',
 ];
 
+// Calendar invite + video-meeting link pair (catches typoed invites like "הזמנה: Inetrview @Co")
+const CALENDAR_INVITE_MARKERS = ['הזמנה:', 'הזמנה משולח', 'invitation:', 'calendar invite'];
+const VIDEO_MEETING_LINKS = ['meet.google.com/', 'zoom.us/j/', 'teams.microsoft.com/'];
+
 // Non-interview contexts where the word "interview" must NEVER trigger Interviewing
-// even if the email is a calendar invite (e.g. "הזמנה: Meta: Interview Prep")
+// even if the email is a calendar invite (e.g. "הזמנה: Meta: Interview Prep" or cancelled meetings)
 const HARD_INTERVIEW_NEGATIVE_GUARDS = [
     'cv not compliant',
     "resume doesn't comply",
     'not compliant with the process',
     'interview prep',
+    'הכנה לראיון',
     'if you have not applied already',
+    'meeting cancelled',
+    'meeting canceled',
+    'has been cancelled',
+    'has been canceled',
+    'cancel our interview',
+    'cancel the interview',
+    'cancelled our interview',
+    'canceled our interview',
+    'הפגישה בוטלה',
+    'האירוע בוטל',
+    'כנס ',
+    'meetup',
+    'webinar',
 ];
 
 // Soft confirmation contexts where "interview" is suppressed unless an explicit invite signal is present
@@ -229,7 +296,7 @@ const INDUSTRY_SUFFIXES = new Set([
     'technologies', 'technology', 'security', 'systems', 'solutions', 'software',
     'labs', 'consulting', 'networks', 'analytics', 'digital', 'israel',
     'insurance', 'media', 'interactive', 'ventures', 'capital', 'robotics',
-    'games', 'gaming', 'health', 'financial', 'it', 'tech', 'ai',
+    'games', 'gaming', 'health', 'financial', 'investment', 'house', 'it', 'tech', 'ai',
 ]);
 
 // Common English words that appear in company names and cause false body-text matches
@@ -241,19 +308,20 @@ const GENERIC_COMPANY_WORDS = new Set([
 
 // Known ATS provider domain segments — company name comes from the subdomain prefix or username
 const ATS_DOMAIN_SEGMENTS = new Set([
-    'myworkday', 'myworkdaybio', 'myworkdayjobs', 'greenhouse', 'greenhouse-mail',
+    'myworkday', 'myworkdaybio', 'myworkdayjobs', 'workday', 'greenhouse', 'greenhouse-mail',
     'lever', 'bamboohr', 'ashbyhq', 'smartrecruiters', 'workable', 'icims',
     'successfactors', 'comeet-notifications', 'comeet', 'taleo', 'jobvite',
     'recruitee', 'pinpointhq', 'teamtailor', 'personio', 'recruitly',
     'coderpad', 'hackerrank', 'codility', 'dueto',
+    'breezy-mail', 'adamtotal', 'hunterhrms', 'hrmony', 'eightfold', 'niloos', 'niloosoft',
 ]);
 
 // Generic subdomains that carry no company-identity signal
 const GENERIC_SUBDOMAINS = new Set([
     'mail', 'email', 'mailer', 'smtp', 'send', 'reply', 'noreply',
-    'no-reply', 'donotreply', 'do-not-reply', 'careers', 'jobs',
+    'no-reply', 'donotreply', 'do-not-reply', 'careers', 'jobs', 'joinus',
     'notifications', 'notification', 'alerts', 'info', 'support', 'contact', 'hr',
-    'talent', 'recruiting', 'recruitment', 'bounce', 'bounce-handler',
+    'talent', 'recruiting', 'recruitment', 'bounce', 'bounce-handler', 'otp', 'calendars',
     'hire', 'us', 'eu', 'uk', 'ca', 'au', 'match', 'shortlist', 'jobalerts',
 ]);
 
@@ -314,6 +382,11 @@ function isNoiseEmail(email) {
 
     const normSubject = normalizeText(subject);
     const normBody = normalizeText(bodySnippet);
+
+    // Account verification / password reset emails from ATS portals
+    if (ACCOUNT_SETUP_NOISE_SUBJECT_PATTERNS.some((re) => re.test(normSubject))) {
+        return true;
+    }
 
     // LinkedIn-specific template inspection
     if (rootDomain === 'linkedin.com') {
@@ -607,6 +680,11 @@ function classifyEmail(email, applications) {
 
     const normSubject = normalizeText(subject);
     const normBody = normalizeText(bodySnippet);
+
+    // Account verification / password reset emails from ATS portals
+    if (ACCOUNT_SETUP_NOISE_SUBJECT_PATTERNS.some((re) => re.test(normSubject))) {
+        return true;
+    }
     const normDisplayName = normalizeCompany(_extractDisplayName(from));
     const text = normalizeText(`${from || ''} ${subject || ''} ${bodySnippet || ''}`);
     const roleMatchText = _normalizeRoleTokens(`${subject || ''} ${bodySnippet || ''}`);
@@ -648,7 +726,7 @@ function classifyEmail(email, applications) {
             : null;
 
         const inSubject = companyRegex.test(normSubject) ||
-            (!isShortOrGeneric && coreRegex && coreCompany.length >= 4 && coreRegex.test(normSubject));
+            (coreRegex && coreCompany.length >= 3 && (!GENERIC_COMPANY_WORDS.has(coreCompany)) && coreRegex.test(normSubject));
         const inDisplayName = Boolean(normDisplayName) && (
             companyRegex.test(normDisplayName) ||
             normDisplayName === normCompany ||
@@ -704,20 +782,29 @@ function classifyEmail(email, applications) {
                 ? Math.max(directSimFull, directSimCore)
                 : directSimCore;
 
-            // Compact no-space comparison handles "Moon Active" vs "moonactive", "Jeen.ai" vs "jeenai"
+            // Compact no-space comparison handles "Moon Active" vs "moonactive", "Jeen.ai" vs "jeenai".
+            // For short domains (<= 4 chars, e.g. "qrs"), require exact match to prevent
+            // Dice fuzzy collisions like "qrs" matching "aqrs" ("A-QRS").
             const compactCompany = normCompany.replace(/\s+/g, '');
             const compactCore = coreCompany.replace(/\s+/g, '');
             const compactDomain = normDomain.replace(/\s+/g, '');
-            const compactSim = Math.max(
-                stringSimilarity.compareTwoStrings(compactCompany, compactDomain),
-                stringSimilarity.compareTwoStrings(compactCore, compactDomain)
-            );
-            const effectiveDomainSim = Math.max(directSimilarity, compactSim);
+            const isShortDomain = compactDomain.length <= 4;
+            const exactDomainMatch = compactCompany === compactDomain || compactCore === compactDomain;
+            const compactSim = isShortDomain
+                ? (exactDomainMatch ? 1.0 : 0)
+                : Math.max(
+                    stringSimilarity.compareTwoStrings(compactCompany, compactDomain),
+                    stringSimilarity.compareTwoStrings(compactCore, compactDomain)
+                );
+            const effectiveDomainSim = isShortDomain
+                ? (exactDomainMatch ? 1.0 : 0)
+                : Math.max(directSimilarity, compactSim);
 
-            // Token-boundary check: e.g. senderDomain "ceva" inside "hillcrest labs acquired by ceva"
-            const domainTokenInCompany = !isShortOrGeneric &&
-                normDomain.length >= 4 &&
+            // Token-boundary check: e.g. senderDomain "ceva" inside "hillcrest labs acquired by ceva",
+            // or "qrs" inside "qrs investment house"
+            const domainTokenInCompany = normDomain.length >= 3 &&
                 !INDUSTRY_SUFFIXES.has(normDomain) &&
+                !GENERIC_COMPANY_WORDS.has(normDomain) &&
                 new RegExp(`\\b${_escapeRegex(normDomain)}\\b`).test(normCompany);
 
             const substringMatch = companyRegex.test(text);
@@ -855,6 +942,16 @@ function detectStatus(rawText) {
     const hasStrongRejection = STRONG_REJECTION_KEYWORDS.some((kw) => text.includes(kw));
     const hasConfirmationSignal = CONFIRMATION_SUPPRESSORS.some((phrase) => text.includes(phrase));
     const hasExplicitInvite = EXPLICIT_INVITE_SIGNALS.some((sig) => text.includes(sig));
+    const hasHardInterviewBlock = HARD_INTERVIEW_NEGATIVE_GUARDS.some((p) => text.includes(p));
+
+    // Calendar invite + video-meeting link fallback (catches typoed invites like "הזמנה: Inetrview @Co")
+    if (hitCounts.Interviewing === 0 && !hasHardInterviewBlock && !hasConfirmationSignal) {
+        const hasCalendarMarker = CALENDAR_INVITE_MARKERS.some((m) => text.includes(m));
+        const hasVideoLink = VIDEO_MEETING_LINKS.some((l) => text.includes(l));
+        if (hasCalendarMarker && hasVideoLink) {
+            hitCounts.Interviewing = 1;
+        }
+    }
 
     // Guard 1: Referral emails should not trigger Offer
     if (hitCounts.Offer > 0 && OFFER_REFERRAL_SUPPRESSORS.some((p) => text.includes(p))) {
@@ -864,7 +961,7 @@ function detectStatus(rawText) {
 
     // Guard 2: Non-interview contexts containing the word "interview"
     if (hitCounts.Interviewing > 0) {
-        if (HARD_INTERVIEW_NEGATIVE_GUARDS.some((p) => text.includes(p))) {
+        if (hasHardInterviewBlock) {
             hitCounts.Interviewing = 0;
         } else if (!hasExplicitInvite && SOFT_INTERVIEW_NEGATIVE_GUARDS.some((p) => text.includes(p))) {
             hitCounts.Interviewing = 0;
