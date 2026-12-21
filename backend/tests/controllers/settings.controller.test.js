@@ -70,11 +70,26 @@ describe('settings.controller', () => {
     });
 
     describe('getEmailLogs', () => {
-        it('should return data', async () => {
+        it('should pass req.supabase and clamped limit to emailLogsRepo.findByUser', async () => {
             const { req, res } = buildReqRes({ query: { limit: '10' } });
             emailLogsRepo.findByUser.mockResolvedValue({ data: [{ id: 1 }], error: null });
             await controller.getEmailLogs(req, res);
+            expect(emailLogsRepo.findByUser).toHaveBeenCalledWith(req.user.id, 10, req.supabase);
             expect(res.json).toHaveBeenCalledWith([{ id: 1 }]);
+        });
+
+        it('should clamp excessive limit query values to 200', async () => {
+            const { req, res } = buildReqRes({ query: { limit: '9999' } });
+            emailLogsRepo.findByUser.mockResolvedValue({ data: [], error: null });
+            await controller.getEmailLogs(req, res);
+            expect(emailLogsRepo.findByUser).toHaveBeenCalledWith(req.user.id, 200, req.supabase);
+            expect(res.json).toHaveBeenCalledWith([]);
+        });
+
+        it('should throw AppError when repository returns an error', async () => {
+            const { req, res } = buildReqRes({ query: {} });
+            emailLogsRepo.findByUser.mockResolvedValue({ data: null, error: { message: 'db fail' } });
+            await expect(controller.getEmailLogs(req, res)).rejects.toThrow('db fail');
         });
     });
 

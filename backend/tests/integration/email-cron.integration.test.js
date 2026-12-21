@@ -7,7 +7,10 @@
 // detection, and timestamp updates after successful polling.
 // ─────────────────────────────────────────────────────────────────────────────
 
+const request = require('supertest');
+const app = require('../../server');
 const { sandbox } = require('./setup.integration');
+const { buildUser } = require('../helpers/factories');
 
 // Mock IMAP and mailparser to prevent real connections
 jest.mock('imapflow', () => ({
@@ -132,5 +135,23 @@ describe('Integration: Email Cron Scheduling', () => {
         // Verify app_settings was updated (polling timestamp)
         const settingsUpdateCalls = sandbox.getCallsTo('app_settings', 'update');
         expect(settingsUpdateCalls.length).toBeGreaterThanOrEqual(1);
+    });
+
+    it('should return user email logs on GET /api/settings/email-logs using authenticated req.supabase', async () => {
+        const user = buildUser();
+        sandbox.setAuthUser(user);
+        sandbox.onTable('email_logs').forSelect({
+            data: [{ id: 1, subject: 'Interview Invite', classified_status: 'Interviewing' }],
+            error: null,
+        });
+
+        const res = await request(app)
+            .get('/api/settings/email-logs?limit=20')
+            .set('Authorization', 'Bearer mock-integration-token')
+            .expect(200);
+
+        expect(res.body).toEqual([
+            { id: 1, subject: 'Interview Invite', classified_status: 'Interviewing' },
+        ]);
     });
 });
