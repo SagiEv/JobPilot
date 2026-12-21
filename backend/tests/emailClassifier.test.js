@@ -3,6 +3,8 @@
 const {
     extractDomain,
     extractCompanyFromSubject,
+    extractLinkedInTemplate,
+    isNoiseEmail,
     detectStatus,
     classifyEmail,
 } = require('../services/emailClassifier.service');
@@ -531,5 +533,473 @@ Noa Maman`;
         expect(result.applicationId).toBe(1);
         expect(result.matchedCompany).toBe('Lendbuzz');
         expect(result.classifiedStatus).toBe('Rejected');
+    });
+
+    // ── Deterministic Audit Regression Suite (Anonymized, P0–P2) ─────────────
+
+    describe('Noise filtering (LinkedIn Job Alerts, Recos, Social, GitHub, Job Boards)', () => {
+        test('[LinkedIn Job Alert] "<Company> is hiring" with "On-site" in body → isNoise, never Interviewing', () => {
+            const apps = [
+                { id: 101, company: 'FinCore', role_id: 'Full-Stack Developer - Temporary Replacement (8 months)', status: 'Applied', date: '2026-11-07' },
+            ];
+            const result = classifyEmail({
+                from: 'LinkedIn Job Alerts <jobalerts-noreply@linkedin.com>',
+                subject: 'FinCore is hiring: Full-Stack Developer - Temporary Replacement (8 months)',
+                bodySnippet: 'Hi Alex, FinCore is hiring for a Full-Stack Developer role. Tel Aviv (On-site). Apply now.',
+            }, apps);
+
+            expect(result.isNoise).toBe(true);
+            expect(result.applicationId).toBeNull();
+            expect(result.classifiedStatus).toBe('unknown');
+        });
+
+        test('[LinkedIn Job Alert] "<Company> is hiring a Junior Web Developer" → isNoise, never Interviewing', () => {
+            const apps = [
+                { id: 102, company: 'PulseWeb', role_id: 'Junior Web Developer (Entry level)', status: 'Applied', date: '2026-11-14' },
+            ];
+            const result = classifyEmail({
+                from: 'LinkedIn Job Alerts <jobalerts-noreply@linkedin.com>',
+                subject: 'PulseWeb is hiring a Junior Web Developer',
+                bodySnippet: 'Hi Alex, PulseWeb is hiring for a Junior Web Developer role. Center District (On-site).',
+            }, apps);
+
+            expect(result.isNoise).toBe(true);
+            expect(result.applicationId).toBeNull();
+        });
+
+        test('[LinkedIn Reco] "New jobs similar to ..." from jobs-noreply → isNoise', () => {
+            const apps = [{ id: 103, company: 'TalentBridge', role_id: 'Software Engineer', status: 'Applied' }];
+            const result = classifyEmail({
+                from: 'LinkedIn <jobs-noreply@linkedin.com>',
+                subject: 'New jobs similar to Nodejs Developer at TalentBridge',
+                bodySnippet: 'Jobs similar to Nodejs Developer at TalentBridge trk=eml-email_jobs_viewed_job_reminder_01-foo',
+            }, apps);
+
+            expect(result.isNoise).toBe(true);
+            expect(result.applicationId).toBeNull();
+        });
+
+        test('[LinkedIn Saved Reminder] "apply now to" / "job is expiring" / "don\'t forget to complete" → isNoise', () => {
+            const apps = [{ id: 104, company: 'TradePlus', role_id: 'Web Software Engineer', status: 'Applied' }];
+
+            for (const subject of [
+                'Alex, apply now to ‘Web Software Engineer at TradePlus™’',
+                'Alex, your job’s expiring on Dec 6: Web Software Engineer at TradePlus',
+                'Alex, don’t forget to complete your application to TradePlus',
+            ]) {
+                const result = classifyEmail({
+                    from: 'LinkedIn <jobs-noreply@linkedin.com>',
+                    subject,
+                    bodySnippet: 'Your saved job at TradePlus™ is still available.',
+                }, apps);
+                expect(result.isNoise).toBe(true);
+                expect(result.applicationId).toBeNull();
+            }
+        });
+
+        test('[LinkedIn Facet Suggestion] "<OtherCo> is hiring" with app company in search URL → isNoise', () => {
+            const apps = [{ id: 105, company: 'CloudFrog', role_id: 'AI Fullstack Engineer', status: 'Applied' }];
+            const result = classifyEmail({
+                from: 'LinkedIn <jobs-noreply@linkedin.com>',
+                subject: 'OtherCorp is hiring for a DevOps role',
+                bodySnippet: 'Expand your search Recommendations based on your activity. https://www.linkedin.com/comm/jobs/search-results/?keywords=CloudFrog&trk=eml-email_jobs_facet_suggestions',
+            }, apps);
+
+            expect(result.isNoise).toBe(true);
+            expect(result.applicationId).toBeNull();
+        });
+
+        test('[LinkedIn Social] profile views, messages, search appearances, invitations → isNoise', () => {
+            const apps = [
+                { id: 106, company: 'AB', role_id: 'Consultant', status: 'Applied' },
+                { id: 107, company: 'KO AI', role_id: 'FDE', status: 'Applied' },
+            ];
+            const socialEmails = [
+                { from: 'LinkedIn <messages-noreply@linkedin.com>', subject: '39 people viewed your profile', bodySnippet: 'trk=eml-b2_professional_identity_digest_02' },
+                { from: 'Peer via LinkedIn <messaging-digest-noreply@linkedin.com>', subject: 'Peer just messaged you', bodySnippet: 'trk=eml-email_member_message_v2' },
+                { from: 'LinkedIn <notifications-noreply@linkedin.com>', subject: 'Your profile is popular - 11 search appearances', bodySnippet: 'trk=eml-email_notification_single_search_appearance_01' },
+                { from: 'Someone <invitations@linkedin.com>', subject: 'I want to connect', bodySnippet: 'trk=eml-email_m2m_invite_single_01' },
+            ];
+
+            for (const mail of socialEmails) {
+                const res = classifyEmail(mail, apps);
+                expect(res.isNoise).toBe(true);
+                expect(res.applicationId).toBeNull();
+            }
+        });
+
+        test('[External Noise] GitHub bot PR, job-board newsletter, Glassdoor marketing → isNoise', () => {
+            const apps = [{ id: 108, company: 'align', role_id: 'Backend and Cloud SW Engineer', status: 'Applied' }];
+            const noiseEmails = [
+                {
+                    from: 'vercel[bot] <notifications@github.com>',
+                    subject: 'Re: [DemoOrg/TrackerApp] feat(analytics): conversion funnel, interview cycle timing (PR #100)',
+                    bodySnippet: 'vercel[bot] left a comment align items center',
+                },
+                {
+                    from: 'Digest Bot <digest@mail.secrethunter.io>',
+                    subject: '3 New Job Matches for You',
+                    bodySnippet: '3 new jobs for you — fresh matches from your saved searches.',
+                },
+                {
+                    from: 'Glassdoor Awards <info@glassdoor.com>',
+                    subject: 'Best employers 10+ years running — now hiring',
+                    bodySnippet: 'View open roles in the Best Places to Work Hall of Fame.',
+                },
+            ];
+
+            for (const mail of noiseEmails) {
+                const result = classifyEmail(mail, apps);
+                expect(result.isNoise).toBe(true);
+                expect(result.applicationId).toBeNull();
+            }
+        });
+    });
+
+    describe('LinkedIn Easy Apply application templates (rejected / viewed / sent)', () => {
+        test('extractLinkedInTemplate parses trk=eml- and lipi= parameters', () => {
+            expect(extractLinkedInTemplate(
+                'https://www.linkedin.com/help?trk=eml-email_jobs_application_rejected_01-SecurityHelp'
+            )).toBe('email_jobs_application_rejected_01');
+            expect(extractLinkedInTemplate(
+                'https://www.linkedin.com/help?lipi=urn%3Ali%3Apage%3Aemail_email_jobs_application_rejected_01%3Bxyz'
+            )).toBe('email_jobs_application_rejected_01');
+        });
+
+        test('[LinkedIn Rejected Template] "Your application to <Role> at <Company>" → Rejected', () => {
+            const apps = [
+                { id: 201, company: ' CivicPay Ltd.', role_id: 'Full Stack Engineer', status: 'Applied', date: '2026-11-05' },
+            ];
+            const result = classifyEmail({
+                from: 'LinkedIn <jobs-noreply@linkedin.com>',
+                subject: 'Your application to Full Stack Engineer at CivicPay Ltd.',
+                bodySnippet: 'Your update from CivicPay Ltd. --- https://www.linkedin.com/help?trk=eml-email_jobs_application_rejected_01-SecurityHelp',
+            }, apps);
+
+            expect(result.isNoise).toBeFalsy();
+            expect(result.applicationId).toBe(201);
+            expect(result.classifiedStatus).toBe('Rejected');
+            expect(result.confidence).toBeGreaterThanOrEqual(0.7);
+        });
+
+        test('[LinkedIn Rejected Template] Hebrew role "Your application to מפתח Full Stack at BrightApp" → Rejected', () => {
+            const apps = [
+                { id: 202, company: 'BrightApp', role_id: 'מפתח Full Stack', status: 'Applied', date: '2026-12-17' },
+            ];
+            const result = classifyEmail({
+                from: 'LinkedIn <jobs-noreply@linkedin.com>',
+                subject: 'Your application to מפתח Full Stack at BrightApp',
+                bodySnippet: 'Your update from BrightApp --- lipi=urn%3Ali%3Apage%3Aemail_email_jobs_application_rejected_01%3Babc',
+            }, apps);
+
+            expect(result.applicationId).toBe(202);
+            expect(result.classifiedStatus).toBe('Rejected');
+            expect(result.confidence).toBeGreaterThanOrEqual(0.7);
+        });
+
+        test('[LinkedIn Rejected Template] matches target company, NOT 2-letter unrelated company "AB"', () => {
+            const apps = [
+                { id: 203, company: 'AB', role_id: 'Junior Consultant', status: 'Applied', date: '2026-09-13' },
+                { id: 204, company: 'Rover Robotics', role_id: 'Junior Software Engineer', status: 'Applied', date: '2026-09-24' },
+            ];
+            const result = classifyEmail({
+                from: 'LinkedIn <jobs-noreply@linkedin.com>',
+                subject: 'Your application to Junior Software Engineer at Rover Robotics',
+                bodySnippet: 'Your update from Rover Robotics --- trk=eml-email_jobs_application_rejected_01-SecurityHelp',
+            }, apps);
+
+            expect(result.applicationId).toBe(204);
+            expect(result.matchedCompany).toBe('Rover Robotics');
+            expect(result.classifiedStatus).toBe('Rejected');
+        });
+
+        test('[LinkedIn Viewed Template] "Your application was viewed by <Company>" → silent Applied', () => {
+            const apps = [
+                { id: 205, company: 'TeamSync', role_id: 'Full Stack Engineer', status: 'Applied', date: '2026-12-14' },
+            ];
+            const result = classifyEmail({
+                from: 'LinkedIn <jobs-noreply@linkedin.com>',
+                subject: 'Your application was viewed by TeamSync',
+                bodySnippet: '--- trk=eml-email_jobs_job_application_viewed_01-SecurityHelp',
+            }, apps);
+
+            expect(result.isNoise).toBeFalsy();
+            expect(result.applicationId).toBe(205);
+            expect(result.classifiedStatus).toBe('Applied');
+        });
+    });
+
+    describe('Schema fix (role_id) & sibling disambiguation + ambiguity guard', () => {
+        test('[Sibling Role] disambiguates same-company apps using Supabase role_id (no position column)', () => {
+            const apps = [
+                { id: 301, company: 'DocuFlow ', role_id: 'Software Engineer - AI-Native', status: 'Applied', date: '2026-11-05' },
+                { id: 302, company: 'DocuFlow ', role_id: 'AI Engineer - Agentic Products', status: 'Applied', date: '2026-11-05' },
+            ];
+            const result = classifyEmail({
+                from: 'no-reply@eu.greenhouse-mail.io',
+                subject: 'Important information about your application to DocuFlow',
+                bodySnippet: 'Dear Alex, Thank you for submitting your application for the AI Engineer - Agentic Products position at DocuFlow. After reviewing your CV, we have decided to move forward with other candidates.',
+            }, apps);
+
+            expect(result.applicationId).toBe(302);
+            expect(result.matchedRole).toBe('AI Engineer - Agentic Products');
+            expect(result.classifiedStatus).toBe('Rejected');
+            expect(result.ambiguous).toBe(false);
+        });
+
+        test('[Sibling Punctuation] disambiguates Production Engineering (with en-dash) vs Junior Software Engineer', () => {
+            const apps = [
+                { id: 303, company: 'AdStream', role_id: 'Software Developer Production Engineering', status: 'Applied', date: '2026-09-28' },
+                { id: 304, company: 'AdStream', role_id: 'Junior Software Engineer', status: 'Applied', date: '2026-09-29' },
+            ];
+            const result = classifyEmail({
+                from: 'no-reply@us.greenhouse-mail.io',
+                subject: 'Information Regarding Your Application to the Software Developer – Production Engineering Position at AdStream',
+                bodySnippet: 'We wanted to let you know that the hiring team has decided to pursue other candidates at this time, and so we won’t be moving forward.',
+            }, apps);
+
+            expect(result.applicationId).toBe(303);
+            expect(result.classifiedStatus).toBe('Rejected');
+            expect(result.ambiguous).toBe(false);
+        });
+
+        test('[Sibling Parenthetical + Active Priority] active newer "(Entry level)" beats older Ignored sibling', () => {
+            const apps = [
+                { id: 305, company: 'PulseWeb', role_id: 'Junior Web Developer', status: 'Ignored', date: '2026-07-09' },
+                { id: 306, company: 'PulseWeb', role_id: 'Junior Web Developer (Entry level)', status: 'Applied', date: '2026-11-14' },
+            ];
+            const result = classifyEmail({
+                from: 'LinkedIn <jobs-noreply@linkedin.com>',
+                subject: 'Your application to Junior Web Developer at PulseWeb',
+                bodySnippet: 'Your update from PulseWeb --- trk=eml-email_jobs_application_rejected_01-SecurityHelp',
+            }, apps);
+
+            expect(result.applicationId).toBe(306);
+            expect(result.classifiedStatus).toBe('Rejected');
+        });
+
+        test('[Sibling Calendar Invite] Hebrew calendar invite with role title disambiguates active siblings', () => {
+            const apps = [
+                { id: 307, company: 'CloudFrog', role_id: 'AI Fullstack Engineer - Competitive Intelligence', status: 'Applied', date: '2026-11-11' },
+                { id: 308, company: 'CloudFrog', role_id: 'Software Engineer - CloudFrog Security', status: 'Applied', date: '2026-11-30' },
+                { id: 309, company: 'CloudFrog', role_id: 'Developer Support Engineer', status: 'Screening', date: '2026-12-01' },
+            ];
+            const result = classifyEmail({
+                from: 'Recruiter <recruiter@cloudfrog.example>',
+                subject: 'הזמנה: *On-site* Interview: Alex - Developer Support Engineer',
+                bodySnippet: 'On-site Interview: Alex - Developer Support Engineer <> Hiring Panel (CloudFrog)',
+            }, apps);
+
+            expect(result.applicationId).toBe(309);
+            expect(result.classifiedStatus).toBe('Interviewing');
+            expect(result.ambiguous).toBe(false);
+        });
+
+        test('[Ambiguity Guard] generic subject with multiple active siblings sets ambiguous=true (ignoring company token in role)', () => {
+            const apps = [
+                { id: 307, company: 'CloudFrog', role_id: 'AI Fullstack Engineer - Competitive Intelligence', status: 'Applied', date: '2026-11-11' },
+                { id: 308, company: 'CloudFrog', role_id: 'Software Engineer - CloudFrog Security', status: 'Applied', date: '2026-11-30' },
+                { id: 309, company: 'CloudFrog', role_id: 'Developer Support Engineer', status: 'Applied', date: '2026-12-01' },
+            ];
+            const result = classifyEmail({
+                from: 'Recruiter <recruiter@cloudfrog.example>',
+                subject: 'Re: CloudFrog Interview Availability',
+                bodySnippet: 'היי אלכס, בשלב זה הראיון יהיה שיחת טלפון קצרה של כרבע שעה איתי',
+            }, apps);
+
+            expect(result.ambiguous).toBe(true);
+            expect(result.applicationId).toBe(309); // newest sibling logged, poller suppresses auto-update
+        });
+    });
+
+    describe('Strong rejection override, HTML entities, ATS domains & false-positive guards', () => {
+        test('[Strong Rejection] "Thank you for your application" + "unfortunately, we have decided not" → Rejected', () => {
+            const apps = [{ id: 401, company: 'TravelOps', role_id: 'Full-Stack Software Engineer', status: 'Applied' }];
+            const result = classifyEmail({
+                from: 'careers@travelops.example',
+                subject: 'Thank you for your application to TravelOps',
+                bodySnippet: 'We have carefully reviewed your application and unfortunately, we have decided not to move forward at this time.',
+            }, apps);
+
+            expect(result.applicationId).toBe(401);
+            expect(result.classifiedStatus).toBe('Rejected');
+        });
+
+        test('[HTML Entity] "we&rsquo;ve decided not to move forward" → Rejected', () => {
+            const apps = [{ id: 402, company: 'Shield Point Software', role_id: 'Full Stack Engineer', status: 'Applied' }];
+            const result = classifyEmail({
+                from: 'Shield Point Software Technologies Hiring Team <notifications@shieldpoint.example>',
+                subject: 'Your Application to Full Stack Engineer - Shield Point Software Technologies',
+                bodySnippet: 'After careful consideration, we&rsquo;ve decided not to move forward with your application.',
+            }, apps);
+
+            expect(result.applicationId).toBe(402);
+            expect(result.classifiedStatus).toBe('Rejected');
+        });
+
+        test('[Curly Apostrophe + Ashby] "we’ve decided not to move forward" → Rejected', () => {
+            const apps = [{ id: 403, company: 'NorthDeer', role_id: 'Software Engineer', status: 'Applied' }];
+            const result = classifyEmail({
+                from: 'NorthDeer Hiring Team <no-reply@ashbyhq.com>',
+                subject: 'Application Update | NorthDeer',
+                bodySnippet: 'After reviewing applications, we’ve decided not to move forward at this time. While your background is impressive, it’s not quite the right fit.',
+            }, apps);
+
+            expect(result.applicationId).toBe(403);
+            expect(result.classifiedStatus).toBe('Rejected');
+        });
+
+        test('[Workday Role Closed vs Confirmation] "role was recently closed" → Rejected; "successfully received" → Applied', () => {
+            const apps = [{ id: 404, company: 'CanyonNet', role_id: 'Software Engineer – Graduate Program', status: 'Applied' }];
+
+            const confirmRes = classifyEmail({
+                from: 'Workday <Workday@canyonnet.example>',
+                subject: 'Your application for Software Engineer – Graduate Program at CanyonNet was received',
+                bodySnippet: 'Thank you for your interest in CanyonNet. We have successfully received your application.',
+            }, apps);
+            expect(confirmRes.applicationId).toBe(404);
+            expect(confirmRes.classifiedStatus).toBe('Applied');
+
+            const rejectRes = classifyEmail({
+                from: 'Workday <Workday@canyonnet.example>',
+                subject: 'Your application for Software Engineer – Graduate Program at CanyonNet',
+                bodySnippet: 'We appreciate your interest in the particular position, however, this role was recently closed.',
+            }, apps);
+            expect(rejectRes.applicationId).toBe(404);
+            expect(rejectRes.classifiedStatus).toBe('Rejected');
+        });
+
+        test('[Acquired Company Token] sender domain matches acquired parent token in app company name', () => {
+            const apps = [{ id: 405, company: 'Hilltop Labs, acquired by DSPCore', role_id: 'AI Graduate Developer', status: 'Applied' }];
+            const result = classifyEmail({
+                from: 'DSPCore <no-reply@dspcore.comeet-notifications.com>',
+                subject: 'Thank you for applying for the AI Graduate Developer position at DSPCore',
+                bodySnippet: 'After reviewing your experience and qualifications, we decided to move forward with other candidates.',
+            }, apps);
+
+            expect(result.applicationId).toBe(405);
+            expect(result.classifiedStatus).toBe('Rejected');
+        });
+
+        test('[Dueto ATS] matches display name / username and detects rejection', () => {
+            const apps = [{ id: 406, company: 'MarketTwo', role_id: 'AI Engineer', status: 'Applied' }];
+            const result = classifyEmail({
+                from: 'MarketTwo Recruitment <market_two@dueto.io>',
+                subject: 'Your application for AI Engineer at MarketTwo',
+                bodySnippet: 'After careful consideration we decided to move forward with another candidate.',
+            }, apps);
+
+            expect(result.applicationId).toBe(406);
+            expect(result.classifiedStatus).toBe('Rejected');
+        });
+
+        test('[Referral Guard] "Congratulations! You’ve been referred" → NOT Offer', () => {
+            const apps = [{ id: 407, company: 'ChipForge', role_id: 'Systems Software Engineer', status: 'Applied' }];
+            const result = classifyEmail({
+                from: 'ChipForge HR <chipforge@myworkday.com>',
+                subject: 'Congratulations! You’ve been referred to a job at ChipForge!',
+                bodySnippet: '',
+            }, apps);
+
+            expect(result.classifiedStatus).not.toBe('Offer');
+        });
+
+        test('[CV Non-Compliant Guard] "Interview - CV NOT COMPLIANT" → NOT Interviewing', () => {
+            const apps = [{ id: 408, company: 'CloudGiant', role_id: 'Graduate Software Dev Engineer', status: 'Assessment' }];
+            const result = classifyEmail({
+                from: 'Recruiting Ops <ops@cloudgiant.example>',
+                subject: 'CloudGiant Interview - CV NOT COMPLIANT',
+                bodySnippet: 'Hi, we noticed that your resume doesn’t comply with the format we require. If you have not applied already, please apply.',
+            }, apps);
+
+            expect(result.classifiedStatus).not.toBe('Interviewing');
+        });
+
+        test('[Interview Prep Guard] Calendar invite for "<Company>: Interview Prep" → NOT Interviewing', () => {
+            const apps = [{ id: 409, company: 'SocialCore', role_id: 'Software Engineer', status: 'Applied' }];
+            const result = classifyEmail({
+                from: 'Tech Prep Group <prep-community@gmail.com>',
+                subject: 'הזמנה: Tech Prep & SocialCore: Interview Prep',
+                bodySnippet: 'Tech Prep & SocialCore: Interview Prep workshop',
+            }, apps);
+
+            expect(result.classifiedStatus).not.toBe('Interviewing');
+        });
+
+        test('[Confirmation Interview Mention] "now reviewing all applications... regarding an interview" → Applied, NOT Interviewing', () => {
+            const apps = [{ id: 410, company: 'NorthDeer', role_id: 'Software Engineer', status: 'Applied' }];
+            const result = classifyEmail({
+                from: 'NorthDeer Hiring Team <no-reply@ashbyhq.com>',
+                subject: 'Thanks for applying to NorthDeer',
+                bodySnippet: 'Thank you for applying! Our hiring team is now reviewing all applications. If your experience is a match for the next steps, you can expect to hear from us soon regarding an interview.',
+            }, apps);
+
+            expect(result.classifiedStatus).toBe('Applied');
+        });
+
+        test('[Assessment Keyword] "Home Exercise" → Assessment', () => {
+            const apps = [{ id: 411, company: 'ShieldSec Security', role_id: 'Junior-Mid Engineer', status: 'Applied' }];
+            const result = classifyEmail({
+                from: 'Hiring Manager <notifications@shieldsec.comeet-notifications.com>',
+                subject: 'ShieldSec - Junior-Mid Engineer - Home Exercise',
+                bodySnippet: '',
+            }, apps);
+
+            expect(result.applicationId).toBe(411);
+            expect(result.classifiedStatus).toBe('Assessment');
+        });
+    });
+
+    describe('Cross-company collision & short/generic name guards', () => {
+        test('[Industry Suffix] "Beacon Security" does NOT match "Hawk Security"', () => {
+            const apps = [{ id: 501, company: 'Hawk Security', role_id: 'Junior Backend Developer', status: 'Applied' }];
+            const result = classifyEmail({
+                from: 'Beacon Security <no-reply@beaconsecurity.comeet-notifications.com>',
+                subject: 'Application Received - Thank You!',
+                bodySnippet: 'Thank you for applying to Beacon Security.',
+            }, apps);
+
+            expect(result.applicationId).toBeNull();
+        });
+
+        test('[Industry Suffix] "Alpha Technologies" does NOT match "Beta Technologies Ltd."', () => {
+            const apps = [{ id: 502, company: 'Beta Technologies Ltd.', role_id: 'Junior AI Developer', status: 'Applied' }];
+            const result = classifyEmail({
+                from: 'LinkedIn <jobs-noreply@linkedin.com>',
+                subject: 'Alex, your application was sent to Alpha Technologies',
+                bodySnippet: 'Your application was sent to Alpha Technologies',
+            }, apps);
+
+            expect(result.applicationId).toBeNull();
+        });
+
+        test('[Generic Name + Terminal Binding] Lever rejection binds to terminal FinLend, NOT active "align"', () => {
+            const apps = [
+                { id: 503, company: 'FinLend', role_id: 'Backend Engineer', status: 'Rejected' },
+                { id: 504, company: 'align', role_id: 'Backend and Cloud SW Engineer', status: 'Applied' },
+            ];
+            const result = classifyEmail({
+                from: 'FinLend <no-reply@hire.lever.co>',
+                subject: 'FinLend - Application Update',
+                bodySnippet: 'Unfortunately we decided not to move forward. We will keep your resume on file for roles that better align with your skills.',
+            }, apps);
+
+            expect(result.applicationId).toBe(503);
+            expect(result.matchedCompany).toBe('FinLend');
+        });
+
+        test('[Personal Gmail Guard] Body mention does NOT match "align" or "MegaSoft"', () => {
+            const apps = [
+                { id: 505, company: 'MegaSoft', role_id: 'SQE', status: 'Applied' },
+                { id: 506, company: 'align', role_id: 'Backend Engineer', status: 'Applied' },
+            ];
+            const result = classifyEmail({
+                from: 'Random Recruiter <random.sender@gmail.com>',
+                subject: 'Follow up on remote job',
+                bodySnippet: 'Hi Alex, I have a remote opportunity that aligns with your MegaSoft background.',
+            }, apps);
+
+            expect(result.applicationId).toBeNull();
+        });
     });
 });

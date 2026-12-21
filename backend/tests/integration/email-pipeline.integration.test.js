@@ -65,12 +65,13 @@ function createImapMessage(uid) {
     };
 }
 
-function registerParsedEmail(uid, { from, fromName, subject, bodyText, messageId, date }) {
+function registerParsedEmail(uid, { from, fromName, subject, bodyText, html, messageId, date }) {
     parsedEmails[String(uid)] = {
         messageId: messageId || `msg-${uid}`,
         from: { value: [{ address: from, name: fromName || '' }] },
         subject: subject || '',
         text: bodyText || '',
+        html: html || '',
         date: date || new Date(),
     };
 }
@@ -331,5 +332,96 @@ describe('Integration: Email Processing Pipeline', () => {
             // insertArgs is the data passed to .insert()
             expect(insertArgs).toBeDefined();
         }
+    });
+
+    // ── Test 9: HTML-only rejection email auto-updates via HTML fallback ──
+
+    it('should parse HTML-only rejection emails when text part is empty', async () => {
+        mockMessages.push(createImapMessage(108));
+        registerParsedEmail(108, {
+            from: 'no-reply@testcorp.comeet-notifications.com',
+            fromName: 'TestCorp',
+            subject: 'Thanks for applying for Software Engineer at TestCorp',
+            bodyText: '',
+            html: '<div><p>Hi Alex,</p><p>After careful consideration, we&rsquo;ve decided not to move forward with your application.</p></div>',
+        });
+
+        sandbox.onTable('email_logs').forSelect({ data: null, error: null });
+        sandbox.onTable('applications').forSelect({ data: { id: 1, status: 'Applied', stage: null }, error: null });
+        sandbox.onTable('application_history').forSelect({ data: [], error: null });
+        sandbox.onTable('application_history').forInsert({ data: [{ id: 12 }], error: null });
+        sandbox.onTable('application_history').forSelect({ data: [{ id: 12, new_status: 'Rejected', new_stage: null }], error: null });
+        sandbox.onTable('applications').forUpdate({ data: { id: 1, status: 'Rejected' }, error: null });
+        sandbox.onTable('notifications').forInsert({ data: { id: 2 }, error: null });
+        sandbox.onTable('email_logs').forInsert({ data: [], error: null });
+        sandbox.onTable('app_settings').forUpdate({ data: null, error: null });
+
+        await pollUserInbox(baseSettings);
+
+        expect(sandbox.getCallsTo('applications', 'update').length).toBeGreaterThanOrEqual(1);
+        expect(sandbox.getCallsTo('notifications', 'insert').length).toBe(1);
+    });
+
+    // ── Test 10: Ambiguous sibling match logs email without auto-updating ─
+
+    it('should log email but NOT auto-update when multiple active siblings tie ambiguously', async () => {
+        sandbox.reset();
+        sandbox.onTable('applications').forSelect({
+            data: [
+                { id: 10, company: 'CloudFrog', role_id: 'AI Fullstack Engineer', status: 'Applied', date: '2026-11-11' },
+                { id: 11, company: 'CloudFrog', role_id: 'Developer Support Engineer', status: 'Applied', date: '2026-12-01' },
+            ],
+            error: null,
+        });
+
+        mockMessages.push(createImapMessage(109));
+        registerParsedEmail(109, {
+            from: 'recruiter@cloudfrog.example',
+            fromName: 'Hiring Team',
+            subject: 'Re: CloudFrog Interview Availability',
+            bodyText: 'Let us schedule an interview call next week.',
+        });
+
+        sandbox.onTable('email_logs').forSelect({ data: null, error: null });
+        sandbox.onTable('email_logs').forInsert({ data: [], error: null });
+        sandbox.onTable('app_settings').forUpdate({ data: null, error: null });
+
+        await pollUserInbox(baseSettings);
+
+        expect(sandbox.getCallsTo('email_logs', 'insert').length).toBe(1);
+        expect(sandbox.getCallsTo('applications', 'update').length).toBe(0);
+        expect(sandbox.getCallsTo('notifications', 'insert').length).toBe(0);
+    });
+
+    // ── Test 11: Late email for terminal app must not bleed onto generic active app ─
+
+    it('should bind late rejection to terminal company instead of bleeding onto unrelated active app', async () => {
+        sandbox.reset();
+        sandbox.onTable('applications').forSelect({
+            data: [
+                { id: 20, company: 'FinLend', role_id: 'Backend Engineer', status: 'Rejected', date: '2026-08-26' },
+                { id: 21, company: 'align', role_id: 'Backend Engineer', status: 'Applied', date: '2026-05-27' },
+            ],
+            error: null,
+        });
+
+        mockMessages.push(createImapMessage(110));
+        registerParsedEmail(110, {
+            from: 'no-reply@hire.lever.co',
+            fromName: 'FinLend',
+            subject: 'FinLend - Application Update',
+            bodyText: 'Unfortunately we decided not to move forward. We will keep your resume for future roles that better align with your skills.',
+        });
+
+        sandbox.onTable('email_logs').forSelect({ data: null, error: null });
+        sandbox.onTable('email_logs').forInsert({ data: [], error: null });
+        sandbox.onTable('app_settings').forUpdate({ data: null, error: null });
+
+        await pollUserInbox(baseSettings);
+
+        // Bound to terminal FinLend (#20) and skipped by Guard 1 — active "align" (#21) untouched!
+        expect(sandbox.getCallsTo('applications', 'update').length).toBe(0);
+        expect(sandbox.getCallsTo('notifications', 'insert').length).toBe(0);
+        expect(sandbox.getCallsTo('email_logs', 'insert').length).toBe(1);
     });
 });

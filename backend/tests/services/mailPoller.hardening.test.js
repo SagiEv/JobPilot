@@ -50,6 +50,8 @@ const { adminSupabase } = require('../../supabaseClient');
 const {
     pollUserInbox,
     runWithConcurrency,
+    stripHtmlToText,
+    extractBodyText,
     MAX_MESSAGE_BYTES,
 } = require('../../services/mailPoller.service');
 const jobService = require('../../services/job.service');
@@ -130,5 +132,63 @@ describe('Phase 2 Hardening — IMAP Poller & Retention Cleanup', () => {
         await emailLogsRepo.deleteOlderThan(0, mockClient);
         await jobService.deleteOlderThan(0, mockClient);
         expect(mockClient.from).not.toHaveBeenCalled();
+    });
+
+    it('extractBodyText falls back to stripped HTML when parsed.text is empty (HTML-only ATS emails)', () => {
+        const html = `
+            <html>
+                <head><style>.foo { color: red; }</style></head>
+                <body>
+                    <p>Hi Alex,</p>
+                    <p>After careful consideration, we&rsquo;ve decided not to move forward with your application.</p>
+                </body>
+            </html>
+        `;
+        const text = extractBodyText({ text: '', html });
+        expect(text).toContain("we've decided not to move forward");
+        expect(text).not.toContain('color: red');
+        expect(stripHtmlToText('<p>Hello&nbsp;World</p>')).toBe('Hello World');
+    });
+
+    it('pollUserInbox skips persisting LinkedIn Job Alert noise while advancing smtp_last_uid', async () => {
+        const fakeClient = {
+            connect: jest.fn().mockResolvedValue(undefined),
+            getMailboxLock: jest.fn().mockResolvedValue({ release: jest.fn() }),
+            fetch: jest.fn(async function* () {
+                yield {
+                    uid: 601,
+                    size: 1024,
+                    source: Buffer.from('raw-alert'),
+                    envelope: {},
+                };
+            }),
+            logout: jest.fn().mockResolvedValue(undefined),
+        };
+        ImapFlow.mockImplementation(() => fakeClient);
+        emailLogsRepo.findByMessageId.mockResolvedValue({ data: null });
+        simpleParser.mockResolvedValue({
+            messageId: 'li-alert-601',
+            from: { value: [{ address: 'jobalerts-noreply@linkedin.com', name: 'LinkedIn Job Alerts' }] },
+            subject: 'FinCore is hiring: Full-Stack Developer',
+            text: 'FinCore is hiring Tel Aviv (On-site)',
+            date: new Date('2026-12-12T10:00:00Z'),
+        });
+        applicationRepo.findAll.mockResolvedValue({
+            data: [{ id: 101, company: 'FinCore', role_id: 'Full-Stack Developer', status: 'Applied' }],
+        });
+
+        await pollUserInbox({
+            user_id: 'user-1',
+            smtp_email: 'u@example.com',
+            smtp_host: 'imap.example.com',
+            smtp_port: 993,
+            smtp_password_encrypted: 'enc',
+            smtp_last_uid: '600',
+        });
+
+        expect(emailLogsRepo.bulkInsert).not.toHaveBeenCalled();
+        expect(adminSupabase._chain.update).toHaveBeenCalledWith(
+            expect.objectContaining({ smtp_last_uid: '601' })
+        );
     });
 });
