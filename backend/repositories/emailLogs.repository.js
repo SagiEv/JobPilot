@@ -1,8 +1,10 @@
 
 const TABLE = 'email_logs';
 
+const getDb = (client) => client || require('../supabaseClient').supabase;
+
 const findByUser = async (userId, limit = 50, client) => {
-    return await client
+    return await getDb(client)
         .from(TABLE)
         .select('*')
         .eq('user_id', userId)
@@ -11,7 +13,7 @@ const findByUser = async (userId, limit = 50, client) => {
 };
 
 const findByMessageId = async (userId, messageId, client) => {
-    return await client
+    return await getDb(client)
         .from(TABLE)
         .select('id')
         .eq('user_id', userId)
@@ -20,7 +22,7 @@ const findByMessageId = async (userId, messageId, client) => {
 };
 
 const insert = async (logData, client) => {
-    return await client
+    return await getDb(client)
         .from(TABLE)
         .insert(logData)
         .select()
@@ -29,7 +31,7 @@ const insert = async (logData, client) => {
 
 const bulkInsert = async (logs, client) => {
     if (!logs.length) return { data: [], error: null };
-    return await client
+    return await getDb(client)
         .from(TABLE)
         .insert(logs)
         .select();

@@ -46,8 +46,9 @@ exports.testSmtpConnection = async (req, res) => {
 };
 
 exports.getEmailLogs = async (req, res) => {
-    const limit = parseInt(req.query.limit) || 50;
-    const { data, error } = await emailLogsRepo.findByUser(req.user.id, limit);
+    const rawLimit = parseInt(req.query.limit, 10);
+    const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 200) : 50;
+    const { data, error } = await emailLogsRepo.findByUser(req.user.id, limit, req.supabase);
     if (error) throw new AppError(error.message, 400);
     res.json(data || []);
 };
