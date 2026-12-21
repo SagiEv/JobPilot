@@ -1,6 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
-import api from '../api';
-import { supabase } from '../supabaseClient';
+import apiClient from '../services/apiClient';
 import { useToast } from './ToastProvider';
 
 const JobContext = createContext();
@@ -25,12 +24,7 @@ export const JobProvider = ({ children }) => {
 
         const poll = async () => {
             try {
-                const { data: { session } } = await supabase.auth.getSession();
-                const token = session?.access_token;
-                
-                const response = await api.get(`/api/tailor/jobs/${jobId}`, {
-                    headers: token ? { Authorization: `Bearer ${token}` } : {}
-                });
+                const response = await apiClient.get(`/api/tailor/jobs/${jobId}`);
                 const jobData = response.data;
 
                 setJobs(prev => ({ ...prev, [jobId]: jobData }));

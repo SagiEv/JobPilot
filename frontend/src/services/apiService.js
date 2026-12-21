@@ -1,9 +1,5 @@
-import { checkHealth as apiHealth } from '../api';
-
-// export const uploadData = async (file, type) => {
-//     return await apiUpload(file, type);
-// };
+import { checkHealth } from './dataService';
 
 export const checkBackendHealth = async () => {
-    return await apiHealth();
+    return await checkHealth();
 };

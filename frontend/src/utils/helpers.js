@@ -11,15 +11,27 @@ export const DEFAULT_TIMEZONE = 'Asia/Jerusalem';
 
 const PURE_ISO_DAY_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 const UTC_MIDNIGHT_REGEX = /^\d{4}-\d{2}-\d{2}T00:00:00(?:\.000)?(?:Z|\+00:00)$/i;
+const VALIDATED_TIMEZONES = new Map();
+const MAX_TIMEZONE_CACHE_SIZE = 200;
 
 export const sanitizeTimezone = (tz, fallback = DEFAULT_TIMEZONE) => {
     if (!tz || typeof tz !== 'string') return fallback;
     const trimmed = tz.trim();
     if (!trimmed) return fallback;
+    const cached = VALIDATED_TIMEZONES.get(trimmed);
+    if (cached !== undefined) {
+        return cached ? trimmed : fallback;
+    }
     try {
-        dayjs().tz(trimmed);
+        new Intl.DateTimeFormat('en-US', { timeZone: trimmed });
+        if (VALIDATED_TIMEZONES.size < MAX_TIMEZONE_CACHE_SIZE) {
+            VALIDATED_TIMEZONES.set(trimmed, true);
+        }
         return trimmed;
     } catch {
+        if (VALIDATED_TIMEZONES.size < MAX_TIMEZONE_CACHE_SIZE) {
+            VALIDATED_TIMEZONES.set(trimmed, false);
+        }
         return fallback;
     }
 };

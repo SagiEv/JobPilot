@@ -1,6 +1,7 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
     getTextDirection,
+    sanitizeTimezone,
     formatDate,
     formatTimeInTimezone,
     getTodayInTimezone,
@@ -52,5 +53,19 @@ describe('timezone date helpers', () => {
         expect(parseLocalizedDateInput('05/08/2026', 'Asia/Jerusalem')).toBe('2026-08-05');
         expect(parseLocalizedDateInput('05-08-2026', 'Asia/Jerusalem')).toBe('2026-08-05');
         expect(parseLocalizedDateInput('05/08/2026', 'America/New_York')).toBe('2026-05-08');
+    });
+
+    it('sanitizes valid and invalid timezones and caches validation lookups', () => {
+        const dtfSpy = vi.spyOn(Intl, 'DateTimeFormat');
+        expect(sanitizeTimezone('Europe/Berlin')).toBe('Europe/Berlin');
+        const callsAfterFirst = dtfSpy.mock.calls.length;
+        expect(sanitizeTimezone('Europe/Berlin')).toBe('Europe/Berlin');
+        expect(dtfSpy.mock.calls.length).toBe(callsAfterFirst);
+
+        expect(sanitizeTimezone('Invalid/Not_A_Zone', 'UTC')).toBe('UTC');
+        const callsAfterInvalid = dtfSpy.mock.calls.length;
+        expect(sanitizeTimezone('Invalid/Not_A_Zone', 'UTC')).toBe('UTC');
+        expect(dtfSpy.mock.calls.length).toBe(callsAfterInvalid);
+        dtfSpy.mockRestore();
     });
 });
