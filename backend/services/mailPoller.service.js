@@ -10,10 +10,51 @@ const notificationsRepo = require('../repositories/notifications.repository');
 
 const AUTO_UPDATE_THRESHOLD = 0.7;
 const MAX_BODY_SNIPPET = 3000;
+const MIN_PLAIN_TEXT_LEN = 80;
 const IMAP_POLL_CONCURRENCY = Math.max(1, Number(process.env.IMAP_POLL_CONCURRENCY) || 4);
 const MAX_MESSAGE_BYTES = Math.max(256 * 1024, Number(process.env.IMAP_MAX_MESSAGE_BYTES) || 2 * 1024 * 1024);
 const MAX_FIRST_SYNC_MESSAGES = Math.max(10, Number(process.env.IMAP_MAX_FIRST_SYNC_MESSAGES) || 150);
 const LOG_FLUSH_BATCH_SIZE = 25;
+
+/**
+ * Convert HTML-only email bodies to readable plain text so ATS emails
+ * (Comeet, Amazon, Workday, Genesys, LinkedIn) without a text/plain part
+ * still yield full body text for classification.
+ */
+function stripHtmlToText(html) {
+    if (!html || typeof html !== 'string') return '';
+    return html
+        .replace(/<!--[\s\S]*?-->/g, ' ')
+        .replace(/<(style|script|head)[^>]*>[\s\S]*?<\/\1>/gi, ' ')
+        .replace(/<\/?(?:p|div|br|tr|li|h[1-6]|table|section|article)[^>]*>/gi, '\n')
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/&nbsp;/gi, ' ')
+        .replace(/&rsquo;|&lsquo;|&#39;|&#x27;|&apos;/gi, "'")
+        .replace(/&rdquo;|&ldquo;|&quot;/gi, '"')
+        .replace(/&ndash;|&mdash;/gi, '-')
+        .replace(/&amp;/gi, '&')
+        .replace(/&lt;/gi, '<')
+        .replace(/&gt;/gi, '>')
+        .replace(/&#(\d+);/g, (_, code) => {
+            const n = Number(code);
+            return Number.isFinite(n) && n >= 32 && n <= 126 ? String.fromCharCode(n) : ' ';
+        })
+        .replace(/[ \t]+/g, ' ')
+        .replace(/\n\s*\n+/g, '\n')
+        .trim();
+}
+
+function extractBodyText(parsed) {
+    const plain = (parsed?.text || '').trim();
+    if (plain.length >= MIN_PLAIN_TEXT_LEN || !parsed?.html) {
+        return plain.substring(0, MAX_BODY_SNIPPET);
+    }
+    const htmlText = stripHtmlToText(parsed.html);
+    const combined = plain && htmlText && !htmlText.includes(plain)
+        ? `${plain}\n${htmlText}`
+        : (htmlText || plain);
+    return combined.substring(0, MAX_BODY_SNIPPET);
+}
 
 /**
  * Bounded async worker pool to process items concurrently without unbounded socket/RAM growth.
@@ -163,8 +204,10 @@ async function pollUserInbox(settings) {
                 return;
             }
 
-            // Only pass active applications to the classifier so it won't match old rejected ones
-            const applications = allApplications.filter(app => !TERMINAL_STATUSES.has(app.status));
+            // Pass ALL applications (including terminal ones) so late emails for an
+            // already-rejected company bind to that terminal app and are skipped by Guard 1
+            // rather than bleeding onto an unrelated active application.
+            const applications = allApplications;
 
             // Stream messages one-by-one instead of buffering all MIME sources in RAM
             let fetchedCount = 0;
@@ -220,7 +263,7 @@ async function pollUserInbox(settings) {
                     const fromName = parsed.from?.value?.[0]?.name || '';
                     const from = fromName ? `${fromName} <${fromAddress}>` : fromAddress;
                     const subject = parsed.subject || '';
-                    const bodyText = (parsed.text || '').substring(0, MAX_BODY_SNIPPET);
+                    const bodyText = extractBodyText(parsed);
                     const receivedAt = parsed.date || new Date();
 
                     // Classify against user's applications
@@ -228,6 +271,13 @@ async function pollUserInbox(settings) {
                         { from, subject, bodySnippet: bodyText },
                         applications
                     );
+
+                    // Skip persisting known non-application noise (LinkedIn job alerts/recos,
+                    // GitHub bot notifications, etc.) while still advancing smtp_last_uid.
+                    if (result.isNoise) {
+                        trackUid();
+                        return;
+                    }
 
                     logsToInsert.push({
                         user_id: userId,
@@ -243,9 +293,10 @@ async function pollUserInbox(settings) {
                         message_id: messageId,
                     });
 
-                    // Auto-update application status if confidence is high enough
+                    // Auto-update application status if confidence is high enough and match is unambiguous
                     if (
                         result.applicationId &&
+                        !result.ambiguous &&
                         result.confidence >= AUTO_UPDATE_THRESHOLD &&
                         !SILENT_STATUSES.has(result.classifiedStatus)
                     ) {
@@ -404,6 +455,8 @@ module.exports = {
     pollUserInbox,
     testImapConnection,
     runWithConcurrency,
+    stripHtmlToText,
+    extractBodyText,
     MAX_MESSAGE_BYTES,
     MAX_FIRST_SYNC_MESSAGES,
 };
