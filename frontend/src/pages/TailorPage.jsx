@@ -11,7 +11,6 @@ import InlineSpinner from '../components/InlineSpinner';
 import TailoredCvModal from '../components/TailoredCvModal';
 import SaveTailoredVersionModal from '../components/SaveTailoredVersionModal';
 import AiCandidateNudge from '../components/onboarding/AiCandidateNudge';
-import PageGuideButton from '../components/onboarding/PageGuideButton';
 import '../styles/tailor-page.css';
 
 const DEEP_PIPELINE_STAGES = [
@@ -198,7 +197,6 @@ const TailorPage = () => {
                             ✦ Open Tailored CV{isDraftModified ? ' (Edited)' : ''}
                         </button>
                     )}
-                    <PageGuideButton tourId="tailor" />
                 </div>
             </div>
 

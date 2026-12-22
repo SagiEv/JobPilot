@@ -711,5 +711,49 @@ describe('ApplicationsPage Integration Test', () => {
             expect(await screen.findByText('Import failed: Only CSV, XLSX, and XLS files are allowed')).toBeInTheDocument();
             expect(container.querySelector('.status-msg')).toBeNull();
         });
+
+        it('immediately displays the pasted job link while auto-fetch is in progress', async () => {
+            let resolveFetch;
+            const pendingFetchPromise = new Promise((resolve) => {
+                resolveFetch = resolve;
+            });
+
+            server.use(
+                http.post(`${API_URL}/api/tailor/fetch-job`, async () => {
+                    await pendingFetchPromise;
+                    return HttpResponse.json({
+                        job: {
+                            company: 'Wiz',
+                            roleTitle: 'Frontend Engineer',
+                            location: 'Tel Aviv',
+                            description: 'React & TypeScript',
+                            jobLink: 'https://boards.greenhouse.io/wiz/jobs/999',
+                        },
+                    });
+                })
+            );
+
+            renderWithProviders(<ApplicationsPage />);
+            await waitFor(() => {
+                expect(screen.getByText('Google')).toBeInTheDocument();
+            });
+
+            fireEvent.click(screen.getByText('+ New Application'));
+            const linkInput = screen.getByPlaceholderText('https://...');
+
+            dispatchPaste(linkInput, 'https://boards.greenhouse.io/wiz/jobs/999');
+
+            // Link must appear immediately while Fetching… is still running
+            expect(linkInput).toHaveValue('https://boards.greenhouse.io/wiz/jobs/999');
+            expect(screen.getByRole('button', { name: /Fetching/i })).toBeDisabled();
+
+            resolveFetch();
+
+            await waitFor(() => {
+                expect(screen.getByPlaceholderText('e.g. Google')).toHaveValue('Wiz');
+                expect(screen.getByPlaceholderText('e.g. Frontend Engineer')).toHaveValue('Frontend Engineer');
+            });
+            expect(linkInput).toHaveValue('https://boards.greenhouse.io/wiz/jobs/999');
+        });
     });
 });

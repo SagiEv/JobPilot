@@ -10,6 +10,7 @@ import SpotlightTour from '../SpotlightTour';
 import ProviderKeyGuide from '../ProviderKeyGuide';
 import EmptyStateGuide from '../EmptyStateGuide';
 import AiCandidateNudge from '../AiCandidateNudge';
+import SidebarHelpMenu from '../SidebarHelpMenu';
 
 const mockSaveOnboardingState = vi.fn().mockResolvedValue({});
 const mockSaveAiToken = vi.fn().mockResolvedValue({});
@@ -230,5 +231,24 @@ describe('Onboarding & Tutorial components', () => {
         expect(screen.queryByTestId('spotlight-tour')).not.toBeInTheDocument();
 
         vi.useRealTimers();
+    });
+
+    it('opens SidebarHelpMenu popover and triggers page tour and Quick Setup', () => {
+        mockAppsState.applications = [{ id: 1, COMPANY: 'Acme' }];
+
+        render(
+            <TestWrapper activeTab="applications">
+                <SidebarHelpMenu activeTab="applications" />
+                <QuickSetupWizard />
+            </TestWrapper>
+        );
+
+        fireEvent.click(screen.getByTestId('sidebar-help-btn'));
+        expect(screen.getByTestId('sidebar-help-menu')).toBeInTheDocument();
+        expect(screen.getByText('Guide for this page')).toBeInTheDocument();
+        expect(screen.getByText('Applications Tracker')).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('menuitem', { name: /Quick Setup Wizard/i }));
+        expect(screen.getByTestId('quick-setup-wizard')).toBeInTheDocument();
     });
 });

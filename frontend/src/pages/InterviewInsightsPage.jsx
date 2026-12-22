@@ -14,7 +14,6 @@ import InlineSpinner from '../components/InlineSpinner';
 import ProviderBadge from '../components/ProviderBadge';
 import SetupGateIndicator from '../components/SetupGateIndicator';
 import EmptyStateGuide from '../components/onboarding/EmptyStateGuide';
-import PageGuideButton from '../components/onboarding/PageGuideButton';
 
 const STAGE_SUGGESTIONS = Array.from(new Set([
     'HR Screen',
@@ -723,7 +722,6 @@ const InterviewInsightsPage = ({
                     >
                         + Add Insights
                     </button>
-                    <PageGuideButton tourId="interview" />
                 </div>
             </div>
 

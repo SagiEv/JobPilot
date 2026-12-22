@@ -4,7 +4,6 @@ import { useContacts } from '../hooks/useContacts';
 import InlineSpinner from '../components/InlineSpinner';
 import NetworkGraph from '../components/NetworkGraph';
 import EmptyStateGuide from '../components/onboarding/EmptyStateGuide';
-import PageGuideButton from '../components/onboarding/PageGuideButton';
 import '../styles/network-page.css';
 
 const DEFAULT_RELATIONS = [
@@ -377,7 +376,6 @@ const NetworkPage = () => {
                         <button type="button" className="btn btn-primary net-action-btn" data-tour="network-add-btn" onClick={openAddModal}>
                             + Add<span className="net-action-label-ext"> Contact</span>
                         </button>
-                        <PageGuideButton tourId="network" />
                     </div>
                 </div>
             </div>

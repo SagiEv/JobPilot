@@ -17,7 +17,6 @@ import ContactAutocompleteInput from '../components/ContactAutocompleteInput';
 import LocalizedDateInput from '../components/LocalizedDateInput';
 import CsvColumnMappingModal from '../components/CsvColumnMappingModal';
 import EmptyStateGuide from '../components/onboarding/EmptyStateGuide';
-import PageGuideButton from '../components/onboarding/PageGuideButton';
 import { GHOSTING_THRESHOLD_DAYS, APPLICATION_STATUSES, INTERVIEW_STAGES } from '../utils/constants';
 import { parseApplicationJson, UNSUPPORTED_PASTE_MESSAGE } from '../utils/applicationJsonParser';
 import {
@@ -611,7 +610,6 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                         )}
                         <input id="app-csv" type="file" accept=".csv,.xlsx,.xls" disabled={isUploadingCsv} onChange={handleUpload} style={{ display: 'none' }} />
                     </label>
-                    <PageGuideButton tourId="applications" />
                 </div>
             </div>
 
@@ -982,6 +980,9 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                                                 if (!pastedText || parseApplicationJson(pastedText)) return;
                                                 const pastedUrl = looksLikeJobUrl(pastedText);
                                                 if (!pastedUrl) return;
+                                                e.preventDefault();
+                                                newAppFormRef.current = { ...newAppFormRef.current, LINK: pastedUrl };
+                                                setNewAppForm((prev) => ({ ...prev, LINK: pastedUrl }));
                                                 handleFetchJobLink(pastedUrl, { isAuto: true });
                                             }}
                                             placeholder="https://..."

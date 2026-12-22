@@ -8,7 +8,6 @@ import { useEvents } from '../hooks/useEvents';
 import { calculateCompanyFunnelMetrics, calculateMonthlyVolume, calculateReferralMetrics } from '../utils/analyticsCalculations';
 import InlineSpinner from '../components/InlineSpinner';
 import EmptyStateGuide from '../components/onboarding/EmptyStateGuide';
-import PageGuideButton from '../components/onboarding/PageGuideButton';
 
 /* ── Tiny SVG ring meter ──────────────────────────────────────────────────── */
 const RingMeter = ({ pct, color, size = 80, stroke = 7 }) => {
@@ -231,9 +230,6 @@ const AnalyticsPage = () => {
                 <div className="page-header__left">
                     <h2 className="section-title">Performance Analytics</h2>
                     <p className="section-subtitle">Track your job-search momentum at a glance</p>
-                </div>
-                <div className="page-header__actions">
-                    <PageGuideButton tourId="analytics" />
                 </div>
             </div>
 

@@ -127,7 +127,7 @@ const LoginPage = ({ isPasswordRecovery = false, onRecoveryComplete }) => {
                 });
 
                 const measuredWidth = googleButtonRef.current.offsetWidth || 320;
-                const buttonWidth = Math.max(200, Math.min(360, measuredWidth));
+                const buttonWidth = Math.max(200, Math.min(360, measuredWidth - 4));
                 googleButtonRef.current.innerHTML = '';
                 googleId.renderButton(googleButtonRef.current, {
                     type: 'standard',
@@ -388,7 +388,7 @@ const LoginPage = ({ isPasswordRecovery = false, onRecoveryComplete }) => {
                                             display: 'flex',
                                             alignItems: 'center',
                                             justifyContent: 'center',
-                                            overflow: 'hidden',
+                                            overflow: 'visible',
                                             opacity: googleLoading ? 0.6 : 1,
                                             pointerEvents: googleLoading ? 'none' : 'auto'
                                         }}
@@ -498,7 +498,7 @@ const LoginPage = ({ isPasswordRecovery = false, onRecoveryComplete }) => {
             button: {padding: '0.8rem', backgroundColor: '#007bff', color: 'white', border: 'none', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold' },
             googleButton: {display: 'flex', alignItems: 'center', width: '100%', height: '44px', boxSizing: 'border-box', justifyContent: 'center', padding: '0 0.8rem', backgroundColor: 'white', border: '1px solid #ddd', borderRadius: '6px', cursor: 'pointer', marginTop: '10px' },
             googleContainer: {display: 'flex', flexDirection: 'column', alignItems: 'center', width: '100%', marginTop: '10px' },
-            googleSlot: {position: 'relative', width: '100%', height: '44px', display: 'flex', alignItems: 'center', justifyContent: 'center' },
+            googleSlot: {position: 'relative', width: '100%', height: '44px', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'visible' },
             googlePlaceholder: {position: 'absolute', width: '100%', maxWidth: '320px', height: '40px', borderRadius: '4px', border: '1px solid #e5e7eb', backgroundColor: '#f9fafb', pointerEvents: 'none' },
             googleStatus: {fontSize: '0.85rem', color: '#555', marginTop: '8px', marginBottom: 0 },
             error: {
