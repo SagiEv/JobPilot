@@ -1,6 +1,7 @@
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import DashboardPage from '../DashboardPage';
+import { AiHealthProvider } from '../../components/AiHealthProvider';
 import { useApplications } from '../../hooks/useApplications';
 import { useDailyStats } from '../../hooks/useDailyStats';
 import { useEvents } from '../../hooks/useEvents';
@@ -274,5 +275,61 @@ describe('DashboardPage quick application search', () => {
 
         dispatchSpy.mockRestore();
         vi.useRealTimers();
+    });
+
+    it('renders disabled Generate Message button with setup banner when no AI keys exist, and blocks invalid keys', () => {
+        // 1. No AI keys configured
+        useSettings.mockReturnValue({
+            settings: { timezone: 'UTC', groq_token_set: false },
+            loading: false,
+            saveAiRouting: vi.fn(),
+        });
+
+        const { unmount } = render(
+            <AiHealthProvider>
+                <DashboardPage />
+            </AiHealthProvider>
+        );
+
+        const generateBtn = screen.getByRole('button', { name: 'Generate Message' });
+        expect(generateBtn).toBeDisabled();
+        expect(generateBtn).toHaveClass('btn-ai-blocked');
+        expect(screen.queryByRole('button', { name: 'Configure AI Key to Generate' })).not.toBeInTheDocument();
+        expect(screen.getByTestId('quick-message-setup-banner')).toBeInTheDocument();
+        unmount();
+
+        // 2. Active AI key is known-invalid
+        window.sessionStorage.setItem(
+            'jobpilot_ai_health_v1',
+            JSON.stringify({
+                groq: {
+                    status: 'invalid',
+                    code: 'INVALID_API_KEY',
+                    message: 'Your Groq API key appears invalid or revoked.',
+                    updatedAt: Date.now(),
+                    retryUntil: null,
+                },
+            })
+        );
+        try {
+            useSettings.mockReturnValue({
+                settings: { timezone: 'UTC', groq_token_set: true },
+                loading: false,
+                saveAiRouting: vi.fn(),
+            });
+
+            render(
+                <AiHealthProvider>
+                    <DashboardPage />
+                </AiHealthProvider>
+            );
+
+            const blockedBtn = screen.getByRole('button', { name: 'Generate Message' });
+            expect(blockedBtn).toBeDisabled();
+            expect(blockedBtn).toHaveClass('btn-ai-blocked', 'btn-ai-blocked--invalid');
+            expect(screen.getByRole('button', { name: 'Update Key in Settings' })).toBeInTheDocument();
+        } finally {
+            window.sessionStorage.clear();
+        }
     });
 });

@@ -207,16 +207,18 @@ const InterviewInsightsPage = ({
     const { applications = [] } = useApplications();
     const { settings, saveAiRouting } = useSettings();
     const {
-        hasAnyAiKey,
         loading: settingsLoading,
-        resolveFeatureProvider,
+        getFeatureAiState,
     } = useIntegrationStatus();
     const { getProviderHealth } = useAiHealth();
 
-    const activeInterviewProvider = resolveFeatureProvider('interviewInsights');
+    const interviewAi = getFeatureAiState('interviewInsights');
+    const activeInterviewProvider = interviewAi.provider;
     const activeProviderHealth = activeInterviewProvider ? getProviderHealth(activeInterviewProvider) : null;
-    const needsAiSetup = !settingsLoading && !hasAnyAiKey;
-    const lockOuterAiButton = needsAiSetup && !loadingReports && aiReports.length === 0;
+    const needsAiSetup = interviewAi.isUnconfigured;
+    const isInvalidOnly = interviewAi.isInvalid && !interviewAi.alternativeProvider;
+    const isNewAnalysisBlocked = !interviewAi.canExecute;
+    const lockOuterAiButton = (needsAiSetup || isInvalidOnly) && !loadingReports && aiReports.length === 0;
 
     const [viewMode, setViewMode] = useState('all'); // all, keep, improve
     const [decisionFilter, setDecisionFilter] = useState('all'); // all, passed, failed, pending
@@ -324,17 +326,31 @@ const InterviewInsightsPage = ({
 
     const handleOpenAiModal = () => {
         if (lockOuterAiButton) {
-            addToast(
-                'Configure an AI API key in Settings to unlock AI Interview Insights.',
-                'warn',
-                null,
-                'interview-ai-setup-required',
-                {
-                    duration: 8500,
-                    actionLabel: 'Open Settings',
-                    onAction: () => navigateToSettings('ai'),
-                }
-            );
+            if (isInvalidOnly) {
+                addToast(
+                    interviewAi.blockReason || 'Your AI API key is invalid. Please update it in Settings.',
+                    'error',
+                    null,
+                    'interview-ai-invalid-key',
+                    {
+                        duration: 9000,
+                        actionLabel: 'Update Key',
+                        onAction: () => navigateToSettings('ai', activeInterviewProvider),
+                    }
+                );
+            } else {
+                addToast(
+                    'Configure an AI API key in Settings to unlock AI Interview Insights.',
+                    'warn',
+                    null,
+                    'interview-ai-setup-required',
+                    {
+                        duration: 8500,
+                        actionLabel: 'Open Settings',
+                        onAction: () => navigateToSettings('ai'),
+                    }
+                );
+            }
             return;
         }
         setAiReportError(null);
@@ -342,8 +358,7 @@ const InterviewInsightsPage = ({
     };
 
     const handleTriggerAiReport = async () => {
-        if (needsAiSetup) {
-            navigateToSettings('ai');
+        if (!interviewAi.canExecute) {
             return;
         }
         setAiReportError(null);
@@ -671,7 +686,7 @@ const InterviewInsightsPage = ({
                         className={`btn btn-secondary insights-action-btn${lockOuterAiButton ? ' insights-action-btn--locked' : ''}`}
                         aria-disabled={lockOuterAiButton || undefined}
                         onClick={handleOpenAiModal}
-                        title={lockOuterAiButton ? 'Configure an AI API key in Settings to unlock AI Insights' : 'AI Analysis'}
+                        title={lockOuterAiButton ? (interviewAi.blockReason || 'Configure an AI API key in Settings to unlock AI Insights') : 'AI Analysis'}
                     >
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                             <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83" />
@@ -679,11 +694,11 @@ const InterviewInsightsPage = ({
                         <span>AI Insights</span>
                         {lockOuterAiButton && (
                             <SetupGateIndicator
-                                type="ai"
+                                type={isInvalidOnly ? 'invalid' : 'ai'}
                                 size={12}
                                 placement="bottom"
-                                tooltip="Add an AI API key in Settings → AI Integration to unlock AI Interview Insights."
-                                ariaLabel="AI Insights requires an AI API key"
+                                tooltip={interviewAi.blockReason || 'Add an AI API key in Settings → AI Integration to unlock AI Interview Insights.'}
+                                ariaLabel={isInvalidOnly ? 'AI Insights requires a valid AI API key' : 'AI Insights requires an AI API key'}
                             />
                         )}
                     </button>
@@ -1161,21 +1176,12 @@ const InterviewInsightsPage = ({
                                     <ProviderBadge feature="interviewInsights" />
                                     <button
                                         type="button"
-                                        className={`btn btn-primary ai-modal__new-btn${needsAiSetup ? ' insights-action-btn--locked' : ''}`}
+                                        className={`btn btn-primary ai-modal__new-btn${isNewAnalysisBlocked && !settingsLoading ? (interviewAi.isInvalid ? ' btn-ai-blocked btn-ai-blocked--invalid' : ' btn-ai-blocked') : ''}`}
                                         onClick={handleTriggerAiReport}
-                                        disabled={isGeneratingReport}
-                                        title={needsAiSetup ? 'Configure an AI API key in Settings to generate a new analysis' : undefined}
+                                        disabled={isGeneratingReport || isNewAnalysisBlocked || settingsLoading}
+                                        title={isNewAnalysisBlocked && !settingsLoading ? (interviewAi.blockReason || undefined) : undefined}
                                     >
                                         {isGeneratingReport ? 'Analyzing...' : '+ New Analysis'}
-                                        {needsAiSetup && (
-                                            <SetupGateIndicator
-                                                type="ai"
-                                                size={12}
-                                                placement="bottom"
-                                                tooltip="Add an AI API key in Settings → AI Integration to run a new AI analysis."
-                                                ariaLabel="New Analysis requires an AI API key"
-                                            />
-                                        )}
                                     </button>
                                 </div>
                                 <button
@@ -1188,50 +1194,69 @@ const InterviewInsightsPage = ({
                                 </button>
                             </div>
 
-                            {(aiReportError || activeProviderHealth) && (
+                            {needsAiSetup && (
                                 <div style={{ padding: '10px 20px 0' }}>
-                                    <div
-                                        className={`ai-health-banner ${
-                                            (aiReportError?.code === 'INVALID_API_KEY' || activeProviderHealth?.status === 'invalid')
-                                                ? 'ai-health-banner--error'
-                                                : 'ai-health-banner--warn'
-                                        }`}
-                                        role="alert"
-                                    >
-                                        <span>
-                                            {aiReportError?.message || activeProviderHealth?.message}
+                                    <div className="integration-setup-banner">
+                                        <span className="integration-setup-banner__text">
+                                            Add an AI API key in Settings to generate new interview analyses.
                                         </span>
-                                        <div className="ai-health-banner__actions">
-                                            {aiReportError?.suggestedProvider && (
-                                                <button
-                                                    type="button"
-                                                    className="btn btn-sm"
-                                                    onClick={async () => {
-                                                        const nextProv = aiReportError.suggestedProvider;
-                                                        await saveAiRouting({
-                                                            ...settings?.ai_routing,
-                                                            interviewInsights: { provider: nextProv, model: '' },
-                                                        });
-                                                        setAiReportError(null);
-                                                    }}
-                                                >
-                                                    Switch to {prettyProviderName(aiReportError.suggestedProvider)}
-                                                </button>
-                                            )}
-                                            <button
-                                                type="button"
-                                                className="btn btn-sm"
-                                                onClick={() => {
-                                                    setShowAiModal(false);
-                                                    navigateToSettings('ai', aiReportError?.provider || activeInterviewProvider);
-                                                }}
-                                            >
-                                                Open Settings
-                                            </button>
-                                        </div>
+                                        <button
+                                            type="button"
+                                            className="integration-setup-banner__cta"
+                                            onClick={() => {
+                                                setShowAiModal(false);
+                                                navigateToSettings('ai');
+                                            }}
+                                        >
+                                            Configure AI Key →
+                                        </button>
                                     </div>
                                 </div>
                             )}
+
+                            {!needsAiSetup && (aiReportError || activeProviderHealth) && (() => {
+                                const switchTarget = aiReportError?.suggestedProvider || (interviewAi.isInvalid ? interviewAi.alternativeProvider : null);
+                                const isInvalidBanner = aiReportError?.code === 'INVALID_API_KEY' || activeProviderHealth?.status === 'invalid';
+                                return (
+                                    <div style={{ padding: '10px 20px 0' }}>
+                                        <div
+                                            className={`ai-health-banner ${isInvalidBanner ? 'ai-health-banner--error' : 'ai-health-banner--warn'}`}
+                                            role="alert"
+                                        >
+                                            <span>
+                                                {aiReportError?.message || activeProviderHealth?.message}
+                                            </span>
+                                            <div className="ai-health-banner__actions">
+                                                {switchTarget && (
+                                                    <button
+                                                        type="button"
+                                                        className="btn btn-sm"
+                                                        onClick={async () => {
+                                                            await saveAiRouting({
+                                                                ...settings?.ai_routing,
+                                                                interviewInsights: { provider: switchTarget, model: '' },
+                                                            });
+                                                            setAiReportError(null);
+                                                        }}
+                                                    >
+                                                        Switch to {prettyProviderName(switchTarget)}
+                                                    </button>
+                                                )}
+                                                <button
+                                                    type="button"
+                                                    className="btn btn-sm"
+                                                    onClick={() => {
+                                                        setShowAiModal(false);
+                                                        navigateToSettings('ai', aiReportError?.provider || activeInterviewProvider);
+                                                    }}
+                                                >
+                                                    {isInvalidBanner ? 'Update Key in Settings' : 'Open Settings'}
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                );
+                            })()}
 
                             <div className="modal-body ai-modal__body">
                                 {loadingReports ? (

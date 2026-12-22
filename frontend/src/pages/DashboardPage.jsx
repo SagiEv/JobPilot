@@ -44,8 +44,7 @@ const DashboardPage = () => {
     const { settings, saveAiRouting } = useSettings();
     const {
         loading: settingsLoading,
-        hasAnyAiKey,
-        resolveFeatureProvider,
+        getFeatureAiState,
         isEmailConfigured,
         isEmailSyncActive,
     } = useIntegrationStatus();
@@ -167,9 +166,11 @@ const DashboardPage = () => {
     const [composedMessage, setComposedMessage] = useState('');
     const [messageAiError, setMessageAiError] = useState(null);
 
-    const activeMailProvider = resolveFeatureProvider('mailCreator');
+    const mailAi = getFeatureAiState('mailCreator');
+    const activeMailProvider = mailAi.provider;
     const activeMailHealth = activeMailProvider ? getProviderHealth(activeMailProvider) : null;
-    const needsMailAiSetup = !settingsLoading && !hasAnyAiKey;
+    const needsMailAiSetup = mailAi.isUnconfigured;
+    const isMailBlocked = !mailAi.canExecute;
 
 
     const timeAgo = (dateStr) => {
@@ -309,18 +310,7 @@ const DashboardPage = () => {
 
 
     const handleGenerateMessage = async () => {
-        if (!hasAnyAiKey) {
-            addToast(
-                'Configure at least one AI API key in Settings to use Quick Message Sender.',
-                'warn',
-                null,
-                'quick-msg-ai-setup',
-                {
-                    duration: 8500,
-                    actionLabel: 'Open Settings',
-                    onAction: () => navigateToSettings('ai'),
-                }
-            );
+        if (!mailAi.canExecute) {
             return;
         }
         if(!emailComposer.jobLink && !emailComposer.description) {
@@ -877,44 +867,43 @@ const DashboardPage = () => {
                         </div>
                     )}
 
-                    {(messageAiError || activeMailHealth) && !needsMailAiSetup && (
-                        <div
-                            className={`ai-health-banner ${
-                                (messageAiError?.code === 'INVALID_API_KEY' || activeMailHealth?.status === 'invalid')
-                                    ? 'ai-health-banner--error'
-                                    : 'ai-health-banner--warn'
-                            }`}
-                            style={{ marginBottom: '1rem' }}
-                            role="alert"
-                        >
-                            <span>{messageAiError?.message || activeMailHealth?.message}</span>
-                            <div className="ai-health-banner__actions">
-                                {messageAiError?.suggestedProvider && (
+                    {(messageAiError || activeMailHealth) && !needsMailAiSetup && (() => {
+                        const switchTarget = messageAiError?.suggestedProvider || (mailAi.isInvalid ? mailAi.alternativeProvider : null);
+                        const isInvalidBanner = messageAiError?.code === 'INVALID_API_KEY' || activeMailHealth?.status === 'invalid';
+                        return (
+                            <div
+                                className={`ai-health-banner ${isInvalidBanner ? 'ai-health-banner--error' : 'ai-health-banner--warn'}`}
+                                style={{ marginBottom: '1rem' }}
+                                role="alert"
+                            >
+                                <span>{messageAiError?.message || activeMailHealth?.message}</span>
+                                <div className="ai-health-banner__actions">
+                                    {switchTarget && (
+                                        <button
+                                            type="button"
+                                            className="btn btn-sm"
+                                            onClick={async () => {
+                                                await saveAiRouting({
+                                                    ...settings?.ai_routing,
+                                                    mailCreator: { provider: switchTarget, model: '' },
+                                                });
+                                                setMessageAiError(null);
+                                            }}
+                                        >
+                                            Switch to {prettyProviderName(switchTarget)}
+                                        </button>
+                                    )}
                                     <button
                                         type="button"
                                         className="btn btn-sm"
-                                        onClick={async () => {
-                                            const nextProv = messageAiError.suggestedProvider;
-                                            await saveAiRouting({
-                                                ...settings?.ai_routing,
-                                                mailCreator: { provider: nextProv, model: '' },
-                                            });
-                                            setMessageAiError(null);
-                                        }}
+                                        onClick={() => navigateToSettings('ai', messageAiError?.provider || activeMailProvider)}
                                     >
-                                        Switch to {prettyProviderName(messageAiError.suggestedProvider)}
+                                        {isInvalidBanner ? 'Update Key in Settings' : 'Open Settings'}
                                     </button>
-                                )}
-                                <button
-                                    type="button"
-                                    className="btn btn-sm"
-                                    onClick={() => navigateToSettings('ai', messageAiError?.provider || activeMailProvider)}
-                                >
-                                    Open Settings
-                                </button>
+                                </div>
                             </div>
-                        </div>
-                    )}
+                        );
+                    })()}
                     
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
                         <div style={{ display: 'flex', gap: '1rem' }}>
@@ -978,12 +967,13 @@ const DashboardPage = () => {
                         </div>
 
                         <button
-                            className="btn btn-primary"
+                            type="button"
+                            className={`btn btn-primary${isMailBlocked && !settingsLoading ? (mailAi.isInvalid ? ' btn-ai-blocked btn-ai-blocked--invalid' : ' btn-ai-blocked') : ''}`}
                             onClick={handleGenerateMessage}
-                            disabled={isComposing || needsMailAiSetup}
-                            title={needsMailAiSetup ? 'Configure an AI API key in Settings to generate messages' : undefined}
+                            disabled={isComposing || isMailBlocked || settingsLoading}
+                            title={isMailBlocked && !settingsLoading ? (mailAi.blockReason || undefined) : undefined}
                         >
-                            {isComposing ? 'Generating...' : needsMailAiSetup ? 'Configure AI Key to Generate' : 'Generate Message'}
+                            {isComposing ? 'Generating...' : 'Generate Message'}
                         </button>
 
                         {composedMessage && (

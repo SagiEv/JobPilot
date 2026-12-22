@@ -1,6 +1,7 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import TailorPage from '../TailorPage';
+import { AiHealthProvider } from '../../components/AiHealthProvider';
 import { useSettings } from '../../hooks/useSettings';
 import { useTailor } from '../../hooks/useTailor';
 import { useProfile } from '../../hooks/useProfile';
@@ -246,6 +247,51 @@ describe('TailorPage', () => {
 
         render(<TailorPage />);
         expect(screen.getByText(/API key not configured/)).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: /run ai tailor/i })).toBeDisabled();
+        const runBtn = screen.getByRole('button', { name: /run ai tailor/i });
+        expect(runBtn).toBeDisabled();
+        expect(runBtn).toHaveClass('btn-ai-blocked');
+    });
+
+    it('disables Run AI Tailor when the active provider key is known-invalid in session health', () => {
+        window.sessionStorage.setItem(
+            'jobpilot_ai_health_v1',
+            JSON.stringify({
+                groq: {
+                    status: 'invalid',
+                    code: 'INVALID_API_KEY',
+                    message: 'Your Groq API key appears invalid or revoked.',
+                    updatedAt: Date.now(),
+                    retryUntil: null,
+                },
+            })
+        );
+        try {
+            useSettings.mockReturnValue({
+                settings: {
+                    ai_routing: { cvTailoring: { provider: 'groq' } },
+                    groq_token_set: true,
+                    gemini_token_set: true,
+                },
+                saveAiRouting: mockSaveAiRouting,
+                loading: false,
+            });
+
+            render(
+                <AiHealthProvider>
+                    <TailorPage />
+                </AiHealthProvider>
+            );
+
+            const runBtn = screen.getByRole('button', { name: /run ai tailor/i });
+            expect(runBtn).toBeDisabled();
+            expect(runBtn).toHaveClass('btn-ai-blocked', 'btn-ai-blocked--invalid');
+            fireEvent.click(runBtn);
+            expect(mockRunAITailor).not.toHaveBeenCalled();
+
+            // Shows 1-click Switch to Gemini button because Gemini is also configured
+            expect(screen.getByRole('button', { name: 'Switch to Gemini' })).toBeInTheDocument();
+        } finally {
+            window.sessionStorage.clear();
+        }
     });
 });

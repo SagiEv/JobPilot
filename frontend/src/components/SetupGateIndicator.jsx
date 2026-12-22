@@ -59,7 +59,7 @@ const PausedIcon = ({ size = 13 }) => (
  * (avoids clipping inside overflow-y: auto containers like the sidebar or cards).
  */
 const SetupGateIndicator = ({
-    type = 'ai', // 'ai' | 'email' | 'paused'
+    type = 'ai', // 'ai' | 'invalid' | 'email' | 'paused'
     tooltip,
     label = null,
     placement = 'top', // 'top' | 'bottom' | 'right'

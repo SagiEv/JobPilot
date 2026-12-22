@@ -22,6 +22,19 @@
   color: #475569;
 }
 
+.setup-gate-indicator--invalid {
+  border-color: rgba(220, 38, 38, 0.35);
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.setup-gate-indicator--invalid.setup-gate-indicator--interactive:hover,
+.setup-gate-indicator--invalid.setup-gate-indicator--interactive:focus-visible {
+  background: #fee2e2;
+  border-color: #dc2626;
+  color: #991b1b;
+}
+
 .setup-gate-indicator--labeled {
   padding: 3px 8px;
   border-radius: 999px;
@@ -233,6 +246,31 @@
   padding: 1px 6px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.85);
+}
+
+/* Clearly disabled AI action buttons (unconfigured or known-invalid key) */
+.btn.btn-ai-blocked,
+.btn.btn-primary.btn-ai-blocked,
+.btn.btn-ai-blocked:disabled,
+.btn.btn-primary.btn-ai-blocked:disabled,
+.btn.btn-ai-blocked:hover,
+.btn.btn-primary.btn-ai-blocked:hover {
+  background: #e2e8f0 !important;
+  border: 1px solid #cbd5e1 !important;
+  color: #64748b !important;
+  cursor: not-allowed !important;
+  box-shadow: none !important;
+  opacity: 0.92 !important;
+  transform: none !important;
+}
+
+.btn-ai-blocked--invalid,
+.btn.btn-primary.btn-ai-blocked--invalid,
+.btn.btn-primary.btn-ai-blocked--invalid:disabled,
+.btn.btn-primary.btn-ai-blocked--invalid:hover {
+  background: #fef2f2 !important;
+  border: 1px solid #fecaca !important;
+  color: #b91c1c !important;
 }
 
 .provider-status-dot.invalid {

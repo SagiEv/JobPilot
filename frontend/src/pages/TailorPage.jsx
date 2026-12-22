@@ -6,7 +6,7 @@ import { useProfile } from '../hooks/useProfile';
 import { useCvVersions } from '../hooks/useCvVersions';
 import { useTokenEstimate } from '../hooks/useTokenEstimate';
 import ProviderBadge from '../components/ProviderBadge';
-import { useAiHealth, navigateToSettings } from '../components/AiHealthProvider';
+import { useAiHealth, navigateToSettings, prettyProviderName } from '../components/AiHealthProvider';
 import InlineSpinner from '../components/InlineSpinner';
 import TailoredCvModal from '../components/TailoredCvModal';
 import SaveTailoredVersionModal from '../components/SaveTailoredVersionModal';
@@ -27,11 +27,13 @@ const FOCUS_CHIP_LABELS = {
 
 const TailorPage = () => {
     const { settings, saveAiRouting, loading: settingsLoading } = useSettings();
-    const { hasAnyAiKey, resolveFeatureProvider } = useIntegrationStatus();
+    const { hasAnyAiKey, getFeatureAiState } = useIntegrationStatus();
     const { getProviderHealth } = useAiHealth();
-    const activeProvider = resolveFeatureProvider('cvTailoring') || settings?.ai_routing?.cvTailoring?.provider || 'groq';
-    const aiReady = hasAnyAiKey;
-    const activeProviderHealth = aiReady ? getProviderHealth(activeProvider) : null;
+    const tailorAi = getFeatureAiState('cvTailoring');
+    const activeProvider = tailorAi.provider || settings?.ai_routing?.cvTailoring?.provider || 'groq';
+    const aiReady = tailorAi.canExecute;
+    const isBlockedInvalid = tailorAi.isInvalid;
+    const activeProviderHealth = hasAnyAiKey ? getProviderHealth(activeProvider) : null;
     const initialPipelineMode = settings?.ai_routing?.cvTailoring?.pipeline_mode || 'standard';
 
     const { profile, loading: profileLoading, handleProfileChange } = useProfile();
@@ -453,7 +455,7 @@ const TailorPage = () => {
                     <div className="tailor-engine-top">
                         <div className="tailor-engine-meta">
                             <ProviderBadge feature="cvTailoring" />
-                            {aiReady && (
+                            {hasAnyAiKey && (
                                 <span className="tailor-token-pill">
                                     {isCalculatingTokens ? (
                                         <>
@@ -465,7 +467,7 @@ const TailorPage = () => {
                                     )}
                                 </span>
                             )}
-                            {!aiReady && !settingsLoading && (
+                            {!hasAnyAiKey && !settingsLoading && (
                                 <span style={{ fontSize: '12.5px', color: '#666' }}>
                                     API key not configured —{' '}
                                     <span
@@ -480,7 +482,7 @@ const TailorPage = () => {
                             )}
                         </div>
 
-                        {aiReady && (
+                        {hasAnyAiKey && (
                             <div className="tailor-agents-compact">
                                 {pipelineMode === 'fast' ? (
                                     <span className="tailor-fast-chip">⚡ Fast · Single-Shot</span>
@@ -500,9 +502,10 @@ const TailorPage = () => {
                         <button
                             id="run-ai-tailor-btn"
                             type="button"
-                            className="btn btn-primary tailor-run-btn"
+                            className={`btn btn-primary tailor-run-btn${!aiReady && !settingsLoading ? (isBlockedInvalid ? ' btn-ai-blocked btn-ai-blocked--invalid' : ' btn-ai-blocked') : ''}`}
                             onClick={actions.runAITailor}
                             disabled={isProcessing || isFetchingJob || !aiReady || settingsLoading}
+                            title={!aiReady && !settingsLoading ? (tailorAi.blockReason || undefined) : undefined}
                         >
                             {isProcessing ? 'Running pipeline…' : '✦ Run AI Tailor'}
                         </button>
@@ -549,13 +552,34 @@ const TailorPage = () => {
                                 </svg>
                                 <span>{errorMsg || activeProviderHealth?.message}</span>
                             </div>
-                            <button
-                                type="button"
-                                className="btn btn-sm"
-                                onClick={() => navigateToSettings('ai', activeProvider)}
-                            >
-                                Open AI Settings
-                            </button>
+                            <div className="ai-health-banner__actions">
+                                {isBlockedInvalid && tailorAi.alternativeProvider && (
+                                    <button
+                                        type="button"
+                                        className="btn btn-sm"
+                                        onClick={async () => {
+                                            const nextProv = tailorAi.alternativeProvider;
+                                            await saveAiRouting({
+                                                ...settings?.ai_routing,
+                                                cvTailoring: {
+                                                    ...(settings?.ai_routing?.cvTailoring || {}),
+                                                    provider: nextProv,
+                                                    model: '',
+                                                },
+                                            });
+                                        }}
+                                    >
+                                        Switch to {prettyProviderName(tailorAi.alternativeProvider)}
+                                    </button>
+                                )}
+                                <button
+                                    type="button"
+                                    className="btn btn-sm"
+                                    onClick={() => navigateToSettings('ai', activeProvider)}
+                                >
+                                    {isBlockedInvalid ? 'Update Key in Settings' : 'Open AI Settings'}
+                                </button>
+                            </div>
                         </div>
                     )}
 
