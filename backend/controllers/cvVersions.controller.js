@@ -25,6 +25,16 @@ const importPdfVersion = async (req, res) => {
     res.status(201).json(version);
 };
 
+const importCvFileVersion = async (req, res) => {
+    const version = await cvVersionsService.importCvFileVersion(
+        req.user.id,
+        req.file,
+        req.body || {},
+        req.supabase
+    );
+    res.status(201).json(version);
+};
+
 const updateVersion = async (req, res) => {
     const version = await cvVersionsService.updateVersion(
         req.user.id,
@@ -57,6 +67,7 @@ module.exports = {
     listVersions,
     createVersion,
     importPdfVersion,
+    importCvFileVersion,
     updateVersion,
     setDefaultVersion,
     deleteVersion,

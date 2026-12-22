@@ -1,0 +1,485 @@
+import React, { useState, useRef } from 'react';
+import { useOnboarding } from './OnboardingProvider';
+import { useCvVersions } from '../../hooks/useCvVersions';
+import { useApplications } from '../../hooks/useApplications';
+import { useSettings } from '../../hooks/useSettings';
+import { useToast } from '../ToastProvider';
+import CsvColumnMappingModal from '../CsvColumnMappingModal';
+import ProviderKeyGuide from './ProviderKeyGuide';
+
+const TOTAL_STEPS = 4;
+
+const PROVIDER_META = {
+    groq: { label: 'Groq (Free tier)', placeholder: 'gsk_...', regex: /^gsk_.{20,}$/ },
+    gemini: { label: 'Google Gemini (Free tier)', placeholder: 'AIza...', regex: /^AIza.{30,}$/ },
+    openai: { label: 'OpenAI (Paid API)', placeholder: 'sk-...', regex: /^sk-.{20,}$/ },
+    claude: { label: 'Anthropic Claude (Paid API)', placeholder: 'sk-ant-...', regex: /^sk-ant-.{20,}$/ },
+};
+
+const QuickSetupWizard = () => {
+    const onboarding = useOnboarding();
+    const { addToast } = useToast();
+    const { importCvFile } = useCvVersions();
+    const {
+        handleUpload,
+        isUploadingCsv,
+        isImportingCsv,
+        pendingCsvImport,
+        confirmCsvImport,
+        cancelCsvImport,
+    } = useApplications();
+    const { settings, saveAiToken, saving: savingSettings } = useSettings();
+
+    const [step, setStep] = useState(0);
+    const [cvUploading, setCvUploading] = useState(false);
+    const [importedCvName, setImportedCvName] = useState('');
+    const [appsImported, setAppsImported] = useState(false);
+
+    const [wantsAi, setWantsAi] = useState(false);
+    const [selectedProvider, setSelectedProvider] = useState('groq');
+    const [apiKeyInput, setApiKeyInput] = useState('');
+    const [aiSavedProvider, setAiSavedProvider] = useState('');
+    const [enablePagePrompts, setEnablePagePrompts] = useState(true);
+
+    const cvInputRef = useRef(null);
+    const sheetInputRef = useRef(null);
+
+    if (!onboarding || !onboarding.isWizardOpen) return null;
+
+    const handleCvFileChange = async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        setCvUploading(true);
+        try {
+            const created = await importCvFile({
+                file,
+                name: file.name,
+                setAsDefault: true,
+                fillEmptyProfile: true,
+            });
+            setImportedCvName(created?.name || file.name);
+            addToast(`Imported "${created?.name || file.name}" as your active CV!`, 'success');
+        } catch (err) {
+            addToast(err?.response?.data?.message || err?.message || 'Failed to import CV file.', 'error');
+        } finally {
+            setCvUploading(false);
+            if (cvInputRef.current) cvInputRef.current.value = '';
+        }
+    };
+
+    const handleSheetFileChange = async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        try {
+            await handleUpload(e);
+            setAppsImported(true);
+        } catch {
+            // useApplications already displays toast
+        } finally {
+            if (sheetInputRef.current) sheetInputRef.current.value = '';
+        }
+    };
+
+    const handleSaveAiKey = async (e) => {
+        e.preventDefault();
+        const trimmed = apiKeyInput.trim();
+        const meta = PROVIDER_META[selectedProvider];
+        if (!trimmed) return;
+        if (meta?.regex && !meta.regex.test(trimmed)) {
+            addToast(`Key format doesn't match ${selectedProvider}. Click (i) to check how to get one.`, 'error');
+            return;
+        }
+        try {
+            await saveAiToken(selectedProvider, trimmed);
+            setAiSavedProvider(selectedProvider);
+            setApiKeyInput('');
+            addToast(`${selectedProvider.toUpperCase()} API key connected!`, 'success');
+        } catch (err) {
+            addToast(err?.response?.data?.error || 'Could not validate or save API key.', 'error');
+        }
+    };
+
+    const handleFinish = ({ openCandidateData = false, startTour = false } = {}) => {
+        onboarding.updatePreferences({ showPagePrompts: enablePagePrompts });
+        onboarding.completeWizard({ startPageTour: startTour && !openCandidateData });
+        if (openCandidateData) {
+            window.dispatchEvent(
+                new CustomEvent('jobpilot:navigate', {
+                    detail: { tab: 'candidate-data', subTab: 'career' },
+                })
+            );
+        }
+    };
+
+    const hasAnyKeyNow =
+        Boolean(aiSavedProvider) ||
+        Boolean(
+            settings?.groq_token_set ||
+            settings?.gemini_token_set ||
+            settings?.openai_token_set ||
+            settings?.claude_token_set
+        );
+
+    const stepTitles = [
+        'Welcome to JobPilot',
+        'Load Your Existing CV (PDF or DOCX)',
+        'Import Your Applications Sheet (Optional)',
+        'Optional: AI Setup & Candidate Data',
+    ];
+
+    return (
+        <>
+            <div
+                className="onb-wizard-overlay"
+                role="dialog"
+                aria-modal="true"
+                aria-label="JobPilot Quick Setup Wizard"
+                data-testid="quick-setup-wizard"
+            >
+                <div className="onb-wizard">
+                    <div className="onb-wizard__header">
+                        <div>
+                            <div className="onb-wizard__eyebrow">Quick Setup · Step {step + 1} of {TOTAL_STEPS}</div>
+                            <h2 className="onb-wizard__title">{stepTitles[step]}</h2>
+                        </div>
+                        <button
+                            type="button"
+                            className="modal-close"
+                            onClick={onboarding.remindLaterWizard}
+                            aria-label="Close setup wizard"
+                            title="Remind me later"
+                        >
+                            ×
+                        </button>
+                    </div>
+
+                    <div className="onb-wizard__progress" aria-hidden="true">
+                        {Array.from({ length: TOTAL_STEPS }).map((_, idx) => (
+                            <div
+                                key={idx}
+                                className={`onb-wizard__step-bar ${
+                                    idx < step ? 'is-done' : idx === step ? 'is-active' : ''
+                                }`}
+                            />
+                        ))}
+                    </div>
+
+                    <div className="onb-wizard__body">
+                        {step === 0 && (
+                            <>
+                                <p className="onb-wizard__lead">
+                                    Let&apos;s get your workspace ready in under a minute. Everything here is optional — you can skip any step or replay this guide anytime in <strong>Settings → General</strong>.
+                                </p>
+                                <div className="onb-tier-grid">
+                                    <div className="onb-tier-card">
+                                        <div className="onb-tier-card__label">Core Workspace</div>
+                                        <ul>
+                                            <li><strong>Applications Tracker</strong> — add roles or import sheets</li>
+                                            <li><strong>CV Editor</strong> — import PDF/DOCX &amp; export themes</li>
+                                            <li><strong>Interview Insights</strong> — track rounds &amp; reflections</li>
+                                            <li><strong>Network Edge &amp; Analytics</strong> — contacts &amp; funnel stats</li>
+                                        </ul>
+                                    </div>
+                                    <div className="onb-tier-card onb-tier-card--power">
+                                        <div className="onb-tier-card__label">Power Tools (Optional)</div>
+                                        <ul>
+                                            <li><strong>AI CV Tailoring</strong> — match resumes to any job link</li>
+                                            <li><strong>Auto Job Search</strong> — career site &amp; RSS monitoring</li>
+                                            <li><strong>Candidate Data</strong> — career profile read by AI</li>
+                                            <li><strong>Email Auto-Sync</strong> — auto-update statuses via IMAP</li>
+                                        </ul>
+                                    </div>
+                                </div>
+                            </>
+                        )}
+
+                        {step === 1 && (
+                            <>
+                                <p className="onb-wizard__lead">
+                                    Upload your current resume as a <strong>.pdf</strong> or <strong>.docx</strong> file to automatically populate your CV Editor and fill empty contact details.
+                                </p>
+
+                                <div
+                                    className="onb-dropzone"
+                                    onClick={() => !cvUploading && cvInputRef.current?.click()}
+                                    role="button"
+                                    tabIndex={0}
+                                    onKeyDown={(e) => {
+                                        if (e.key === 'Enter' || e.key === ' ') {
+                                            e.preventDefault();
+                                            if (!cvUploading) cvInputRef.current?.click();
+                                        }
+                                    }}
+                                >
+                                    <div className="onb-dropzone__title">
+                                        {cvUploading ? 'Importing & parsing your CV…' : 'Click to upload PDF or Word (.docx) CV'}
+                                    </div>
+                                    <div className="onb-dropzone__sub">
+                                        Max 5 MB · Auto-detects Summary, Skills, Experience, Projects &amp; Education
+                                    </div>
+                                    <input
+                                        ref={cvInputRef}
+                                        type="file"
+                                        accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                                        style={{ display: 'none' }}
+                                        onChange={handleCvFileChange}
+                                    />
+                                </div>
+
+                                {importedCvName && (
+                                    <div className="onb-success-box">
+                                        <span>✓ Loaded <strong>{importedCvName}</strong> as your active CV.</span>
+                                        <button
+                                            type="button"
+                                            className="btn btn-sm"
+                                            onClick={() => {
+                                                onboarding.completeWizard();
+                                                window.dispatchEvent(new CustomEvent('jobpilot:navigate', { detail: 'cv-editor' }));
+                                            }}
+                                        >
+                                            Open CV Editor
+                                        </button>
+                                    </div>
+                                )}
+
+                                <div className="onb-callout">
+                                    Prefer starting from scratch? Skip this step and build your resume directly inside <strong>CV Editor</strong> with 6 ATS-friendly PDF themes.
+                                </div>
+                            </>
+                        )}
+
+                        {step === 2 && (
+                            <>
+                                <p className="onb-wizard__lead">
+                                    Already tracking applications in Excel or Google Sheets? Import your <strong>.csv</strong> or <strong>.xlsx</strong> file right now — you&apos;ll be able to verify column mappings before saving.
+                                </p>
+
+                                <div
+                                    className="onb-dropzone"
+                                    onClick={() => !(isUploadingCsv || isImportingCsv) && sheetInputRef.current?.click()}
+                                    role="button"
+                                    tabIndex={0}
+                                    onKeyDown={(e) => {
+                                        if (e.key === 'Enter' || e.key === ' ') {
+                                            e.preventDefault();
+                                            if (!(isUploadingCsv || isImportingCsv)) sheetInputRef.current?.click();
+                                        }
+                                    }}
+                                >
+                                    <div className="onb-dropzone__title">
+                                        {isUploadingCsv || isImportingCsv
+                                            ? 'Reading spreadsheet…'
+                                            : 'Click to upload Applications (.csv or .xlsx)'}
+                                    </div>
+                                    <div className="onb-dropzone__sub">
+                                        Supports custom columns (Company, Role, Status, Link, Date, Referral)
+                                    </div>
+                                    <input
+                                        ref={sheetInputRef}
+                                        type="file"
+                                        accept=".csv,.xlsx,.xls"
+                                        style={{ display: 'none' }}
+                                        onChange={handleSheetFileChange}
+                                    />
+                                </div>
+
+                                {appsImported && !pendingCsvImport && (
+                                    <div className="onb-success-box">
+                                        <span>✓ Spreadsheet uploaded! You can inspect or edit entries anytime in Applications.</span>
+                                    </div>
+                                )}
+
+                                <div className="onb-callout">
+                                    Starting fresh? No problem — click <strong>Next</strong> and add jobs one-by-one (or paste a job link to auto-fill details).
+                                </div>
+                            </>
+                        )}
+
+                        {step === 3 && (
+                            <>
+                                <p className="onb-wizard__lead">
+                                    JobPilot works completely fine without AI. If you want <strong>CV Tailoring</strong>, <strong>Role-Fit Scoring</strong>, or <strong>Interview AI Analysis</strong>, connect a free or paid API key below.
+                                </p>
+
+                                <div className="onb-ai-toggle-row">
+                                    <div>
+                                        <strong style={{ fontSize: '13.5px', display: 'block' }}>Planning to use AI features?</strong>
+                                        <span style={{ fontSize: '12px', color: 'var(--t2)' }}>
+                                            Groq and Google Gemini both offer free tiers to get started.
+                                        </span>
+                                    </div>
+                                    <label className="smtp-toggle" htmlFor="onb-wants-ai-toggle">
+                                        <input
+                                            id="onb-wants-ai-toggle"
+                                            type="checkbox"
+                                            checked={wantsAi || hasAnyKeyNow}
+                                            onChange={(e) => setWantsAi(e.target.checked)}
+                                        />
+                                        <span className="smtp-toggle-track" />
+                                    </label>
+                                </div>
+
+                                {(wantsAi || hasAnyKeyNow) && (
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                                        {hasAnyKeyNow ? (
+                                            <div className="onb-success-box">
+                                                <span>✓ AI provider connected! You can manage or add more keys in Settings → AI Integration.</span>
+                                            </div>
+                                        ) : (
+                                            <form
+                                                onSubmit={handleSaveAiKey}
+                                                style={{
+                                                    display: 'flex',
+                                                    flexDirection: 'column',
+                                                    gap: '10px',
+                                                    padding: '12px',
+                                                    border: '1px solid var(--border)',
+                                                    borderRadius: 'var(--r)',
+                                                    background: 'var(--bg)',
+                                                }}
+                                            >
+                                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+                                                    <select
+                                                        className="field-input"
+                                                        aria-label="Select AI provider"
+                                                        value={selectedProvider}
+                                                        onChange={(e) => setSelectedProvider(e.target.value)}
+                                                        style={{ width: 'auto', minWidth: '210px' }}
+                                                    >
+                                                        {Object.entries(PROVIDER_META).map(([key, meta]) => (
+                                                            <option key={key} value={key}>{meta.label}</option>
+                                                        ))}
+                                                    </select>
+                                                    <ProviderKeyGuide
+                                                        provider={selectedProvider}
+                                                        align="right"
+                                                        label="How to get key"
+                                                    />
+                                                </div>
+                                                <div style={{ display: 'flex', gap: '8px' }}>
+                                                    <input
+                                                        type="password"
+                                                        className="field-input"
+                                                        placeholder={PROVIDER_META[selectedProvider]?.placeholder}
+                                                        value={apiKeyInput}
+                                                        onChange={(e) => setApiKeyInput(e.target.value)}
+                                                        autoComplete="off"
+                                                        style={{ flex: 1 }}
+                                                    />
+                                                    <button
+                                                        type="submit"
+                                                        className="btn btn-primary btn-sm"
+                                                        disabled={savingSettings || !apiKeyInput.trim()}
+                                                    >
+                                                        {savingSettings ? 'Saving…' : 'Connect'}
+                                                    </button>
+                                                </div>
+                                            </form>
+                                        )}
+
+                                        <div className="onb-callout">
+                                            <strong>Tip for AI users:</strong> Check out <strong>Candidate Data</strong> (Target Roles, Skills &amp; Portfolio) after setup — AI reads it alongside your CV for accurate Role-Fit scoring and tailoring.
+                                            <div style={{ marginTop: '8px' }}>
+                                                <button
+                                                    type="button"
+                                                    className="btn btn-sm"
+                                                    onClick={() => handleFinish({ openCandidateData: true })}
+                                                >
+                                                    Finish &amp; Review Candidate Data →
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                )}
+
+                                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12.5px', color: 'var(--t2)', cursor: 'pointer', marginTop: '4px' }}>
+                                    <input
+                                        type="checkbox"
+                                        checked={enablePagePrompts}
+                                        onChange={(e) => setEnablePagePrompts(e.target.checked)}
+                                    />
+                                    Offer quick arrow guides when I visit each page for the first time
+                                </label>
+                            </>
+                        )}
+                    </div>
+
+                    <div className="onb-wizard__footer">
+                        <div className="onb-wizard__footer-left">
+                            <button
+                                type="button"
+                                className="onb-text-btn"
+                                onClick={onboarding.skipWizard}
+                            >
+                                Skip tutorial
+                            </button>
+                            <button
+                                type="button"
+                                className="onb-text-btn"
+                                onClick={onboarding.remindLaterWizard}
+                            >
+                                Remind me later
+                            </button>
+                        </div>
+
+                        <div className="onb-wizard__footer-right">
+                            {step > 0 && (
+                                <button
+                                    type="button"
+                                    className="btn btn-sm"
+                                    onClick={() => setStep((s) => Math.max(0, s - 1))}
+                                >
+                                    Back
+                                </button>
+                            )}
+                            {step < TOTAL_STEPS - 1 ? (
+                                <button
+                                    type="button"
+                                    className="btn btn-primary btn-sm"
+                                    onClick={() => setStep((s) => Math.min(TOTAL_STEPS - 1, s + 1))}
+                                >
+                                    Next →
+                                </button>
+                            ) : (
+                                <>
+                                    <button
+                                        type="button"
+                                        className="btn btn-sm"
+                                        onClick={() => handleFinish({ startTour: false })}
+                                    >
+                                        Finish
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="btn btn-primary btn-sm"
+                                        onClick={() => handleFinish({ startTour: true })}
+                                    >
+                                        Finish &amp; Start Page Tour
+                                    </button>
+                                </>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            {pendingCsvImport && (
+                <CsvColumnMappingModal
+                    isOpen={Boolean(pendingCsvImport)}
+                    fileName={pendingCsvImport.fileName}
+                    headers={pendingCsvImport.headers}
+                    rows={pendingCsvImport.rows}
+                    initialMapping={pendingCsvImport.initialMapping}
+                    isImporting={isImportingCsv}
+                    onCancel={cancelCsvImport}
+                    onConfirm={async (mapping) => {
+                        await confirmCsvImport(mapping);
+                        setAppsImported(true);
+                    }}
+                />
+            )}
+        </>
+    );
+};
+
+export default QuickSetupWizard;

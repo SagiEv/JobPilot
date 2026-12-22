@@ -1,6 +1,6 @@
 import { useToast } from '../components/ToastProvider';
 import { useConfirm } from '../components/ConfirmProvider';
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useMemo, useRef } from 'react';
 import { useProfile } from '../hooks/useProfile';
 import { useCvVersions } from '../hooks/useCvVersions';
 import { useLocalStorage } from '../hooks/useLocalStorage';
@@ -9,6 +9,8 @@ import EditableCVField from '../components/EditableCVField';
 import CVDesignPreview from '../components/CVDesignPreview';
 import NewCvVersionModal from '../components/NewCvVersionModal';
 import CvVersionDropdown from '../components/CvVersionDropdown';
+import EmptyStateGuide from '../components/onboarding/EmptyStateGuide';
+import PageGuideButton from '../components/onboarding/PageGuideButton';
 
 const CVEditorPage = () => {
     const { addToast } = useToast();
@@ -34,6 +36,7 @@ const CVEditorPage = () => {
         isMutating,
         createVersion,
         importPdfVersion,
+        importCvFile,
         updateVersion,
         setDefaultVersion,
         deleteVersion,
@@ -43,6 +46,8 @@ const CVEditorPage = () => {
     const [showNewVersionModal, setShowNewVersionModal] = useState(false);
     const [showPreviewModal, setShowPreviewModal] = useState(false);
     const [selectedTheme, setSelectedTheme] = useState('claude');
+    const [isQuickImporting, setIsQuickImporting] = useState(false);
+    const quickImportInputRef = useRef(null);
 
     const [isPersonalMin, setIsPersonalMin] = useLocalStorage('profile_personal_minimized', false);
 
@@ -120,6 +125,37 @@ const CVEditorPage = () => {
 
     const isCvLoading = loading || versionsLoading;
 
+    const isActiveCvEmpty = useMemo(() => {
+        if (!activeCvData || typeof activeCvData !== 'object') return true;
+        return !Object.values(activeCvData).some(
+            (val) => typeof val === 'string' && val.replace(/<[^>]+>/g, '').trim().length > 0
+        );
+    }, [activeCvData]);
+
+    const handleQuickImportFile = async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const uploader = importCvFile || importPdfVersion;
+        if (!uploader) return;
+        setIsQuickImporting(true);
+        try {
+            const created = await uploader({
+                file,
+                name: file.name,
+                setAsDefault: isActiveCvEmpty || !hasRealVersion,
+                replaceVersionId: !canCreateMore && activeVersion?.id && !activeVersion._fallback ? activeVersion.id : null,
+                fillEmptyProfile: true,
+            });
+            if (created?.id) setSelectedVersionId(created.id);
+            addToast(`Imported "${created?.name || file.name}" into your CV Editor.`, 'success');
+        } catch (err) {
+            addToast(err?.response?.data?.message || err?.message || 'Failed to import CV file.', 'error');
+        } finally {
+            setIsQuickImporting(false);
+            if (quickImportInputRef.current) quickImportInputRef.current.value = '';
+        }
+    };
+
     if (error) {
         return (
             <div className="section" style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '300px' }}>
@@ -136,6 +172,7 @@ const CVEditorPage = () => {
             <div className="toolbar profile-span cv-editor-toolbar">
                 <div className="cv-editor-toolbar__left">
                     <h2 className="section-title desktop-only" style={{ margin: 0 }}>CV Editor</h2>
+                    <div data-tour="cv-version-dropdown">
                     <CvVersionDropdown
                         versions={versions}
                         activeVersion={activeVersion}
@@ -149,10 +186,33 @@ const CVEditorPage = () => {
                         onDeleteVersion={handleDeleteVersion}
                         onOpenNewModal={() => setShowNewVersionModal(true)}
                     />
+                    </div>
                 </div>
 
                 <div className="cv-editor-toolbar__actions">
-                    <button className="btn btn-primary" onClick={() => setShowPreviewModal(true)} disabled={isGeneratingCV || isCvLoading}>
+                    <button
+                        type="button"
+                        className="btn"
+                        data-tour="cv-import-btn"
+                        onClick={() => quickImportInputRef.current?.click()}
+                        disabled={isQuickImporting || isCvLoading}
+                        title="Import an existing PDF or Word (.docx) resume"
+                    >
+                        {isQuickImporting ? 'Importing…' : 'Import PDF / DOCX'}
+                    </button>
+                    <input
+                        ref={quickImportInputRef}
+                        type="file"
+                        accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                        style={{ display: 'none' }}
+                        onChange={handleQuickImportFile}
+                    />
+                    <button
+                        className="btn btn-primary"
+                        data-tour="cv-designs-btn"
+                        onClick={() => setShowPreviewModal(true)}
+                        disabled={isGeneratingCV || isCvLoading}
+                    >
                         CV Designs
                     </button>
                     <button
@@ -162,10 +222,27 @@ const CVEditorPage = () => {
                     >
                         {isGeneratingCV ? 'Downloading...' : 'Download CV'}
                     </button>
+                    <PageGuideButton tourId="cv-editor" />
                 </div>
             </div>
 
-            <div className="card profile-span">
+            {!isCvLoading && isActiveCvEmpty && (
+                <div className="profile-span">
+                    <EmptyStateGuide
+                        guideId="cv-editor"
+                        icon="📄"
+                        title="Load your existing CV or build one right here"
+                        description="Upload a PDF or Word (.docx) resume to auto-populate every section and contact field in seconds, or start typing directly into the cards below."
+                        primaryAction={{
+                            label: isQuickImporting ? 'Importing…' : 'Upload Resume File',
+                            onClick: () => quickImportInputRef.current?.click(),
+                        }}
+                        tourId="cv-editor"
+                    />
+                </div>
+            )}
+
+            <div className="card profile-span" data-tour="cv-personal-info">
                 <div
                     className="card-title collapsible-header"
                     onClick={() => setIsPersonalMin(!isPersonalMin)}
@@ -237,7 +314,7 @@ const CVEditorPage = () => {
                 maxVersions={maxVersions}
                 canCreateMore={canCreateMore}
                 onCreateVersion={createVersion}
-                onImportPdf={importPdfVersion}
+                onImportPdf={importCvFile || importPdfVersion}
                 onCreated={(created) => {
                     if (created?.id) setSelectedVersionId(created.id);
                 }}

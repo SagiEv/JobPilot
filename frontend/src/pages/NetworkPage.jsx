@@ -3,6 +3,8 @@ import React, { useState, useMemo } from 'react';
 import { useContacts } from '../hooks/useContacts';
 import InlineSpinner from '../components/InlineSpinner';
 import NetworkGraph from '../components/NetworkGraph';
+import EmptyStateGuide from '../components/onboarding/EmptyStateGuide';
+import PageGuideButton from '../components/onboarding/PageGuideButton';
 import '../styles/network-page.css';
 
 const DEFAULT_RELATIONS = [
@@ -338,6 +340,7 @@ const NetworkPage = () => {
                         <button
                             type="button"
                             className={`net-view-btn${showMap ? ' is-active' : ''}`}
+                            data-tour="network-map-btn"
                             onClick={() => setShowMap(true)}
                         >
                             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -354,6 +357,7 @@ const NetworkPage = () => {
                     <div className="net-header__right-btns">
                         <label
                             className="btn net-action-btn"
+                            data-tour="network-import-btn"
                             htmlFor="net-csv"
                             aria-busy={isUploadingCsv || undefined}
                             style={{ cursor: isUploadingCsv ? 'default' : 'pointer', ...(isUploadingCsv ? { opacity: 0.7, pointerEvents: 'none' } : {}) }}
@@ -370,12 +374,28 @@ const NetworkPage = () => {
                             )}
                             <input id="net-csv" type="file" accept=".csv" disabled={isUploadingCsv} onChange={handleCSVUpload} style={{ display: 'none' }} />
                         </label>
-                        <button type="button" className="btn btn-primary net-action-btn" onClick={openAddModal}>
+                        <button type="button" className="btn btn-primary net-action-btn" data-tour="network-add-btn" onClick={openAddModal}>
                             + Add<span className="net-action-label-ext"> Contact</span>
                         </button>
+                        <PageGuideButton tourId="network" />
                     </div>
                 </div>
             </div>
+
+            {!loading && contacts.length === 0 && (
+                <EmptyStateGuide
+                    guideId="network"
+                    icon="🤝"
+                    title="Build your referral network"
+                    description="Add friends, former colleagues, or recruiters — or import a LinkedIn Connections CSV. JobPilot automatically highlights referrals in Applications and Auto Search."
+                    primaryAction={{ label: 'Add First Contact', onClick: openAddModal }}
+                    secondaryAction={{
+                        label: 'Upload Contacts CSV',
+                        onClick: () => document.getElementById('net-csv')?.click(),
+                    }}
+                    tourId="network"
+                />
+            )}
 
             {!showMap && (
                 <div className="net-toolbar">

@@ -7,6 +7,8 @@ import { useInterviews } from '../hooks/useInterviews';
 import { useEvents } from '../hooks/useEvents';
 import { calculateCompanyFunnelMetrics, calculateMonthlyVolume, calculateReferralMetrics } from '../utils/analyticsCalculations';
 import InlineSpinner from '../components/InlineSpinner';
+import EmptyStateGuide from '../components/onboarding/EmptyStateGuide';
+import PageGuideButton from '../components/onboarding/PageGuideButton';
 
 /* ── Tiny SVG ring meter ──────────────────────────────────────────────────── */
 const RingMeter = ({ pct, color, size = 80, stroke = 7 }) => {
@@ -230,10 +232,27 @@ const AnalyticsPage = () => {
                     <h2 className="section-title">Performance Analytics</h2>
                     <p className="section-subtitle">Track your job-search momentum at a glance</p>
                 </div>
+                <div className="page-header__actions">
+                    <PageGuideButton tourId="analytics" />
+                </div>
             </div>
 
+            {!appLoading && applications.length === 0 && (
+                <EmptyStateGuide
+                    guideId="analytics"
+                    icon="📊"
+                    title="Your job-search analytics will appear here"
+                    description="Once you add or import a few applications, this page automatically tracks response rates, interview conversion funnels, weekly pace, and referral impact."
+                    primaryAction={{
+                        label: 'Go to Applications →',
+                        onClick: () => window.dispatchEvent(new CustomEvent('jobpilot:navigate', { detail: 'applications' })),
+                    }}
+                    tourId="analytics"
+                />
+            )}
+
             {/* ── KPI hero row ───────────────────────────────────────── */}
-            <div className="an-kpi-row an-kpi-row--hero">
+            <div className="an-kpi-row an-kpi-row--hero" data-tour="analytics-kpis">
                 <KpiCard
                     icon={<IconSend />}
                     label="Total Applications"
@@ -318,7 +337,7 @@ const AnalyticsPage = () => {
             </div>
 
             {/* ── Conversion funnel ─────────────────────────────────── */}
-            <div className="an-funnel-header-row">
+            <div className="an-funnel-header-row" data-tour="analytics-funnel">
                 <h3 className="subsection-title" style={{ margin: 0 }}>Conversion Funnel</h3>
                 <div className="an-toggle-group">
                     <button

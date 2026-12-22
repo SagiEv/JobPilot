@@ -161,6 +161,56 @@ describe('settings.service', () => {
                 'token'
             );
         });
+
+        it('should save and sanitize onboarding_state', async () => {
+            settingsRepository.upsertSettings.mockResolvedValue({
+                data: buildSettings({
+                    onboarding_state: { wizardStatus: 'completed', completedTours: ['cv-editor'] },
+                }),
+                error: null,
+            });
+
+            const result = await settingsService.saveSettings('user-123', {
+                onboarding_state: {
+                    wizardStatus: 'completed',
+                    completedTours: ['cv-editor', 123],
+                    showEmptyGuides: true,
+                },
+            }, 'token');
+
+            expect(settingsRepository.upsertSettings).toHaveBeenCalledWith(
+                'user-123',
+                expect.objectContaining({
+                    onboarding_state: {
+                        wizardStatus: 'completed',
+                        completedTours: ['cv-editor'],
+                        showEmptyGuides: true,
+                    },
+                }),
+                'token'
+            );
+            expect(result.onboarding_state).toEqual({
+                wizardStatus: 'completed',
+                completedTours: ['cv-editor'],
+            });
+        });
+
+        it('should degrade gracefully if onboarding_state column does not exist yet', async () => {
+            settingsRepository.upsertSettings.mockResolvedValueOnce({
+                data: null,
+                error: { code: '42703', message: 'column "onboarding_state" of relation "app_settings" does not exist' },
+            });
+            settingsRepository.findSettings.mockResolvedValueOnce({
+                data: buildSettings(),
+                error: null,
+            });
+
+            const result = await settingsService.saveSettings('user-123', {
+                onboarding_state: { wizardStatus: 'skipped' },
+            }, 'token');
+
+            expect(result.onboarding_state).toEqual({ wizardStatus: 'skipped' });
+        });
     });
 
     describe('getAllAiConfigs', () => {

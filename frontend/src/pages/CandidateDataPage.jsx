@@ -9,6 +9,8 @@ import CareerGoalsSection from '../components/candidate-data/CareerGoalsSection'
 import SkillsSection from '../components/candidate-data/SkillsSection';
 import PortfolioSection from '../components/candidate-data/PortfolioSection';
 import CvVersionsSection from '../components/candidate-data/CvVersionsSection';
+import EmptyStateGuide from '../components/onboarding/EmptyStateGuide';
+import PageGuideButton from '../components/onboarding/PageGuideButton';
 
 const VALID_SUB_TABS = ['cv', 'career', 'skills', 'portfolio'];
 
@@ -83,10 +85,13 @@ const CandidateDataPage = ({ initialSubTab = null, onInitialSubTabConsumed }) =>
                         Your active CV, career goals, skills, and project portfolio — used by AI for role-fit scoring and CV tailoring.
                     </p>
                 </div>
+                <div className="page-header__actions">
+                    <PageGuideButton tourId="candidate-data" />
+                </div>
             </div>
 
             <div className="candidate-data-body">
-                <div className="candidate-tabs" role="tablist" aria-label="Candidate Data sections">
+                <div className="candidate-tabs" role="tablist" aria-label="Candidate Data sections" data-tour="candidate-tabs">
                     {subTabs.map((tab) => (
                         <button
                             key={tab.id}
@@ -127,29 +132,62 @@ const CandidateDataPage = ({ initialSubTab = null, onInitialSubTabConsumed }) =>
                         />
                     )}
                     {activeSubTab === 'career' && (
-                        <CareerGoalsSection
-                            profile={profile}
-                            loading={profileLoading}
-                            error={profileError}
-                            onProfileChange={handleProfileChange}
-                        />
+                        <>
+                            {!profileLoading && !String(profile?.roles || '').trim() && (!profile?.experiences || profile.experiences.length === 0) && (
+                                <EmptyStateGuide
+                                    guideId="candidate-career"
+                                    compact
+                                    icon="🧭"
+                                    title="Tell AI what roles you're targeting"
+                                    description="Add your target role titles and work experience below so Role-Fit scoring and CV Tailoring prioritize the right seniority and domain."
+                                />
+                            )}
+                            <CareerGoalsSection
+                                profile={profile}
+                                loading={profileLoading}
+                                error={profileError}
+                                onProfileChange={handleProfileChange}
+                            />
+                        </>
                     )}
                     {activeSubTab === 'skills' && (
-                        <SkillsSection
-                            skills={skills}
-                            loading={skillsLoading}
-                            addSkill={addSkill}
-                            deleteSkill={deleteSkill}
-                        />
+                        <>
+                            {!skillsLoading && skills.length === 0 && (
+                                <EmptyStateGuide
+                                    guideId="candidate-skills"
+                                    compact
+                                    icon="🛠️"
+                                    title="Add your core skills"
+                                    description="Listing your technical and domain skills helps AI accurately score job descriptions and highlight verified matches in tailored CVs."
+                                />
+                            )}
+                            <SkillsSection
+                                skills={skills}
+                                loading={skillsLoading}
+                                addSkill={addSkill}
+                                deleteSkill={deleteSkill}
+                            />
+                        </>
                     )}
                     {activeSubTab === 'portfolio' && (
-                        <PortfolioSection
-                            projects={projects}
-                            loading={projectsLoading}
-                            addProject={addProject}
-                            updateProject={updateProject}
-                            deleteProject={deleteProject}
-                        />
+                        <>
+                            {!projectsLoading && projects.length === 0 && (
+                                <EmptyStateGuide
+                                    guideId="candidate-portfolio"
+                                    compact
+                                    icon="🚀"
+                                    title="Add notable projects to your portfolio"
+                                    description="AI draws from your project list when tailoring your CV so relevant achievements can be surfaced without fabricating experience."
+                                />
+                            )}
+                            <PortfolioSection
+                                projects={projects}
+                                loading={projectsLoading}
+                                addProject={addProject}
+                                updateProject={updateProject}
+                                deleteProject={deleteProject}
+                            />
+                        </>
                     )}
                 </div>
             </div>

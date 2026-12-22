@@ -6,6 +6,11 @@ import InlineSpinner from '../components/InlineSpinner';
 import { useToast } from '../components/ToastProvider';
 import { useConfirm } from '../components/ConfirmProvider';
 import { useAiHealth } from '../components/AiHealthProvider';
+import { useOnboarding } from '../components/onboarding/OnboardingProvider';
+import ProviderKeyGuide from '../components/onboarding/ProviderKeyGuide';
+import AiCandidateNudge from '../components/onboarding/AiCandidateNudge';
+import PageGuideButton from '../components/onboarding/PageGuideButton';
+import { CORE_TOUR_LIST, POWER_TOUR_LIST, EMAIL_SECURITY_GUIDE } from '../components/onboarding/tourConfigs';
 
 
 // ── Icons ────────────────────────────────────────────────────────────────────
@@ -165,6 +170,7 @@ const SettingsPage = ({
 }) => {
     const { addToast } = useToast();
     const confirm = useConfirm();
+    const onboarding = useOnboarding();
     const {
         getProviderHealth,
         clearProviderHealth,
@@ -533,6 +539,126 @@ const SettingsPage = ({
                             </div>
                         </div>
 
+                        {/* ── Tutorial & Onboarding Hub ── */}
+                        {onboarding && (
+                            <>
+                                <div className="settings-section-label" style={{ marginTop: '2rem' }}>Tutorial &amp; Onboarding</div>
+                                <div className="card settings-card" data-testid="settings-tutorial-hub">
+                                    <div className="settings-service-row">
+                                        <div className="settings-service-info" style={{ flex: 1 }}>
+                                            <div className="settings-service-name">Quick Setup Wizard</div>
+                                            <div className="settings-service-desc">
+                                                Re-open the guided first-time setup to import your CV (PDF/DOCX), upload an applications spreadsheet, or configure AI.
+                                            </div>
+                                        </div>
+                                        <div className="settings-service-status" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                                            <button
+                                                type="button"
+                                                className="btn btn-primary btn-sm"
+                                                onClick={() => onboarding.openWizard()}
+                                            >
+                                                Open Quick Setup
+                                            </button>
+                                            <button
+                                                type="button"
+                                                className="btn btn-sm"
+                                                onClick={() => {
+                                                    onboarding.resetOnboarding();
+                                                    flash('success', 'Tutorial progress and tips have been reset.');
+                                                }}
+                                            >
+                                                Reset Progress
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <div className="settings-service-row" style={{ borderTop: '1px solid var(--border)', paddingTop: 14, marginTop: 14 }}>
+                                        <div className="settings-service-info" style={{ flex: 1 }}>
+                                            <div className="settings-service-name">Empty-Page Setup Tips</div>
+                                            <div className="settings-service-desc">Show friendly instructions and import shortcuts when a page has no data yet.</div>
+                                        </div>
+                                        <label className="smtp-toggle" htmlFor="onb-empty-tips-toggle">
+                                            <input
+                                                id="onb-empty-tips-toggle"
+                                                type="checkbox"
+                                                checked={onboarding.state?.showEmptyGuides !== false}
+                                                onChange={(e) => onboarding.updatePreferences({ showEmptyGuides: e.target.checked })}
+                                            />
+                                            <span className="smtp-toggle-track" />
+                                        </label>
+                                    </div>
+
+                                    <div className="settings-service-row" style={{ borderTop: '1px solid var(--border)', paddingTop: 14, marginTop: 14 }}>
+                                        <div className="settings-service-info" style={{ flex: 1 }}>
+                                            <div className="settings-service-name">First-Visit Page Guide Prompts</div>
+                                            <div className="settings-service-desc">Offer a non-blocking arrow walkthrough pill the first time you open a page.</div>
+                                        </div>
+                                        <label className="smtp-toggle" htmlFor="onb-page-prompts-toggle">
+                                            <input
+                                                id="onb-page-prompts-toggle"
+                                                type="checkbox"
+                                                checked={onboarding.state?.showPagePrompts !== false}
+                                                onChange={(e) => onboarding.updatePreferences({ showPagePrompts: e.target.checked })}
+                                            />
+                                            <span className="smtp-toggle-track" />
+                                        </label>
+                                    </div>
+
+                                    <div className="onb-hub-grid">
+                                        <div>
+                                            <div className="onb-hub-col-title">Core Workspace Guides</div>
+                                            <div className="onb-hub-list">
+                                                {CORE_TOUR_LIST.map((tour) => {
+                                                    const done = (onboarding.state?.completedTours || []).includes(tour.id);
+                                                    return (
+                                                        <button
+                                                            key={tour.id}
+                                                            type="button"
+                                                            className="onb-hub-tour-btn"
+                                                            onClick={() => onboarding.startTour(tour.id)}
+                                                        >
+                                                            <span>
+                                                                <span className="onb-hub-tour-btn__title">{tour.title}</span>
+                                                                <span className="onb-hub-tour-btn__desc">{tour.shortDesc}</span>
+                                                            </span>
+                                                            <span className={`onb-hub-tour-btn__status${done ? ' is-done' : ''}`}>
+                                                                {done ? '✓ Replay' : 'Start →'}
+                                                            </span>
+                                                        </button>
+                                                    );
+                                                })}
+                                            </div>
+                                        </div>
+
+                                        <div>
+                                            <div className="onb-hub-col-title">Power Tools &amp; Automations</div>
+                                            <div className="onb-hub-list">
+                                                {POWER_TOUR_LIST.map((tour) => {
+                                                    const done = (onboarding.state?.completedTours || []).includes(tour.id);
+                                                    return (
+                                                        <button
+                                                            key={tour.id}
+                                                            type="button"
+                                                            className="onb-hub-tour-btn"
+                                                            onClick={() => onboarding.startTour(tour.id)}
+                                                        >
+                                                            <span>
+                                                                <span className="onb-hub-tour-btn__title">{tour.title}</span>
+                                                                <span className="onb-hub-tour-btn__desc">{tour.shortDesc}</span>
+                                                            </span>
+                                                            <span className={`onb-hub-tour-btn__status${done ? ' is-done' : ''}`}>
+                                                                {done ? '✓ Replay' : 'Start →'}
+                                                            </span>
+                                                        </button>
+                                                    );
+                                                })}
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </>
+                        )}
+
                         {/* ── Data Export ── */}
                         <div className="settings-section-label" style={{ marginTop: '2rem' }}>Data Export</div>
                         <div className="card settings-card">
@@ -639,10 +765,15 @@ const SettingsPage = ({
                     TAB: AI INTEGRATION
                    ========================================================================= */}
                 {activeMainTab === 'ai' && (
+                    <>
+                    <AiCandidateNudge compact />
                     <div className="ai-integration-layout">
                         {/* LEFT COLUMN: Providers */}
-                        <div>
-                            <div className="settings-section-label">AI Providers</div>
+                        <div data-tour="settings-ai-providers">
+                            <div className="settings-section-label" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                                <span>AI Providers</span>
+                                <PageGuideButton tourId="settings-ai" label="AI Guide" />
+                            </div>
                             <div className="provider-tabs-container">
                                 {Object.keys(PROVIDER_CONFIGS).map(provider => {
                                     const isSet = settings[`${provider}_token_set`];
@@ -713,7 +844,10 @@ const SettingsPage = ({
                                     <div className="card settings-card" style={{ marginBottom: '2rem' }}>
                                         <div className="settings-service-row">
                                             <div className="settings-service-info">
-                                                <div className="settings-service-name">{config.name} API Key</div>
+                                                <div className="settings-service-name" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                                                    <span>{config.name} API Key</span>
+                                                    <ProviderKeyGuide provider={provider} align="left" label="How to get key" />
+                                                </div>
                                                 <div className="settings-service-desc">
                                                     Configure your {provider} API token for AI features.
                                                 </div>
@@ -798,7 +932,7 @@ const SettingsPage = ({
                         </div>
 
                         {/* RIGHT COLUMN: AI Feature Routing */}
-                        <div>
+                        <div data-tour="settings-ai-routing">
                             <div className="settings-section-label">AI Feature Routing</div>
                             <div className="card settings-card">
                                 {loading ? (
@@ -876,6 +1010,7 @@ const SettingsPage = ({
                             </div>
                         </div>
                     </div>
+                    </>
                 )}
 
                 {/* =========================================================================
@@ -883,8 +1018,25 @@ const SettingsPage = ({
                    ========================================================================= */}
                 {activeMainTab === 'mail' && (
                     <>
-                        <div className="settings-section-label">Mail SMTP Integration</div>
-                        <div className="card settings-card">
+                        <div className="settings-section-label" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                            <span>Mail SMTP Integration</span>
+                            <PageGuideButton tourId="settings-mail" label="Mail Guide" />
+                        </div>
+
+                        <div className="email-security-callout" data-tour="settings-mail-security" data-testid="email-security-callout">
+                            <div className="email-security-callout__head">
+                                <span aria-hidden="true">🔒</span>
+                                <span>{EMAIL_SECURITY_GUIDE.title}</span>
+                            </div>
+                            <p className="email-security-callout__body">{EMAIL_SECURITY_GUIDE.summary}</p>
+                            <ol className="email-security-callout__steps">
+                                {EMAIL_SECURITY_GUIDE.steps.map((s, idx) => (
+                                    <li key={idx}>{s}</li>
+                                ))}
+                            </ol>
+                        </div>
+
+                        <div className="card settings-card" data-tour="settings-mail-config">
                             {/* Header row */}
                             <div className="settings-service-row">
                                 <div className="settings-service-icon" style={{ backgroundColor: '#eefdf8', borderColor: 'rgba(15,110,86,.2)' }}>

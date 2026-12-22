@@ -11,8 +11,18 @@ const updateSettingsSchema = z.object({
     anthropic_token: z.string().optional().or(z.literal('')),
     gemini_token: z.string().optional().or(z.literal('')),
     groq_token: z.string().optional().or(z.literal('')),
+    claude_token: z.string().optional().or(z.literal('')),
     deepseek_token: z.string().optional().or(z.literal('')),
-    ai_provider: z.string().optional()
+    ai_provider: z.string().optional(),
+    onboarding_state: z.object({
+        wizardStatus: z.enum(['not_started', 'completed', 'skipped', 'remind_later']).optional(),
+        completedTours: z.array(z.string()).optional(),
+        dismissedEmptyGuides: z.array(z.string()).optional(),
+        dismissedAiCandidateNudge: z.boolean().optional(),
+        showEmptyGuides: z.boolean().optional(),
+        showPagePrompts: z.boolean().optional(),
+        updatedAt: z.string().optional(),
+    }).optional()
 });
 
 module.exports = {

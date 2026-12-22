@@ -10,6 +10,8 @@ import { useAiHealth, navigateToSettings, prettyProviderName } from '../componen
 import InlineSpinner from '../components/InlineSpinner';
 import TailoredCvModal from '../components/TailoredCvModal';
 import SaveTailoredVersionModal from '../components/SaveTailoredVersionModal';
+import AiCandidateNudge from '../components/onboarding/AiCandidateNudge';
+import PageGuideButton from '../components/onboarding/PageGuideButton';
 import '../styles/tailor-page.css';
 
 const DEEP_PIPELINE_STAGES = [
@@ -196,12 +198,15 @@ const TailorPage = () => {
                             ✦ Open Tailored CV{isDraftModified ? ' (Edited)' : ''}
                         </button>
                     )}
+                    <PageGuideButton tourId="tailor" />
                 </div>
             </div>
 
+            <AiCandidateNudge compact />
+
             <div className="tailor-compact-grid">
                 {/* Card 1: Job Source */}
-                <div className="card">
+                <div className="card" data-tour="tailor-job-input">
                     <div className="tailor-card-head">
                         <div className="card-title">Job Source</div>
                         <span className="tailor-hint-badge">URL · Plain text · JSON</span>
@@ -295,7 +300,7 @@ const TailorPage = () => {
                 </div>
 
                 {/* Card 2: CV & Tailoring Config */}
-                <div className="card">
+                <div className="card" data-tour="tailor-cv-source">
                     <div className="tailor-card-head">
                         <div className="card-title">Your CV &amp; Settings</div>
                     </div>

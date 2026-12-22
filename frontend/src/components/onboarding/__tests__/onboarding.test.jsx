@@ -1,0 +1,234 @@
+import React from 'react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, act } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { ToastProvider } from '../../ToastProvider';
+import { AiHealthProvider } from '../../AiHealthProvider';
+import { OnboardingProvider, useOnboarding } from '../OnboardingProvider';
+import QuickSetupWizard from '../QuickSetupWizard';
+import SpotlightTour from '../SpotlightTour';
+import ProviderKeyGuide from '../ProviderKeyGuide';
+import EmptyStateGuide from '../EmptyStateGuide';
+import AiCandidateNudge from '../AiCandidateNudge';
+
+const mockSaveOnboardingState = vi.fn().mockResolvedValue({});
+const mockSaveAiToken = vi.fn().mockResolvedValue({});
+const mockImportCvFile = vi.fn().mockResolvedValue({ id: 'v1', name: 'Resume.docx' });
+const mockHandleUpload = vi.fn().mockResolvedValue(undefined);
+
+const mockSettingsState = {
+    settings: {
+        groq_token_set: false,
+        gemini_token_set: false,
+        openai_token_set: false,
+        claude_token_set: false,
+        onboarding_state: null,
+    },
+    loading: false,
+    saving: false,
+    saveAiToken: mockSaveAiToken,
+    saveOnboardingState: mockSaveOnboardingState,
+};
+
+const mockAppsState = {
+    applications: [],
+    loading: false,
+    handleUpload: mockHandleUpload,
+    isUploadingCsv: false,
+    isImportingCsv: false,
+    pendingCsvImport: null,
+    confirmCsvImport: vi.fn(),
+    cancelCsvImport: vi.fn(),
+};
+
+vi.mock('../../../hooks/useSettings', () => ({
+    useSettings: () => mockSettingsState,
+}));
+
+vi.mock('../../../hooks/useApplications', () => ({
+    useApplications: () => mockAppsState,
+}));
+
+vi.mock('../../../hooks/useProfile', () => ({
+    useProfile: () => ({ profile: { roles: '', experiences: [], cvData: {} }, loading: false }),
+}));
+
+vi.mock('../../../hooks/useCvVersions', () => ({
+    useCvVersions: () => ({
+        versions: [],
+        defaultVersion: null,
+        loading: false,
+        importCvFile: mockImportCvFile,
+    }),
+}));
+
+vi.mock('../../../hooks/useSkills', () => ({
+    useSkills: () => ({ skills: [], loading: false }),
+}));
+
+vi.mock('../../../hooks/useExperience', () => ({
+    useExperience: () => ({ projects: [], loading: false }),
+}));
+
+const TestWrapper = ({ children, activeTab = 'dashboard', isAuthenticated = true }) => {
+    const queryClient = new QueryClient({
+        defaultOptions: { queries: { retry: false } },
+    });
+    return (
+        <QueryClientProvider client={queryClient}>
+            <ToastProvider>
+                <AiHealthProvider>
+                    <OnboardingProvider activeTab={activeTab} isAuthenticated={isAuthenticated}>
+                        {children}
+                    </OnboardingProvider>
+                </AiHealthProvider>
+            </ToastProvider>
+        </QueryClientProvider>
+    );
+};
+
+const TourTriggerHarness = () => {
+    const onboarding = useOnboarding();
+    return (
+        <div>
+            <button type="button" data-tour="apps-add-btn">New App</button>
+            <button type="button" onClick={() => onboarding.openWizard()}>Launch Wizard</button>
+            <button type="button" onClick={() => onboarding.startTour('applications')}>Launch Tour</button>
+        </div>
+    );
+};
+
+describe('Onboarding & Tutorial components', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        window.localStorage.clear();
+        window.sessionStorage.clear();
+        mockSettingsState.settings = {
+            groq_token_set: false,
+            gemini_token_set: false,
+            openai_token_set: false,
+            claude_token_set: false,
+            onboarding_state: null,
+        };
+        mockAppsState.applications = [];
+    });
+
+    it('renders ProviderKeyGuide (i) popover with steps and console link per provider', () => {
+        render(<ProviderKeyGuide provider="groq" label="How to get key" />);
+        const btn = screen.getByRole('button', { name: /How to get a Groq API key/i });
+        fireEvent.click(btn);
+
+        expect(screen.getByText(/How to get a Groq API key/i)).toBeInTheDocument();
+        expect(screen.getByText(/Free tier available/i)).toBeInTheDocument();
+        const link = screen.getByRole('link', { name: /Open Groq Console/i });
+        expect(link).toHaveAttribute('href', 'https://console.groq.com/keys');
+    });
+
+    it('steps through QuickSetupWizard and supports Skip and Remind Me Later', () => {
+        render(
+            <TestWrapper>
+                <TourTriggerHarness />
+                <QuickSetupWizard />
+            </TestWrapper>
+        );
+
+        // Wizard auto-opens for brand-new user with zero data
+        expect(screen.getByTestId('quick-setup-wizard')).toBeInTheDocument();
+        expect(screen.getByText(/Welcome to JobPilot/i)).toBeInTheDocument();
+
+        // Advance through steps
+        fireEvent.click(screen.getByRole('button', { name: /Next/i }));
+        expect(screen.getByText(/Load Your Existing CV/i)).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: /Next/i }));
+        expect(screen.getByText(/Import Your Applications Sheet/i)).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: /Next/i }));
+        expect(screen.getByText(/AI Setup & Candidate Data/i)).toBeInTheDocument();
+
+        // Skip tutorial closes wizard and persists skipped status
+        fireEvent.click(screen.getByRole('button', { name: /Skip tutorial/i }));
+        expect(screen.queryByTestId('quick-setup-wizard')).not.toBeInTheDocument();
+        expect(mockSaveOnboardingState).toHaveBeenCalledWith(
+            expect.objectContaining({ wizardStatus: 'skipped' })
+        );
+    });
+
+    it('does not auto-open QuickSetupWizard for existing users with data', () => {
+        mockAppsState.applications = [{ id: 1, COMPANY: 'Acme' }];
+
+        render(
+            <TestWrapper>
+                <QuickSetupWizard />
+            </TestWrapper>
+        );
+
+        expect(screen.queryByTestId('quick-setup-wizard')).not.toBeInTheDocument();
+    });
+
+    it('shows EmptyStateGuide and allows dismissing it', () => {
+        mockAppsState.applications = [{ id: 1, COMPANY: 'Acme' }];
+
+        render(
+            <TestWrapper>
+                <EmptyStateGuide
+                    guideId="network"
+                    title="Build your referral network"
+                    description="Add contacts or import CSV."
+                    primaryAction={{ label: '+ Add Contact', onClick: vi.fn() }}
+                />
+            </TestWrapper>
+        );
+
+        expect(screen.getByTestId('empty-guide-network')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: /Dismiss tip/i }));
+        expect(screen.queryByTestId('empty-guide-network')).not.toBeInTheDocument();
+    });
+
+    it('shows AiCandidateNudge when AI key is connected and Candidate Data is incomplete', () => {
+        mockSettingsState.settings = {
+            ...mockSettingsState.settings,
+            groq_token_set: true,
+        };
+
+        render(
+            <TestWrapper>
+                <AiCandidateNudge />
+            </TestWrapper>
+        );
+
+        expect(screen.getByTestId('ai-candidate-nudge')).toBeInTheDocument();
+        expect(screen.getByText(/Make your AI results smarter/i)).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: /Dismiss AI candidate data suggestion/i }));
+        expect(screen.queryByTestId('ai-candidate-nudge')).not.toBeInTheDocument();
+    });
+
+    it('launches SpotlightTour on demand and steps through with Next and Skip', async () => {
+        vi.useFakeTimers();
+        mockAppsState.applications = [{ id: 1, COMPANY: 'Acme' }];
+
+        render(
+            <TestWrapper activeTab="applications">
+                <TourTriggerHarness />
+                <SpotlightTour />
+            </TestWrapper>
+        );
+
+        fireEvent.click(screen.getByRole('button', { name: 'Launch Tour' }));
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(200);
+        });
+
+        expect(screen.getByTestId('spotlight-tour')).toBeInTheDocument();
+        expect(screen.getByText(/Add a New Application/i)).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: /Next/i }));
+        expect(screen.getByText(/Import from CSV or Excel/i)).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: /^Skip$/i }));
+        expect(screen.queryByTestId('spotlight-tour')).not.toBeInTheDocument();
+
+        vi.useRealTimers();
+    });
+});

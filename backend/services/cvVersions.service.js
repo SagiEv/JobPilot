@@ -3,10 +3,16 @@
 const cvVersionsRepo = require('../repositories/cvVersions.repository');
 const profileRepo = require('../repositories/profile.repository');
 const AppError = require('../utils/AppError');
-const { parsePdfBuffer, parsePdfTextToCvData } = require('../utils/cvPdfParser.util');
+const {
+    parsePdfBuffer,
+    parseDocxBuffer,
+    parsePdfTextToCvData,
+    extractPersonalInfoHints,
+} = require('../utils/cvPdfParser.util');
 const {
     MAX_VERSION_NAME_LEN,
     validatePdfBuffer,
+    validateCvFileBuffer,
     validateExtractedCvText,
     sanitizeCvData,
 } = require('../utils/cvInputGuard.util');
@@ -242,6 +248,67 @@ const createVersion = async (userId, payload = {}, client) => {
     return toClientVersion(created);
 };
 
+const fillEmptyProfileFields = async (userId, hints = {}, client) => {
+    if (!hints || Object.keys(hints).length === 0) return;
+    try {
+        const { data: existing } = await profileRepo.findFirstProfile(userId, client);
+        if (!existing) return;
+        const patch = {};
+        if (hints.email && !existing.email) patch.email = hints.email;
+        if (hints.phone && !existing.phone) patch.phone = hints.phone;
+        if (hints.linkedin && !existing.linkedin) patch.linkedin = hints.linkedin;
+        if (hints.github && !existing.github) patch.github = hints.github;
+        if (Object.keys(patch).length > 0) {
+            await profileRepo.updateProfile(userId, patch, client);
+        }
+    } catch (err) {
+        console.warn('[cvVersions] Failed to prefill empty profile fields:', err.message);
+    }
+};
+
+const importCvFileVersion = async (userId, file, options = {}, client) => {
+    const format = validateCvFileBuffer(file);
+
+    let parsedText = '';
+    try {
+        const parsed = format === 'docx'
+            ? await parseDocxBuffer(file.buffer)
+            : await parsePdfBuffer(file.buffer);
+        parsedText = parsed?.text || '';
+    } catch (_err) {
+        const label = format === 'docx' ? 'DOCX' : 'PDF';
+        throw new AppError(`Failed to parse uploaded ${label} file. Please ensure it is a valid ${label}.`, 400);
+    }
+
+    validateExtractedCvText(parsedText);
+    const cvData = parsePdfTextToCvData(parsedText);
+    const personalInfoHints = extractPersonalInfoHints(parsedText);
+    const fallbackName = format === 'docx' ? 'Imported_CV.docx' : 'Imported_CV.pdf';
+    const defaultName = sanitizeVersionName(options.name || file.originalname, fallbackName);
+
+    const created = await createVersion(
+        userId,
+        {
+            name: defaultName,
+            mode: 'imported',
+            cvData,
+            source: 'imported',
+            setAsDefault: options.setAsDefault === true || options.setAsDefault === 'true',
+            replaceVersionId: options.replaceVersionId || null,
+        },
+        client
+    );
+
+    if (options.fillEmptyProfile === true || options.fillEmptyProfile === 'true') {
+        await fillEmptyProfileFields(userId, personalInfoHints, client);
+    }
+
+    return {
+        ...created,
+        personalInfoHints,
+    };
+};
+
 const importPdfVersion = async (userId, file, options = {}, client) => {
     validatePdfBuffer(file);
 
@@ -249,7 +316,7 @@ const importPdfVersion = async (userId, file, options = {}, client) => {
     try {
         const pdfData = await parsePdfBuffer(file.buffer);
         parsedText = pdfData?.text || '';
-    } catch (err) {
+    } catch (_err) {
         throw new AppError('Failed to parse uploaded PDF file. Please ensure it is a valid PDF.', 400);
     }
 
@@ -362,6 +429,7 @@ module.exports = {
     getVersionOrDefault,
     createVersion,
     importPdfVersion,
+    importCvFileVersion,
     updateVersion,
     setDefaultVersion,
     deleteVersion,

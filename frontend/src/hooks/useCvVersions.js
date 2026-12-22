@@ -48,6 +48,26 @@ export function useCvVersions() {
         onSuccess: invalidateAll,
     });
 
+    const importCvFileMutation = useMutation({
+        mutationFn: async ({
+            file,
+            name,
+            setAsDefault = false,
+            replaceVersionId = null,
+            fillEmptyProfile = false,
+        }) => {
+            const formData = new FormData();
+            formData.append('cv_file', file);
+            if (name) formData.append('name', name);
+            if (setAsDefault) formData.append('setAsDefault', 'true');
+            if (replaceVersionId) formData.append('replaceVersionId', replaceVersionId);
+            if (fillEmptyProfile) formData.append('fillEmptyProfile', 'true');
+            const res = await apiClient.post('/api/cv/versions/import-file', formData);
+            return res.data;
+        },
+        onSuccess: invalidateAll,
+    });
+
     const updateMutation = useMutation({
         mutationFn: async ({ id, ...patch }) => {
             const res = await apiClient.put(`/api/cv/versions/${id}`, patch);
@@ -105,6 +125,7 @@ export function useCvVersions() {
     const isMutating =
         createMutation.isPending ||
         importPdfMutation.isPending ||
+        importCvFileMutation.isPending ||
         updateMutation.isPending ||
         setDefaultMutation.isPending ||
         deleteMutation.isPending;
@@ -120,6 +141,7 @@ export function useCvVersions() {
         isMutating,
         createVersion: createMutation.mutateAsync,
         importPdfVersion: importPdfMutation.mutateAsync,
+        importCvFile: importCvFileMutation.mutateAsync,
         updateVersion: updateMutation.mutateAsync,
         setDefaultVersion: setDefaultMutation.mutateAsync,
         deleteVersion: deleteMutation.mutateAsync,

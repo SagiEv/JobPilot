@@ -43,7 +43,7 @@ const NewCvVersionModal = ({
             return;
         }
         if (creationMode === 'import' && !pdfFile) {
-            addToast('Please select a PDF file to import.', 'warn');
+            addToast('Please select a PDF or DOCX file to import.', 'warn');
             return;
         }
 
@@ -126,7 +126,7 @@ const NewCvVersionModal = ({
                                     className={`tailor-seg-btn ${creationMode === 'import' ? 'active' : ''}`}
                                     onClick={() => setCreationMode('import')}
                                 >
-                                    Import PDF
+                                    Import PDF / DOCX
                                 </button>
                                 <button
                                     type="button"
@@ -157,17 +157,17 @@ const NewCvVersionModal = ({
 
                         {creationMode === 'import' && (
                             <div className="field-group" style={{ margin: 0 }}>
-                                <div className="field-label">Upload PDF Resume</div>
+                                <div className="field-label">Upload PDF or Word (.docx) Resume</div>
                                 <div
                                     className="tailor-drop-compact"
                                     style={{ marginTop: 0 }}
                                     onClick={() => fileInputRef.current?.click()}
                                 >
-                                    <span>{pdfFile ? `📄 ${pdfFile.name}` : 'Click to select a PDF file'}</span>
+                                    <span>{pdfFile ? `📄 ${pdfFile.name}` : 'Click to select a PDF or DOCX file'}</span>
                                     <input
                                         ref={fileInputRef}
                                         type="file"
-                                        accept=".pdf"
+                                        accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
                                         style={{ display: 'none' }}
                                         onChange={handleFileSelect}
                                     />
