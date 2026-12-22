@@ -256,4 +256,40 @@ describe('Integration gating & AI health feedback', () => {
         fireEvent.click(screen.getByText('Trigger Fallback'));
         expect(await screen.findByText(/Gemini was experiencing high demand — completed using Groq instead/i)).toBeInTheDocument();
     });
+
+    it('Sidebar displays invalid-key indicator when all configured keys are marked invalid', async () => {
+        mockSettingsState = {
+            ...mockSettingsState,
+            settings: { ...mockSettingsState.settings, gemini_token_set: true },
+        };
+
+        const Wrapper = () => {
+            const { reportTokenTestResult } = useAiHealth();
+            return (
+                <>
+                    <button type="button" onClick={() => reportTokenTestResult('gemini', { success: false, error_code: AI_ERROR_CODES.INVALID_API_KEY, error: 'Invalid' })}>
+                        Mark Invalid
+                    </button>
+                    <Sidebar activeTab="dashboard" setActiveTab={vi.fn()} backendStatus="connected" isOpen={false} onClose={vi.fn()} />
+                </>
+            );
+        };
+
+        renderWithProviders(<Wrapper />);
+        expect(screen.queryByRole('button', { name: /CV Tailoring has an invalid AI API key/i })).not.toBeInTheDocument();
+
+        fireEvent.click(screen.getByText('Mark Invalid'));
+        const invalidIndicator = await screen.findByRole('button', { name: /CV Tailoring has an invalid AI API key/i });
+        expect(invalidIndicator).toBeInTheDocument();
+
+        const navSpy = vi.fn();
+        window.addEventListener('jobpilot:navigate', navSpy);
+        fireEvent.click(invalidIndicator);
+        window.removeEventListener('jobpilot:navigate', navSpy);
+        expect(navSpy.mock.calls[0][0].detail).toEqual({
+            tab: 'settings',
+            settingsTab: 'ai',
+            settingsProvider: 'gemini',
+        });
+    });
 });

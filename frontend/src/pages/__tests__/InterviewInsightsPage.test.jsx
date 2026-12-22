@@ -1,6 +1,7 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import InterviewInsightsPage from '../InterviewInsightsPage';
+import { AiHealthProvider } from '../../components/AiHealthProvider';
 import { useInterviews } from '../../hooks/useInterviews';
 import { useApplications } from '../../hooks/useApplications';
 import { useSettings } from '../../hooks/useSettings';
@@ -345,6 +346,63 @@ describe('InterviewInsightsPage application linking', () => {
             'interview-ai-setup-required',
             expect.objectContaining({ actionLabel: 'Open Settings' })
         );
+    });
+
+    it('disables + New Analysis when active provider key is known-invalid', () => {
+        const mockGenerateAiReport = vi.fn();
+        window.sessionStorage.setItem(
+            'jobpilot_ai_health_v1',
+            JSON.stringify({
+                groq: {
+                    status: 'invalid',
+                    code: 'INVALID_API_KEY',
+                    message: 'Your Groq API key appears invalid or revoked.',
+                    updatedAt: Date.now(),
+                    retryUntil: null,
+                },
+            })
+        );
+        try {
+            useSettings.mockReturnValue({
+                settings: { timezone: 'UTC', groq_token_set: true },
+                loading: false,
+                saveAiRouting: vi.fn(),
+            });
+            useInterviews.mockReturnValue({
+                interviews: mockInterviews,
+                loading: false,
+                addInterview: mockAddInterview,
+                updateInterview: mockUpdateInterview,
+                deleteInterview: mockDeleteInterview,
+                aiReports: [
+                    {
+                        id: 1,
+                        created_at: '2026-07-01T09:00:00.000Z',
+                        overall_trends: 'Strong technical fundamentals',
+                        keep_report: ['Clean architecture'],
+                        improve_report: ['Testing depth'],
+                    },
+                ],
+                loadingReports: false,
+                generateAiReport: mockGenerateAiReport,
+                isGeneratingReport: false,
+            });
+
+            render(
+                <AiHealthProvider>
+                    <InterviewInsightsPage />
+                </AiHealthProvider>
+            );
+
+            fireEvent.click(screen.getByText('AI Insights'));
+            const newAnalysisBtn = screen.getByRole('button', { name: '+ New Analysis' });
+            expect(newAnalysisBtn).toBeDisabled();
+            expect(newAnalysisBtn).toHaveClass('btn-ai-blocked', 'btn-ai-blocked--invalid');
+            fireEvent.click(newAnalysisBtn);
+            expect(mockGenerateAiReport).not.toHaveBeenCalled();
+        } finally {
+            window.sessionStorage.clear();
+        }
     });
 
     it('renders page header, filter controls, and inline loader while interviews are loading', () => {

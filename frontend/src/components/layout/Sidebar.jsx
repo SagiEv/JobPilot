@@ -11,7 +11,12 @@ const HOVER_PREFETCH_DELAY_MS = 180;
 const Sidebar = ({ activeTab, setActiveTab, backendStatus, isOpen, onClose }) => {
     const queryClient = useQueryClient();
     const { unreadCount } = useNotifications({ includeList: false });
-    const { hasAnyAiKey, loading: settingsLoading } = useIntegrationStatus();
+    const {
+        hasAnyAiKey,
+        hasAnyUsableAiKey,
+        firstInvalidProvider,
+        loading: settingsLoading,
+    } = useIntegrationStatus();
     const hoverTimerRef = useRef(null);
 
     const cancelHoverPrefetch = useCallback(() => {
@@ -62,10 +67,12 @@ const Sidebar = ({ activeTab, setActiveTab, backendStatus, isOpen, onClose }) =>
             <nav className="nav">
                 {tabs.map((tab) => {
                     const needsAiSetup = tab.id === 'tailor' && !settingsLoading && !hasAnyAiKey;
+                    const hasOnlyInvalidAi = tab.id === 'tailor' && !settingsLoading && hasAnyAiKey && !hasAnyUsableAiKey;
+                    const showTailorGate = needsAiSetup || hasOnlyInvalidAi;
                     return (
                         <div
                             key={tab.id}
-                            className={`nav-item ${activeTab === tab.id ? 'active' : ''}${needsAiSetup ? ' nav-item--needs-setup' : ''}`}
+                            className={`nav-item ${activeTab === tab.id ? 'active' : ''}${showTailorGate ? ' nav-item--needs-setup' : ''}`}
                             onClick={() => {
                                 cancelHoverPrefetch();
                                 setActiveTab(tab.id);
@@ -85,18 +92,26 @@ const Sidebar = ({ activeTab, setActiveTab, backendStatus, isOpen, onClose }) =>
                                     {unreadCount}
                                 </span>
                             )}
-                            {needsAiSetup && (
+                            {showTailorGate && (
                                 <SetupGateIndicator
-                                    type="ai"
+                                    type={hasOnlyInvalidAi ? 'invalid' : 'ai'}
                                     interactive
                                     size={13}
                                     placement="right"
                                     className="nav-item__setup-indicator"
-                                    tooltip="Requires an AI API key. Configure one in Settings → AI Integration to unlock CV Tailoring."
-                                    ariaLabel="CV Tailoring requires an AI API key. Open AI settings."
+                                    tooltip={
+                                        hasOnlyInvalidAi
+                                            ? 'Your configured AI API key is invalid. Click to update it in Settings → AI Integration.'
+                                            : 'Requires an AI API key. Configure one in Settings → AI Integration to unlock CV Tailoring.'
+                                    }
+                                    ariaLabel={
+                                        hasOnlyInvalidAi
+                                            ? 'CV Tailoring has an invalid AI API key. Open AI settings.'
+                                            : 'CV Tailoring requires an AI API key. Open AI settings.'
+                                    }
                                     onClick={() => {
                                         cancelHoverPrefetch();
-                                        navigateToSettings('ai');
+                                        navigateToSettings('ai', hasOnlyInvalidAi ? firstInvalidProvider : null);
                                         onClose?.();
                                     }}
                                 />
