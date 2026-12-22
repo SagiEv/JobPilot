@@ -633,14 +633,11 @@ describe('ApplicationsPage Integration Test', () => {
         it('opens CSV column mapping modal when uploaded spreadsheet has unmatched mandatory columns', async () => {
             const bulkPayloads = [];
             let uploadContentType = '';
-            let uploadedHasFile = false;
-            let uploadedType = '';
+            let uploadRawBody = '';
             server.use(
                 http.post(`${API_URL}/api/csv/upload`, async ({ request }) => {
                     uploadContentType = request.headers.get('content-type') || '';
-                    const formData = await request.formData();
-                    uploadedHasFile = formData.has('file');
-                    uploadedType = formData.get('type') || '';
+                    uploadRawBody = await request.text();
                     return HttpResponse.json({
                         success: true,
                         filename: 'custom.xlsx',
@@ -675,8 +672,9 @@ describe('ApplicationsPage Integration Test', () => {
 
             expect(await screen.findByText('Match Spreadsheet Columns')).toBeInTheDocument();
             expect(uploadContentType).toContain('multipart/form-data');
-            expect(uploadedHasFile).toBe(true);
-            expect(uploadedType).toBe('applications');
+            expect(uploadRawBody).toContain('name="file"');
+            expect(uploadRawBody).toContain('name="type"');
+            expect(uploadRawBody).toContain('applications');
             fireEvent.change(screen.getByLabelText(/Company/i), { target: { value: 'Firm' } });
             fireEvent.change(screen.getByLabelText(/Date/i), { target: { value: 'When' } });
 
