@@ -20,6 +20,8 @@ function App() {
     const [pendingInsightId, setPendingInsightId] = useState(null);
     const [pendingInsightDraft, setPendingInsightDraft] = useState(null);
     const [pendingCandidateSubTab, setPendingCandidateSubTab] = useState(null);
+    const [pendingSettingsTab, setPendingSettingsTab] = useState(null);
+    const [pendingSettingsProvider, setPendingSettingsProvider] = useState(null);
     const [backendStatus, setBackendStatus] = useState('checking');
     const {
         isAuthenticated,
@@ -46,12 +48,16 @@ function App() {
             const nextInsightId = typeof detail === 'object' ? (detail?.insightId ?? null) : null;
             const nextInsightDraft = typeof detail === 'object' ? (detail?.newInsightDraft ?? null) : null;
             const nextSubTab = typeof detail === 'object' ? (detail?.subTab ?? null) : null;
+            const nextSettingsTab = typeof detail === 'object' ? (detail?.settingsTab ?? null) : null;
+            const nextSettingsProvider = typeof detail === 'object' ? (detail?.settingsProvider ?? null) : null;
             if (!nextTab) return;
             setActiveTab(nextTab);
             setPendingAppId(nextAppId);
             setPendingInsightId(nextInsightId);
             setPendingInsightDraft(nextInsightDraft);
             setPendingCandidateSubTab(nextSubTab);
+            setPendingSettingsTab(nextSettingsTab);
+            setPendingSettingsProvider(nextSettingsProvider);
             if (nextTab !== 'login') {
                 setIsAuthenticated(true);
             }
@@ -100,7 +106,17 @@ function App() {
                 />
             );
             case 'analytics': return <AnalyticsPage key={contentKey} />;
-            case 'settings': return <SettingsPage key={contentKey} />;
+            case 'settings': return (
+                <SettingsPage
+                    key={contentKey}
+                    initialMainTab={pendingSettingsTab}
+                    initialProviderTab={pendingSettingsProvider}
+                    onInitialSettingsConsumed={() => {
+                        setPendingSettingsTab(null);
+                        setPendingSettingsProvider(null);
+                    }}
+                />
+            );
             default: return <DashboardPage key={contentKey} />;
         }
     };

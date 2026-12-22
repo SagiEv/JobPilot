@@ -1,5 +1,8 @@
 import React, { useState } from 'react';
 import { useSettings } from '../hooks/useSettings';
+import { useIntegrationStatus } from '../hooks/useIntegrationStatus';
+import { useAiHealth, navigateToSettings, prettyProviderName } from './AiHealthProvider';
+import SetupGateIndicator from './SetupGateIndicator';
 
 const GroqIcon = () => (
     <svg width="14" height="14" viewBox="0 0 560 400" fill="currentColor" style={{ flexShrink: 0 }}>
@@ -29,24 +32,57 @@ const PROVIDER_CONFIGS = {
     groq: { name: 'Groq', icon: <GroqIcon /> },
     openai: { name: 'OpenAI', icon: <OpenAIIcon /> },
     claude: { name: 'Claude', icon: <ClaudeIcon /> },
-    gemini: { name: 'Gemini', icon: <GeminiIcon /> }
+    gemini: { name: 'Gemini', icon: <GeminiIcon /> },
+};
+
+const getHealthChipLabel = (health) => {
+    if (!health) return null;
+    if (health.status === 'invalid') return 'Invalid key';
+    if (health.status === 'quota_exceeded') return 'Quota limit';
+    if (health.status === 'rate_limited') return 'Rate limited';
+    if (health.status === 'overloaded') return 'High demand';
+    return null;
 };
 
 const ProviderBadge = ({ feature }) => {
-    const { settings, loading, saveAiRouting } = useSettings();
+    const { saveAiRouting } = useSettings();
+    const { settings, loading, configuredProviders, hasAnyAiKey, resolveFeatureProvider } = useIntegrationStatus();
+    const { getProviderHealth } = useAiHealth();
     const [open, setOpen] = useState(false);
-    
+
     if (loading || !settings) return null;
 
-    const provider = settings?.ai_routing?.[feature]?.provider || 'groq';
-    const isSet = settings?.[`${provider}_token_set`];
+    if (!hasAnyAiKey) {
+        return (
+            <SetupGateIndicator
+                type="ai"
+                interactive
+                label="Set up AI key"
+                tooltip="No AI API keys configured yet. Click to add one in Settings → AI Integration."
+                placement="bottom"
+                onClick={() => navigateToSettings('ai')}
+            />
+        );
+    }
 
-    const availableProviders = Object.keys(PROVIDER_CONFIGS).filter(p => settings[`${p}_token_set`]);
+    const activeProvider = resolveFeatureProvider(feature) || configuredProviders[0];
+    const health = getProviderHealth(activeProvider);
+    const healthChip = getHealthChipLabel(health);
+    const pillVariant =
+        health?.status === 'invalid'
+            ? 'invalid'
+            : health
+                ? 'limited'
+                : 'ok';
 
     const handleSelect = async (newProvider) => {
         setOpen(false);
-        if (newProvider === provider) return;
-        const newRouting = { ...settings.ai_routing, [feature]: { provider: newProvider, model: '' } };
+        const existingRouting = settings.ai_routing?.[feature] || {};
+        if (newProvider === existingRouting.provider && newProvider === activeProvider) return;
+        const newRouting = {
+            ...settings.ai_routing,
+            [feature]: { ...existingRouting, provider: newProvider, model: '' },
+        };
         try {
             await saveAiRouting(newRouting);
         } catch (err) {
@@ -54,54 +90,125 @@ const ProviderBadge = ({ feature }) => {
         }
     };
 
+    const tooltipTitle = health?.message
+        ? `${prettyProviderName(activeProvider)}: ${health.message}`
+        : configuredProviders.length > 1
+            ? `Using ${prettyProviderName(activeProvider)}. Click to switch configured AI provider.`
+            : `Using ${prettyProviderName(activeProvider)}. Click for provider options.`;
+
     return (
         <div style={{ position: 'relative', display: 'inline-block' }}>
-            <div 
-                style={{ 
-                    display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', padding: '4px 8px', 
-                    borderRadius: '12px', backgroundColor: isSet ? '#eefdf8' : '#fff0f0', 
-                    border: `1px solid ${isSet ? '#0f6e56' : '#a32d2d'}`, color: isSet ? '#0f6e56' : '#a32d2d', 
-                    whiteSpace: 'nowrap', cursor: availableProviders.length > 0 ? 'pointer' : 'default',
-                    userSelect: 'none'
-                }}
-                onClick={() => availableProviders.length > 0 && setOpen(!open)}
+            <button
+                type="button"
+                className={`provider-badge-pill provider-badge-pill--${pillVariant}`}
+                style={{ cursor: 'pointer', fontFamily: 'inherit' }}
+                title={tooltipTitle}
+                onClick={() => setOpen((v) => !v)}
             >
-                {PROVIDER_CONFIGS[provider]?.icon}
-                <span style={{ fontWeight: 600 }}>{PROVIDER_CONFIGS[provider]?.name || provider}</span>
-                {isSet ? (
-                    availableProviders.length > 1 ? (
-                        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" style={{ marginLeft: 2, transition: 'transform 0.2s', transform: open ? 'rotate(180deg)' : 'rotate(0deg)' }}>
-                            <polyline points="6 9 12 15 18 9" />
-                        </svg>
-                    ) : null
-                ) : 'Missing Key'}
-            </div>
+                {PROVIDER_CONFIGS[activeProvider]?.icon}
+                <span style={{ fontWeight: 600 }}>
+                    {PROVIDER_CONFIGS[activeProvider]?.name || activeProvider}
+                </span>
+                {healthChip && (
+                    <span className="provider-badge-status-chip">
+                        {health?.status === 'invalid' ? '⚠ ' : '⏱ '}
+                        {healthChip}
+                    </span>
+                )}
+                <svg
+                    width="10"
+                    height="10"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    style={{
+                        marginLeft: 2,
+                        transition: 'transform 0.2s',
+                        transform: open ? 'rotate(180deg)' : 'rotate(0deg)',
+                    }}
+                >
+                    <polyline points="6 9 12 15 18 9" />
+                </svg>
+            </button>
 
             {open && (
                 <>
                     <div style={{ position: 'fixed', inset: 0, zIndex: 9 }} onClick={() => setOpen(false)} />
-                    <div style={{ 
-                        position: 'absolute', top: '100%', left: 0, marginTop: '4px', background: '#fff', 
-                        border: '1px solid #e2e8f0', borderRadius: '8px', zIndex: 10, 
-                        boxShadow: '0 4px 12px rgba(0,0,0,0.1)', minWidth: '120px', overflow: 'hidden'
-                    }}>
-                        {availableProviders.map(p => (
-                            <div 
-                                key={p}
-                                style={{ 
-                                    padding: '8px 12px', display: 'flex', alignItems: 'center', gap: '8px', 
-                                    cursor: 'pointer', fontSize: '12px', color: '#1e293b',
-                                    backgroundColor: p === provider ? '#f8fafc' : '#fff',
-                                    borderBottom: '1px solid #f1f5f9'
-                                }}
-                                onClick={() => handleSelect(p)}
-                                onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#f1f5f9'}
-                                onMouseLeave={(e) => e.currentTarget.style.backgroundColor = p === provider ? '#f8fafc' : '#fff'}
-                            >
-                                {PROVIDER_CONFIGS[p].icon}
-                                <span style={{ fontWeight: p === provider ? 600 : 400 }}>{PROVIDER_CONFIGS[p].name}</span>
-                            </div>
-                        ))}
+                    <div
+                        style={{
+                            position: 'absolute',
+                            top: '100%',
+                            left: 0,
+                            marginTop: '4px',
+                            background: '#fff',
+                            border: '1px solid #e2e8f0',
+                            borderRadius: '8px',
+                            zIndex: 10,
+                            boxShadow: '0 4px 14px rgba(0,0,0,0.12)',
+                            minWidth: '170px',
+                            overflow: 'hidden',
+                        }}
+                    >
+                        {configuredProviders.map((p) => {
+                            const pHealth = getProviderHealth(p);
+                            const pChip = getHealthChipLabel(pHealth);
+                            return (
+                                <div
+                                    key={p}
+                                    style={{
+                                        padding: '8px 12px',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'space-between',
+                                        gap: '8px',
+                                        cursor: 'pointer',
+                                        fontSize: '12px',
+                                        color: '#1e293b',
+                                        backgroundColor: p === activeProvider ? '#f8fafc' : '#fff',
+                                        borderBottom: '1px solid #f1f5f9',
+                                    }}
+                                    onClick={() => handleSelect(p)}
+                                    onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = '#f1f5f9'; }}
+                                    onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = p === activeProvider ? '#f8fafc' : '#fff'; }}
+                                >
+                                    <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                        {PROVIDER_CONFIGS[p].icon}
+                                        <span style={{ fontWeight: p === activeProvider ? 600 : 400 }}>
+                                            {PROVIDER_CONFIGS[p].name}
+                                        </span>
+                                    </span>
+                                    {pChip && (
+                                        <span
+                                            style={{
+                                                fontSize: '10px',
+                                                fontWeight: 600,
+                                                color: pHealth.status === 'invalid' ? '#dc2626' : '#d97706',
+                                            }}
+                                        >
+                                            {pChip}
+                                        </span>
+                                    )}
+                                </div>
+                            );
+                        })}
+                        <div
+                            style={{
+                                padding: '7px 12px',
+                                fontSize: '11.5px',
+                                color: '#0f6e56',
+                                fontWeight: 600,
+                                cursor: 'pointer',
+                                backgroundColor: '#f8fafc',
+                            }}
+                            onClick={() => {
+                                setOpen(false);
+                                navigateToSettings('ai', activeProvider);
+                            }}
+                        >
+                            Manage keys in Settings →
+                        </div>
                     </div>
                 </>
             )}

@@ -4,6 +4,7 @@ import logging
 from langchain_core.prompts import ChatPromptTemplate
 from role_fit.models import FitAnalysisRequest, FitAnalysisResponse
 from llm import get_fast_llm
+from router.error_classifier import build_http_exception
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/role-fit", tags=["Role Fit Analysis"])
@@ -59,4 +60,4 @@ def analyze_fit(request: FitAnalysisRequest):
         raise
     except Exception as e:
         logger.exception("Role-fit analysis failed")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise build_http_exception(e, request.provider, api_keys=request.api_keys)

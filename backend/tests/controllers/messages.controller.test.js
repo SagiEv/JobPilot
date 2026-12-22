@@ -47,10 +47,14 @@ describe('messages.controller', () => {
 
             await controller.generateMessage(req, res);
 
-            expect(res.json).toHaveBeenCalledWith({
+            expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
                 success: true,
                 message: 'Hello recruiter...',
-            });
+                ai_meta: expect.objectContaining({
+                    provider_used: 'groq',
+                    fallback_used: false,
+                }),
+            }));
         });
 
         it('should return 500 on AI service failure', async () => {

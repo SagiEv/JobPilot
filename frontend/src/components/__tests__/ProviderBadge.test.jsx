@@ -82,7 +82,7 @@ describe('ProviderBadge Component', () => {
         );
     });
 
-    it('displays "Missing Key" if the selected provider token is not set', () => {
+    it('displays setup indicator when no AI provider tokens are configured', () => {
         useSettings.mockReturnValue({
             loading: false,
             settings: {
@@ -93,7 +93,6 @@ describe('ProviderBadge Component', () => {
         });
 
         render(<ProviderBadge feature="cv_tailor" />);
-        expect(screen.getByText('OpenAI')).toBeInTheDocument();
-        expect(screen.getByText('Missing Key')).toBeInTheDocument();
+        expect(screen.getByText('Set up AI key')).toBeInTheDocument();
     });
 });

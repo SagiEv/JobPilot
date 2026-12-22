@@ -102,5 +102,7 @@ class TestRoleFitEndpoint:
                 )
 
         assert res.status_code == 500
-        assert "Malformed schema payload" in res.json()["detail"]
+        detail = res.json()["detail"]
+        assert detail["error_code"] == "AI_ERROR"
+        assert "Malformed schema payload" in detail["raw_error"]
         assert any("Role-fit analysis failed" in rec.message for rec in caplog.records)

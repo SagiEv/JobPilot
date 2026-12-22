@@ -207,7 +207,13 @@ describe('interviews.service', () => {
             const result = await interviewService.generateAiReport('user-123');
 
             // Assert
-            expect(result).toEqual({ id: 1 });
+            expect(result).toEqual(expect.objectContaining({
+                id: 1,
+                ai_meta: expect.objectContaining({
+                    provider_used: 'groq',
+                    fallback_used: false,
+                }),
+            }));
             expect(axios.post).toHaveBeenCalledWith(
                 'http://127.0.0.1:8001/analyze-interviews',
                 expect.objectContaining({
@@ -237,7 +243,10 @@ describe('interviews.service', () => {
 
             // Act & Assert
             await expect(interviewService.generateAiReport('user-123'))
-                .rejects.toThrow('AI Service error');
+                .rejects.toMatchObject({
+                    code: 'PROVIDER_OVERLOADED',
+                    message: expect.stringContaining('high demand'),
+                });
         });
     });
 });

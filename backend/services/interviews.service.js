@@ -4,6 +4,13 @@ const applicationHistoryService = require('./applicationHistory.service');
 const analyticsCache = require('../utils/analyticsCache');
 const axios = require('axios');
 const { normalizeLineArray } = require('../utils/textNormalizer');
+const {
+    AI_ERROR_CODES,
+    resolveConfiguredProvider,
+    normalizeAiError,
+} = require('../utils/aiErrorNormalizer');
+
+const AI_SERVICE_URL = process.env.AI_SERVICE_URL || 'http://127.0.0.1:8001';
 
 const normalizeInterviewPayload = (data = {}) => {
     if (!data || typeof data !== 'object') return data;
@@ -107,35 +114,46 @@ const generateAiReport = async (userId, supabaseClient) => {
 
     // 2. Fetch AI Configs
     const settingsService = require('./settings.service');
-    const aiConfigs = await settingsService.getAllAiConfigs(userId);
-    const routingProvider = aiConfigs?.ai_routing?.interviewInsights?.provider || 'groq';
-    const routingModel = aiConfigs?.ai_routing?.interviewInsights?.model || null;
+    const aiConfigs = await settingsService.getAllAiConfigs(userId, supabaseClient);
+    const routedProvider = aiConfigs?.ai_routing?.interviewInsights?.provider || 'groq';
+    const routedModel = aiConfigs?.ai_routing?.interviewInsights?.model || null;
+    const provider = resolveConfiguredProvider(aiConfigs, routedProvider);
 
-    const tokenKey = `${routingProvider}_token`;
-    if (!aiConfigs || !aiConfigs[tokenKey]) {
-        throw new AppError(`API key for ${routingProvider} is not configured. Please add it in Settings.`, 400);
+    if (!provider) {
+        throw new AppError(
+            'No AI API key is configured. Please add an AI provider key in Settings.',
+            400,
+            AI_ERROR_CODES.AI_NOT_CONFIGURED,
+            { provider: routedProvider }
+        );
     }
+    const model = provider === routedProvider ? routedModel : null;
 
     // 3. Call AI Service
     let aiResponse;
     try {
-        aiResponse = await axios.post('http://127.0.0.1:8001/analyze-interviews', {
+        aiResponse = await axios.post(`${AI_SERVICE_URL}/analyze-interviews`, {
             api_keys: {
                 groq_token: aiConfigs.groq_token,
                 openai_token: aiConfigs.openai_token,
                 claude_token: aiConfigs.claude_token,
                 gemini_token: aiConfigs.gemini_token
             },
-            provider: routingProvider,
-            model: routingModel,
+            provider,
+            model,
             interviews_data: interviewsData
         });
     } catch (err) {
-        const msg = err.response?.data?.detail || err.message;
-        throw new AppError(`AI Service error: ${msg}`, 400);
+        throw normalizeAiError(err, { provider, aiConfigs, fallbackMessage: 'Failed to analyze interviews with AI.' });
     }
 
     const report = aiResponse.data.report;
+    const aiMeta = aiResponse.data.meta || {
+        provider_used: provider,
+        requested_provider: provider,
+        fallback_used: false,
+        warnings: [],
+    };
 
     // 4. Save to DB
     const { data: savedReport, error: saveError } = await interviewRepository.saveAnalysisReport(userId, {
@@ -146,7 +164,7 @@ const generateAiReport = async (userId, supabaseClient) => {
 
     if (saveError) throw new AppError(`Failed to save report: ${saveError.message}`, 400);
 
-    return savedReport;
+    return { ...savedReport, ai_meta: aiMeta };
 };
 
 module.exports = {

@@ -2,13 +2,14 @@ import asyncio
 import json
 import logging
 from router.llm_router import LLMRouter
+from router.error_classifier import extract_llm_meta
 from langchain_core.messages import HumanMessage, SystemMessage
 from .models import InterviewAnalysisRequest
 
 logger = logging.getLogger(__name__)
 
 
-def _analyze_interview_feedback_sync(payload: InterviewAnalysisRequest) -> dict:
+def _analyze_interview_feedback_sync(payload: InterviewAnalysisRequest) -> tuple[dict, dict]:
     llm = LLMRouter.get_model(
         provider=payload.provider,
         model=payload.model,
@@ -56,9 +57,16 @@ Analyze it and return the JSON."""
         content = content[:-3]
     
     parsed_data = json.loads(content.strip())
-    return parsed_data
+    meta = extract_llm_meta(llm, payload.provider)
+    return parsed_data, meta
+
+
+async def analyze_interview_feedback_with_meta(payload: InterviewAnalysisRequest) -> tuple[dict, dict]:
+    """Offload synchronous LLM invocation to a worker thread and return (report, ai_meta)."""
+    return await asyncio.to_thread(_analyze_interview_feedback_sync, payload)
 
 
 async def analyze_interview_feedback(payload: InterviewAnalysisRequest) -> dict:
     """Offload synchronous LLM invocation to a worker thread so Uvicorn's event loop stays responsive."""
-    return await asyncio.to_thread(_analyze_interview_feedback_sync, payload)
+    report, _ = await analyze_interview_feedback_with_meta(payload)
+    return report

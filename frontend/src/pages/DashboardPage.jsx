@@ -8,6 +8,8 @@ import { useRss } from '../hooks/useRss';
 import { useScrapedJobs } from '../hooks/useScrapedJobs';
 import apiClient from '../services/apiClient';
 import ProviderBadge from '../components/ProviderBadge';
+import SetupGateIndicator from '../components/SetupGateIndicator';
+import { useAiHealth, navigateToSettings, prettyProviderName } from '../components/AiHealthProvider';
 import InlineSpinner from '../components/InlineSpinner';
 import ConflictModal from '../components/ConflictModal';
 import ApplicationSearchPicker from '../components/ApplicationSearchPicker';
@@ -15,6 +17,7 @@ import DashboardCalendar from '../components/DashboardCalendar';
 import LocalizedDateInput from '../components/LocalizedDateInput';
 import ApplicationDetailPage from './ApplicationDetailPage';
 import { useSettings } from '../hooks/useSettings';
+import { useIntegrationStatus } from '../hooks/useIntegrationStatus';
 import {
     formatDate,
     formatTimeInTimezone,
@@ -38,7 +41,15 @@ const stripEmojis = (str) => {
 
 const DashboardPage = () => {
     const { addToast, removeToast } = useToast();
-    const { settings } = useSettings();
+    const { settings, saveAiRouting } = useSettings();
+    const {
+        loading: settingsLoading,
+        hasAnyAiKey,
+        resolveFeatureProvider,
+        isEmailConfigured,
+        isEmailSyncActive,
+    } = useIntegrationStatus();
+    const { reportAiError, reportAiSuccessMeta, getProviderHealth } = useAiHealth();
     const {
         applications,
         loading: appsLoading,
@@ -154,6 +165,11 @@ const DashboardPage = () => {
     });
     const [isComposing, setIsComposing] = useState(false);
     const [composedMessage, setComposedMessage] = useState('');
+    const [messageAiError, setMessageAiError] = useState(null);
+
+    const activeMailProvider = resolveFeatureProvider('mailCreator');
+    const activeMailHealth = activeMailProvider ? getProviderHealth(activeMailProvider) : null;
+    const needsMailAiSetup = !settingsLoading && !hasAnyAiKey;
 
 
     const timeAgo = (dateStr) => {
@@ -293,12 +309,27 @@ const DashboardPage = () => {
 
 
     const handleGenerateMessage = async () => {
+        if (!hasAnyAiKey) {
+            addToast(
+                'Configure at least one AI API key in Settings to use Quick Message Sender.',
+                'warn',
+                null,
+                'quick-msg-ai-setup',
+                {
+                    duration: 8500,
+                    actionLabel: 'Open Settings',
+                    onAction: () => navigateToSettings('ai'),
+                }
+            );
+            return;
+        }
         if(!emailComposer.jobLink && !emailComposer.description) {
             addToast("Please provide a job link or description.", 'warn');
             return;
         }
         setIsComposing(true);
         setComposedMessage('');
+        setMessageAiError(null);
         addToast("Generating your message, this might take a moment...", 'info');
         try {
             const formData = new FormData();
@@ -315,10 +346,13 @@ const DashboardPage = () => {
                 headers: { 'Content-Type': 'multipart/form-data' }
             });
             setComposedMessage(res.data.message);
+            if (res.data?.ai_meta) {
+                reportAiSuccessMeta(res.data.ai_meta);
+            }
         } catch(err) {
             console.error(err);
-            const serverError = err.response?.data?.message || err.response?.data?.detail || err.response?.data?.error || err.message;
-            addToast(`Failed to generate message: ${serverError}`, 'error');
+            const parsed = reportAiError(err, { fallbackProvider: activeMailProvider });
+            setMessageAiError(parsed);
         } finally {
             setIsComposing(false);
         }
@@ -393,9 +427,32 @@ const DashboardPage = () => {
                 {/* Notifications & Recent Updates */}
                 <div className="card" style={{ padding: '1.5rem', borderRadius: '12px', boxShadow: '0 4px 20px rgba(0,0,0,0.05)' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', marginBottom: '1rem' }}>
-                        <h2 style={{ fontSize: '1.25rem', margin: 0, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                        <h2 style={{ fontSize: '1.25rem', margin: 0, display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
                             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
                             Notifications & Updates
+                            {!settingsLoading && !isEmailConfigured && (
+                                <SetupGateIndicator
+                                    type="email"
+                                    interactive
+                                    size={14}
+                                    placement="bottom"
+                                    tooltip="Connect your email (IMAP) in Settings → Mail SMTP Integration to automatically receive recruiter status updates."
+                                    ariaLabel="Email sync not configured. Open Mail Settings."
+                                    onClick={() => navigateToSettings('mail')}
+                                />
+                            )}
+                            {!settingsLoading && isEmailConfigured && !isEmailSyncActive && (
+                                <SetupGateIndicator
+                                    type="paused"
+                                    interactive
+                                    size={13}
+                                    label="Sync paused"
+                                    placement="bottom"
+                                    tooltip="Email sync is configured but auto-polling is turned off. Click to enable it in Settings."
+                                    ariaLabel="Email auto-sync is paused. Open Mail Settings."
+                                    onClick={() => navigateToSettings('mail')}
+                                />
+                            )}
                         </h2>
                         {notifications.length > 0 && (
                             <button type="button" className="btn btn-sm" style={{ color: '#0f6e56', whiteSpace: 'nowrap' }} onClick={() => markAllRead()}>
@@ -405,9 +462,36 @@ const DashboardPage = () => {
                     </div>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', maxHeight: '260px', overflowY: 'auto', paddingRight: '0.5rem' }} className="custom-scrollbar">
                         {notifications.length === 0 ? (
-                            <div style={{ textAlign: 'center', padding: '2rem 0', color: '#888', fontSize: '0.9rem' }}>
-                                {notifLoading ? <InlineSpinner size="sm" tone="green" label="Loading notifications" /> : 'No notifications yet. Email sync updates will appear here.'}
-                            </div>
+                            notifLoading ? (
+                                <div style={{ textAlign: 'center', padding: '2rem 0', color: '#888', fontSize: '0.9rem' }}>
+                                    <InlineSpinner size="sm" tone="green" label="Loading notifications" />
+                                </div>
+                            ) : !settingsLoading && !isEmailConfigured ? (
+                                <div className="integration-setup-banner integration-setup-banner--centered" data-testid="email-sync-setup-callout">
+                                    <SetupGateIndicator
+                                        type="email"
+                                        size={16}
+                                        tooltip="Connect your inbox via IMAP in Settings to enable automated status updates."
+                                    />
+                                    <div style={{ fontWeight: 600, color: '#78350f' }}>
+                                        Email integration not configured
+                                    </div>
+                                    <div style={{ fontSize: '0.82rem', color: '#92400e', maxWidth: '300px' }}>
+                                        Connect your email in Settings to automatically track recruiter replies, interview invites, and status updates here.
+                                    </div>
+                                    <button
+                                        type="button"
+                                        className="integration-setup-banner__cta"
+                                        onClick={() => navigateToSettings('mail')}
+                                    >
+                                        Configure Email Sync →
+                                    </button>
+                                </div>
+                            ) : (
+                                <div style={{ textAlign: 'center', padding: '2rem 0', color: '#888', fontSize: '0.9rem' }}>
+                                    No notifications yet. Email sync updates will appear here.
+                                </div>
+                            )
                         ) : notifications.map(update => {
                             const isRevertible = update.application_id && (update.type === 'email_sync' || update.body?.includes('Status updated to'));
                             const isReverted = Boolean(update.reverted || update.metadata?.reverted || update.title?.startsWith('[Reverted]'));
@@ -758,12 +842,79 @@ const DashboardPage = () => {
 
                 {/* Fast Mail Creation */}
                 <div className="card" style={{ padding: '1.5rem', borderRadius: '12px', border: '1px solid #e0e0e0', backgroundColor: '#fff', boxShadow: '0 4px 20px rgba(0,0,0,0.05)' }}>
-                    <h2 style={{ fontSize: '1.1rem', color: '#333', marginBottom: '0.5rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
-                        Quick Message Sender
-                    </h2>
-                    <div style={{ marginBottom: '1rem' }}><ProviderBadge feature="mailCreator" /></div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem', flexWrap: 'wrap' }}>
+                        <h2 style={{ fontSize: '1.1rem', color: '#333', margin: 0, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
+                            Quick Message Sender
+                            {needsMailAiSetup && (
+                                <SetupGateIndicator
+                                    type="ai"
+                                    interactive
+                                    size={14}
+                                    placement="bottom"
+                                    tooltip="Configure at least one AI API key in Settings → AI Integration to select a provider and generate messages."
+                                    ariaLabel="Quick Message Sender requires an AI API key. Open AI Settings."
+                                    onClick={() => navigateToSettings('ai')}
+                                />
+                            )}
+                        </h2>
+                        <ProviderBadge feature="mailCreator" />
+                    </div>
                     <p style={{ color: '#888', fontSize: '0.9rem', marginBottom: '1rem' }}>Instantly generate referral requests or application messages.</p>
+
+                    {needsMailAiSetup && (
+                        <div className="integration-setup-banner" style={{ marginBottom: '1rem' }} data-testid="quick-message-setup-banner">
+                            <span className="integration-setup-banner__text">
+                                Add an AI API key in Settings to choose a provider and generate personalized messages.
+                            </span>
+                            <button
+                                type="button"
+                                className="integration-setup-banner__cta"
+                                onClick={() => navigateToSettings('ai')}
+                            >
+                                Configure AI Key →
+                            </button>
+                        </div>
+                    )}
+
+                    {(messageAiError || activeMailHealth) && !needsMailAiSetup && (
+                        <div
+                            className={`ai-health-banner ${
+                                (messageAiError?.code === 'INVALID_API_KEY' || activeMailHealth?.status === 'invalid')
+                                    ? 'ai-health-banner--error'
+                                    : 'ai-health-banner--warn'
+                            }`}
+                            style={{ marginBottom: '1rem' }}
+                            role="alert"
+                        >
+                            <span>{messageAiError?.message || activeMailHealth?.message}</span>
+                            <div className="ai-health-banner__actions">
+                                {messageAiError?.suggestedProvider && (
+                                    <button
+                                        type="button"
+                                        className="btn btn-sm"
+                                        onClick={async () => {
+                                            const nextProv = messageAiError.suggestedProvider;
+                                            await saveAiRouting({
+                                                ...settings?.ai_routing,
+                                                mailCreator: { provider: nextProv, model: '' },
+                                            });
+                                            setMessageAiError(null);
+                                        }}
+                                    >
+                                        Switch to {prettyProviderName(messageAiError.suggestedProvider)}
+                                    </button>
+                                )}
+                                <button
+                                    type="button"
+                                    className="btn btn-sm"
+                                    onClick={() => navigateToSettings('ai', messageAiError?.provider || activeMailProvider)}
+                                >
+                                    Open Settings
+                                </button>
+                            </div>
+                        </div>
+                    )}
                     
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
                         <div style={{ display: 'flex', gap: '1rem' }}>
@@ -826,8 +977,13 @@ const DashboardPage = () => {
                             </div>
                         </div>
 
-                        <button className="btn btn-primary" onClick={handleGenerateMessage} disabled={isComposing}>
-                            {isComposing ? 'Generating...' : 'Generate Message'}
+                        <button
+                            className="btn btn-primary"
+                            onClick={handleGenerateMessage}
+                            disabled={isComposing || needsMailAiSetup}
+                            title={needsMailAiSetup ? 'Configure an AI API key in Settings to generate messages' : undefined}
+                        >
+                            {isComposing ? 'Generating...' : needsMailAiSetup ? 'Configure AI Key to Generate' : 'Generate Message'}
                         </button>
 
                         {composedMessage && (
