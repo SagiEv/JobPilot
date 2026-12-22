@@ -69,8 +69,13 @@ exports.testAiToken = async (req, res) => {
     
     const result = await validateAiToken(provider, rawToken);
     if (result.valid) {
-        res.json({ success: true });
+        res.json({ success: true, provider });
     } else {
-        res.json({ success: false, error: result.error });
+        res.json({
+            success: false,
+            provider,
+            error: result.error,
+            error_code: result.error_code || 'INVALID_API_KEY',
+        });
     }
 };

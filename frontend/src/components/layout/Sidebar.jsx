@@ -1,13 +1,17 @@
 import React, { useRef, useEffect, useCallback } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNotifications } from '../../hooks/useNotifications';
+import { useIntegrationStatus } from '../../hooks/useIntegrationStatus';
 import { prefetchTabData } from '../../services/prefetchService';
+import SetupGateIndicator from '../SetupGateIndicator';
+import { navigateToSettings } from '../AiHealthProvider';
 
 const HOVER_PREFETCH_DELAY_MS = 180;
 
 const Sidebar = ({ activeTab, setActiveTab, backendStatus, isOpen, onClose }) => {
     const queryClient = useQueryClient();
     const { unreadCount } = useNotifications({ includeList: false });
+    const { hasAnyAiKey, loading: settingsLoading } = useIntegrationStatus();
     const hoverTimerRef = useRef(null);
 
     const cancelHoverPrefetch = useCallback(() => {
@@ -56,31 +60,50 @@ const Sidebar = ({ activeTab, setActiveTab, backendStatus, isOpen, onClose }) =>
             </div>
 
             <nav className="nav">
-                {tabs.map((tab) => (
-                    <div
-                        key={tab.id}
-                        className={`nav-item ${activeTab === tab.id ? 'active' : ''}`}
-                        onClick={() => {
-                            cancelHoverPrefetch();
-                            setActiveTab(tab.id);
-                        }}
-                        onMouseEnter={() => scheduleHoverPrefetch(tab.id)}
-                        onMouseLeave={cancelHoverPrefetch}
-                        onFocus={() => scheduleHoverPrefetch(tab.id)}
-                        onBlur={cancelHoverPrefetch}
-                    >
-                        <span>{tab.label}</span>
-                        {tab.id === 'dashboard' && unreadCount > 0 && (
-                            <span style={{ 
-                                background: '#e63946', color: '#fff', fontSize: '0.7rem', 
-                                padding: '2px 6px', borderRadius: '10px', marginLeft: 'auto',
-                                fontWeight: 'bold'
-                            }}>
-                                {unreadCount}
-                            </span>
-                        )}
-                    </div>
-                ))}
+                {tabs.map((tab) => {
+                    const needsAiSetup = tab.id === 'tailor' && !settingsLoading && !hasAnyAiKey;
+                    return (
+                        <div
+                            key={tab.id}
+                            className={`nav-item ${activeTab === tab.id ? 'active' : ''}${needsAiSetup ? ' nav-item--needs-setup' : ''}`}
+                            onClick={() => {
+                                cancelHoverPrefetch();
+                                setActiveTab(tab.id);
+                            }}
+                            onMouseEnter={() => scheduleHoverPrefetch(tab.id)}
+                            onMouseLeave={cancelHoverPrefetch}
+                            onFocus={() => scheduleHoverPrefetch(tab.id)}
+                            onBlur={cancelHoverPrefetch}
+                        >
+                            <span>{tab.label}</span>
+                            {tab.id === 'dashboard' && unreadCount > 0 && (
+                                <span style={{ 
+                                    background: '#e63946', color: '#fff', fontSize: '0.7rem', 
+                                    padding: '2px 6px', borderRadius: '10px', marginLeft: 'auto',
+                                    fontWeight: 'bold'
+                                }}>
+                                    {unreadCount}
+                                </span>
+                            )}
+                            {needsAiSetup && (
+                                <SetupGateIndicator
+                                    type="ai"
+                                    interactive
+                                    size={13}
+                                    placement="right"
+                                    className="nav-item__setup-indicator"
+                                    tooltip="Requires an AI API key. Configure one in Settings → AI Integration to unlock CV Tailoring."
+                                    ariaLabel="CV Tailoring requires an AI API key. Open AI settings."
+                                    onClick={() => {
+                                        cancelHoverPrefetch();
+                                        navigateToSettings('ai');
+                                        onClose?.();
+                                    }}
+                                />
+                            )}
+                        </div>
+                    );
+                })}
                 <div className="nav-divider" />
                 {bottomTabs.map((tab) => (
                     <div

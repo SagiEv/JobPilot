@@ -16,6 +16,13 @@ from providers.gemini_provider import GeminiProvider
 from providers.model_registry import get_default_model, get_fallback_models
 from router.rate_limiter import rate_limiter
 from router.progress_events import emit_progress, pretty_provider
+from router.error_classifier import (
+    classify_llm_error,
+    is_auth_error,
+    _attach_error_context,
+    ERROR_CODE_INVALID_API_KEY,
+    ERROR_CODE_RATE_LIMIT,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -160,6 +167,7 @@ class _FallbackChatModel(Runnable):
         self._key_scopes = key_scopes or ["global"] * len(models)
         self.last_used_provider: str | None = None
         self.last_used_model: str | None = None
+        self.provider_issues: list[dict[str, Any]] = []
 
     @classmethod
     def is_recoverable(cls, exc: Exception) -> bool:
@@ -187,18 +195,44 @@ class _FallbackChatModel(Runnable):
             return non_exhausted
         return quads
 
+    def _record_issue(self, provider: str, model: str, exc: Exception) -> dict[str, Any]:
+        _, classified = classify_llm_error(exc, provider, model=model)
+        entry = {
+            "provider": provider,
+            "model": model,
+            "error_code": classified["error_code"],
+            "message": classified["message"],
+            "retry_after_seconds": classified.get("retry_after_seconds"),
+        }
+        # Avoid duplicate entries for the same (provider, error_code) in a single call
+        if not any(
+            existing.get("provider") == provider and existing.get("error_code") == entry["error_code"]
+            for existing in self.provider_issues
+        ):
+            self.provider_issues.append(entry)
+        return entry
+
     def _invoke_with_resilience(self, runnables: list[Any], *args: Any, **kwargs: Any) -> Any:
         if not runnables:
             raise RuntimeError(f"No models available to invoke for provider {self._provider_name}")
 
+        self.provider_issues = []
         total_passes = 1 + len(TRANSIENT_RETRY_BACKOFFS)
         last_exc: Exception | None = None
+        auth_failed_providers: set[str] = set()
 
         for pass_idx in range(total_passes):
-            candidates = self._ordered_candidates(runnables)
+            candidates = [
+                q for q in self._ordered_candidates(runnables)
+                if q[2] not in auth_failed_providers
+            ]
+            if not candidates:
+                break
             saw_retryable_transient = False
 
             for idx, (candidate_runnable, candidate_name, candidate_provider, candidate_scope) in enumerate(candidates):
+                if candidate_provider in auth_failed_providers:
+                    continue
                 try:
                     result = candidate_runnable.invoke(*args, **kwargs)
                     self.last_used_provider = candidate_provider
@@ -206,11 +240,46 @@ class _FallbackChatModel(Runnable):
                     return result
                 except Exception as e:
                     last_exc = e
+                    auth_failed = is_auth_error(e)
                     recoverable = self.is_recoverable(e)
                     transient = self.is_transient(e)
                     daily_ttl = _detect_daily_quota_cooldown(e)
 
+                    if auth_failed:
+                        auth_failed_providers.add(candidate_provider)
+                        self._record_issue(candidate_provider, candidate_name, e)
+                        # Look ahead for a candidate belonging to a DIFFERENT provider
+                        next_other = next(
+                            (c for c in candidates[idx + 1:] if c[2] not in auth_failed_providers),
+                            None,
+                        )
+                        if next_other is not None:
+                            next_provider = next_other[2]
+                            logger.warning(
+                                f"Provider '{candidate_provider}' API key rejected ({type(e).__name__}); "
+                                f"failing over to '{next_provider}'."
+                            )
+                            emit_progress({
+                                "type": "provider_warning",
+                                "error_code": ERROR_CODE_INVALID_API_KEY,
+                                "provider": candidate_provider,
+                                "fallback_provider": next_provider,
+                                "label": f"{pretty_provider(candidate_provider)} API key is invalid — switched to {pretty_provider(next_provider)}…",
+                            })
+                            emit_progress({
+                                "type": "fallback",
+                                "scope": "provider",
+                                "from_provider": candidate_provider,
+                                "to_provider": next_provider,
+                                "reason": "invalid_key",
+                                "label": f"{pretty_provider(candidate_provider)} API key failed — switched to {pretty_provider(next_provider)}…",
+                            })
+                            continue
+                        _attach_error_context(e, candidate_provider, self.provider_issues)
+                        raise
+
                     if daily_ttl is not None:
+                        self._record_issue(candidate_provider, candidate_name, e)
                         _mark_model_daily_exhausted(
                             candidate_provider, candidate_name, daily_ttl, key_scope=candidate_scope
                         )
@@ -219,13 +288,19 @@ class _FallbackChatModel(Runnable):
                             f"skipping for {int(min(max(daily_ttl, DAILY_QUOTA_MIN_COOLDOWN), DAILY_QUOTA_MAX_COOLDOWN))}s."
                         )
                     elif transient:
+                        self._record_issue(candidate_provider, candidate_name, e)
                         saw_retryable_transient = True
                         _mark_model_cooldown(candidate_provider, candidate_name, key_scope=candidate_scope)
 
-                    has_more_in_pass = idx < len(candidates) - 1
+                    has_more_in_pass = any(
+                        c[2] not in auth_failed_providers for c in candidates[idx + 1:]
+                    )
                     if has_more_in_pass and recoverable:
-                        next_name = candidates[idx + 1][1]
-                        next_provider = candidates[idx + 1][2]
+                        next_candidate = next(
+                            c for c in candidates[idx + 1:] if c[2] not in auth_failed_providers
+                        )
+                        next_name = next_candidate[1]
+                        next_provider = next_candidate[2]
                         logger.warning(
                             f"Model '{candidate_name}' ({candidate_provider}) unavailable "
                             f"({type(e).__name__}: {e}), trying fallback '{next_name}' ({next_provider})..."
@@ -251,6 +326,7 @@ class _FallbackChatModel(Runnable):
                         continue
 
                     if not recoverable:
+                        _attach_error_context(e, candidate_provider, self.provider_issues)
                         raise
 
             if saw_retryable_transient and pass_idx < len(TRANSIENT_RETRY_BACKOFFS):
@@ -268,8 +344,12 @@ class _FallbackChatModel(Runnable):
                 continue
 
             if last_exc is not None:
+                _attach_error_context(last_exc, self._provider_name, self.provider_issues)
                 raise last_exc
 
+        if last_exc is not None:
+            _attach_error_context(last_exc, self._provider_name, self.provider_issues)
+            raise last_exc
         raise RuntimeError(f"No models available to invoke for provider {self._provider_name}")
 
     def invoke(
@@ -314,6 +394,10 @@ class _FallbackStructuredRunnable(Runnable):
     @property
     def last_used_model(self) -> str | None:
         return self._parent.last_used_model
+
+    @property
+    def provider_issues(self) -> list[dict[str, Any]]:
+        return self._parent.provider_issues
 
 
 class LLMRouter:
@@ -381,9 +465,16 @@ class LLMRouter:
                 provider_name, available, scopes=alt_scopes
             )
 
-            error_payload = {"error": "Service busy", "provider": provider_name}
+            error_payload = {
+                "error": "Service busy",
+                "error_code": ERROR_CODE_RATE_LIMIT,
+                "message": f"{pretty_provider(provider_name)} rate limit reached. Please wait a moment or switch provider.",
+                "provider": provider_name,
+                "retry_after_seconds": 60,
+            }
             if alt_provider:
                 error_payload["suggested_model"] = alt_provider
+                error_payload["suggested_provider"] = alt_provider
 
             raise HTTPException(status_code=429, detail=error_payload)
 

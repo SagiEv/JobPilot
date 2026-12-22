@@ -1,12 +1,14 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import apiClient, { getAccessToken } from '../services/apiClient';
 import { useToast } from '../components/ToastProvider';
+import { useAiHealth } from '../components/AiHealthProvider';
 import { QUERY_KEYS, interviewsQuery, aiReportsQuery } from '../queries/queryDefinitions';
 import { normalizeLineArray } from '../utils/textNormalizer';
 
 export function useInterviews({ includeReports = false } = {}) {
     const queryClient = useQueryClient();
     const { addToast } = useToast() || {};
+    const { reportAiError, reportAiSuccessMeta } = useAiHealth();
 
     const { data: interviews = [], isLoading: loading } = useQuery({
         ...interviewsQuery,
@@ -70,8 +72,14 @@ export function useInterviews({ includeReports = false } = {}) {
             const { data } = await apiClient.post('/api/interviews/analyze');
             return data;
         },
-        onSuccess: () => {
+        onSuccess: (data) => {
             queryClient.invalidateQueries({ queryKey: QUERY_KEYS.AI_REPORTS });
+            if (data?.ai_meta) {
+                reportAiSuccessMeta(data.ai_meta);
+            }
+        },
+        onError: (err) => {
+            reportAiError(err);
         }
     });
 

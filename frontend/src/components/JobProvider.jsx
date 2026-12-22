@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import apiClient from '../services/apiClient';
 import { useToast } from './ToastProvider';
+import { useAiHealth } from './AiHealthProvider';
 
 const JobContext = createContext();
 
@@ -11,6 +12,7 @@ export const JobProvider = ({ children }) => {
     const [lastTailorResult, setLastTailorResult] = useState(null);
     const pollingIntervals = useRef({});
     const { addToast, removeToast } = useToast();
+    const { reportAiError, reportAiSuccessMeta } = useAiHealth();
 
     const startJob = useCallback((jobId, onComplete = null, jobName = null, onProgress = null) => {
         setJobs(prev => ({ ...prev, [jobId]: { status: 'pending' } }));
@@ -56,31 +58,21 @@ export const JobProvider = ({ children }) => {
                     
                     if (jobData.status === 'completed') {
                         setLastTailorResult(jobData.result_data);
+                        const report = jobData.result_data?.tailoring_report;
+                        if (report) {
+                            reportAiSuccessMeta({
+                                provider_used: report.provider_used,
+                                requested_provider: report.requested_provider,
+                                fallback_used: report.fallback_used,
+                                fallback_reason: report.fallback_reason,
+                                warnings: report.provider_warnings || [],
+                            });
+                        }
                         addToast('Your AI task is ready! Click to view.', 'success', () => {
                             window.dispatchEvent(new CustomEvent('jobpilot:navigate', { detail: 'tailor' }));
                         });
                     } else {
-                        let humanMsg = "The AI service encountered an error.";
-                        const rawError = jobData.error_message || '';
-                        
-                        if (rawError.includes('Service busy') || rawError.includes('503') || rawError.includes('high demand')) {
-                            humanMsg = "The selected AI model is currently busy. Spikes in demand are temporary.";
-                        } else if (rawError.includes('413') || rawError.includes('Payload Too Large')) {
-                            humanMsg = "The text is too large for this model.";
-                        } else if (rawError) {
-                            humanMsg = rawError;
-                        }
-
-                        const suggested = jobData.result_data?.suggested_model;
-                        if (suggested) {
-                            const capitalize = (s) => s.charAt(0).toUpperCase() + s.slice(1);
-                            humanMsg += ` Click here to switch to ${capitalize(suggested)} in Settings.`;
-                            addToast(humanMsg, 'error', () => {
-                                window.dispatchEvent(new CustomEvent('jobpilot:navigate', { detail: 'settings' }));
-                            });
-                        } else {
-                            addToast(`Error: ${humanMsg}`, 'error');
-                        }
+                        reportAiError(jobData);
                     }
                 }
             } catch (err) {
@@ -91,7 +83,7 @@ export const JobProvider = ({ children }) => {
         pollingIntervals.current[jobId] = setInterval(poll, 3000);
         poll(); 
 
-    }, [addToast, removeToast]);
+    }, [addToast, removeToast, reportAiError, reportAiSuccessMeta]);
 
     useEffect(() => {
         const intervals = pollingIntervals.current;

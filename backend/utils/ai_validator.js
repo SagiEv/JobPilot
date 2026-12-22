@@ -64,12 +64,33 @@ const validateAiToken = async (provider, token) => {
         
         return { valid: true };
     } catch (err) {
-        if (err.response?.status === 401 || err.response?.status === 403 || err.message === 'Invalid token') {
-            return { valid: false, error: `API rejected the ${provider} token. Invalid or revoked.` };
+        const status = err.response?.status;
+        if (status === 401 || status === 403 || err.message === 'Invalid token') {
+            return {
+                valid: false,
+                error_code: 'INVALID_API_KEY',
+                error: `API rejected the ${provider} token. Invalid or revoked.`,
+            };
         }
-        // If it's a network error (e.g. timeout), we might still want to reject, 
-        // but let's give a specific message.
-        return { valid: false, error: `Failed to verify ${provider} token: ${err.message}` };
+        if (status === 429) {
+            return {
+                valid: false,
+                error_code: 'RATE_LIMIT_RPM',
+                error: `${provider} rate limit or quota exceeded while verifying token.`,
+            };
+        }
+        if (status === 503 || status === 529 || status === 504) {
+            return {
+                valid: false,
+                error_code: 'PROVIDER_OVERLOADED',
+                error: `${provider} servers are currently experiencing high demand.`,
+            };
+        }
+        return {
+            valid: false,
+            error_code: 'AI_ERROR',
+            error: `Failed to verify ${provider} token: ${err.message}`,
+        };
     }
 };
 

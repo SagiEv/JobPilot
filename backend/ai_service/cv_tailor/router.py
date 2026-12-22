@@ -10,6 +10,7 @@ from .agents.single_shot_tailor import single_shot_tailor_node
 from .agents.focus_instructions import normalize_focus
 from .agents.ats_utils import normalize_score_100
 from router.progress_events import set_progress_emitter, reset_progress_emitter
+from router.error_classifier import classify_llm_error, build_http_exception
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -67,7 +68,7 @@ def tailor_cv(payload: TailorRequest):
         raise he
     except Exception as e:
         logger.error(f"Error in pipeline: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise build_http_exception(e, payload.provider, api_keys=payload.api_keys)
 
 
 @router.post("/tailor/stream")
@@ -87,7 +88,8 @@ def tailor_cv_stream(payload: TailorRequest):
             event_queue.put_nowait({"type": "error", "status_code": he.status_code, "detail": he.detail})
         except Exception as e:
             logger.error(f"Error in streaming pipeline: {e}")
-            event_queue.put_nowait({"type": "error", "status_code": 500, "detail": str(e)})
+            status_code, detail = classify_llm_error(e, payload.provider, api_keys=payload.api_keys)
+            event_queue.put_nowait({"type": "error", "status_code": status_code, "detail": detail})
         finally:
             reset_progress_emitter(token)
             event_queue.put_nowait(None)

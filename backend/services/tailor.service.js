@@ -28,6 +28,11 @@ const {
     validateExtractedCvText,
     validateJobDescriptionInput,
 } = require('../utils/cvInputGuard.util');
+const {
+    AI_ERROR_CODES,
+    resolveConfiguredProvider,
+    normalizeAiError,
+} = require('../utils/aiErrorNormalizer');
 
 const AI_SERVICE_URL = process.env.AI_SERVICE_URL || 'http://127.0.0.1:8001';
 
@@ -175,13 +180,22 @@ const runTailoring = async (userId, jobDescription, mode = 'full', useProfile = 
 
     // 1. Get AI configs
     const aiConfigs = await settingsService.getAllAiConfigs(userId, supabaseClient);
-    const routing = aiConfigs?.ai_routing?.cvTailoring || { provider: 'groq', model: null };
+    const routed = aiConfigs?.ai_routing?.cvTailoring || { provider: 'groq', model: null };
+    const resolvedProvider = resolveConfiguredProvider(aiConfigs, routed.provider);
 
-    // Validate provider token
-    const tokenKey = `${routing.provider}_token`;
-    if (!aiConfigs || !aiConfigs[tokenKey]) {
-        throw new AppError(`API key for ${routing.provider} is not configured. Please add it in Settings.`, 400);
+    if (!resolvedProvider) {
+        throw new AppError(
+            `API key for ${routed.provider} is not configured. Please add an AI provider key in Settings.`,
+            400,
+            AI_ERROR_CODES.AI_NOT_CONFIGURED,
+            { provider: routed.provider }
+        );
     }
+
+    const routing = {
+        provider: resolvedProvider,
+        model: resolvedProvider === routed.provider ? routed.model : null,
+    };
 
     const isFastMode = String(pipeline_mode || 'standard').toLowerCase() === 'fast';
     const totalSteps = isFastMode ? 1 : 3;
@@ -342,6 +356,7 @@ const runTailoring = async (userId, jobDescription, mode = 'full', useProfile = 
             let finalResult = null;
             let streamError = null;
             let fallbackMeta = { fallbackUsed: false, fallbackNotice: null, activeProvider: routing.provider };
+            const providerWarnings = [];
 
             const handleLine = (line) => {
                 const trimmed = line.trim();
@@ -359,6 +374,19 @@ const runTailoring = async (userId, jobDescription, mode = 'full', useProfile = 
                             step: event.step ?? 1,
                             totalSteps: event.total_steps ?? totalSteps,
                             label: event.label || 'Tailoring your CV…',
+                        });
+                    }
+                } else if (event.type === 'provider_warning') {
+                    const warnEntry = {
+                        provider: event.provider,
+                        error_code: event.error_code,
+                        fallback_provider: event.fallback_provider || null,
+                        message: event.label || null,
+                    };
+                    providerWarnings.push(warnEntry);
+                    if (jobId) {
+                        jobService.setJobProgress(jobId, {
+                            providerWarnings: [...providerWarnings],
                         });
                     }
                 } else if (event.type === 'fallback') {
@@ -397,22 +425,34 @@ const runTailoring = async (userId, jobDescription, mode = 'full', useProfile = 
             response.data.on('end', () => {
                 if (buffer.trim()) handleLine(buffer);
                 if (streamError) {
-                    const errDetail = streamError.detail;
-                    if (errDetail && typeof errDetail === 'object') {
-                        const err = new AppError(errDetail.error || 'AI Service Error', 502);
-                        err.detail = errDetail;
-                        return reject(err);
+                    const normalizedErr = normalizeAiError(
+                        { detail: streamError.detail, status_code: streamError.status_code },
+                        { provider: routing.provider, aiConfigs }
+                    );
+                    if (providerWarnings.length > 0 && normalizedErr.detail) {
+                        normalizedErr.detail.warnings = [
+                            ...providerWarnings,
+                            ...(normalizedErr.detail.warnings || []),
+                        ];
                     }
-                    return reject(new AppError(errDetail || 'AI Service Error', 502));
+                    return reject(normalizedErr);
                 }
                 if (!finalResult) {
                     return reject(new AppError('AI service closed stream without returning a result.', 502));
                 }
-                if (fallbackMeta.fallbackUsed && finalResult.tailoring_report) {
-                    finalResult.tailoring_report.fallback_used = true;
-                    finalResult.tailoring_report.requested_provider = routing.provider;
-                    if (!finalResult.tailoring_report.fallback_notice && fallbackMeta.fallbackNotice) {
-                        finalResult.tailoring_report.fallback_notice = fallbackMeta.fallbackNotice;
+                if (finalResult.tailoring_report) {
+                    if (fallbackMeta.fallbackUsed) {
+                        finalResult.tailoring_report.fallback_used = true;
+                        finalResult.tailoring_report.requested_provider = routing.provider;
+                        if (!finalResult.tailoring_report.fallback_notice && fallbackMeta.fallbackNotice) {
+                            finalResult.tailoring_report.fallback_notice = fallbackMeta.fallbackNotice;
+                        }
+                    }
+                    if (!finalResult.tailoring_report.provider_used) {
+                        finalResult.tailoring_report.provider_used = fallbackMeta.activeProvider || routing.provider;
+                    }
+                    if (providerWarnings.length > 0) {
+                        finalResult.tailoring_report.provider_warnings = providerWarnings;
                     }
                 }
                 resolve(finalResult);
@@ -439,15 +479,11 @@ const runTailoring = async (userId, jobDescription, mode = 'full', useProfile = 
             return fallbackRes.data;
         }
         console.error('AI Service Error:', error.response?.data || error.message);
-        const errDetail = error.response?.data?.detail;
-
-        if (errDetail && typeof errDetail === 'object') {
-            const err = new AppError(errDetail.error || 'AI Service Error', 502);
-            err.detail = errDetail;
-            throw err;
-        } else {
-            throw new AppError(errDetail || 'Failed to connect to AI tailoring service. Is it running?', 502);
-        }
+        throw normalizeAiError(error, {
+            provider: routing.provider,
+            aiConfigs,
+            fallbackMessage: 'Failed to connect to AI tailoring service. Is it running?',
+        });
     }
 };
 

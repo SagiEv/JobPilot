@@ -4,12 +4,15 @@ import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react'
 import { useInterviews } from '../hooks/useInterviews';
 import { useApplications } from '../hooks/useApplications';
 import { useSettings } from '../hooks/useSettings';
+import { useIntegrationStatus } from '../hooks/useIntegrationStatus';
+import { useAiHealth, navigateToSettings, prettyProviderName } from '../components/AiHealthProvider';
 import { formatDate, formatDateTimeInTimezone, getTodayInTimezone, toDateStringInTimezone, getTextDirection, statusBadgeClass } from '../utils/helpers';
 import { INTERVIEW_STAGES } from '../utils/constants';
 import ApplicationSearchPicker from '../components/ApplicationSearchPicker';
 import LocalizedDateInput from '../components/LocalizedDateInput';
 import InlineSpinner from '../components/InlineSpinner';
 import ProviderBadge from '../components/ProviderBadge';
+import SetupGateIndicator from '../components/SetupGateIndicator';
 
 const STAGE_SUGGESTIONS = Array.from(new Set([
     'HR Screen',
@@ -202,7 +205,18 @@ const InterviewInsightsPage = ({
         aiReports, loadingReports, generateAiReport, isGeneratingReport
     } = useInterviews({ includeReports: true });
     const { applications = [] } = useApplications();
-    const { settings } = useSettings();
+    const { settings, saveAiRouting } = useSettings();
+    const {
+        hasAnyAiKey,
+        loading: settingsLoading,
+        resolveFeatureProvider,
+    } = useIntegrationStatus();
+    const { getProviderHealth } = useAiHealth();
+
+    const activeInterviewProvider = resolveFeatureProvider('interviewInsights');
+    const activeProviderHealth = activeInterviewProvider ? getProviderHealth(activeInterviewProvider) : null;
+    const needsAiSetup = !settingsLoading && !hasAnyAiKey;
+    const lockOuterAiButton = needsAiSetup && !loadingReports && aiReports.length === 0;
 
     const [viewMode, setViewMode] = useState('all'); // all, keep, improve
     const [decisionFilter, setDecisionFilter] = useState('all'); // all, passed, failed, pending
@@ -306,6 +320,49 @@ const InterviewInsightsPage = ({
     // AI Reports state
     const [showAiModal, setShowAiModal] = useState(false);
     const [selectedAiReportIndex, setSelectedAiReportIndex] = useState(0);
+    const [aiReportError, setAiReportError] = useState(null);
+
+    const handleOpenAiModal = () => {
+        if (lockOuterAiButton) {
+            addToast(
+                'Configure an AI API key in Settings to unlock AI Interview Insights.',
+                'warn',
+                null,
+                'interview-ai-setup-required',
+                {
+                    duration: 8500,
+                    actionLabel: 'Open Settings',
+                    onAction: () => navigateToSettings('ai'),
+                }
+            );
+            return;
+        }
+        setAiReportError(null);
+        setShowAiModal(true);
+    };
+
+    const handleTriggerAiReport = async () => {
+        if (needsAiSetup) {
+            navigateToSettings('ai');
+            return;
+        }
+        setAiReportError(null);
+        try {
+            await generateAiReport();
+            setSelectedAiReportIndex(0);
+        } catch (err) {
+            const msg = err?.response?.data?.message || err?.response?.data?.error || err?.message || 'Failed to generate AI analysis.';
+            const details = err?.response?.data?.details && !Array.isArray(err.response.data.details)
+                ? err.response.data.details
+                : {};
+            setAiReportError({
+                code: err?.response?.data?.code || null,
+                message: msg,
+                provider: details.provider || activeInterviewProvider,
+                suggestedProvider: details.suggestedProvider || null,
+            });
+        }
+    };
 
     // Flashcard state
     const [showFlashcards, setShowFlashcards] = useState(false);
@@ -611,14 +668,24 @@ const InterviewInsightsPage = ({
                 <div className="page-header__actions insights-actions">
                     <button
                         type="button"
-                        className="btn btn-secondary insights-action-btn"
-                        onClick={() => setShowAiModal(true)}
-                        title="AI Analysis"
+                        className={`btn btn-secondary insights-action-btn${lockOuterAiButton ? ' insights-action-btn--locked' : ''}`}
+                        aria-disabled={lockOuterAiButton || undefined}
+                        onClick={handleOpenAiModal}
+                        title={lockOuterAiButton ? 'Configure an AI API key in Settings to unlock AI Insights' : 'AI Analysis'}
                     >
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                             <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83" />
                         </svg>
                         <span>AI Insights</span>
+                        {lockOuterAiButton && (
+                            <SetupGateIndicator
+                                type="ai"
+                                size={12}
+                                placement="bottom"
+                                tooltip="Add an AI API key in Settings → AI Integration to unlock AI Interview Insights."
+                                ariaLabel="AI Insights requires an AI API key"
+                            />
+                        )}
                     </button>
                     <button type="button" className="btn btn-secondary insights-action-btn" onClick={startFlashcards}>
                         Flashcards
@@ -1094,11 +1161,21 @@ const InterviewInsightsPage = ({
                                     <ProviderBadge feature="interviewInsights" />
                                     <button
                                         type="button"
-                                        className="btn btn-primary ai-modal__new-btn"
-                                        onClick={() => generateAiReport()}
+                                        className={`btn btn-primary ai-modal__new-btn${needsAiSetup ? ' insights-action-btn--locked' : ''}`}
+                                        onClick={handleTriggerAiReport}
                                         disabled={isGeneratingReport}
+                                        title={needsAiSetup ? 'Configure an AI API key in Settings to generate a new analysis' : undefined}
                                     >
                                         {isGeneratingReport ? 'Analyzing...' : '+ New Analysis'}
+                                        {needsAiSetup && (
+                                            <SetupGateIndicator
+                                                type="ai"
+                                                size={12}
+                                                placement="bottom"
+                                                tooltip="Add an AI API key in Settings → AI Integration to run a new AI analysis."
+                                                ariaLabel="New Analysis requires an AI API key"
+                                            />
+                                        )}
                                     </button>
                                 </div>
                                 <button
@@ -1110,6 +1187,51 @@ const InterviewInsightsPage = ({
                                     ✕
                                 </button>
                             </div>
+
+                            {(aiReportError || activeProviderHealth) && (
+                                <div style={{ padding: '10px 20px 0' }}>
+                                    <div
+                                        className={`ai-health-banner ${
+                                            (aiReportError?.code === 'INVALID_API_KEY' || activeProviderHealth?.status === 'invalid')
+                                                ? 'ai-health-banner--error'
+                                                : 'ai-health-banner--warn'
+                                        }`}
+                                        role="alert"
+                                    >
+                                        <span>
+                                            {aiReportError?.message || activeProviderHealth?.message}
+                                        </span>
+                                        <div className="ai-health-banner__actions">
+                                            {aiReportError?.suggestedProvider && (
+                                                <button
+                                                    type="button"
+                                                    className="btn btn-sm"
+                                                    onClick={async () => {
+                                                        const nextProv = aiReportError.suggestedProvider;
+                                                        await saveAiRouting({
+                                                            ...settings?.ai_routing,
+                                                            interviewInsights: { provider: nextProv, model: '' },
+                                                        });
+                                                        setAiReportError(null);
+                                                    }}
+                                                >
+                                                    Switch to {prettyProviderName(aiReportError.suggestedProvider)}
+                                                </button>
+                                            )}
+                                            <button
+                                                type="button"
+                                                className="btn btn-sm"
+                                                onClick={() => {
+                                                    setShowAiModal(false);
+                                                    navigateToSettings('ai', aiReportError?.provider || activeInterviewProvider);
+                                                }}
+                                            >
+                                                Open Settings
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
 
                             <div className="modal-body ai-modal__body">
                                 {loadingReports ? (

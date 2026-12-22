@@ -96,13 +96,18 @@ async function failJob(jobId, errorData, client) {
     
     if (typeof errorData === 'string') {
         message = errorData;
-    } else if (errorData && errorData.error) {
-        message = errorData.error;
-        if (errorData.suggested_model) {
-            result_data = { suggested_model: errorData.suggested_model };
+    } else if (errorData && typeof errorData === 'object') {
+        message = errorData.message || errorData.error || 'Unknown error';
+        const meta = {};
+        if (errorData.error_code) meta.error_code = errorData.error_code;
+        if (errorData.provider) meta.provider = errorData.provider;
+        if (errorData.retry_after_seconds != null) meta.retry_after_seconds = errorData.retry_after_seconds;
+        if (errorData.suggested_model) meta.suggested_model = errorData.suggested_model;
+        if (errorData.suggested_provider) meta.suggested_provider = errorData.suggested_provider;
+        if (Array.isArray(errorData.warnings) && errorData.warnings.length > 0) meta.warnings = errorData.warnings;
+        if (Object.keys(meta).length > 0) {
+            result_data = meta;
         }
-    } else if (errorData && errorData.message) {
-        message = errorData.message;
     }
     
     const { adminSupabase } = require('../supabaseClient');

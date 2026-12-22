@@ -5,6 +5,7 @@ import { downloadExportFile } from '../services/dataService';
 import InlineSpinner from '../components/InlineSpinner';
 import { useToast } from '../components/ToastProvider';
 import { useConfirm } from '../components/ConfirmProvider';
+import { useAiHealth } from '../components/AiHealthProvider';
 
 
 // ── Icons ────────────────────────────────────────────────────────────────────
@@ -157,9 +158,18 @@ const STATUS_COLORS = {
 };
 
 // ── Main Component ────────────────────────────────────────────────────────────
-const SettingsPage = () => {
+const SettingsPage = ({
+    initialMainTab = null,
+    initialProviderTab = null,
+    onInitialSettingsConsumed = null,
+}) => {
     const { addToast } = useToast();
     const confirm = useConfirm();
+    const {
+        getProviderHealth,
+        clearProviderHealth,
+        reportTokenTestResult,
+    } = useAiHealth();
     const {
         settings: rawSettings, loading, saving,
         saveAiToken, saveAiRouting, saveTimezone,
@@ -169,8 +179,32 @@ const SettingsPage = () => {
     const settings = rawSettings || {};
 
     // UI Navigation state
-    const [activeMainTab, setActiveMainTab] = useState('general');
-    const [activeProviderTab, setActiveProviderTab] = useState('groq');
+    const [activeMainTab, setActiveMainTab] = useState(
+        initialMainTab && ['general', 'ai', 'mail'].includes(initialMainTab) ? initialMainTab : 'general'
+    );
+    const [activeProviderTab, setActiveProviderTab] = useState(
+        initialProviderTab && PROVIDER_CONFIGS[initialProviderTab] ? initialProviderTab : 'groq'
+    );
+    const initNavKey = initialMainTab || initialProviderTab
+        ? `${initialMainTab || ''}:${initialProviderTab || ''}`
+        : null;
+    const [consumedInitNavKey, setConsumedInitNavKey] = useState(initNavKey);
+
+    if (initNavKey && initNavKey !== consumedInitNavKey) {
+        setConsumedInitNavKey(initNavKey);
+        if (initialMainTab && ['general', 'ai', 'mail'].includes(initialMainTab)) {
+            setActiveMainTab(initialMainTab);
+        }
+        if (initialProviderTab && PROVIDER_CONFIGS[initialProviderTab]) {
+            setActiveProviderTab(initialProviderTab);
+        }
+    }
+
+    useEffect(() => {
+        if (initNavKey && consumedInitNavKey === initNavKey) {
+            onInitialSettingsConsumed?.();
+        }
+    }, [initNavKey, consumedInitNavKey, onInitialSettingsConsumed]);
 
     // AI Integration state
     const [tokenInputs, setTokenInputs] = useState({});
@@ -612,6 +646,14 @@ const SettingsPage = () => {
                             <div className="provider-tabs-container">
                                 {Object.keys(PROVIDER_CONFIGS).map(provider => {
                                     const isSet = settings[`${provider}_token_set`];
+                                    const runtimeHealth = isSet ? getProviderHealth(provider) : null;
+                                    const dotClass = !isSet
+                                        ? ''
+                                        : runtimeHealth?.status === 'invalid'
+                                            ? 'invalid'
+                                            : runtimeHealth
+                                                ? 'limited'
+                                                : 'configured';
                                     return (
                                         <button 
                                             key={provider}
@@ -623,7 +665,7 @@ const SettingsPage = () => {
                                         >
                                             <ProviderIcon provider={provider} />
                                             <span style={{ textTransform: 'capitalize' }}>{PROVIDER_CONFIGS[provider].name}</span>
-                                            <span className={`provider-status-dot ${isSet ? 'configured' : ''}`} style={{ marginLeft: 4 }} />
+                                            <span className={`provider-status-dot ${dotClass}`} style={{ marginLeft: 4 }} />
                                         </button>
                                     );
                                 })}
@@ -639,6 +681,8 @@ const SettingsPage = () => {
                                 const showInput = showInputs[provider];
                                 const tokenInput = tokenInputs[provider] || '';
 
+                                const runtimeHealth = isSet ? getProviderHealth(provider) : null;
+
                                 let badge;
                                 if (loading) {
                                     badge = <InlineSpinner size="xs" label={`Loading ${config.name} key status`} />;
@@ -649,6 +693,15 @@ const SettingsPage = () => {
                                         } else {
                                             badge = <span className="token-badge" style={{ background: '#fff0f0', color: '#a32d2d', border: '1px solid #fca5a5' }}>⚠ {tokenTestResults[provider].error || 'Invalid'}</span>;
                                         }
+                                    } else if (runtimeHealth?.status === 'invalid') {
+                                        badge = <span className="token-badge" style={{ background: '#fff0f0', color: '#a32d2d', border: '1px solid #fca5a5' }}>⚠ Invalid key</span>;
+                                    } else if (runtimeHealth) {
+                                        const limitLabel = runtimeHealth.status === 'quota_exceeded'
+                                            ? 'Quota limit'
+                                            : runtimeHealth.status === 'rate_limited'
+                                                ? 'Rate limited'
+                                                : 'High demand';
+                                        badge = <span className="token-badge" style={{ background: '#fffbeb', color: '#b45309', border: '1px solid #fde68a' }}>⏱ {limitLabel}</span>;
                                     } else {
                                         badge = <span className="token-badge token-badge-active"><CheckIcon /> Connected</span>;
                                     }
@@ -686,12 +739,18 @@ const SettingsPage = () => {
                                                     setTokenTestResults(prev => ({...prev, [provider]: null}));
                                                     const res = await testAiToken(provider);
                                                     setTokenTestResults(prev => ({...prev, [provider]: res}));
+                                                    reportTokenTestResult(provider, res);
                                                     setTestingTokens(prev => ({...prev, [provider]: false}));
                                                 }} disabled={testingTokens[provider]}>{testingTokens[provider] ? 'Testing...' : 'Test'}</button>
                                                 <button className="btn btn-sm" onClick={() => { setShowInputs(prev => ({...prev, [provider]: true})); setTokenInputs(prev => ({...prev, [provider]: ''})); }}>Replace</button>
                                                 <button className="btn btn-sm btn-danger-ghost" onClick={async () => {
                                                     if (!(await confirm(`Remove the saved ${provider} API key?`))) return;
-                                                    try { await saveAiToken(provider, ''); flash('success', `${provider} API key removed.`); setTokenTestResults(prev => ({...prev, [provider]: null})); }
+                                                    try {
+                                                        await saveAiToken(provider, '');
+                                                        clearProviderHealth(provider);
+                                                        flash('success', `${provider} API key removed.`);
+                                                        setTokenTestResults(prev => ({...prev, [provider]: null}));
+                                                    }
                                                     catch { flash('error', 'Failed to remove key.'); }
                                                 }} disabled={saving}><TrashIcon /> Remove</button>
                                             </div>
@@ -711,6 +770,7 @@ const SettingsPage = () => {
                                                     }
                                                     try {
                                                         await saveAiToken(provider, token);
+                                                        clearProviderHealth(provider);
                                                         setTokenInputs(prev => ({...prev, [provider]: ''})); 
                                                         setShowInputs(prev => ({...prev, [provider]: false}));
                                                         setTokenTestResults(prev => ({...prev, [provider]: { success: true }}));

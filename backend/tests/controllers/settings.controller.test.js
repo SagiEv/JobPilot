@@ -107,7 +107,7 @@ describe('settings.controller', () => {
             decrypt.mockReturnValue('gsk_test');
             validateAiToken.mockResolvedValue({ valid: true });
             await controller.testAiToken(req, res);
-            expect(res.json).toHaveBeenCalledWith({ success: true });
+            expect(res.json).toHaveBeenCalledWith({ success: true, provider: 'groq' });
         });
 
         it('should return failure when token is invalid', async () => {
@@ -118,7 +118,12 @@ describe('settings.controller', () => {
             decrypt.mockReturnValue('bad');
             validateAiToken.mockResolvedValue({ valid: false, error: 'Rejected' });
             await controller.testAiToken(req, res);
-            expect(res.json).toHaveBeenCalledWith({ success: false, error: 'Rejected' });
+            expect(res.json).toHaveBeenCalledWith({
+                success: false,
+                provider: 'groq',
+                error: 'Rejected',
+                error_code: 'INVALID_API_KEY',
+            });
         });
     });
 });

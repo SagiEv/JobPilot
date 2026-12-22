@@ -1,0 +1,244 @@
+/* ── Integration Setup Indicators & Tooltips ────────────────────────────── */
+.setup-gate-indicator {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 3px 5px;
+  border-radius: 6px;
+  border: 1px solid rgba(217, 119, 6, 0.28);
+  background: #fffbeb;
+  color: #b45309;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.setup-gate-indicator--paused {
+  border-color: rgba(100, 116, 139, 0.3);
+  background: #f8fafc;
+  color: #475569;
+}
+
+.setup-gate-indicator--labeled {
+  padding: 3px 8px;
+  border-radius: 999px;
+}
+
+.setup-gate-indicator--interactive {
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.setup-gate-indicator--interactive:hover,
+.setup-gate-indicator--interactive:focus-visible {
+  background: #fef3c7;
+  border-color: #d97706;
+  color: #92400e;
+  outline: none;
+}
+
+.setup-gate-indicator--paused.setup-gate-indicator--interactive:hover,
+.setup-gate-indicator--paused.setup-gate-indicator--interactive:focus-visible {
+  background: #e2e8f0;
+  border-color: #64748b;
+  color: #1e293b;
+}
+
+.setup-gate-tooltip {
+  position: fixed;
+  z-index: 10000;
+  max-width: 260px;
+  padding: 8px 11px;
+  border-radius: 8px;
+  background: #111827;
+  color: #f9fafb;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.4;
+  text-align: left;
+  box-shadow: 0 10px 25px rgba(15, 23, 42, 0.28);
+  pointer-events: none;
+  white-space: normal;
+}
+
+.setup-gate-tooltip--top {
+  transform: translate(-50%, -100%);
+}
+
+.setup-gate-tooltip--bottom {
+  transform: translate(-50%, 0);
+}
+
+.setup-gate-tooltip--right {
+  transform: translate(0, -50%);
+}
+
+/* Sidebar nav item muted hint when setup is needed */
+.nav-item.nav-item--needs-setup {
+  color: var(--t3);
+}
+
+.nav-item.nav-item--needs-setup:hover {
+  color: var(--t1);
+}
+
+.nav-item__setup-indicator {
+  margin-left: auto;
+}
+
+/* Locked AI button state (e.g. Interview Insights AI button) */
+.insights-action-btn--locked {
+  opacity: 0.88;
+  border-color: rgba(217, 119, 6, 0.35) !important;
+  background: #fffdf5 !important;
+  color: #64748b !important;
+}
+
+.insights-action-btn--locked:hover {
+  background: #fffbeb !important;
+  border-color: #d97706 !important;
+  color: #92400e !important;
+}
+
+/* Inline setup callout boxes (Dashboard Email Sync & Quick Message Sender) */
+.integration-setup-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #92400e;
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+
+.integration-setup-banner--centered {
+  flex-direction: column;
+  text-align: center;
+  justify-content: center;
+  padding: 1.5rem 1.25rem;
+  gap: 0.65rem;
+}
+
+.integration-setup-banner__text {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 180px;
+}
+
+.integration-setup-banner__cta {
+  padding: 6px 12px;
+  border-radius: 7px;
+  border: 1px solid #d97706;
+  background: #ffffff;
+  color: #92400e;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.integration-setup-banner__cta:hover {
+  background: #fef3c7;
+  color: #78350f;
+}
+
+/* Runtime AI health inline alert banner */
+.ai-health-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+
+.ai-health-banner--error {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #991b1b;
+}
+
+.ai-health-banner--warn {
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #92400e;
+}
+
+.ai-health-banner__actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+/* ProviderBadge health states */
+.provider-badge-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  padding: 4px 9px;
+  border-radius: 12px;
+  white-space: nowrap;
+  user-select: none;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.provider-badge-pill--ok {
+  background: #eefdf8;
+  border: 1px solid #0f6e56;
+  color: #0f6e56;
+}
+
+.provider-badge-pill--missing {
+  background: #fffbeb;
+  border: 1px solid #d97706;
+  color: #92400e;
+  cursor: pointer;
+}
+
+.provider-badge-pill--missing:hover {
+  background: #fef3c7;
+}
+
+.provider-badge-pill--invalid {
+  background: #fef2f2;
+  border: 1px solid #dc2626;
+  color: #b91c1c;
+}
+
+.provider-badge-pill--limited {
+  background: #fffbeb;
+  border: 1px solid #d97706;
+  color: #b45309;
+}
+
+.provider-badge-status-chip {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.85);
+}
+
+.provider-status-dot.invalid {
+  background-color: #dc2626 !important;
+}
+
+.provider-status-dot.limited {
+  background-color: #d97706 !important;
+}

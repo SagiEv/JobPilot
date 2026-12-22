@@ -8,6 +8,7 @@ import './styles/application-detail.css'
 import './styles/application-search.css'
 import './styles/interview-insights.css'
 import './styles/search-page.css'
+import './styles/integration-gating.css'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -21,6 +22,7 @@ const queryClient = new QueryClient({
 
 import { JobProvider } from './components/JobProvider';
 import { ToastProvider } from './components/ToastProvider';
+import { AiHealthProvider } from './components/AiHealthProvider';
 import { ConfirmProvider } from './components/ConfirmProvider';
 
 ReactDOM.createRoot(document.getElementById('root')).render(
@@ -28,11 +30,13 @@ ReactDOM.createRoot(document.getElementById('root')).render(
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
         <ToastProvider>
-          <ConfirmProvider>
-            <JobProvider>
-              <App />
-            </JobProvider>
-          </ConfirmProvider>
+          <AiHealthProvider>
+            <ConfirmProvider>
+              <JobProvider>
+                <App />
+              </JobProvider>
+            </ConfirmProvider>
+          </AiHealthProvider>
         </ToastProvider>
       </BrowserRouter>
     </QueryClientProvider>

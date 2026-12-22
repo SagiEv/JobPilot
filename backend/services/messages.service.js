@@ -5,6 +5,11 @@ const skillsRepository = require('../repositories/skills.repository');
 const experienceRepository = require('../repositories/experience.repository');
 const settingsService = require('./settings.service');
 const AppError = require('../utils/AppError');
+const {
+    AI_ERROR_CODES,
+    resolveConfiguredProvider,
+    normalizeAiError,
+} = require('../utils/aiErrorNormalizer');
 
 /**
  * Extract text content from a PDF buffer (supports pdf-parse v1 function and v2 PDFParse class).
@@ -76,20 +81,24 @@ const gatherUserContext = async (userId, supabaseClient) => {
 };
 
 /**
- * Resolve AI provider and API key from user settings, throwing if unconfigured.
+ * Resolve AI provider and API key from user settings, falling back to any configured key,
+ * or throwing a structured error if no AI key is configured.
  */
 const resolveAiProvider = (aiConfigs) => {
-    const provider = aiConfigs?.ai_routing?.mailCreator?.provider || 'groq';
-    const model = aiConfigs?.ai_routing?.mailCreator?.model || null;
-    const tokenKey = `${provider}_token`;
+    const routedProvider = aiConfigs?.ai_routing?.mailCreator?.provider || 'groq';
+    const routedModel = aiConfigs?.ai_routing?.mailCreator?.model || null;
+    const provider = resolveConfiguredProvider(aiConfigs, routedProvider);
 
-    if (!aiConfigs || !aiConfigs[tokenKey]) {
+    if (!provider) {
         throw new AppError(
-            `API key for ${provider} is not configured. Please add it in Settings.`,
-            400
+            'No AI API key is configured. Please add an AI provider key in Settings.',
+            400,
+            AI_ERROR_CODES.AI_NOT_CONFIGURED,
+            { provider: routedProvider }
         );
     }
 
+    const model = provider === routedProvider ? routedModel : null;
     return { provider, model };
 };
 
@@ -99,26 +108,17 @@ const resolveAiProvider = (aiConfigs) => {
 const callAiService = async (payload) => {
     const aiServiceUrl = process.env.AI_SERVICE_URL || 'http://127.0.0.1:8001';
     const response = await axios.post(`${aiServiceUrl}/generate-message`, payload);
-    return response.data.message;
+    return {
+        message: response.data.message,
+        meta: response.data.meta || null,
+    };
 };
 
 /**
  * Map AI service errors to user-friendly messages.
  */
-const mapAiError = (err) => {
-    const errorDetail = err.response?.data || err.message;
-    const errorStr = JSON.stringify(errorDetail).toLowerCase();
-
-    if (errorStr.includes('econnrefused') || errorStr.includes('econnreset') || errorStr.includes('connection refused')) {
-        return 'AI Service is starting up or temporarily unavailable. Please try again in a moment.';
-    }
-    if (errorStr.includes('503') || errorStr.includes('unavailable') || errorStr.includes('high demand')) {
-        return 'AI Provider is currently experiencing high demand. Please try again later.';
-    }
-    if (errorStr.includes('429') || errorStr.includes('rate limit') || errorStr.includes('quota') || errorStr.includes('token')) {
-        return 'AI Provider rate limit or token quota exceeded. Please try again later or update your API key.';
-    }
-    return 'Failed to generate message';
+const mapAiError = (err, opts = {}) => {
+    return normalizeAiError(err, { ...opts, fallbackMessage: 'Failed to generate message' });
 };
 
 /**
@@ -139,7 +139,7 @@ const generateMessage = async (userId, body, cvFile, supabaseClient) => {
 
     // 4. Call AI service
     try {
-        const message = await callAiService({
+        const { message, meta } = await callAiService({
             purpose: purpose || 'referral',
             job_link: jobLink || '',
             description: description || '',
@@ -161,10 +161,10 @@ const generateMessage = async (userId, body, cvFile, supabaseClient) => {
             model
         });
 
-        return { success: true, message };
+        return { success: true, message, ai_meta: meta || { provider_used: provider, requested_provider: provider, fallback_used: false, warnings: [] } };
     } catch (err) {
         console.error('Error generating message:', err.response?.data || err.message);
-        throw new AppError(mapAiError(err), 500);
+        throw mapAiError(err, { provider, aiConfigs });
     }
 };
 

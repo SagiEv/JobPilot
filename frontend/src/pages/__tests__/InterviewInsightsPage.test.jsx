@@ -278,6 +278,7 @@ describe('InterviewInsightsPage application linking', () => {
 
     it('opens AI Insights Analysis modal, switches reports, applies RTL direction, and triggers new analysis', () => {
         const mockGenerateAiReport = vi.fn();
+        useSettings.mockReturnValue({ settings: { timezone: 'UTC', groq_token_set: true }, loading: false });
         useInterviews.mockReturnValue({
             interviews: mockInterviews,
             loading: false,
@@ -324,6 +325,26 @@ describe('InterviewInsightsPage application linking', () => {
         // Trigger new analysis
         fireEvent.click(screen.getByText('+ New Analysis'));
         expect(mockGenerateAiReport).toHaveBeenCalledTimes(1);
+    });
+
+    it('locks AI Insights button when no AI key is configured and no reports exist', () => {
+        const mockAddToast = vi.fn();
+        useToast.mockReturnValue({ addToast: mockAddToast });
+        useSettings.mockReturnValue({ settings: { timezone: 'UTC' }, loading: false });
+
+        render(<InterviewInsightsPage />);
+
+        const aiBtn = screen.getByRole('button', { name: /AI Insights/i });
+        expect(aiBtn).toHaveAttribute('aria-disabled', 'true');
+        fireEvent.click(aiBtn);
+        expect(screen.queryByText('AI Insights Analysis')).not.toBeInTheDocument();
+        expect(mockAddToast).toHaveBeenCalledWith(
+            expect.stringMatching(/Configure an AI API key/i),
+            'warn',
+            null,
+            'interview-ai-setup-required',
+            expect.objectContaining({ actionLabel: 'Open Settings' })
+        );
     });
 
     it('renders page header, filter controls, and inline loader while interviews are loading', () => {
