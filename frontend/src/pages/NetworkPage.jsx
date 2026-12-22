@@ -56,7 +56,7 @@ const getRelationVariant = (relation = '') => {
 
 const NetworkPage = () => {
     const confirm = useConfirm();
-    const { contacts, loading, uploadStatus, handleCSVUpload, addContact, updateContact, deleteContact } = useContacts();
+    const { contacts, loading, isUploadingCsv, handleCSVUpload, addContact, updateContact, deleteContact } = useContacts();
 
     const [showModal, setShowModal] = useState(false);
     const [editingId, setEditingId] = useState(null);
@@ -352,9 +352,23 @@ const NetworkPage = () => {
                     </div>
 
                     <div className="net-header__right-btns">
-                        <label className="btn net-action-btn" htmlFor="net-csv" style={{ cursor: 'pointer' }}>
-                            <span className="net-action-label-ext">Import </span>CSV
-                            <input id="net-csv" type="file" accept=".csv" onChange={handleCSVUpload} style={{ display: 'none' }} />
+                        <label
+                            className="btn net-action-btn"
+                            htmlFor="net-csv"
+                            aria-busy={isUploadingCsv || undefined}
+                            style={{ cursor: isUploadingCsv ? 'default' : 'pointer', ...(isUploadingCsv ? { opacity: 0.7, pointerEvents: 'none' } : {}) }}
+                        >
+                            {isUploadingCsv ? (
+                                <>
+                                    <InlineSpinner size="xs" tone="inherit" label="Importing CSV" />
+                                    <span>Importing…</span>
+                                </>
+                            ) : (
+                                <>
+                                    <span className="net-action-label-ext">Import </span>CSV
+                                </>
+                            )}
+                            <input id="net-csv" type="file" accept=".csv" disabled={isUploadingCsv} onChange={handleCSVUpload} style={{ display: 'none' }} />
                         </label>
                         <button type="button" className="btn btn-primary net-action-btn" onClick={openAddModal}>
                             + Add<span className="net-action-label-ext"> Contact</span>
@@ -362,8 +376,6 @@ const NetworkPage = () => {
                     </div>
                 </div>
             </div>
-
-            {uploadStatus && <div className="status-msg net-status-msg">{uploadStatus}</div>}
 
             {!showMap && (
                 <div className="net-toolbar">

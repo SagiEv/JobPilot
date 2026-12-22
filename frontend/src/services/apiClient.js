@@ -47,6 +47,17 @@ apiClient.interceptors.request.use(async (config) => {
     if (accessToken) {
         config.headers.Authorization = `Bearer ${accessToken}`;
     }
+
+    // Prevent Axios from serializing FormData as JSON via the default application/json header;
+    // clearing Content-Type lets the browser generate multipart/form-data with its boundary.
+    if (typeof FormData !== 'undefined' && config.data instanceof FormData) {
+        if (typeof config.headers?.setContentType === 'function') {
+            config.headers.setContentType(false);
+        } else if (config.headers) {
+            delete config.headers['Content-Type'];
+            delete config.headers['content-type'];
+        }
+    }
     // console.log("Request config: ", config);
     return config;
 }, (error) => Promise.reject(error));

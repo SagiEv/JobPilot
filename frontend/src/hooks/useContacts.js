@@ -2,11 +2,13 @@ import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import apiClient, { getAccessToken } from '../services/apiClient';
 import { uploadCSV } from '../services/dataService';
+import { useToast } from '../components/ToastProvider';
 import { QUERY_KEYS, contactsQuery } from '../queries/queryDefinitions';
 
 export function useContacts() {
     const queryClient = useQueryClient();
-    const [uploadStatus, setUploadStatus] = useState('');
+    const { addToast } = useToast() || {};
+    const [isUploadingCsv, setIsUploadingCsv] = useState(false);
 
     const { data: contacts = [], isLoading: loading } = useQuery({
         ...contactsQuery,
@@ -55,8 +57,8 @@ export function useContacts() {
         const file = e.target.files?.[0];
         if (!file) return;
 
+        setIsUploadingCsv(true);
         try {
-            setUploadStatus('Uploading and processing...');
             const result = await uploadCSV(file, 'network');
 
             const normalizedContacts = result.data.map((row) => ({
@@ -69,14 +71,14 @@ export function useContacts() {
                 relation: row.relation || row.Relation || 'Contact'
             }));
 
-            setUploadStatus('Saving to database...');
             await bulkAddMutation.mutateAsync(normalizedContacts);
 
-            setUploadStatus(`✓ Loaded successfully`);
+            addToast?.(`Imported ${normalizedContacts.length} contact${normalizedContacts.length === 1 ? '' : 's'} from CSV`, 'success');
         } catch (error) {
             const msg = error.response?.data?.error || error.response?.data?.message || error.message;
-            setUploadStatus(`✗ Error: ${msg}`);
+            addToast?.(`Import failed: ${msg}`, 'error');
         } finally {
+            setIsUploadingCsv(false);
             e.target.value = null;
         }
     };
@@ -98,7 +100,7 @@ export function useContacts() {
     return {
         contacts,
         loading,
-        uploadStatus,
+        isUploadingCsv: isUploadingCsv || bulkAddMutation.isPending,
         handleCSVUpload,
         addContact,
         updateContact,
