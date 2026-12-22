@@ -2991,11 +2991,30 @@ td:nth-child(3) {
 }
 
 .settings-grid {
-  max-width: 960px;
-  padding: 24px 28px;
+  max-width: 1120px;
+  padding: 20px 26px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
+}
+
+.settings-topbar {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 6px;
+}
+
+.settings-topbar .settings-header {
+  margin-bottom: 10px;
+}
+
+.settings-topbar .settings-tabs-container {
+  border-bottom: none;
+  margin-bottom: -1px;
 }
 
 .settings-header {
@@ -4445,8 +4464,8 @@ td:nth-child(3) {
 /* AI Integration Grid Layout */
 .ai-integration-layout {
   display: grid;
-  grid-template-columns: 3fr 2fr;
-  gap: 28px;
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+  gap: 20px;
   align-items: start;
 }
 
@@ -4454,22 +4473,25 @@ td:nth-child(3) {
   min-width: 0;
 }
 
-@media (max-width: 1100px) {
+@media (max-width: 1020px) {
   .ai-integration-layout {
     grid-template-columns: 1fr;
   }
 }
 
-/* Feature Routing — label on top, select below */
+/* Feature Routing — compact single-row horizontal layout */
 .ai-routing-row {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 14px 0;
+  padding: 9px 0;
 }
 
 .ai-routing-row:first-child {
-  padding-top: 0;
+  padding-top: 4px;
+}
+
+.ai-routing-row:last-child {
+  padding-bottom: 0;
 }
 
 .ai-routing-row+.ai-routing-row {
@@ -4478,9 +4500,10 @@ td:nth-child(3) {
 
 .ai-routing-row__inner {
   display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 8px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   width: 100%;
   min-width: 0;
 }
@@ -4495,14 +4518,25 @@ td:nth-child(3) {
 .ai-routing-controls {
   display: flex;
   align-items: center;
-  gap: 12px;
-  width: 100%;
-  min-width: 0;
+  gap: 10px;
+  flex-shrink: 0;
 }
 
 .ai-routing-select {
-  flex: 1;
-  min-width: 0;
+  width: 168px;
+  min-width: 145px;
+}
+
+@media (max-width: 560px) {
+  .ai-routing-row__inner {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .ai-routing-controls,
+  .ai-routing-select {
+    width: 100%;
+  }
 }
 
 .ai-routing-toggle {

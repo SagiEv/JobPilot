@@ -10,7 +10,6 @@ import SkillsSection from '../components/candidate-data/SkillsSection';
 import PortfolioSection from '../components/candidate-data/PortfolioSection';
 import CvVersionsSection from '../components/candidate-data/CvVersionsSection';
 import EmptyStateGuide from '../components/onboarding/EmptyStateGuide';
-import PageGuideButton from '../components/onboarding/PageGuideButton';
 
 const VALID_SUB_TABS = ['cv', 'career', 'skills', 'portfolio'];
 
@@ -84,9 +83,6 @@ const CandidateDataPage = ({ initialSubTab = null, onInitialSubTabConsumed }) =>
                     <p className="section-subtitle">
                         Your active CV, career goals, skills, and project portfolio — used by AI for role-fit scoring and CV tailoring.
                     </p>
-                </div>
-                <div className="page-header__actions">
-                    <PageGuideButton tourId="candidate-data" />
                 </div>
             </div>
 

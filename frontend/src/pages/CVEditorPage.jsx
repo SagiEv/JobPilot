@@ -10,7 +10,6 @@ import CVDesignPreview from '../components/CVDesignPreview';
 import NewCvVersionModal from '../components/NewCvVersionModal';
 import CvVersionDropdown from '../components/CvVersionDropdown';
 import EmptyStateGuide from '../components/onboarding/EmptyStateGuide';
-import PageGuideButton from '../components/onboarding/PageGuideButton';
 
 const CVEditorPage = () => {
     const { addToast } = useToast();
@@ -222,7 +221,6 @@ const CVEditorPage = () => {
                     >
                         {isGeneratingCV ? 'Downloading...' : 'Download CV'}
                     </button>
-                    <PageGuideButton tourId="cv-editor" />
                 </div>
             </div>
 

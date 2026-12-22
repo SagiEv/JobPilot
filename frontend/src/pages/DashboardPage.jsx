@@ -19,7 +19,6 @@ import ApplicationDetailPage from './ApplicationDetailPage';
 import { useSettings } from '../hooks/useSettings';
 import { useIntegrationStatus } from '../hooks/useIntegrationStatus';
 import AiCandidateNudge from '../components/onboarding/AiCandidateNudge';
-import PageGuideButton from '../components/onboarding/PageGuideButton';
 import {
     formatDate,
     formatTimeInTimezone,
@@ -371,10 +370,7 @@ const DashboardPage = () => {
         <div className="section dashboard-page" style={{ padding: '2rem', display: 'flex', flexDirection: 'column', gap: '2rem' }}>
             <div className="dashboard-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1.5rem', flexWrap: 'wrap' }}>
                 <div className="desktop-only">
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                        <h1 style={{ fontSize: '2rem', fontWeight: 600, color: '#1a1a1a', margin: 0 }}>Welcome back, Job Hunter!</h1>
-                        <PageGuideButton tourId="dashboard" />
-                    </div>
+                    <h1 style={{ fontSize: '2rem', fontWeight: 600, color: '#1a1a1a', margin: 0 }}>Welcome back, Job Hunter!</h1>
                     <p style={{ color: '#666', marginTop: '0.5rem', marginBottom: 0 }}>Here is your career command center overview.</p>
                 </div>
 

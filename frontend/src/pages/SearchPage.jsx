@@ -9,7 +9,6 @@ import ScrapedJobsQueue from '../components/search/ScrapedJobsQueue';
 import NetworkSiteSuggestions from '../components/search/NetworkSiteSuggestions';
 import InlineSpinner from '../components/InlineSpinner';
 import EmptyStateGuide from '../components/onboarding/EmptyStateGuide';
-import PageGuideButton from '../components/onboarding/PageGuideButton';
 
 /* ── inline editable site row ─────────────────────────────────── */
 const SiteRow = ({ site, referralContacts = [], onToggle, onDelete, onSave }) => {
@@ -347,7 +346,6 @@ const SearchPage = () => {
                                 : 'Searching…')
                             : <>▶ Run Search<span className="sp-label-ext"> Now</span></>}
                     </button>
-                    <PageGuideButton tourId="search" />
                 </div>
             </div>
 

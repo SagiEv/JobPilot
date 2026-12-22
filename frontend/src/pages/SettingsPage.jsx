@@ -9,13 +9,12 @@ import { useAiHealth } from '../components/AiHealthProvider';
 import { useOnboarding } from '../components/onboarding/OnboardingProvider';
 import ProviderKeyGuide from '../components/onboarding/ProviderKeyGuide';
 import AiCandidateNudge from '../components/onboarding/AiCandidateNudge';
-import PageGuideButton from '../components/onboarding/PageGuideButton';
 import { CORE_TOUR_LIST, POWER_TOUR_LIST, EMAIL_SECURITY_GUIDE } from '../components/onboarding/tourConfigs';
 
 
 // ── Icons ────────────────────────────────────────────────────────────────────
 const GroqIcon = () => (
-    <svg width="18" height="18" viewBox="0 0 560 400" fill="currentColor" style={{ flexShrink: 0, color: '#f55036' }}>
+    <svg width="20" height="16" viewBox="85 125 390 165" fill="currentColor" style={{ flexShrink: 0, color: '#f55036' }}>
         <g><path d="M47.7883.05664c-5.5135 0-9.9914 4.47795-9.9914 9.99146 0 5.5134 4.4779 9.9914 9.9914 9.9914 5.5135 0 9.9914-4.478 9.9914-9.9914 0-5.51351-4.4779-9.977466-9.9914-9.99146Zm0 16.23256c-3.4424 0-6.2411-2.7987-6.2411-6.2411 0-3.44246 2.7987-6.24118 6.2411-6.24118s6.2411 2.79872 6.2411 6.24118c0 3.4424-2.7987 6.2411-6.2411 6.2411ZM10.0759.000524C4.56244-.05545.056498 4.38052.000524 9.894-.05545 15.4075 4.38052 19.9274 9.894 19.9694h3.4704v-3.7363h-3.2885c-3.44241.042-6.26912-2.7148-6.3111-6.1712-.04198-3.44241 2.71476-6.26911 6.17118-6.31109h.13992c3.4424 0 6.2552 2.79872 6.2552 6.24114v9.19375c0 3.4145-2.7848 6.1992-6.1992 6.2412-1.63726 0-3.19055-.6717-4.33803-1.8332l-2.64479 2.6448c1.83316 1.8472 4.32402 2.8967 6.92682 2.9247h.1399c5.4436-.084 9.8236-4.492 9.8515-9.9355V9.74007C19.9274 4.32454 15.5054.000524 10.0899.000524h-.014ZM79.9987 28.744V9.79671c-.14-5.41552-4.562-9.739545-9.9775-9.739545C64.5077.00119 59.9878 4.43716 59.9458 9.95064c-.0559 5.51346 4.38 10.03336 9.8935 10.07536h3.4704v-3.7363h-3.2885c-3.4424.042-6.2691-2.7147-6.3111-6.1711-.042-3.44247 2.7148-6.26917 6.1712-6.31115h.1399c3.4425 0 6.2552 2.79872 6.2552 6.24115V28.716l3.7223.042v-.014ZM22.9202 20.0255h3.7223v-9.9914c0-3.44245 2.7988-6.24117 6.2412-6.24117 1.1335 0 2.197.30786 3.1206.83962l1.8751-3.24652C36.4101.532423 34.7029.05664 32.8977.05664c-5.5135 0-9.9915 4.47795-9.9915 9.99146v9.9914l.014-.014Z" transform="translate(100.0, 134.3817337793672) scale(4.500073129185994) translate(-5.3290591032649146e-08, -5.3290591032649146e-08)" /></g>
     </svg>
 );
@@ -238,6 +237,16 @@ const SettingsPage = ({
     const [passwordForm, setPasswordForm] = useState({ newPassword: '', confirmPassword: '' });
     const [passwordLoading, setPasswordLoading] = useState(false);
     const [passwordExpanded, setPasswordExpanded] = useState(false);
+    const [guidesExpanded, setGuidesExpanded] = useState(false);
+
+    useEffect(() => {
+        const onExpandGuides = () => {
+            setActiveMainTab('general');
+            setGuidesExpanded(true);
+        };
+        window.addEventListener('jobpilot:open-guides', onExpandGuides);
+        return () => window.removeEventListener('jobpilot:open-guides', onExpandGuides);
+    }, []);
 
     useEffect(() => {
         let isMounted = true;
@@ -394,75 +403,78 @@ const SettingsPage = ({
         <div className="section settings-page">
             <div className="settings-grid">
 
-                {/* Header */}
-                <div className="settings-header">
-                    <h1 className="settings-title desktop-only">Settings</h1>
-                    <p className="settings-subtitle">Manage your API tokens and application preferences.</p>
-                </div>
+                {/* Compact Header + Tabs Bar */}
+                <div className="settings-topbar">
+                    <div className="settings-header">
+                        <h1 className="settings-title desktop-only">Settings</h1>
+                        <p className="settings-subtitle">Manage your account, exports, AI keys, and email sync.</p>
+                    </div>
 
-                {/* Main Tabs */}
-                <div className="settings-tabs-container">
-                    <button className={`settings-tab ${activeMainTab === 'general' ? 'active' : ''}`} onClick={() => setActiveMainTab('general')}>General</button>
-                    <button className={`settings-tab ${activeMainTab === 'ai' ? 'active' : ''}`} onClick={() => setActiveMainTab('ai')}>AI Integration</button>
-                    <button className={`settings-tab ${activeMainTab === 'mail' ? 'active' : ''}`} onClick={() => setActiveMainTab('mail')}>Mail SMTP Integration</button>
+                    <div className="settings-tabs-container">
+                        <button className={`settings-tab ${activeMainTab === 'general' ? 'active' : ''}`} onClick={() => setActiveMainTab('general')}>General</button>
+                        <button className={`settings-tab ${activeMainTab === 'ai' ? 'active' : ''}`} onClick={() => setActiveMainTab('ai')}>AI Integration</button>
+                        <button className={`settings-tab ${activeMainTab === 'mail' ? 'active' : ''}`} onClick={() => setActiveMainTab('mail')}>Mail SMTP Integration</button>
+                    </div>
                 </div>
 
                 {/* =========================================================================
-                    TAB: GENERAL
+                    TAB: GENERAL (Compact 2-Column Bento + Bottom Collapsible Tutorial Bar)
                    ========================================================================= */}
                 {activeMainTab === 'general' && (
-                    <>
-                        {/* ── Account & Security ── */}
-                        <div className="settings-section-label">Account & Security</div>
-                        <div className="card settings-card" style={{ marginBottom: '2rem' }}>
-                            {authProviders.length > 0 && (
-                                <div className="settings-service-row" style={{ borderBottom: '1px solid var(--border)', paddingBottom: 16, marginBottom: 16 }}>
-                                    <div className="settings-service-info" style={{ flex: 1 }}>
-                                        <div className="settings-service-name">Sign-In Methods</div>
-                                        <div className="settings-service-desc">Authentication methods currently linked to your account.</div>
+                    <div className="settings-general-stack">
+                        <div className="settings-general-grid">
+                            {/* LEFT CARD: Account & Security + Localization */}
+                            <div className="card settings-card settings-compact-card">
+                                <div className="settings-card-eyebrow">Account &amp; Security</div>
+
+                                {authProviders.length > 0 && (
+                                    <div className="settings-service-row settings-compact-row">
+                                        <div className="settings-service-info">
+                                            <div className="settings-service-name">Sign-In Methods</div>
+                                            <div className="settings-service-desc">Linked authentication methods.</div>
+                                        </div>
+                                        <div className="settings-service-status" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                                            {hasGoogleProvider && (
+                                                <span className="token-badge token-badge-active"><CheckIcon /> Google</span>
+                                            )}
+                                            {hasEmailProvider && (
+                                                <span className="token-badge token-badge-active"><CheckIcon /> Email &amp; Password</span>
+                                            )}
+                                        </div>
                                     </div>
-                                    <div className="settings-service-status" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                                        {hasGoogleProvider && (
-                                            <span className="token-badge token-badge-active"><CheckIcon /> Google</span>
-                                        )}
-                                        {hasEmailProvider && (
-                                            <span className="token-badge token-badge-active"><CheckIcon /> Email & Password</span>
-                                        )}
+                                )}
+
+                                <div className="settings-compact-row">
+                                    <div className="settings-service-row">
+                                        <div className="settings-service-info">
+                                            <div className="settings-service-name">{isGoogleOnlyAccount ? 'Set Password' : 'Change Password'}</div>
+                                            <div className="settings-service-desc">
+                                                {isGoogleOnlyAccount
+                                                    ? 'Add a password for email & password sign-in.'
+                                                    : 'Update your account password.'}
+                                            </div>
+                                        </div>
+                                        <div className="settings-service-status">
+                                            <button className="btn btn-sm" onClick={() => setPasswordExpanded(v => !v)} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                                                {passwordExpanded ? 'Cancel' : (isGoogleOnlyAccount ? 'Set Password' : 'Change')} <ChevronIcon open={passwordExpanded} />
+                                            </button>
+                                        </div>
                                     </div>
-                                </div>
-                            )}
-                            <div className="settings-service-row">
-                                <div className="settings-service-info" style={{ flex: 1 }}>
-                                    <div className="settings-service-name">{isGoogleOnlyAccount ? 'Set Password' : 'Change Password'}</div>
-                                    <div className="settings-service-desc">
-                                        {isGoogleOnlyAccount
-                                            ? 'Add a password so you can also sign in with your email and password.'
-                                            : 'Update your account password.'}
-                                    </div>
-                                </div>
-                                <div className="settings-service-status">
-                                    <button className="btn btn-sm" onClick={() => setPasswordExpanded(v => !v)} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                                        {passwordExpanded ? 'Cancel' : (isGoogleOnlyAccount ? 'Set Password' : 'Change')} <ChevronIcon open={passwordExpanded} />
-                                    </button>
-                                </div>
-                            </div>
-                            <div 
-                                style={{ 
-                                    maxHeight: passwordExpanded ? '500px' : '0',
-                                    opacity: passwordExpanded ? 1 : 0,
-                                    overflow: 'hidden',
-                                    transition: 'max-height 0.3s ease-in-out, opacity 0.3s ease-in-out, margin-top 0.3s ease-in-out',
-                                    marginTop: passwordExpanded ? '10px' : '0'
-                                }}
-                            >
-                                <div className="settings-service-row" style={{ paddingTop: 0 }}>
-                                    <div style={{ flex: 1 }}>
+                                    <div
+                                        style={{
+                                            maxHeight: passwordExpanded ? '340px' : '0',
+                                            opacity: passwordExpanded ? 1 : 0,
+                                            overflow: 'hidden',
+                                            transition: 'max-height 0.25s ease, opacity 0.25s ease, margin-top 0.25s ease',
+                                            marginTop: passwordExpanded ? '10px' : '0'
+                                        }}
+                                    >
                                         <form className="smtp-form-grid" style={{ marginTop: 0 }} onSubmit={handleChangePassword}>
                                             <div className="smtp-field smtp-field-full">
                                                 <label className="field-label">New Password</label>
-                                                <input 
-                                                    className="field-input" 
-                                                    type="password" 
+                                                <input
+                                                    className="field-input"
+                                                    type="password"
                                                     placeholder="Enter new password"
                                                     value={passwordForm.newPassword}
                                                     onChange={e => setPasswordForm(f => ({ ...f, newPassword: e.target.value }))}
@@ -472,9 +484,9 @@ const SettingsPage = ({
                                             </div>
                                             <div className="smtp-field smtp-field-full">
                                                 <label className="field-label">Confirm Password</label>
-                                                <input 
-                                                    className="field-input" 
-                                                    type="password" 
+                                                <input
+                                                    className="field-input"
+                                                    type="password"
                                                     placeholder="Confirm new password"
                                                     value={passwordForm.confirmPassword}
                                                     onChange={e => setPasswordForm(f => ({ ...f, confirmPassword: e.target.value }))}
@@ -482,86 +494,261 @@ const SettingsPage = ({
                                                     disabled={passwordLoading}
                                                 />
                                             </div>
-                                            <div className="smtp-field smtp-field-full" style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-                                                <button type="submit" className="btn btn-primary" disabled={passwordLoading || !passwordForm.newPassword}>
+                                            <div className="smtp-field smtp-field-full" style={{ display: 'flex', gap: 8, marginTop: 4 }}>
+                                                <button type="submit" className="btn btn-primary btn-sm" disabled={passwordLoading || !passwordForm.newPassword}>
                                                     {passwordLoading ? 'Updating...' : (isGoogleOnlyAccount ? 'Set Password' : 'Update Password')}
                                                 </button>
                                             </div>
                                         </form>
                                     </div>
                                 </div>
-                            </div>
-                            
-                            <div className="settings-service-row" style={{ borderTop: '1px solid var(--border)', paddingTop: 16, marginTop: 16 }}>
-                                <div className="settings-service-info">
-                                    <div className="settings-service-name">Log Out</div>
-                                    <div className="settings-service-desc">Sign out of your account on this device.</div>
-                                </div>
-                                <div className="settings-service-status">
-                                    <button className="btn btn-danger-ghost" onClick={handleLogout} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                        <TrashIcon /> Log Out
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
 
-                        {/* ── Localization ── */}
-                        <div className="settings-section-label">Localization</div>
-                        <div className="card settings-card">
-                            <div className="settings-service-row">
-                                <div className="settings-service-info">
-                                    <div className="settings-service-name">Timezone</div>
-                                    <div className="settings-service-desc">Default timezone for date parsing and display.</div>
+                                <div className="settings-service-row settings-compact-row">
+                                    <div className="settings-service-info">
+                                        <div className="settings-card-sublabel">Localization</div>
+                                        <div className="settings-service-name">Timezone</div>
+                                        <div className="settings-service-desc">Used for dates and interview reminders.</div>
+                                    </div>
+                                    <div className="settings-service-status">
+                                        {loading ? (
+                                            <InlineSpinner size="sm" label="Loading timezone" />
+                                        ) : (
+                                            <select
+                                                className="field-input settings-timezone-select"
+                                                value={settings.timezone || 'Asia/Jerusalem'}
+                                                onChange={async (e) => {
+                                                    try { await saveTimezone(e.target.value); flash('success', 'Timezone updated.'); }
+                                                    catch { flash('error', 'Failed to update timezone.'); }
+                                                }}
+                                                disabled={saving}
+                                            >
+                                                <option value="Asia/Jerusalem">Israel Time (Asia/Jerusalem)</option>
+                                                <option value="UTC">UTC</option>
+                                                <option value="America/New_York">Eastern Time (US)</option>
+                                                <option value="America/Los_Angeles">Pacific Time (US)</option>
+                                                <option value="Europe/London">London (GMT/BST)</option>
+                                                <option value="Europe/Paris">Central Europe (CET/CEST)</option>
+                                            </select>
+                                        )}
+                                    </div>
                                 </div>
-                                <div className="settings-service-status">
-                                    {loading ? (
-                                        <InlineSpinner size="sm" label="Loading timezone" />
-                                    ) : (
-                                        <select
-                                            className="field-input"
-                                            value={settings.timezone || 'Asia/Jerusalem'}
-                                            onChange={async (e) => {
-                                                try { await saveTimezone(e.target.value); flash('success', 'Timezone updated.'); }
-                                                catch { flash('error', 'Failed to update timezone.'); }
-                                            }}
-                                            disabled={saving}
-                                            style={{ width: '200px' }}
+
+                                <div className="settings-service-row settings-compact-row settings-compact-row--last">
+                                    <div className="settings-service-info">
+                                        <div className="settings-service-name">Log Out</div>
+                                        <div className="settings-service-desc">Sign out on this device.</div>
+                                    </div>
+                                    <div className="settings-service-status">
+                                        <button className="btn btn-sm btn-danger-ghost" onClick={handleLogout} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                            <TrashIcon /> Log Out
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* RIGHT CARD: Data Export */}
+                            <div className="card settings-card settings-compact-card">
+                                <div className="settings-card-eyebrow">Data Export</div>
+
+                                <div className="settings-service-row settings-compact-row">
+                                    <div className="settings-service-info">
+                                        <div className="settings-service-name">Job Applications</div>
+                                        <div className="settings-service-desc">Summary KPIs, filterable tracker &amp; status pills.</div>
+                                    </div>
+                                    <div className="settings-service-status settings-export-btns">
+                                        <button
+                                            type="button"
+                                            className="btn btn-sm"
+                                            disabled={Boolean(exportingKey)}
+                                            onClick={() => handleExportDownload('apps-xlsx', '/api/export/applications', 'JobPilot_Applications.xlsx', 'Applications Excel')}
                                         >
-                                            <option value="Asia/Jerusalem">Israel Time (Asia/Jerusalem)</option>
-                                            <option value="UTC">UTC</option>
-                                            <option value="America/New_York">Eastern Time (US)</option>
-                                            <option value="America/Los_Angeles">Pacific Time (US)</option>
-                                            <option value="Europe/London">London (GMT/BST)</option>
-                                            <option value="Europe/Paris">Central Europe (CET/CEST)</option>
-                                        </select>
-                                    )}
+                                            {exportingKey === 'apps-xlsx' && <InlineSpinner size="xs" tone="inherit" label="Exporting applications" />}
+                                            Excel (.xlsx)
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div className="settings-service-row settings-compact-row">
+                                    <div className="settings-service-info">
+                                        <div className="settings-service-name">Interview Insights</div>
+                                        <div className="settings-service-desc">Rounds, AI analysis &amp; auto RTL/LTR layout.</div>
+                                    </div>
+                                    <div className="settings-service-status settings-export-btns">
+                                        <button
+                                            type="button"
+                                            className="btn btn-primary btn-sm"
+                                            disabled={Boolean(exportingKey)}
+                                            onClick={() => handleExportDownload('interviews-docx', '/api/export/interviews?format=docx', 'JobPilot_Interview_Insights.docx', 'Interview Insights Word report')}
+                                        >
+                                            {exportingKey === 'interviews-docx' && <InlineSpinner size="xs" tone="light" label="Exporting interview insights Word document" />}
+                                            Word (.docx)
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className="btn btn-sm"
+                                            disabled={Boolean(exportingKey)}
+                                            onClick={() => handleExportDownload('interviews-xlsx', '/api/export/interviews?format=xlsx', 'JobPilot_Interview_Insights.xlsx', 'Interview Insights Excel')}
+                                        >
+                                            {exportingKey === 'interviews-xlsx' && <InlineSpinner size="xs" tone="inherit" label="Exporting interview insights Excel" />}
+                                            Excel (.xlsx)
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div className="settings-service-row settings-compact-row">
+                                    <div className="settings-service-info">
+                                        <div className="settings-service-name">Network Edge Contacts</div>
+                                        <div className="settings-service-desc">Contact directory with links or phone vCard.</div>
+                                    </div>
+                                    <div className="settings-service-status settings-export-btns">
+                                        <button
+                                            type="button"
+                                            className="btn btn-sm"
+                                            disabled={Boolean(exportingKey)}
+                                            onClick={() => handleExportDownload('contacts-xlsx', '/api/export/contacts?format=xlsx', 'JobPilot_Network_Contacts.xlsx', 'Network Contacts Excel')}
+                                        >
+                                            {exportingKey === 'contacts-xlsx' && <InlineSpinner size="xs" tone="inherit" label="Exporting contacts Excel" />}
+                                            Excel (.xlsx)
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className="btn btn-sm"
+                                            disabled={Boolean(exportingKey)}
+                                            onClick={() => handleExportDownload('contacts-vcf', '/api/export/contacts?format=vcf', 'JobPilot_Network_Contacts.vcf', 'Network Contacts vCard')}
+                                        >
+                                            {exportingKey === 'contacts-vcf' && <InlineSpinner size="xs" tone="inherit" label="Exporting contacts vCard" />}
+                                            vCard (.vcf)
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div className="settings-service-row settings-compact-row settings-compact-row--last">
+                                    <div className="settings-service-info">
+                                        <div className="settings-service-name">Full Workspace Backup</div>
+                                        <div className="settings-service-desc">All sheets combined in one workbook.</div>
+                                    </div>
+                                    <div className="settings-service-status settings-export-btns">
+                                        <button
+                                            type="button"
+                                            className="btn btn-sm"
+                                            disabled={Boolean(exportingKey)}
+                                            onClick={() => handleExportDownload('all-xlsx', '/api/export/all', 'JobPilot_Workspace.xlsx', 'Full Workspace Excel')}
+                                        >
+                                            {exportingKey === 'all-xlsx' && <InlineSpinner size="xs" tone="inherit" label="Exporting full workspace" />}
+                                            Export All (.xlsx)
+                                        </button>
+                                    </div>
                                 </div>
                             </div>
                         </div>
 
-                        {/* ── Tutorial & Onboarding Hub ── */}
+                        {/* BOTTOM COMPACT BAR: Tutorial & Onboarding (Guides collapsed by default) */}
                         {onboarding && (
-                            <>
-                                <div className="settings-section-label" style={{ marginTop: '2rem' }}>Tutorial &amp; Onboarding</div>
-                                <div className="card settings-card" data-testid="settings-tutorial-hub">
-                                    <div className="settings-service-row">
-                                        <div className="settings-service-info" style={{ flex: 1 }}>
-                                            <div className="settings-service-name">Quick Setup Wizard</div>
-                                            <div className="settings-service-desc">
-                                                Re-open the guided first-time setup to import your CV (PDF/DOCX), upload an applications spreadsheet, or configure AI.
+                            <div className="card settings-card settings-tutorial-bar" data-testid="settings-tutorial-hub">
+                                <div className="settings-tutorial-bar__top">
+                                    <div className="settings-service-info">
+                                        <div className="settings-card-eyebrow" style={{ marginBottom: 4 }}>Tutorial &amp; Onboarding</div>
+                                        <div className="settings-service-desc" style={{ marginTop: 0 }}>
+                                            Re-run Quick Setup, adjust contextual tips, or replay any page walkthrough.
+                                        </div>
+                                    </div>
+
+                                    <div className="settings-tutorial-bar__controls">
+                                        <label className="onb-inline-toggle" htmlFor="onb-empty-tips-toggle">
+                                            <span>Empty tips</span>
+                                            <span className="smtp-toggle" style={{ transform: 'scale(0.8)' }}>
+                                                <input
+                                                    id="onb-empty-tips-toggle"
+                                                    type="checkbox"
+                                                    checked={onboarding.state?.showEmptyGuides !== false}
+                                                    onChange={(e) => onboarding.updatePreferences({ showEmptyGuides: e.target.checked })}
+                                                />
+                                                <span className="smtp-toggle-track" />
+                                            </span>
+                                        </label>
+
+                                        <label className="onb-inline-toggle" htmlFor="onb-page-prompts-toggle">
+                                            <span>Page prompts</span>
+                                            <span className="smtp-toggle" style={{ transform: 'scale(0.8)' }}>
+                                                <input
+                                                    id="onb-page-prompts-toggle"
+                                                    type="checkbox"
+                                                    checked={onboarding.state?.showPagePrompts !== false}
+                                                    onChange={(e) => onboarding.updatePreferences({ showPagePrompts: e.target.checked })}
+                                                />
+                                                <span className="smtp-toggle-track" />
+                                            </span>
+                                        </label>
+
+                                        <button
+                                            type="button"
+                                            className="btn btn-primary btn-sm"
+                                            onClick={() => onboarding.openWizard()}
+                                        >
+                                            Open Quick Setup
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className="btn btn-sm"
+                                            onClick={() => setGuidesExpanded((v) => !v)}
+                                            aria-expanded={guidesExpanded}
+                                        >
+                                            {guidesExpanded ? 'Hide Guides' : `Browse Guides (${CORE_TOUR_LIST.length + POWER_TOUR_LIST.length})`} <ChevronIcon open={guidesExpanded} />
+                                        </button>
+                                    </div>
+                                </div>
+
+                                {guidesExpanded && (
+                                    <div className="onb-hub-drawer">
+                                        <div className="onb-hub-grid">
+                                            <div>
+                                                <div className="onb-hub-col-title">Core Workspace Guides</div>
+                                                <div className="onb-hub-list onb-hub-list--compact">
+                                                    {CORE_TOUR_LIST.map((tour) => {
+                                                        const done = (onboarding.state?.completedTours || []).includes(tour.id);
+                                                        return (
+                                                            <button
+                                                                key={tour.id}
+                                                                type="button"
+                                                                className="onb-hub-tour-btn"
+                                                                onClick={() => onboarding.startTour(tour.id)}
+                                                            >
+                                                                <span className="onb-hub-tour-btn__title">{tour.title}</span>
+                                                                <span className={`onb-hub-tour-btn__status${done ? ' is-done' : ''}`}>
+                                                                    {done ? '✓' : '→'}
+                                                                </span>
+                                                            </button>
+                                                        );
+                                                    })}
+                                                </div>
+                                            </div>
+
+                                            <div>
+                                                <div className="onb-hub-col-title">Power Tools &amp; Automations</div>
+                                                <div className="onb-hub-list onb-hub-list--compact">
+                                                    {POWER_TOUR_LIST.map((tour) => {
+                                                        const done = (onboarding.state?.completedTours || []).includes(tour.id);
+                                                        return (
+                                                            <button
+                                                                key={tour.id}
+                                                                type="button"
+                                                                className="onb-hub-tour-btn"
+                                                                onClick={() => onboarding.startTour(tour.id)}
+                                                            >
+                                                                <span className="onb-hub-tour-btn__title">{tour.title}</span>
+                                                                <span className={`onb-hub-tour-btn__status${done ? ' is-done' : ''}`}>
+                                                                    {done ? '✓' : '→'}
+                                                                </span>
+                                                            </button>
+                                                        );
+                                                    })}
+                                                </div>
                                             </div>
                                         </div>
-                                        <div className="settings-service-status" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                                        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 10 }}>
                                             <button
                                                 type="button"
-                                                className="btn btn-primary btn-sm"
-                                                onClick={() => onboarding.openWizard()}
-                                            >
-                                                Open Quick Setup
-                                            </button>
-                                            <button
-                                                type="button"
-                                                className="btn btn-sm"
+                                                className="onb-text-btn"
                                                 onClick={() => {
                                                     onboarding.resetOnboarding();
                                                     flash('success', 'Tutorial progress and tips have been reset.');
@@ -571,194 +758,10 @@ const SettingsPage = ({
                                             </button>
                                         </div>
                                     </div>
-
-                                    <div className="settings-service-row" style={{ borderTop: '1px solid var(--border)', paddingTop: 14, marginTop: 14 }}>
-                                        <div className="settings-service-info" style={{ flex: 1 }}>
-                                            <div className="settings-service-name">Empty-Page Setup Tips</div>
-                                            <div className="settings-service-desc">Show friendly instructions and import shortcuts when a page has no data yet.</div>
-                                        </div>
-                                        <label className="smtp-toggle" htmlFor="onb-empty-tips-toggle">
-                                            <input
-                                                id="onb-empty-tips-toggle"
-                                                type="checkbox"
-                                                checked={onboarding.state?.showEmptyGuides !== false}
-                                                onChange={(e) => onboarding.updatePreferences({ showEmptyGuides: e.target.checked })}
-                                            />
-                                            <span className="smtp-toggle-track" />
-                                        </label>
-                                    </div>
-
-                                    <div className="settings-service-row" style={{ borderTop: '1px solid var(--border)', paddingTop: 14, marginTop: 14 }}>
-                                        <div className="settings-service-info" style={{ flex: 1 }}>
-                                            <div className="settings-service-name">First-Visit Page Guide Prompts</div>
-                                            <div className="settings-service-desc">Offer a non-blocking arrow walkthrough pill the first time you open a page.</div>
-                                        </div>
-                                        <label className="smtp-toggle" htmlFor="onb-page-prompts-toggle">
-                                            <input
-                                                id="onb-page-prompts-toggle"
-                                                type="checkbox"
-                                                checked={onboarding.state?.showPagePrompts !== false}
-                                                onChange={(e) => onboarding.updatePreferences({ showPagePrompts: e.target.checked })}
-                                            />
-                                            <span className="smtp-toggle-track" />
-                                        </label>
-                                    </div>
-
-                                    <div className="onb-hub-grid">
-                                        <div>
-                                            <div className="onb-hub-col-title">Core Workspace Guides</div>
-                                            <div className="onb-hub-list">
-                                                {CORE_TOUR_LIST.map((tour) => {
-                                                    const done = (onboarding.state?.completedTours || []).includes(tour.id);
-                                                    return (
-                                                        <button
-                                                            key={tour.id}
-                                                            type="button"
-                                                            className="onb-hub-tour-btn"
-                                                            onClick={() => onboarding.startTour(tour.id)}
-                                                        >
-                                                            <span>
-                                                                <span className="onb-hub-tour-btn__title">{tour.title}</span>
-                                                                <span className="onb-hub-tour-btn__desc">{tour.shortDesc}</span>
-                                                            </span>
-                                                            <span className={`onb-hub-tour-btn__status${done ? ' is-done' : ''}`}>
-                                                                {done ? '✓ Replay' : 'Start →'}
-                                                            </span>
-                                                        </button>
-                                                    );
-                                                })}
-                                            </div>
-                                        </div>
-
-                                        <div>
-                                            <div className="onb-hub-col-title">Power Tools &amp; Automations</div>
-                                            <div className="onb-hub-list">
-                                                {POWER_TOUR_LIST.map((tour) => {
-                                                    const done = (onboarding.state?.completedTours || []).includes(tour.id);
-                                                    return (
-                                                        <button
-                                                            key={tour.id}
-                                                            type="button"
-                                                            className="onb-hub-tour-btn"
-                                                            onClick={() => onboarding.startTour(tour.id)}
-                                                        >
-                                                            <span>
-                                                                <span className="onb-hub-tour-btn__title">{tour.title}</span>
-                                                                <span className="onb-hub-tour-btn__desc">{tour.shortDesc}</span>
-                                                            </span>
-                                                            <span className={`onb-hub-tour-btn__status${done ? ' is-done' : ''}`}>
-                                                                {done ? '✓ Replay' : 'Start →'}
-                                                            </span>
-                                                        </button>
-                                                    );
-                                                })}
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </>
+                                )}
+                            </div>
                         )}
-
-                        {/* ── Data Export ── */}
-                        <div className="settings-section-label" style={{ marginTop: '2rem' }}>Data Export</div>
-                        <div className="card settings-card">
-                            <div className="settings-service-row" style={{ borderBottom: '1px solid var(--border)', paddingBottom: 14, marginBottom: 14 }}>
-                                <div className="settings-service-info" style={{ flex: 1 }}>
-                                    <div className="settings-service-name">Job Applications</div>
-                                    <div className="settings-service-desc">Branded Excel workbook with Summary KPIs, filterable tracker, status pills, links, and descriptions.</div>
-                                </div>
-                                <div className="settings-service-status" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                                    <button
-                                        type="button"
-                                        className="btn btn-sm"
-                                        disabled={Boolean(exportingKey)}
-                                        onClick={() => handleExportDownload('apps-xlsx', '/api/export/applications', 'JobPilot_Applications.xlsx', 'Applications Excel')}
-                                        style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                                    >
-                                        {exportingKey === 'apps-xlsx' && <InlineSpinner size="xs" tone="inherit" label="Exporting applications" />}
-                                        Excel (.xlsx)
-                                    </button>
-                                </div>
-                            </div>
-
-                            <div className="settings-service-row" style={{ borderBottom: '1px solid var(--border)', paddingBottom: 14, marginBottom: 14 }}>
-                                <div className="settings-service-info" style={{ flex: 1 }}>
-                                    <div className="settings-service-name">Interview Insights</div>
-                                    <div className="settings-service-desc">Editable Word report with AI analysis, per-company rounds, and automatic Hebrew RTL / English LTR layout.</div>
-                                </div>
-                                <div className="settings-service-status" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                                    <button
-                                        type="button"
-                                        className="btn btn-primary btn-sm"
-                                        disabled={Boolean(exportingKey)}
-                                        onClick={() => handleExportDownload('interviews-docx', '/api/export/interviews?format=docx', 'JobPilot_Interview_Insights.docx', 'Interview Insights Word report')}
-                                        style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                                    >
-                                        {exportingKey === 'interviews-docx' && <InlineSpinner size="xs" tone="light" label="Exporting interview insights Word document" />}
-                                        Word (.docx)
-                                    </button>
-                                    <button
-                                        type="button"
-                                        className="btn btn-sm"
-                                        disabled={Boolean(exportingKey)}
-                                        onClick={() => handleExportDownload('interviews-xlsx', '/api/export/interviews?format=xlsx', 'JobPilot_Interview_Insights.xlsx', 'Interview Insights Excel')}
-                                        style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                                    >
-                                        {exportingKey === 'interviews-xlsx' && <InlineSpinner size="xs" tone="inherit" label="Exporting interview insights Excel" />}
-                                        Excel (.xlsx)
-                                    </button>
-                                </div>
-                            </div>
-
-                            <div className="settings-service-row" style={{ borderBottom: '1px solid var(--border)', paddingBottom: 14, marginBottom: 14 }}>
-                                <div className="settings-service-info" style={{ flex: 1 }}>
-                                    <div className="settings-service-name">Network Edge Contacts</div>
-                                    <div className="settings-service-desc">Styled contact directory with clickable LinkedIn, email, and careers links, or vCard for phone import.</div>
-                                </div>
-                                <div className="settings-service-status" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                                    <button
-                                        type="button"
-                                        className="btn btn-sm"
-                                        disabled={Boolean(exportingKey)}
-                                        onClick={() => handleExportDownload('contacts-xlsx', '/api/export/contacts?format=xlsx', 'JobPilot_Network_Contacts.xlsx', 'Network Contacts Excel')}
-                                        style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                                    >
-                                        {exportingKey === 'contacts-xlsx' && <InlineSpinner size="xs" tone="inherit" label="Exporting contacts Excel" />}
-                                        Excel (.xlsx)
-                                    </button>
-                                    <button
-                                        type="button"
-                                        className="btn btn-sm"
-                                        disabled={Boolean(exportingKey)}
-                                        onClick={() => handleExportDownload('contacts-vcf', '/api/export/contacts?format=vcf', 'JobPilot_Network_Contacts.vcf', 'Network Contacts vCard')}
-                                        style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                                    >
-                                        {exportingKey === 'contacts-vcf' && <InlineSpinner size="xs" tone="inherit" label="Exporting contacts vCard" />}
-                                        vCard (.vcf)
-                                    </button>
-                                </div>
-                            </div>
-
-                            <div className="settings-service-row">
-                                <div className="settings-service-info" style={{ flex: 1 }}>
-                                    <div className="settings-service-name">Full Workspace Backup</div>
-                                    <div className="settings-service-desc">Download Applications, Interview Insights, and Network Contacts together in one branded workbook.</div>
-                                </div>
-                                <div className="settings-service-status">
-                                    <button
-                                        type="button"
-                                        className="btn btn-sm"
-                                        disabled={Boolean(exportingKey)}
-                                        onClick={() => handleExportDownload('all-xlsx', '/api/export/all', 'JobPilot_Workspace.xlsx', 'Full Workspace Excel')}
-                                        style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                                    >
-                                        {exportingKey === 'all-xlsx' && <InlineSpinner size="xs" tone="inherit" label="Exporting full workspace" />}
-                                        Export All (.xlsx)
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-                    </>
+                    </div>
                 )}
 
                 {/* =========================================================================
@@ -768,12 +771,9 @@ const SettingsPage = ({
                     <>
                     <AiCandidateNudge compact />
                     <div className="ai-integration-layout">
-                        {/* LEFT COLUMN: Providers */}
-                        <div data-tour="settings-ai-providers">
-                            <div className="settings-section-label" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                                <span>AI Providers</span>
-                                <PageGuideButton tourId="settings-ai" label="AI Guide" />
-                            </div>
+                        {/* LEFT COLUMN: Providers + Status Summary */}
+                        <div data-tour="settings-ai-providers" className="settings-ai-col">
+                            <div className="settings-section-label">AI Providers</div>
                             <div className="provider-tabs-container">
                                 {Object.keys(PROVIDER_CONFIGS).map(provider => {
                                     const isSet = settings[`${provider}_token_set`];
@@ -841,7 +841,7 @@ const SettingsPage = ({
                                 }
 
                                 return (
-                                    <div className="card settings-card" style={{ marginBottom: '2rem' }}>
+                                    <div className="card settings-card">
                                         <div className="settings-service-row">
                                             <div className="settings-service-info">
                                                 <div className="settings-service-name" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
@@ -929,12 +929,53 @@ const SettingsPage = ({
                                     </div>
                                 );
                             })()}
+
+                            {/* Compact Provider Status & Cross-Provider Fallback summary */}
+                            {(() => {
+                                const allKeys = Object.keys(PROVIDER_CONFIGS);
+                                const activeCount = allKeys.filter((p) => settings[`${p}_token_set`]).length;
+                                return (
+                                    <div className="card settings-card settings-ai-summary-card">
+                                        <div className="settings-ai-summary-head">
+                                            <span>Provider Status &amp; Automatic Fallback</span>
+                                            <span className={`settings-ai-summary-count${activeCount > 0 ? ' is-active' : ''}`}>
+                                                {activeCount} / {allKeys.length} connected
+                                            </span>
+                                        </div>
+                                        <p className="settings-service-desc" style={{ margin: '4px 0 10px' }}>
+                                            Connecting 2+ providers lets JobPilot automatically fall back if one hits a rate limit or daily quota.
+                                        </p>
+                                        <div className="settings-ai-summary-pills">
+                                            {allKeys.map((p) => {
+                                                const connected = Boolean(settings[`${p}_token_set`]);
+                                                return (
+                                                    <button
+                                                        key={p}
+                                                        type="button"
+                                                        className={`settings-ai-pill${connected ? ' is-connected' : ''}${activeProviderTab === p ? ' is-selected' : ''}`}
+                                                        onClick={() => {
+                                                            setActiveProviderTab(p);
+                                                            setTokenTestResults((prev) => ({ ...prev, [p]: null }));
+                                                        }}
+                                                    >
+                                                        <span>{connected ? '✓' : '○'}</span>
+                                                        <span>{PROVIDER_CONFIGS[p].name}</span>
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                    </div>
+                                );
+                            })()}
                         </div>
 
-                        {/* RIGHT COLUMN: AI Feature Routing */}
-                        <div data-tour="settings-ai-routing">
+                        {/* RIGHT COLUMN: Compact Single-Row AI Feature Routing */}
+                        <div data-tour="settings-ai-routing" className="settings-ai-col">
                             <div className="settings-section-label">AI Feature Routing</div>
-                            <div className="card settings-card">
+                            <div className="card settings-card settings-routing-card">
+                                <div className="settings-routing-subtitle">
+                                    Choose which connected provider powers each AI feature.
+                                </div>
                                 {loading ? (
                                     <div className="section-inline-loader">
                                         <InlineSpinner size="md" label="Loading AI feature routing" />
@@ -949,25 +990,24 @@ const SettingsPage = ({
                                         jobFitAnalysis: 'Job Fit Analysis',
                                         rssClassification: 'RSS Classification',
                                     };
-                                    
+
                                     const customOptions = availableProviders.map(p => ({
                                         value: p,
                                         label: PROVIDER_CONFIGS[p].name,
                                         icon: PROVIDER_CONFIGS[p].icon
                                     }));
-                                    
+
                                     return (
                                         <div key={feature} className="ai-routing-row">
                                             <div className="ai-routing-row__inner">
                                                 <div className="ai-routing-label">
                                                     <div className="settings-service-name">{featureDisplayNames[feature] || feature.replace(/([A-Z])/g, ' $1').trim()}</div>
-                                                    <div className="settings-service-desc">Select the LLM provider for this feature.</div>
                                                 </div>
                                                 <div className="ai-routing-controls">
                                                     <div className="ai-routing-select">
                                                         {availableProviders.length > 0 ? (
-                                                            <CustomSelect 
-                                                                value={routing.provider} 
+                                                            <CustomSelect
+                                                                value={routing.provider}
                                                                 options={customOptions}
                                                                 onChange={async (newVal) => {
                                                                     const newRouting = { ...settings.ai_routing, [feature]: { ...routing, provider: newVal } };
@@ -977,17 +1017,17 @@ const SettingsPage = ({
                                                                 disabled={saving}
                                                             />
                                                         ) : (
-                                                            <CustomSelect 
+                                                            <CustomSelect
                                                                 value=""
                                                                 options={[]}
-                                                                placeholder="No keys configured"
+                                                                placeholder="No keys set"
                                                                 disabled={true}
                                                             />
                                                         )}
                                                     </div>
                                                     {feature === 'jobFitAnalysis' && (
                                                         <div className="ai-routing-toggle">
-                                                            <label className="smtp-toggle" style={{ transform: 'scale(0.85)' }}>
+                                                            <label className="smtp-toggle" style={{ transform: 'scale(0.82)' }}>
                                                                 <input
                                                                     type="checkbox"
                                                                     checked={routing.enabled !== false}
@@ -1014,28 +1054,12 @@ const SettingsPage = ({
                 )}
 
                 {/* =========================================================================
-                    TAB: MAIL SMTP
+                    TAB: MAIL SMTP (Compact 2-Column with Security Side Card)
                    ========================================================================= */}
                 {activeMainTab === 'mail' && (
                     <>
-                        <div className="settings-section-label" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                            <span>Mail SMTP Integration</span>
-                            <PageGuideButton tourId="settings-mail" label="Mail Guide" />
-                        </div>
-
-                        <div className="email-security-callout" data-tour="settings-mail-security" data-testid="email-security-callout">
-                            <div className="email-security-callout__head">
-                                <span aria-hidden="true">🔒</span>
-                                <span>{EMAIL_SECURITY_GUIDE.title}</span>
-                            </div>
-                            <p className="email-security-callout__body">{EMAIL_SECURITY_GUIDE.summary}</p>
-                            <ol className="email-security-callout__steps">
-                                {EMAIL_SECURITY_GUIDE.steps.map((s, idx) => (
-                                    <li key={idx}>{s}</li>
-                                ))}
-                            </ol>
-                        </div>
-
+                        <div className="settings-section-label">Mail SMTP Integration</div>
+                        <div className="settings-mail-layout">
                         <div className="card settings-card" data-tour="settings-mail-config">
                             {/* Header row */}
                             <div className="settings-service-row">
@@ -1281,6 +1305,20 @@ const SettingsPage = ({
                                     </div>
                                 </div>
                             )}
+                        </div>
+
+                        <aside className="email-security-callout" data-tour="settings-mail-security" data-testid="email-security-callout">
+                            <div className="email-security-callout__head">
+                                <span aria-hidden="true">🔒</span>
+                                <span>{EMAIL_SECURITY_GUIDE.title}</span>
+                            </div>
+                            <p className="email-security-callout__body">{EMAIL_SECURITY_GUIDE.summary}</p>
+                            <ol className="email-security-callout__steps">
+                                {EMAIL_SECURITY_GUIDE.steps.map((s, idx) => (
+                                    <li key={idx}>{s}</li>
+                                ))}
+                            </ol>
+                        </aside>
                         </div>
                     </>
                 )}

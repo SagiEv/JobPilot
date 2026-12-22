@@ -5,6 +5,7 @@ import { useIntegrationStatus } from '../../hooks/useIntegrationStatus';
 import { prefetchTabData } from '../../services/prefetchService';
 import SetupGateIndicator from '../SetupGateIndicator';
 import { navigateToSettings } from '../AiHealthProvider';
+import SidebarHelpMenu from '../onboarding/SidebarHelpMenu';
 
 const HOVER_PREFETCH_DELAY_MS = 180;
 
@@ -150,17 +151,20 @@ const Sidebar = ({ activeTab, setActiveTab, backendStatus, isOpen, onClose }) =>
                 ))}
             </nav>
 
-            <div className="sidebar-footer">
-                JobPilot v2.0
-                <div
-                    style={{
-                        fontSize: '10px',
-                        marginTop: '4px',
-                        color: backendStatus === 'connected' ? '#0f6e56' : '#a32d2d'
-                    }}
-                >
-                    Backend: {backendStatus}
+            <div className="sidebar-footer sidebar-footer--with-help">
+                <div>
+                    <div>JobPilot v2.0</div>
+                    <div
+                        style={{
+                            fontSize: '10px',
+                            marginTop: '4px',
+                            color: backendStatus === 'connected' ? '#0f6e56' : '#a32d2d'
+                        }}
+                    >
+                        Backend: {backendStatus}
+                    </div>
                 </div>
+                <SidebarHelpMenu activeTab={activeTab} onNavigate={onClose} />
             </div>
         </div>
     );

@@ -304,4 +304,26 @@ describe('LoginPage non-blocking navigation', () => {
             );
         });
     });
+
+    it('renders GIS container with overflow visible and width headroom so active blue border is never clipped', async () => {
+        vi.stubEnv('VITE_GOOGLE_CLIENT_ID', 'test-google-client-id.apps.googleusercontent.com');
+        const mockGoogleId = {
+            initialize: vi.fn(),
+            renderButton: vi.fn(),
+        };
+        loadGoogleIdentityScript.mockResolvedValue(mockGoogleId);
+        generateNoncePair.mockResolvedValue({ rawNonce: 'raw-1', hashedNonce: 'hash-1' });
+
+        renderLogin();
+
+        const container = screen.getByTestId('google-signin-button-container');
+        expect(container).toHaveStyle({ overflow: 'visible' });
+
+        await waitFor(() => {
+            expect(mockGoogleId.renderButton).toHaveBeenCalledWith(
+                container,
+                expect.objectContaining({ width: 316 })
+            );
+        });
+    });
 });
