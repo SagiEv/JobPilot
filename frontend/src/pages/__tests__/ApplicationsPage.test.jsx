@@ -632,9 +632,16 @@ describe('ApplicationsPage Integration Test', () => {
 
         it('opens CSV column mapping modal when uploaded spreadsheet has unmatched mandatory columns', async () => {
             const bulkPayloads = [];
+            let uploadContentType = '';
+            let uploadedHasFile = false;
+            let uploadedType = '';
             server.use(
-                http.post(`${API_URL}/api/csv/upload`, () =>
-                    HttpResponse.json({
+                http.post(`${API_URL}/api/csv/upload`, async ({ request }) => {
+                    uploadContentType = request.headers.get('content-type') || '';
+                    const formData = await request.formData();
+                    uploadedHasFile = formData.has('file');
+                    uploadedType = formData.get('type') || '';
+                    return HttpResponse.json({
                         success: true,
                         filename: 'custom.xlsx',
                         headers: ['Firm', 'Role', 'When', 'Outcome'],
@@ -646,8 +653,8 @@ describe('ApplicationsPage Integration Test', () => {
                             unmatchedMandatory: ['COMPANY', 'DATE'],
                             needsManualMapping: true,
                         },
-                    })
-                ),
+                    });
+                }),
                 http.post(`${API_URL}/api/applications/bulk`, async ({ request }) => {
                     const body = await request.json();
                     bulkPayloads.push(body);
@@ -667,6 +674,9 @@ describe('ApplicationsPage Integration Test', () => {
             fireEvent.change(fileInput, { target: { files: [file] } });
 
             expect(await screen.findByText('Match Spreadsheet Columns')).toBeInTheDocument();
+            expect(uploadContentType).toContain('multipart/form-data');
+            expect(uploadedHasFile).toBe(true);
+            expect(uploadedType).toBe('applications');
             fireEvent.change(screen.getByLabelText(/Company/i), { target: { value: 'Firm' } });
             fireEvent.change(screen.getByLabelText(/Date/i), { target: { value: 'When' } });
 
@@ -682,6 +692,26 @@ describe('ApplicationsPage Integration Test', () => {
                 date: '2026-12-15',
                 status: 'Applied',
             });
+        });
+
+        it('shows an error toast without injecting an inline status banner when CSV upload fails', async () => {
+            server.use(
+                http.post(`${API_URL}/api/csv/upload`, () =>
+                    HttpResponse.json({ error: 'Only CSV, XLSX, and XLS files are allowed' }, { status: 400 })
+                )
+            );
+
+            const { container } = renderWithProviders(<ApplicationsPage />);
+            await waitFor(() => {
+                expect(screen.getByText('Google')).toBeInTheDocument();
+            });
+
+            const fileInput = container.querySelector('#app-csv');
+            const file = new window.File(['bad'], 'bad.csv', { type: 'text/csv' });
+            fireEvent.change(fileInput, { target: { files: [file] } });
+
+            expect(await screen.findByText('Import failed: Only CSV, XLSX, and XLS files are allowed')).toBeInTheDocument();
+            expect(container.querySelector('.status-msg')).toBeNull();
         });
     });
 });

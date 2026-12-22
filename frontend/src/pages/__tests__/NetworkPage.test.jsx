@@ -47,7 +47,7 @@ describe('NetworkPage', () => {
         useContacts.mockReturnValue({
             contacts: mockContacts,
             loading: false,
-            uploadStatus: '',
+            isUploadingCsv: false,
             handleCSVUpload: vi.fn(),
             addContact: mockAddContact,
             updateContact: mockUpdateContact,
@@ -116,7 +116,7 @@ describe('NetworkPage', () => {
         useContacts.mockReturnValue({
             contacts: [],
             loading: true,
-            uploadStatus: '',
+            isUploadingCsv: false,
             handleCSVUpload: vi.fn(),
             addContact: mockAddContact,
             updateContact: mockUpdateContact,

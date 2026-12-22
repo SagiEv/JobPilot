@@ -9,7 +9,7 @@ vi.mock('../../supabaseClient', () => ({
     },
 }));
 
-import { formatApiErrorData } from '../apiClient';
+import apiClient, { formatApiErrorData } from '../apiClient';
 
 describe('formatApiErrorData', () => {
     it('formats a single Zod validation issue cleanly without technical prefixes', () => {
@@ -60,5 +60,38 @@ describe('formatApiErrorData', () => {
         formatApiErrorData(data);
 
         expect(data.error).toBe('Invalid login credentials');
+    });
+});
+
+describe('apiClient FormData interceptor', () => {
+    it('keeps FormData payloads intact and clears Content-Type so the browser sets multipart boundary', async () => {
+        let capturedConfig = null;
+        const formData = new FormData();
+        formData.append('file', new Blob(['company,role\nAcme,SWE'], { type: 'text/csv' }), 'apps.csv');
+        formData.append('type', 'applications');
+
+        await apiClient.post('/api/csv/upload', formData, {
+            adapter: async (config) => {
+                capturedConfig = config;
+                return { data: { success: true }, status: 200, statusText: 'OK', headers: {}, config };
+            },
+        });
+
+        expect(capturedConfig.data).toBeInstanceOf(FormData);
+        expect(capturedConfig.headers.toJSON()['Content-Type']).toBeUndefined();
+    });
+
+    it('keeps application/json Content-Type for plain JSON payloads', async () => {
+        let capturedConfig = null;
+
+        await apiClient.post('/api/applications', { company: 'Acme' }, {
+            adapter: async (config) => {
+                capturedConfig = config;
+                return { data: { success: true }, status: 200, statusText: 'OK', headers: {}, config };
+            },
+        });
+
+        expect(capturedConfig.headers.toJSON()['Content-Type']).toBe('application/json');
+        expect(capturedConfig.data).toBe(JSON.stringify({ company: 'Acme' }));
     });
 });

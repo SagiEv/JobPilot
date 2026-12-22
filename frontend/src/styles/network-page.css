@@ -78,10 +78,6 @@
   margin: 0;
 }
 
-.net-status-msg {
-  margin: 10px 22px 0;
-}
-
 /* ── Filter & Search Toolbar ── */
 .net-toolbar {
   display: flex;
@@ -652,10 +648,6 @@
 
   .net-action-label-ext {
     display: none;
-  }
-
-  .net-status-msg {
-    margin: 8px 14px 0;
   }
 
   .net-toolbar {

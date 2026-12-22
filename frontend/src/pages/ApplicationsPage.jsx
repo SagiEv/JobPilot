@@ -90,11 +90,11 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
     const {
         applications,
         stats,
-        status,
         handleUpload,
         updateApplication,
         addApplication,
         isAdding,
+        isUploadingCsv,
         isImportingCsv,
         pendingCsvImport,
         confirmCsvImport,
@@ -577,30 +577,39 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                         htmlFor="app-csv"
                         title="Import CSV or Excel (.csv, .xlsx, .xls)"
                         aria-label="Import CSV or Excel"
+                        aria-busy={isUploadingCsv || undefined}
+                        style={isUploadingCsv ? { opacity: 0.7, pointerEvents: 'none' } : undefined}
                     >
-                        <svg
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="2"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            width="14"
-                            height="14"
-                            aria-hidden="true"
-                        >
-                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                            <polyline points="17 8 12 3 7 8" />
-                            <line x1="12" y1="3" x2="12" y2="15" />
-                        </svg>
-                        <span className="desktop-only-inline">Import CSV / Excel</span>
-                        <span className="mobile-only-inline apps-btn-csv-label">Import</span>
-                        <input id="app-csv" type="file" accept=".csv,.xlsx,.xls" onChange={handleUpload} style={{ display: 'none' }} />
+                        {isUploadingCsv ? (
+                            <>
+                                <InlineSpinner size="xs" tone="inherit" label="Importing spreadsheet" />
+                                <span>Importing…</span>
+                            </>
+                        ) : (
+                            <>
+                                <svg
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    strokeWidth="2"
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    width="14"
+                                    height="14"
+                                    aria-hidden="true"
+                                >
+                                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                                    <polyline points="17 8 12 3 7 8" />
+                                    <line x1="12" y1="3" x2="12" y2="15" />
+                                </svg>
+                                <span className="desktop-only-inline">Import CSV / Excel</span>
+                                <span className="mobile-only-inline apps-btn-csv-label">Import</span>
+                            </>
+                        )}
+                        <input id="app-csv" type="file" accept=".csv,.xlsx,.xls" disabled={isUploadingCsv} onChange={handleUpload} style={{ display: 'none' }} />
                     </label>
                 </div>
             </div>
-
-            {status && <div className="status-msg" style={{ marginBottom: '20px' }}>{status}</div>}
 
             {/* Table with Inline Update and Details Link */}
             <div className="tbl-wrap apps-tbl-wrap">

@@ -37,7 +37,7 @@ const toDb = (app) => {
 export function useApplications() {
     const queryClient = useQueryClient();
     const { addToast } = useToast() || {};
-    const [status, setStatus] = useState('');
+    const [isUploadingCsv, setIsUploadingCsv] = useState(false);
     const [conflict, setConflict] = useState(null);
     const [pendingCsvImport, setPendingCsvImport] = useState(null);
     const [dismissedGhostings, setDismissedGhostings] = useState(() => {
@@ -235,31 +235,27 @@ export function useApplications() {
 
     const confirmCsvImport = async (normalizedRows) => {
         try {
-            setStatus('Saving to database...');
             const dbData = normalizedRows.map(toDb);
             await bulkAddMutation.mutateAsync(dbData);
 
             setPendingCsvImport(null);
-            setStatus('✓ Loaded successfully');
             addToast?.(`Imported ${normalizedRows.length} application${normalizedRows.length === 1 ? '' : 's'} from spreadsheet`, 'success');
         } catch (err) {
             const msg = err.response?.data?.error || err.response?.data?.message || err.message;
-            setStatus(`✗ Error: ${msg}`);
             addToast?.(`Import failed: ${msg}`, 'error');
         }
     };
 
     const cancelCsvImport = () => {
         setPendingCsvImport(null);
-        setStatus('');
     };
 
     const handleUpload = async (e) => {
         const file = e.target.files?.[0];
         if (!file) return;
 
+        setIsUploadingCsv(true);
         try {
-            setStatus('Uploading and processing...');
             const result = await uploadCSV(file, 'applications');
             const rows = Array.isArray(result.data) ? result.data : [];
             const headers = Array.isArray(result.headers)
@@ -267,7 +263,6 @@ export function useApplications() {
                 : (rows[0] ? Object.keys(rows[0]) : []);
 
             if (result.analysis?.needsManualMapping) {
-                setStatus('');
                 setPendingCsvImport({
                     filename: result.filename || file.name,
                     headers,
@@ -299,9 +294,9 @@ export function useApplications() {
             await confirmCsvImport(normalized);
         } catch (err) {
             const msg = err.response?.data?.error || err.response?.data?.message || err.message;
-            setStatus(`✗ Error: ${msg}`);
             addToast?.(`Import failed: ${msg}`, 'error');
         } finally {
+            setIsUploadingCsv(false);
             e.target.value = null;
         }
     };
@@ -313,9 +308,9 @@ export function useApplications() {
     return {
         applications,
         stats,
-        status,
         loading,
         isAdding: addApplicationMutation.isPending,
+        isUploadingCsv: isUploadingCsv || bulkAddMutation.isPending,
         isImportingCsv: bulkAddMutation.isPending,
         pendingCsvImport,
         confirmCsvImport,
