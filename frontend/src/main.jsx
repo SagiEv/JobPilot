@@ -9,6 +9,7 @@ import './styles/application-search.css'
 import './styles/interview-insights.css'
 import './styles/search-page.css'
 import './styles/integration-gating.css'
+import './styles/onboarding.css'
 
 const queryClient = new QueryClient({
   defaultOptions: {

@@ -13,7 +13,7 @@ const SECTION_CHECKS = [
 
 const SOURCE_LABELS = {
     tailored: 'Tailored',
-    imported: 'Imported PDF',
+    imported: 'Imported CV',
     cloned: 'Cloned',
 };
 

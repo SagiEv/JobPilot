@@ -1,6 +1,154 @@
 'use strict';
 
+const zlib = require('zlib');
 const pdfParseRaw = require('pdf-parse');
+
+const decodeXmlEntities = (str = '') =>
+    String(str)
+        .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
+        .replace(/&#(\d+);/g, (_, dec) => String.fromCodePoint(parseInt(dec, 10)))
+        .replace(/&amp;/g, '&')
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .replace(/&quot;/g, '"')
+        .replace(/&apos;/g, "'");
+
+/**
+ * Extracts a single entry from a ZIP buffer using its Central Directory (supports Stored & Deflate).
+ */
+const extractZipEntry = (buffer, targetName) => {
+    // Locate End of Central Directory (EOCD) signature 0x06054b50 searching backwards
+    const minOffset = Math.max(0, buffer.length - 65557);
+    let eocdOffset = -1;
+    for (let i = buffer.length - 22; i >= minOffset; i -= 1) {
+        if (buffer.readUInt32LE(i) === 0x06054b50) {
+            eocdOffset = i;
+            break;
+        }
+    }
+    if (eocdOffset === -1) {
+        throw new Error('Invalid ZIP/DOCX archive: missing central directory.');
+    }
+
+    const totalEntries = buffer.readUInt16LE(eocdOffset + 10);
+    const cdSize = buffer.readUInt32LE(eocdOffset + 12);
+    const cdOffset = buffer.readUInt32LE(eocdOffset + 16);
+    const cdEnd = Math.min(buffer.length, cdOffset + cdSize);
+
+    let offset = cdOffset;
+    for (let idx = 0; idx < totalEntries && offset + 46 <= cdEnd; idx += 1) {
+        if (buffer.readUInt32LE(offset) !== 0x02014b50) break;
+
+        const compressionMethod = buffer.readUInt16LE(offset + 10);
+        const compressedSize = buffer.readUInt32LE(offset + 20);
+        const fileNameLen = buffer.readUInt16LE(offset + 28);
+        const extraLen = buffer.readUInt16LE(offset + 30);
+        const commentLen = buffer.readUInt16LE(offset + 32);
+        const localHeaderOffset = buffer.readUInt32LE(offset + 42);
+
+        const entryName = buffer.toString('utf8', offset + 46, offset + 46 + fileNameLen);
+        offset += 46 + fileNameLen + extraLen + commentLen;
+
+        if (entryName !== targetName) continue;
+
+        if (localHeaderOffset + 30 > buffer.length || buffer.readUInt32LE(localHeaderOffset) !== 0x04034b50) {
+            throw new Error('Corrupted DOCX local file header.');
+        }
+        const localNameLen = buffer.readUInt16LE(localHeaderOffset + 26);
+        const localExtraLen = buffer.readUInt16LE(localHeaderOffset + 28);
+        const dataStart = localHeaderOffset + 30 + localNameLen + localExtraLen;
+        const dataEnd = dataStart + compressedSize;
+        if (dataEnd > buffer.length) {
+            throw new Error('Corrupted DOCX entry bounds.');
+        }
+
+        const compressed = buffer.subarray(dataStart, dataEnd);
+        if (compressionMethod === 0) return compressed;
+        if (compressionMethod === 8) return zlib.inflateRawSync(compressed);
+        throw new Error(`Unsupported DOCX compression method: ${compressionMethod}`);
+    }
+
+    return null;
+};
+
+/**
+ * Extracts plain text from a Word (.docx) buffer preserving paragraph breaks and bullet markers.
+ */
+const parseDocxBuffer = async (buffer) => {
+    const xmlBuf = extractZipEntry(buffer, 'word/document.xml');
+    if (!xmlBuf) {
+        throw new Error('Invalid DOCX archive: word/document.xml not found.');
+    }
+
+    const xml = xmlBuf.toString('utf8');
+    const paragraphs = xml.match(/<w:p\b[^>]*>[\s\S]*?<\/w:p>/g) || [];
+    const lines = [];
+
+    for (const p of paragraphs) {
+        const isListItem = /<w:numPr\b/.test(p);
+        // Convert inline breaks and tabs to delimiters before pulling <w:t> text runs
+        const normalized = p
+            .replace(/<w:br\b[^>]*\/>/g, '\n')
+            .replace(/<w:tab\b[^>]*\/>/g, ' ');
+
+        const chunks = [];
+        const tokenRe = /<w:t\b[^>]*>([\s\S]*?)<\/w:t>|(\n)/g;
+        let m;
+        while ((m = tokenRe.exec(normalized)) !== null) {
+            if (m[2]) {
+                chunks.push('\n');
+            } else {
+                chunks.push(decodeXmlEntities(m[1]));
+            }
+        }
+
+        const joined = chunks.join('');
+        const subLines = joined.split('\n').map((s) => s.trim()).filter(Boolean);
+        for (let i = 0; i < subLines.length; i += 1) {
+            const lineText = subLines[i];
+            if (isListItem && i === 0 && !/^(?:[•●▪◦\-*]|\d+\.)\s+/.test(lineText)) {
+                lines.push(`• ${lineText}`);
+            } else {
+                lines.push(lineText);
+            }
+        }
+    }
+
+    return { text: lines.join('\n') };
+};
+
+/**
+ * Extracts optional contact/personal info hints from raw CV text (for pre-filling empty profile fields).
+ */
+const extractPersonalInfoHints = (rawText = '') => {
+    const text = String(rawText || '');
+    const hints = {};
+
+    const emailMatch = text.match(/\b([a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,})\b/i);
+    if (emailMatch) hints.email = emailMatch[1].trim();
+
+    const phoneMatch = text.match(/(?:\+?\d{1,3}[\s.-]?)?(?:\(?\d{2,4}\)?[\s.-]?)\d{3,4}[\s.-]?\d{3,4}/);
+    if (phoneMatch) {
+        const digits = phoneMatch[0].replace(/\D/g, '');
+        if (digits.length >= 8 && digits.length <= 15) {
+            hints.phone = phoneMatch[0].trim();
+        }
+    }
+
+    const linkedinMatch = text.match(/(?:https?:\/\/)?(?:www\.)?linkedin\.com\/in\/[a-z0-9\-_%]+/i);
+    if (linkedinMatch) {
+        const raw = linkedinMatch[0].replace(/[.,;)]+$/, '');
+        hints.linkedin = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+    }
+
+    const githubMatch = text.match(/(?:https?:\/\/)?(?:www\.)?github\.com\/[a-z0-9\-_]+/i);
+    if (githubMatch) {
+        const raw = githubMatch[0].replace(/[.,;)]+$/, '');
+        hints.github = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+    }
+
+    return hints;
+};
 
 const parsePdfBuffer = async (buffer) => {
     const fn =
@@ -134,5 +282,7 @@ const parsePdfTextToCvData = (rawText = '') => {
 
 module.exports = {
     parsePdfBuffer,
+    parseDocxBuffer,
     parsePdfTextToCvData,
+    extractPersonalInfoHints,
 };

@@ -16,6 +16,8 @@ import ConflictModal from '../components/ConflictModal';
 import ContactAutocompleteInput from '../components/ContactAutocompleteInput';
 import LocalizedDateInput from '../components/LocalizedDateInput';
 import CsvColumnMappingModal from '../components/CsvColumnMappingModal';
+import EmptyStateGuide from '../components/onboarding/EmptyStateGuide';
+import PageGuideButton from '../components/onboarding/PageGuideButton';
 import { GHOSTING_THRESHOLD_DAYS, APPLICATION_STATUSES, INTERVIEW_STAGES } from '../utils/constants';
 import { parseApplicationJson, UNSUPPORTED_PASTE_MESSAGE } from '../utils/applicationJsonParser';
 import {
@@ -497,7 +499,7 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
     return (
         <div className="section apps-section">
             {/* Interactive Stats Bar with Selection Indicators */}
-            <div className="stats-bar apps-stats-bar">
+            <div className="stats-bar apps-stats-bar" data-tour="apps-filters">
                 <div
                     className={`stat-card ${filterType === 'active' ? 'selected-stat' : ''}`}
                     onClick={() => setFilterType('active')}
@@ -568,12 +570,13 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                 </div>
 
                 <div className="apps-toolbar-actions">
-                    <button className="btn btn-primary apps-btn-new" onClick={openAddModal}>
+                    <button className="btn btn-primary apps-btn-new" data-tour="apps-add-btn" onClick={openAddModal}>
                         <span className="desktop-only-inline">+ New Application</span>
                         <span className="mobile-only-inline">+ New</span>
                     </button>
                     <label
                         className="btn apps-btn-csv"
+                        data-tour="apps-import-btn"
                         htmlFor="app-csv"
                         title="Import CSV or Excel (.csv, .xlsx, .xls)"
                         aria-label="Import CSV or Excel"
@@ -608,8 +611,24 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                         )}
                         <input id="app-csv" type="file" accept=".csv,.xlsx,.xls" disabled={isUploadingCsv} onChange={handleUpload} style={{ display: 'none' }} />
                     </label>
+                    <PageGuideButton tourId="applications" />
                 </div>
             </div>
+
+            {!loading && applications.length === 0 && (
+                <EmptyStateGuide
+                    guideId="applications"
+                    icon="📋"
+                    title="Start tracking your job applications"
+                    description="Add your first role manually (paste a job URL to auto-fill details), or import an existing CSV / Excel spreadsheet in seconds."
+                    primaryAction={{ label: 'Add First Application', onClick: openAddModal }}
+                    secondaryAction={{
+                        label: 'Upload Spreadsheet',
+                        onClick: () => document.getElementById('app-csv')?.click(),
+                    }}
+                    tourId="applications"
+                />
+            )}
 
             {/* Table with Inline Update and Details Link */}
             <div className="tbl-wrap apps-tbl-wrap">

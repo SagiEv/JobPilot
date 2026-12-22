@@ -13,6 +13,8 @@ import LocalizedDateInput from '../components/LocalizedDateInput';
 import InlineSpinner from '../components/InlineSpinner';
 import ProviderBadge from '../components/ProviderBadge';
 import SetupGateIndicator from '../components/SetupGateIndicator';
+import EmptyStateGuide from '../components/onboarding/EmptyStateGuide';
+import PageGuideButton from '../components/onboarding/PageGuideButton';
 
 const STAGE_SUGGESTIONS = Array.from(new Set([
     'HR Screen',
@@ -683,6 +685,7 @@ const InterviewInsightsPage = ({
                 <div className="page-header__actions insights-actions">
                     <button
                         type="button"
+                        data-tour="interview-ai-btn"
                         className={`btn btn-secondary insights-action-btn${lockOuterAiButton ? ' insights-action-btn--locked' : ''}`}
                         aria-disabled={lockOuterAiButton || undefined}
                         onClick={handleOpenAiModal}
@@ -707,6 +710,7 @@ const InterviewInsightsPage = ({
                     </button>
                     <button
                         type="button"
+                        data-tour="interview-add-btn"
                         className="btn btn-primary insights-action-btn insights-action-btn--primary"
                         onClick={() => {
                             setFormData({
@@ -719,8 +723,30 @@ const InterviewInsightsPage = ({
                     >
                         + Add Insights
                     </button>
+                    <PageGuideButton tourId="interview" />
                 </div>
             </div>
+
+            {!loading && interviews.length === 0 && (
+                <EmptyStateGuide
+                    guideId="interview"
+                    icon="🎯"
+                    title="Capture insights after every interview round"
+                    description="Log what went well (Keep) and what to improve after each HR, technical, or hiring-manager round. You can review them as flashcards or run AI pattern analysis."
+                    primaryAction={{
+                        label: '+ Add First Insight',
+                        onClick: () => {
+                            setFormData({
+                                ...EMPTY_FORM,
+                                date: getTodayInTimezone(settings?.timezone),
+                            });
+                            setEditingId(null);
+                            setShowModal(true);
+                        },
+                    }}
+                    tourId="interview"
+                />
+            )}
 
             <div className="insights-toolbar">
                 <div className="insights-segmented insights-segmented--view" role="group" aria-label="Filter detail view">

@@ -1,5 +1,23 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, lazy, Suspense } from 'react';
 import Layout from './components/layout/Layout';
+import { OnboardingProvider, useOnboarding } from './components/onboarding/OnboardingProvider';
+import SpotlightTour from './components/onboarding/SpotlightTour';
+
+const QuickSetupWizard = lazy(() => import('./components/onboarding/QuickSetupWizard'));
+
+const OnboardingOverlays = () => {
+    const onboarding = useOnboarding();
+    return (
+        <>
+            {onboarding?.isWizardOpen && (
+                <Suspense fallback={null}>
+                    <QuickSetupWizard />
+                </Suspense>
+            )}
+            <SpotlightTour />
+        </>
+    );
+};
 import LoginPage from './pages/LoginPage';
 import DashboardPage from './pages/DashboardPage';
 import CVEditorPage from './pages/CVEditorPage';
@@ -122,6 +140,7 @@ function App() {
     };
 
     return (
+        <OnboardingProvider activeTab={activeTab} isAuthenticated={!showLoginOverlay}>
         <div style={{ position: 'relative', height: '100vh', width: '100vw', overflow: 'hidden' }}>
             {/* DASHBOARD LAYER */}
             <div style={{
@@ -139,6 +158,8 @@ function App() {
                     {renderContent()}
                 </Layout>
             </div>
+
+            {!showLoginOverlay && <OnboardingOverlays />}
 
             {/* LOGIN OVERLAY LAYER */}
             {showLoginOverlay && (
@@ -162,6 +183,7 @@ function App() {
                 </div>
             )}
         </div>
+        </OnboardingProvider>
     );
 }
 

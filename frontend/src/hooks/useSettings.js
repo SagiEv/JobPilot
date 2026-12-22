@@ -21,6 +21,7 @@ const DEFAULT_SETTINGS = {
     smtp_poll_interval_min: 15,
     smtp_password_set: false,
     smtp_last_polled_at: null,
+    onboarding_state: null,
 };
 
 export function useSettings() {
@@ -68,6 +69,10 @@ export function useSettings() {
 
     const saveSmtpSettings = async (smtpData) => {
         return saveSettingsMutation.mutateAsync(smtpData);
+    };
+
+    const saveOnboardingState = async (onboarding_state) => {
+        return saveSettingsMutation.mutateAsync({ onboarding_state });
     };
 
     const clearSmtpPassword = async () => {
@@ -119,6 +124,7 @@ export function useSettings() {
         saveAiRouting,
         saveTimezone,
         saveSmtpSettings,
+        saveOnboardingState,
         clearSmtpPassword,
         testSmtpConnection,
         testing,

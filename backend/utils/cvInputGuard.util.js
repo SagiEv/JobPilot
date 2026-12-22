@@ -20,6 +20,20 @@ const ALLOWED_CV_KEYS = new Set([
     'additionalInformation',
 ]);
 
+const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
+const isDocxFile = (file = {}) => {
+    const mime = String(file.mimetype || '').toLowerCase();
+    const orig = String(file.originalname || '').toLowerCase();
+    return mime === DOCX_MIME || orig.endsWith('.docx');
+};
+
+const isPdfFile = (file = {}) => {
+    const mime = String(file.mimetype || '').toLowerCase();
+    const orig = String(file.originalname || '').toLowerCase();
+    return mime === 'application/pdf' || mime === 'application/x-pdf' || orig.endsWith('.pdf');
+};
+
 /**
  * Shared Multer middleware with strict 5 MB file cap and PDF extension/MIME filtering.
  */
@@ -31,14 +45,26 @@ const createPdfUpload = () =>
             files: 1,
         },
         fileFilter: (_req, file, cb) => {
-            const mime = String(file.mimetype || '').toLowerCase();
-            const orig = String(file.originalname || '').toLowerCase();
-            const isPdf =
-                mime === 'application/pdf' ||
-                mime === 'application/x-pdf' ||
-                orig.endsWith('.pdf');
-            if (!isPdf) {
+            if (!isPdfFile(file)) {
                 return cb(new AppError('Only PDF files (.pdf) are supported.', 400));
+            }
+            cb(null, true);
+        },
+    });
+
+/**
+ * Shared Multer middleware with strict 5 MB file cap and PDF or DOCX extension/MIME filtering.
+ */
+const createCvFileUpload = () =>
+    multer({
+        storage: multer.memoryStorage(),
+        limits: {
+            fileSize: MAX_PDF_BYTES,
+            files: 1,
+        },
+        fileFilter: (_req, file, cb) => {
+            if (!isPdfFile(file) && !isDocxFile(file)) {
+                return cb(new AppError('Only PDF (.pdf) and Word (.docx) files are supported.', 400));
             }
             cb(null, true);
         },
@@ -59,6 +85,45 @@ const validatePdfBuffer = (file) => {
     if (!headerSlice.includes('%PDF-')) {
         throw new AppError('Invalid PDF file: file signature does not match PDF format.', 400);
     }
+};
+
+/**
+ * Verifies uploaded DOCX buffer exists, respects 5 MB cap, and starts with ZIP magic signature (PK\x03\x04).
+ */
+const validateDocxBuffer = (file) => {
+    if (!file || !Buffer.isBuffer(file.buffer) || file.buffer.length === 0) {
+        throw new AppError('Please upload a valid non-empty DOCX file.', 400);
+    }
+    if (file.buffer.length > MAX_PDF_BYTES) {
+        throw new AppError('CV file is too large (maximum size is 5 MB).', 400);
+    }
+    if (
+        file.buffer.length < 4 ||
+        file.buffer[0] !== 0x50 ||
+        file.buffer[1] !== 0x4b ||
+        file.buffer[2] !== 0x03 ||
+        file.buffer[3] !== 0x04
+    ) {
+        throw new AppError('Invalid DOCX file: file signature does not match Word (.docx) format.', 400);
+    }
+};
+
+/**
+ * Validates either a PDF or DOCX CV file buffer and returns its normalized format ('pdf' | 'docx').
+ */
+const validateCvFileBuffer = (file) => {
+    if (!file || !Buffer.isBuffer(file.buffer) || file.buffer.length === 0) {
+        throw new AppError('Please upload a valid non-empty PDF or DOCX file.', 400);
+    }
+    if (isDocxFile(file)) {
+        validateDocxBuffer(file);
+        return 'docx';
+    }
+    if (isPdfFile(file)) {
+        validatePdfBuffer(file);
+        return 'pdf';
+    }
+    throw new AppError('Only PDF (.pdf) and Word (.docx) files are supported.', 400);
 };
 
 // ── Deterministic CV Content Heuristic (0 LLM cost, <1ms) ────────────────────
@@ -280,8 +345,13 @@ module.exports = {
     MAX_VERSION_NAME_LEN,
     MAX_SECTION_HTML_LEN,
     MAX_TOTAL_CV_DATA_LEN,
+    isPdfFile,
+    isDocxFile,
     createPdfUpload,
+    createCvFileUpload,
     validatePdfBuffer,
+    validateDocxBuffer,
+    validateCvFileBuffer,
     validateExtractedCvText,
     validateJobDescriptionInput,
     sanitizeCvHtml,

@@ -18,6 +18,8 @@ import LocalizedDateInput from '../components/LocalizedDateInput';
 import ApplicationDetailPage from './ApplicationDetailPage';
 import { useSettings } from '../hooks/useSettings';
 import { useIntegrationStatus } from '../hooks/useIntegrationStatus';
+import AiCandidateNudge from '../components/onboarding/AiCandidateNudge';
+import PageGuideButton from '../components/onboarding/PageGuideButton';
 import {
     formatDate,
     formatTimeInTimezone,
@@ -369,7 +371,10 @@ const DashboardPage = () => {
         <div className="section dashboard-page" style={{ padding: '2rem', display: 'flex', flexDirection: 'column', gap: '2rem' }}>
             <div className="dashboard-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1.5rem', flexWrap: 'wrap' }}>
                 <div className="desktop-only">
-                    <h1 style={{ fontSize: '2rem', fontWeight: 600, color: '#1a1a1a', margin: 0 }}>Welcome back, Job Hunter!</h1>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                        <h1 style={{ fontSize: '2rem', fontWeight: 600, color: '#1a1a1a', margin: 0 }}>Welcome back, Job Hunter!</h1>
+                        <PageGuideButton tourId="dashboard" />
+                    </div>
                     <p style={{ color: '#666', marginTop: '0.5rem', marginBottom: 0 }}>Here is your career command center overview.</p>
                 </div>
 
@@ -412,6 +417,8 @@ const DashboardPage = () => {
                     </div>
                 </div>
             </div>
+
+            <AiCandidateNudge />
 
             <div className="dashboard-top-grid">
                 {/* Notifications & Recent Updates */}
@@ -576,7 +583,7 @@ const DashboardPage = () => {
                 />
 
                 {/* Upcoming Interviews */}
-                <div className="card" style={{ padding: '1.5rem', borderRadius: '12px', boxShadow: '0 4px 20px rgba(0,0,0,0.05)' }}>
+                <div className="card" data-tour="dashboard-events" style={{ padding: '1.5rem', borderRadius: '12px', boxShadow: '0 4px 20px rgba(0,0,0,0.05)' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
                         <h2 style={{ fontSize: '1.25rem', margin: 0, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>

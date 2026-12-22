@@ -5,6 +5,43 @@ const { validateAiToken } = require('../utils/ai_validator');
 
 const MASKED = '••••••••••••••••••••••••••••••••••••••••';
 
+const isMissingOnboardingColError = (error) => {
+    if (!error) return false;
+    const code = String(error.code || '');
+    const msg = String(error.message || '').toLowerCase();
+    return (
+        code === '42703' ||
+        code === 'PGRST204' ||
+        msg.includes('onboarding_state')
+    );
+};
+
+const sanitizeOnboardingState = (raw) => {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+    const allowedStatuses = new Set(['not_started', 'completed', 'skipped', 'remind_later']);
+    const next = {};
+    if (allowedStatuses.has(raw.wizardStatus)) next.wizardStatus = raw.wizardStatus;
+    if (Array.isArray(raw.completedTours)) {
+        next.completedTours = raw.completedTours.filter((x) => typeof x === 'string').slice(0, 30);
+    }
+    if (Array.isArray(raw.dismissedEmptyGuides)) {
+        next.dismissedEmptyGuides = raw.dismissedEmptyGuides.filter((x) => typeof x === 'string').slice(0, 30);
+    }
+    if (typeof raw.dismissedAiCandidateNudge === 'boolean') {
+        next.dismissedAiCandidateNudge = raw.dismissedAiCandidateNudge;
+    }
+    if (typeof raw.showEmptyGuides === 'boolean') {
+        next.showEmptyGuides = raw.showEmptyGuides;
+    }
+    if (typeof raw.showPagePrompts === 'boolean') {
+        next.showPagePrompts = raw.showPagePrompts;
+    }
+    if (typeof raw.updatedAt === 'string') {
+        next.updatedAt = raw.updatedAt.slice(0, 64);
+    }
+    return next;
+};
+
 const getSettings = async (userId, supabaseClient) => {
     const { data, error } = await settingsRepository.findSettings(userId, supabaseClient);
     if (error && error.code !== 'PGRST116') throw new AppError(error.message, error.status || 400, error.code);
@@ -36,6 +73,9 @@ const getSettings = async (userId, supabaseClient) => {
         smtp_poll_interval_min: settings.smtp_poll_interval_min || 15,
         smtp_password_set: !!settings.smtp_password_encrypted,
         smtp_last_polled_at: settings.smtp_last_polled_at || null,
+        onboarding_state: settings.onboarding_state && typeof settings.onboarding_state === 'object'
+            ? settings.onboarding_state
+            : null,
     };
 };
 
@@ -80,7 +120,22 @@ const saveSettings = async (userId, payload, supabaseClient) => {
             : null;
     }
 
-    const { data, error } = await settingsRepository.upsertSettings(userId, updateData, supabaseClient);
+    if ('onboarding_state' in payload) {
+        updateData.onboarding_state = sanitizeOnboardingState(payload.onboarding_state);
+    }
+
+    let { data, error } = await settingsRepository.upsertSettings(userId, updateData, supabaseClient);
+    // Graceful degradation if DB migration 007_add_onboarding_state.sql has not been applied yet
+    if (error && 'onboarding_state' in updateData && isMissingOnboardingColError(error)) {
+        const { onboarding_state: _dropped, ...fallbackUpdate } = updateData;
+        if (Object.keys(fallbackUpdate).length > 0) {
+            ({ data, error } = await settingsRepository.upsertSettings(userId, fallbackUpdate, supabaseClient));
+        } else {
+            const existing = await settingsRepository.findSettings(userId, supabaseClient);
+            data = existing.data || {};
+            error = null;
+        }
+    }
     if (error) throw new AppError(error.message, error.status || 400, error.code);
 
     return {
@@ -97,6 +152,9 @@ const saveSettings = async (userId, payload, supabaseClient) => {
         smtp_poll_interval_min: data?.smtp_poll_interval_min || 15,
         smtp_password_set: !!data?.smtp_password_encrypted,
         smtp_last_polled_at: data?.smtp_last_polled_at || null,
+        onboarding_state: data?.onboarding_state && typeof data.onboarding_state === 'object'
+            ? data.onboarding_state
+            : (updateData.onboarding_state || null),
     };
 };
 

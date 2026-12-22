@@ -8,6 +8,8 @@ import { useSettings } from '../hooks/useSettings';
 import ScrapedJobsQueue from '../components/search/ScrapedJobsQueue';
 import NetworkSiteSuggestions from '../components/search/NetworkSiteSuggestions';
 import InlineSpinner from '../components/InlineSpinner';
+import EmptyStateGuide from '../components/onboarding/EmptyStateGuide';
+import PageGuideButton from '../components/onboarding/PageGuideButton';
 
 /* ── inline editable site row ─────────────────────────────────── */
 const SiteRow = ({ site, referralContacts = [], onToggle, onDelete, onSave }) => {
@@ -334,6 +336,7 @@ const SearchPage = () => {
                     <button
                         type="button"
                         className="btn btn-primary sp-run-btn"
+                        data-tour="search-run-btn"
                         onClick={handleRunSearch}
                         disabled={isSearching}
                         title={searchProgress?.label || undefined}
@@ -344,8 +347,23 @@ const SearchPage = () => {
                                 : 'Searching…')
                             : <>▶ Run Search<span className="sp-label-ext"> Now</span></>}
                     </button>
+                    <PageGuideButton tourId="search" />
                 </div>
             </div>
+
+            {!loading && searchSettings.targetSites.length === 0 && searchSettings.keywords.length === 0 && (
+                <EmptyStateGuide
+                    guideId="search"
+                    icon="🔎"
+                    title="Set up your automated job radar"
+                    description="Switch to Sources & Keywords to add target role keywords, company career pages (or import suggestions from your Network), and RSS feeds — then run an instant search."
+                    primaryAction={{
+                        label: 'Configure Sources & Keywords',
+                        onClick: () => setActiveView('config'),
+                    }}
+                    tourId="search"
+                />
+            )}
 
             {/* ── Workspace Tabs ─────────────────────────────────── */}
             <div className="sp-tabs" role="tablist" aria-label="Auto Search sections">
@@ -368,6 +386,7 @@ const SearchPage = () => {
                 <button
                     type="button"
                     role="tab"
+                    data-tour="search-config-tab"
                     aria-selected={activeView === 'config'}
                     className={`sp-tab ${activeView === 'config' ? 'sp-tab--active' : ''}`}
                     onClick={() => setActiveView('config')}
@@ -404,7 +423,7 @@ const SearchPage = () => {
             {activeView === 'config' && (
                 <div className="sp-config-layout">
                     {/* Keywords & Excludes side-by-side */}
-                    <div className="sp-keywords-grid">
+                    <div className="sp-keywords-grid" data-tour="search-keywords">
                         <div className="card sp-config-card">
                             <div className="sp-card-header">
                                 <div>
@@ -474,7 +493,7 @@ const SearchPage = () => {
                     </div>
 
                     {/* Target Sites + Network Suggestions */}
-                    <div className="card sp-config-card">
+                    <div className="card sp-config-card" data-tour="search-sites">
                         <div className="label-row">
                             <div className="card-title" style={{ marginBottom: 0 }}>Target Sites</div>
                             <span className="count-badge">
