@@ -305,6 +305,19 @@ const QuickSetupWizard = () => {
                                 <div className="onb-callout">
                                     Starting fresh? No problem — click <strong>Next</strong> and add jobs one-by-one (or paste a job link to auto-fill details).
                                 </div>
+
+                                <div className="onb-callout" style={{ background: '#f8fafc', borderColor: '#cbd5e1' }}>
+                                    <strong>Optional Tip — Faster Job Logging with SnapJob:</strong> Install the{' '}
+                                    <a
+                                        href="https://chromewebstore.google.com/detail/snapjob-%E2%80%94-job-description/denapoknnomfomnehagmhninkdhblaeh"
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        style={{ fontWeight: 600 }}
+                                    >
+                                        SnapJob Chrome Extension ↗
+                                    </a>{' '}
+                                    (built for JobPilot). On any job posting, press <kbd className="jp-kbd">Alt</kbd>+<kbd className="jp-kbd">Shift</kbd>+<kbd className="jp-kbd">C</kbd>, then press <kbd className="jp-kbd">Ctrl</kbd>+<kbd className="jp-kbd">V</kbd> directly on the Applications page (or inside New Application) to auto-fill every field in one second.
+                                </div>
                             </>
                         )}
 

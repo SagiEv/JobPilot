@@ -119,5 +119,33 @@ describe('jsonresume-section-order', () => {
             // Wrapper </div> must remain AFTER Professional Experience
             expect(result).toMatch(/Professional Experience[\s\S]*<\/section><\/div><\/body>/);
         });
+
+        it('should honor custom middle sectionOrder while keeping Summary first and Additional Information last', () => {
+            const html = [
+                '<html><body><div class="container"><header></header>',
+                '<section class="section"><div class="section-title">Additional Information</div><p>extra</p></section>',
+                '<section class="section"><div class="section-title">Skills</div><p>sk</p></section>',
+                '<section class="section"><div class="section-title">Education</div><p>edu</p></section>',
+                '<section class="section"><div class="section-title">Projects</div><p>proj</p></section>',
+                '<section class="section"><div class="section-title">Experience</div><p>exp</p></section>',
+                '<div class="summary"><p>My summary</p></div>',
+                '</div></body></html>',
+            ].join('');
+
+            const result = reorderSections(html, 'claude', ['experience', 'projects', 'technicalSkills', 'education']);
+
+            const summaryIdx = result.indexOf('My summary');
+            const expIdx = result.indexOf('Experience');
+            const projIdx = result.indexOf('Projects');
+            const skillsIdx = result.indexOf('Skills');
+            const eduIdx = result.indexOf('Education');
+            const addIdx = result.indexOf('Additional Information');
+
+            expect(summaryIdx).toBeLessThan(expIdx);
+            expect(expIdx).toBeLessThan(projIdx);
+            expect(projIdx).toBeLessThan(skillsIdx);
+            expect(skillsIdx).toBeLessThan(eduIdx);
+            expect(eduIdx).toBeLessThan(addIdx);
+        });
     });
 });

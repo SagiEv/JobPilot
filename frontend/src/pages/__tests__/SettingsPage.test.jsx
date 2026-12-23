@@ -148,4 +148,28 @@ describe('SettingsPage', () => {
             );
         });
     });
+
+    it('renders Extensions tab with SnapJob link/shortcuts and About tab with GitHub, Bug Report, Privacy, and Terms', () => {
+        render(<SettingsPage />);
+
+        // AI Integration should not show the removed deterministic fit subtitle
+        fireEvent.click(screen.getByRole('button', { name: 'AI Integration' }));
+        expect(screen.queryByText(/Deterministic fit score always runs/i)).not.toBeInTheDocument();
+
+        // Extensions tab
+        fireEvent.click(screen.getByRole('button', { name: 'Extensions' }));
+        expect(screen.getByText('SnapJob for Chrome')).toBeInTheDocument();
+        const extLink = screen.getByRole('link', { name: /Get SnapJob for Chrome/i });
+        expect(extLink).toHaveAttribute(
+            'href',
+            'https://chromewebstore.google.com/detail/snapjob-%E2%80%94-job-description/denapoknnomfomnehagmhninkdhblaeh'
+        );
+
+        // About tab
+        fireEvent.click(screen.getByRole('button', { name: 'About' }));
+        expect(screen.getByRole('link', { name: /GitHub Repo/i })).toHaveAttribute('href', 'https://github.com/SagiEv/JobPilot');
+        expect(screen.getByRole('link', { name: /Report a Bug/i })).toHaveAttribute('href', 'https://github.com/SagiEv/JobPilot/issues/new');
+        expect(screen.getByRole('link', { name: /Read Policy/i })).toHaveAttribute('href', '/privacy.html');
+        expect(screen.getByRole('link', { name: /Read Terms/i })).toHaveAttribute('href', '/terms.html');
+    });
 });

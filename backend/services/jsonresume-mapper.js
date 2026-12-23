@@ -477,9 +477,18 @@ function mapToJsonResume(personalInfo = {}, cvData = {}) {
     const work = parseWork(data.experience || '');
     const interests = parseInterests(data.additionalInformation || '');
 
+    const { sanitizeSectionOrder } = require('../utils/cvInputGuard.util');
+    const CV_KEY_TO_JSONRESUME = {
+        technicalSkills: 'skills',
+        education: 'education',
+        projects: 'projects',
+        experience: 'work',
+    };
+    const orderedMiddle = sanitizeSectionOrder(data.sectionOrder).map((k) => CV_KEY_TO_JSONRESUME[k]);
+
     const meta = {
         theme: {
-            sectionOrder: ['basics', 'summary', 'skills', 'education', 'projects', 'work', 'interests'],
+            sectionOrder: ['basics', 'summary', ...orderedMiddle, 'interests'],
         },
     };
 

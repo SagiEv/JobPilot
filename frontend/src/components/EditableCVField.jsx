@@ -15,7 +15,17 @@ const QUILL_MODULES = {
     ],
 };
 
-const EditableCVField = ({ title, value, onChange, extraActions = null, compact = false, loading = false }) => {
+const EditableCVField = ({
+    title,
+    value,
+    onChange,
+    extraActions = null,
+    dragHandle = null,
+    wrapperProps = {},
+    className = '',
+    compact = false,
+    loading = false,
+}) => {
     const confirm = useConfirm();
     const { addToast } = useToast() || {};
     const [isEditing, setIsEditing] = useState(false);
@@ -99,9 +109,15 @@ const EditableCVField = ({ title, value, onChange, extraActions = null, compact 
     }
 
     return (
-        <div className={`card profile-span view-mode ${compact ? 'cv-field-compact' : ''}`}>
+        <div
+            {...wrapperProps}
+            className={`card profile-span view-mode ${compact ? 'cv-field-compact' : ''} ${className}`.trim()}
+        >
             <div className="card-title" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
-                <span>{title}</span>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                    {dragHandle}
+                    <span>{title}</span>
+                </span>
                 <div className="tile-actions" style={{ position: 'static', opacity: 1, display: 'flex', alignItems: 'center', gap: '8px' }}>
                     {extraActions}
                     <button

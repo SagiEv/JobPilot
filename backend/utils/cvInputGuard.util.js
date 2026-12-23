@@ -30,6 +30,33 @@ const ALLOWED_CV_KEYS = new Set([
     'additionalInformation',
 ]);
 
+const DEFAULT_REORDERABLE_SECTIONS = [
+    'technicalSkills',
+    'education',
+    'projects',
+    'experience',
+];
+
+const REORDERABLE_SECTION_SET = new Set(DEFAULT_REORDERABLE_SECTIONS);
+
+const sanitizeSectionOrder = (rawOrder) => {
+    if (!Array.isArray(rawOrder)) return [...DEFAULT_REORDERABLE_SECTIONS];
+    const seen = new Set();
+    const result = [];
+    for (const key of rawOrder) {
+        if (typeof key === 'string' && REORDERABLE_SECTION_SET.has(key) && !seen.has(key)) {
+            seen.add(key);
+            result.push(key);
+        }
+    }
+    for (const key of DEFAULT_REORDERABLE_SECTIONS) {
+        if (!seen.has(key)) {
+            result.push(key);
+        }
+    }
+    return result;
+};
+
 const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
 const isDocxFile = (file = {}) => {
@@ -355,6 +382,10 @@ const sanitizeCvData = (cvData = {}) => {
         );
     }
 
+    if (Array.isArray(cvData.sectionOrder)) {
+        sanitized.sectionOrder = sanitizeSectionOrder(cvData.sectionOrder);
+    }
+
     return sanitized;
 };
 
@@ -363,6 +394,7 @@ module.exports = {
     MAX_VERSION_NAME_LEN,
     MAX_SECTION_HTML_LEN,
     MAX_TOTAL_CV_DATA_LEN,
+    DEFAULT_REORDERABLE_SECTIONS,
     isPdfFile,
     isDocxFile,
     createPdfUpload,
@@ -373,5 +405,6 @@ module.exports = {
     validateExtractedCvText,
     validateJobDescriptionInput,
     sanitizeCvHtml,
+    sanitizeSectionOrder,
     sanitizeCvData,
 };

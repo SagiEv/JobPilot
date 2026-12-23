@@ -18,15 +18,30 @@ import {
     validateOptionalUrl,
     extractApiValidationError,
 } from '../utils/inputValidation';
+import {
+    normalizeSectionOrder,
+    buildOrderedCvSections,
+    reorderMiddleSections,
+    moveMiddleSectionByDelta,
+} from '../utils/cvSectionOrder';
 
-const CV_SECTIONS = [
-    { key: 'summary', title: 'Summary' },
-    { key: 'technicalSkills', title: 'Technical Skills' },
-    { key: 'education', title: 'Education' },
-    { key: 'projects', title: 'Projects' },
-    { key: 'experience', title: 'Experience' },
-    { key: 'additionalInformation', title: 'Additional Information' },
-];
+const GripIcon = ({ size = 13 }) => (
+    <svg
+        width={size}
+        height={size}
+        viewBox="0 0 16 16"
+        fill="currentColor"
+        aria-hidden="true"
+        style={{ flexShrink: 0, opacity: 0.55 }}
+    >
+        <circle cx="5.5" cy="3.5" r="1.2" />
+        <circle cx="10.5" cy="3.5" r="1.2" />
+        <circle cx="5.5" cy="8" r="1.2" />
+        <circle cx="10.5" cy="8" r="1.2" />
+        <circle cx="5.5" cy="12.5" r="1.2" />
+        <circle cx="10.5" cy="12.5" r="1.2" />
+    </svg>
+);
 
 const hasHtmlContent = (html) =>
     typeof html === 'string' && html.replace(/<[^>]+>/g, '').replace(/&nbsp;/gi, ' ').trim().length > 0;
@@ -72,6 +87,9 @@ const CVEditorPage = () => {
     const [isPersonalMin, setIsPersonalMin] = useLocalStorage('profile_personal_minimized', false);
     const [layoutMode, setLayoutMode] = useLocalStorage('jobpilot_cv_editor_view_v1', 'vertical');
     const [activeSectionTab, setActiveSectionTab] = useState('personal');
+    const [draggingSectionKey, setDraggingSectionKey] = useState(null);
+    const [dragOverSectionKey, setDragOverSectionKey] = useState(null);
+    const [optimisticOrder, setOptimisticOrder] = useState(null);
     const tabRefs = useRef({});
     const [pillStyle, setPillStyle] = useState({ left: 0, width: 0, ready: false });
 
@@ -110,9 +128,76 @@ const CVEditorPage = () => {
     const activeCvData = hasRealVersion ? activeVersion.cvData : profile.cvData;
     const activeCvName = hasRealVersion ? activeVersion.name : (profile.cv || '');
 
+    const persistedSectionOrder = useMemo(
+        () => normalizeSectionOrder(activeCvData?.sectionOrder),
+        [activeCvData?.sectionOrder]
+    );
+    const activeOrderKey = `${activeVersion?.id || 'profile'}:${persistedSectionOrder.join(',')}`;
+    const sectionOrder = optimisticOrder && optimisticOrder.key === activeOrderKey
+        ? optimisticOrder.order
+        : persistedSectionOrder;
+    const orderedCvSections = useMemo(() => buildOrderedCvSections(sectionOrder), [sectionOrder]);
+
+    const effectiveCvData = useMemo(
+        () => ({ ...(activeCvData || {}), sectionOrder }),
+        [activeCvData, sectionOrder]
+    );
+
+    const handlePersistSectionOrder = useCallback((nextMiddleOrder) => {
+        if (!nextMiddleOrder) return;
+        setOptimisticOrder({ key: activeOrderKey, order: nextMiddleOrder });
+        const nextCvData = { ...(activeCvData || {}), sectionOrder: nextMiddleOrder };
+        if (hasRealVersion) {
+            updateVersion({ id: activeVersion.id, cvData: nextCvData }).catch((err) => {
+                setOptimisticOrder(null);
+                addToast(extractApiValidationError(err, 'Failed to save CV section order'), 'error');
+            });
+        } else {
+            handleProfileChange('cvData', nextCvData);
+        }
+    }, [activeOrderKey, activeCvData, hasRealVersion, activeVersion, updateVersion, handleProfileChange, addToast]);
+
+    const handleSectionDragStart = (key, e) => {
+        setDraggingSectionKey(key);
+        if (e.dataTransfer) {
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/plain', key);
+        }
+    };
+
+    const handleSectionDragOver = (targetKey, e) => {
+        if (!draggingSectionKey || draggingSectionKey === targetKey) return;
+        e.preventDefault();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+        if (dragOverSectionKey !== targetKey) setDragOverSectionKey(targetKey);
+    };
+
+    const handleSectionDrop = (targetKey, e) => {
+        e.preventDefault();
+        const sourceKey = draggingSectionKey || e.dataTransfer?.getData('text/plain');
+        setDraggingSectionKey(null);
+        setDragOverSectionKey(null);
+        const nextOrder = reorderMiddleSections(sectionOrder, sourceKey, targetKey);
+        if (nextOrder) {
+            handlePersistSectionOrder(nextOrder);
+        }
+    };
+
+    const handleSectionDragEnd = () => {
+        setDraggingSectionKey(null);
+        setDragOverSectionKey(null);
+    };
+
+    const handleMoveSection = (key, delta) => {
+        const nextOrder = moveMiddleSectionByDelta(sectionOrder, key, delta);
+        if (nextOrder) {
+            handlePersistSectionOrder(nextOrder);
+        }
+    };
+
     const handleSectionChange = (sectionKey, htmlValue) => {
         if (hasRealVersion) {
-            const nextCvData = { ...(activeVersion.cvData || {}), [sectionKey]: htmlValue };
+            const nextCvData = { ...(activeVersion.cvData || {}), sectionOrder, [sectionKey]: htmlValue };
             updateVersion({ id: activeVersion.id, cvData: nextCvData }).catch((err) => {
                 addToast(extractApiValidationError(err, 'Failed to save CV section'), 'error');
             });
@@ -180,8 +265,8 @@ const CVEditorPage = () => {
     };
 
     const fetchActivePreviewHtml = useCallback(
-        (themeId) => handlePreviewCV(themeId, activeCvData),
-        [handlePreviewCV, activeCvData]
+        (themeId) => handlePreviewCV(themeId, effectiveCvData),
+        [handlePreviewCV, effectiveCvData]
     );
 
     const handlePreviewError = useCallback(() => {
@@ -226,14 +311,20 @@ const CVEditorPage = () => {
             profile?.name || profile?.email || profile?.phone || profile?.linkedin || profile?.github || profile?.website
         );
         return [
-            { key: 'personal', title: 'Personal Info', filled: hasPersonal },
-            ...CV_SECTIONS.map((sec) => ({
+            { key: 'personal', title: 'Personal Info', filled: hasPersonal, reorderable: false },
+            ...orderedCvSections.map((sec) => ({
                 key: sec.key,
                 title: sec.title,
                 filled: hasHtmlContent(activeCvData?.[sec.key]),
+                reorderable: sec.reorderable,
             })),
         ];
-    }, [profile, activeCvData]);
+    }, [profile, activeCvData, orderedCvSections]);
+
+    useLayoutEffect(() => {
+        if (layoutMode !== 'horizontal') return;
+        measureActivePill();
+    }, [layoutMode, sectionOrder, measureActivePill]);
 
     if (error) {
         return (
@@ -448,7 +539,7 @@ const CVEditorPage = () => {
                     </button>
                     <button
                         className="btn"
-                        onClick={() => handleMakeCV(activeCvData, activeCvName)}
+                        onClick={() => handleMakeCV(effectiveCvData, activeCvName)}
                         disabled={isGeneratingCV || isCvLoading}
                     >
                         {isGeneratingCV ? 'Downloading...' : 'Download CV'}
@@ -494,6 +585,8 @@ const CVEditorPage = () => {
                             />
                             {horizontalTabs.map((tab) => {
                                 const isActive = activeSectionTab === tab.key;
+                                const isDragging = draggingSectionKey === tab.key;
+                                const isDragOver = dragOverSectionKey === tab.key;
                                 return (
                                     <button
                                         key={tab.key}
@@ -503,14 +596,27 @@ const CVEditorPage = () => {
                                         type="button"
                                         role="tab"
                                         aria-selected={isActive}
-                                        className={`cv-section-tab${isActive ? ' is-active' : ''}`}
+                                        draggable={tab.reorderable}
+                                        data-section-key={tab.key}
+                                        data-reorderable={tab.reorderable ? 'true' : 'false'}
+                                        title={tab.reorderable ? 'Drag to reorder section in CV' : undefined}
+                                        className={`cv-section-tab${isActive ? ' is-active' : ''}${tab.reorderable ? ' cv-section-tab--draggable' : ''}${isDragging ? ' is-dragging' : ''}${isDragOver ? ' is-drag-over' : ''}`}
                                         onClick={() => setActiveSectionTab(tab.key)}
+                                        onDragStart={tab.reorderable ? (e) => handleSectionDragStart(tab.key, e) : undefined}
+                                        onDragOver={tab.reorderable ? (e) => handleSectionDragOver(tab.key, e) : undefined}
+                                        onDragLeave={tab.reorderable ? () => { if (dragOverSectionKey === tab.key) setDragOverSectionKey(null); } : undefined}
+                                        onDrop={tab.reorderable ? (e) => handleSectionDrop(tab.key, e) : undefined}
+                                        onDragEnd={tab.reorderable ? handleSectionDragEnd : undefined}
                                     >
+                                        {tab.reorderable && <GripIcon size={11} />}
                                         <span>{tab.title}</span>
                                         {tab.filled && <span className="cv-section-tab__dot" aria-hidden="true" />}
                                     </button>
                                 );
                             })}
+                        </div>
+                        <div className="cv-reorder-hint">
+                            Drag Technical Skills, Education, Projects, or Experience to reorder how they appear in your CV.
                         </div>
                     </div>
 
@@ -518,13 +624,38 @@ const CVEditorPage = () => {
                         {activeSectionTab === 'personal' ? (
                             personalInfoCard
                         ) : (() => {
-                            const sec = CV_SECTIONS.find((s) => s.key === activeSectionTab) || CV_SECTIONS[0];
+                            const sec = orderedCvSections.find((s) => s.key === activeSectionTab) || orderedCvSections[0];
+                            const middleIdx = sectionOrder.indexOf(sec.key);
                             return (
                                 <EditableCVField
                                     key={sec.key}
                                     title={sec.title}
                                     value={activeCvData?.[sec.key]}
                                     loading={isCvLoading}
+                                    extraActions={sec.reorderable ? (
+                                        <span className="cv-reorder-btns">
+                                            <button
+                                                type="button"
+                                                className="cv-reorder-btn"
+                                                disabled={middleIdx <= 0}
+                                                title={`Move ${sec.title} earlier`}
+                                                aria-label={`Move ${sec.title} earlier`}
+                                                onClick={() => handleMoveSection(sec.key, -1)}
+                                            >
+                                                ←
+                                            </button>
+                                            <button
+                                                type="button"
+                                                className="cv-reorder-btn"
+                                                disabled={middleIdx === -1 || middleIdx >= sectionOrder.length - 1}
+                                                title={`Move ${sec.title} later`}
+                                                aria-label={`Move ${sec.title} later`}
+                                                onClick={() => handleMoveSection(sec.key, 1)}
+                                            >
+                                                →
+                                            </button>
+                                        </span>
+                                    ) : null}
                                     onChange={(val) => handleSectionChange(sec.key, val)}
                                 />
                             );
@@ -534,15 +665,67 @@ const CVEditorPage = () => {
             ) : (
                 <>
                     {personalInfoCard}
-                    {CV_SECTIONS.map((sec) => (
-                        <EditableCVField
-                            key={sec.key}
-                            title={sec.title}
-                            value={activeCvData?.[sec.key]}
-                            loading={isCvLoading}
-                            onChange={(val) => handleSectionChange(sec.key, val)}
-                        />
-                    ))}
+                    {orderedCvSections.map((sec) => {
+                        const isDragging = draggingSectionKey === sec.key;
+                        const isDragOver = dragOverSectionKey === sec.key;
+                        const middleIdx = sectionOrder.indexOf(sec.key);
+                        return (
+                            <EditableCVField
+                                key={sec.key}
+                                title={sec.title}
+                                value={activeCvData?.[sec.key]}
+                                loading={isCvLoading}
+                                className={`${sec.reorderable ? 'cv-card--draggable' : ''}${isDragging ? ' cv-card--dragging' : ''}${isDragOver ? ' cv-card--drag-over' : ''}`.trim()}
+                                dragHandle={sec.reorderable ? (
+                                    <span
+                                        className="cv-card-drag-handle"
+                                        title={`Drag to reorder ${sec.title}`}
+                                        aria-hidden="true"
+                                    >
+                                        <GripIcon size={13} />
+                                    </span>
+                                ) : null}
+                                extraActions={sec.reorderable ? (
+                                    <span className="cv-reorder-btns">
+                                        <button
+                                            type="button"
+                                            className="cv-reorder-btn"
+                                            disabled={middleIdx <= 0}
+                                            title={`Move ${sec.title} up`}
+                                            aria-label={`Move ${sec.title} up`}
+                                            onClick={() => handleMoveSection(sec.key, -1)}
+                                        >
+                                            ↑
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className="cv-reorder-btn"
+                                            disabled={middleIdx === -1 || middleIdx >= sectionOrder.length - 1}
+                                            title={`Move ${sec.title} down`}
+                                            aria-label={`Move ${sec.title} down`}
+                                            onClick={() => handleMoveSection(sec.key, 1)}
+                                        >
+                                            ↓
+                                        </button>
+                                    </span>
+                                ) : null}
+                                wrapperProps={sec.reorderable ? {
+                                    draggable: true,
+                                    'data-section-key': sec.key,
+                                    'data-reorderable': 'true',
+                                    onDragStart: (e) => handleSectionDragStart(sec.key, e),
+                                    onDragOver: (e) => handleSectionDragOver(sec.key, e),
+                                    onDragLeave: () => { if (dragOverSectionKey === sec.key) setDragOverSectionKey(null); },
+                                    onDrop: (e) => handleSectionDrop(sec.key, e),
+                                    onDragEnd: handleSectionDragEnd,
+                                } : {
+                                    'data-section-key': sec.key,
+                                    'data-reorderable': 'false',
+                                }}
+                                onChange={(val) => handleSectionChange(sec.key, val)}
+                            />
+                        );
+                    })}
                 </>
             )}
 
@@ -567,7 +750,7 @@ const CVEditorPage = () => {
                             <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
                                 <button
                                     className="btn btn-primary"
-                                    onClick={() => handleDownloadJSONResumeCV(selectedTheme, activeCvData, activeCvName)}
+                                    onClick={() => handleDownloadJSONResumeCV(selectedTheme, effectiveCvData, activeCvName)}
                                     disabled={isGeneratingCV}
                                     style={{ whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
                                 >
