@@ -123,7 +123,7 @@ const ContactAutocompleteInput = ({
                                 type="button"
                                 role="option"
                                 aria-selected={idx === highlightedIdx}
-                                className={`insight-app-picker__option ${
+                                className={`insight-app-picker__option contact-picker__option ${
                                     idx === highlightedIdx ? 'insight-app-picker__option--active' : ''
                                 }`}
                                 onMouseEnter={() => setHighlightedIdx(idx)}
@@ -140,14 +140,7 @@ const ContactAutocompleteInput = ({
                                 </div>
                                 {contact.relation && (
                                     <div className="dashboard-quick-search__meta">
-                                        <span
-                                            className="badge"
-                                            style={{
-                                                background: 'var(--bg2)',
-                                                color: 'var(--t2)',
-                                                fontSize: '10px',
-                                            }}
-                                        >
+                                        <span className="badge contact-picker__badge" title={contact.relation}>
                                             {contact.relation}
                                         </span>
                                     </div>

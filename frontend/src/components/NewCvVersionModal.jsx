@@ -1,4 +1,5 @@
 import React, { useState, useRef } from 'react';
+import ModalPortal from './ModalPortal';
 import { useToast } from './ToastProvider';
 import { hasDuplicateVersionName, resolveUniqueVersionName } from '../utils/cvVersionName';
 
@@ -96,6 +97,7 @@ const NewCvVersionModal = ({
     };
 
     return (
+        <ModalPortal>
         <div
             className="modal-overlay"
             role="dialog"
@@ -250,6 +252,7 @@ const NewCvVersionModal = ({
                 </form>
             </div>
         </div>
+        </ModalPortal>
     );
 };
 

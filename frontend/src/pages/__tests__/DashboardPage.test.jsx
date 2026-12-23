@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, fireEvent, within, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import DashboardPage from '../DashboardPage';
 import { AiHealthProvider } from '../../components/AiHealthProvider';
@@ -330,6 +330,57 @@ describe('DashboardPage quick application search', () => {
             expect(screen.getByRole('button', { name: 'Update Key in Settings' })).toBeInTheDocument();
         } finally {
             window.sessionStorage.clear();
+        }
+    });
+
+    it('shows Reverted badge after False Alarm, fades out after delay, and removes item permanently', async () => {
+        vi.useFakeTimers();
+        const revertMock = vi.fn().mockResolvedValue({ previousStatus: 'Applied' });
+        useNotifications.mockReturnValue({
+            notifications: [
+                {
+                    id: 42,
+                    application_id: 1,
+                    type: 'email_sync',
+                    title: 'Interview Scheduled: SafeBreach',
+                    body: 'Status updated to "Interviewing"',
+                    read: false,
+                    reverted: false,
+                    created_at: new Date().toISOString(),
+                },
+            ],
+            isLoading: false,
+            markAllRead: vi.fn(),
+            markRead: vi.fn(),
+            revertNotification: revertMock,
+            unrevertNotification: vi.fn(),
+        });
+
+        try {
+            const { container } = render(<DashboardPage />);
+            expect(screen.getByText('Interview Scheduled: SafeBreach')).toBeInTheDocument();
+
+            await act(async () => {
+                fireEvent.click(screen.getByRole('button', { name: /False Alarm/i }));
+                await Promise.resolve();
+            });
+
+            expect(revertMock).toHaveBeenCalledWith(42);
+            expect(screen.getByText('✓ Reverted')).toBeInTheDocument();
+
+            // After 3.5s -> enters fading animation class
+            act(() => {
+                vi.advanceTimersByTime(3500);
+            });
+            expect(container.querySelector('.dashboard-notif-item--fading')).toBeInTheDocument();
+
+            // After fade completes (+450ms) -> removed from visible list
+            act(() => {
+                vi.advanceTimersByTime(500);
+            });
+            expect(screen.queryByText('✓ Reverted')).not.toBeInTheDocument();
+        } finally {
+            vi.useRealTimers();
         }
     });
 });

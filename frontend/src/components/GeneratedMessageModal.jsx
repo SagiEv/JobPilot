@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import ModalPortal from './ModalPortal';
 import { buildMailtoHref } from '../utils/messageHistoryCache';
 import { getTextDirection } from '../utils/helpers';
 
@@ -56,6 +57,7 @@ const GeneratedMessageModal = ({
     };
 
     return (
+        <ModalPortal>
         <div
             className="modal-overlay"
             role="dialog"
@@ -181,6 +183,7 @@ const GeneratedMessageModal = ({
                 </div>
             </div>
         </div>
+        </ModalPortal>
     );
 };
 

@@ -18,6 +18,23 @@ describe('notifications.service', () => {
         jest.clearAllMocks();
     });
 
+    describe('getNotifications', () => {
+        it('excludes already reverted notifications across column, metadata, and legacy title flags', async () => {
+            notificationsRepo.findByUser.mockResolvedValue({
+                data: [
+                    { id: 1, title: 'Active Update', reverted: false, metadata: {} },
+                    { id: 2, title: 'Reverted Flag', reverted: true, metadata: {} },
+                    { id: 3, title: 'Reverted Metadata', reverted: false, metadata: { reverted: true } },
+                    { id: 4, title: '[Reverted] Legacy Title', reverted: false, metadata: {} },
+                ],
+                error: null,
+            });
+
+            const res = await notificationsService.getNotifications('user-1', {});
+            expect(res.map((n) => n.id)).toEqual([1]);
+        });
+    });
+
     describe('revertNotification', () => {
         it('should successfully revert an application status and date using metadata without polluting activity log', async () => {
             const notif = {

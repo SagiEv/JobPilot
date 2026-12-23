@@ -1,5 +1,5 @@
 import { useToast } from '../components/ToastProvider';
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { useApplications } from '../hooks/useApplications';
 import { useDailyStats } from '../hooks/useDailyStats';
 import { useEvents } from '../hooks/useEvents';
@@ -15,6 +15,7 @@ import ConflictModal from '../components/ConflictModal';
 import ApplicationSearchPicker from '../components/ApplicationSearchPicker';
 import DashboardCalendar from '../components/DashboardCalendar';
 import GeneratedMessageModal from '../components/GeneratedMessageModal';
+import ModalPortal from '../components/ModalPortal';
 import LocalizedDateInput from '../components/LocalizedDateInput';
 import ApplicationDetailPage from './ApplicationDetailPage';
 import { useSettings } from '../hooks/useSettings';
@@ -105,7 +106,42 @@ const DashboardPage = () => {
     // Quick Application View state
     const [viewingAppId, setViewingAppId] = useState(null);
     const { notifications, isLoading: notifLoading, markAllRead, markRead, revertNotification, unrevertNotification } = useNotifications();
+    const [revertedEphemeral, setRevertedEphemeral] = useState({});
+    const revertTimersRef = useRef({});
     const [now, setNow] = useState(() => new Date());
+
+    const clearRevertTimersFor = useCallback((notifId) => {
+        const entry = revertTimersRef.current[notifId];
+        if (entry) {
+            if (entry.fadeTimer) clearTimeout(entry.fadeTimer);
+            if (entry.removeTimer) clearTimeout(entry.removeTimer);
+            delete revertTimersRef.current[notifId];
+        }
+    }, []);
+
+    useEffect(() => {
+        const timersMap = revertTimersRef.current;
+        return () => {
+            Object.keys(timersMap).forEach((id) => {
+                if (timersMap[id]?.fadeTimer) clearTimeout(timersMap[id].fadeTimer);
+                if (timersMap[id]?.removeTimer) clearTimeout(timersMap[id].removeTimer);
+            });
+        };
+    }, []);
+
+    const visibleNotifications = useMemo(() => {
+        const isRevertedFlag = (n) => Boolean(n?.reverted || n?.metadata?.reverted || n?.title?.startsWith('[Reverted]'));
+        const activeFromServer = (notifications || []).filter((n) => !isRevertedFlag(n) && !revertedEphemeral[n.id]);
+        const ephemeralItems = Object.values(revertedEphemeral).map(({ item, phase }) => ({
+            ...item,
+            reverted: true,
+            _ephemeralPhase: phase,
+        }));
+        if (ephemeralItems.length === 0) return activeFromServer;
+        return [...activeFromServer, ...ephemeralItems].sort(
+            (a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime()
+        );
+    }, [notifications, revertedEphemeral]);
 
     useEffect(() => {
         const timerId = setInterval(() => setNow(new Date()), 30000);
@@ -199,6 +235,13 @@ const DashboardPage = () => {
 
     const handleUndoRevert = async (notifId, toastId) => {
         if (toastId) removeToast(toastId);
+        clearRevertTimersFor(notifId);
+        setRevertedEphemeral((prev) => {
+            if (!prev[notifId]) return prev;
+            const next = { ...prev };
+            delete next[notifId];
+            return next;
+        });
         try {
             const res = await unrevertNotification(notifId);
             const restored = res.restoredStatus || 'previous status';
@@ -215,6 +258,35 @@ const DashboardPage = () => {
             const res = await revertNotification(update.id);
             const prevStatus = res.previousStatus || 'previous status';
             const toastId = Date.now();
+
+            // Show "✓ Reverted" briefly, then smoothly fade out & remove permanently
+            clearRevertTimersFor(update.id);
+            setRevertedEphemeral((prev) => ({
+                ...prev,
+                [update.id]: { item: { ...update, read: true, reverted: true }, phase: 'reverted' },
+            }));
+
+            const fadeTimer = setTimeout(() => {
+                setRevertedEphemeral((prev) => {
+                    if (!prev[update.id]) return prev;
+                    return {
+                        ...prev,
+                        [update.id]: { ...prev[update.id], phase: 'fading' },
+                    };
+                });
+            }, 3500);
+
+            const removeTimer = setTimeout(() => {
+                clearRevertTimersFor(update.id);
+                setRevertedEphemeral((prev) => {
+                    if (!prev[update.id]) return prev;
+                    const next = { ...prev };
+                    delete next[update.id];
+                    return next;
+                });
+            }, 3950);
+
+            revertTimersRef.current[update.id] = { fadeTimer, removeTimer };
 
             addToast(
                 <span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -453,7 +525,7 @@ const DashboardPage = () => {
 
             <div className="dashboard-top-grid">
                 {/* Notifications & Recent Updates */}
-                <div className="card dashboard-top-card">
+                <div className="card dashboard-top-card dashboard-notifications-card">
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', marginBottom: '0.65rem', flexShrink: 0 }}>
                         <h2 style={{ fontSize: '1.08rem', margin: 0, display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
@@ -482,14 +554,14 @@ const DashboardPage = () => {
                                 />
                             )}
                         </h2>
-                        {notifications.length > 0 && (
+                        {visibleNotifications.length > 0 && (
                             <button type="button" className="btn btn-sm" style={{ color: '#0f6e56', whiteSpace: 'nowrap', padding: '2px 8px' }} onClick={() => markAllRead()}>
                                 Mark all as read
                             </button>
                         )}
                     </div>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }} className="dashboard-card-scroll custom-scrollbar">
-                        {notifications.length === 0 ? (
+                        {visibleNotifications.length === 0 ? (
                             notifLoading ? (
                                 <div style={{ textAlign: 'center', padding: '2rem 0', color: '#888', fontSize: '0.9rem' }}>
                                     <InlineSpinner size="sm" tone="green" label="Loading notifications" />
@@ -520,17 +592,21 @@ const DashboardPage = () => {
                                     No notifications yet. Email sync updates will appear here.
                                 </div>
                             )
-                        ) : notifications.map(update => {
+                        ) : visibleNotifications.map(update => {
                             const isRevertible = update.application_id && (update.type === 'email_sync' || update.body?.includes('Status updated to'));
                             const isReverted = Boolean(update.reverted || update.metadata?.reverted || update.title?.startsWith('[Reverted]'));
+                            const isFading = update._ephemeralPhase === 'fading';
 
                             return (
-                                <div key={update.id} onClick={() => { if (!update.read) markRead(update.id); }} style={{
+                                <div
+                                    key={update.id}
+                                    className={`dashboard-notif-item${isFading ? ' dashboard-notif-item--fading' : ''}`}
+                                    onClick={() => { if (!update.read && !isReverted) markRead(update.id); }}
+                                    style={{
                                     display: 'flex', gap: '1rem', padding: '1rem',
                                     backgroundColor: update.read ? '#f8f9fa' : '#f0fdf4',
                                     borderRadius: '8px',
                                     borderLeft: `4px solid ${isReverted ? '#94a3b8' : update.read ? '#ccc' : '#0f6e56'}`,
-                                    transition: 'background 0.2s',
                                     cursor: update.read ? 'default' : 'pointer',
                                     alignItems: 'flex-start'
                                 }}>
@@ -614,7 +690,7 @@ const DashboardPage = () => {
                 />
 
                 {/* Upcoming Interviews */}
-                <div className="card dashboard-top-card" data-tour="dashboard-events">
+                <div className="card dashboard-top-card dashboard-interviews-card" data-tour="dashboard-events">
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.65rem', flexShrink: 0 }}>
                         <h2 style={{ fontSize: '1.08rem', margin: 0, display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
@@ -732,7 +808,7 @@ const DashboardPage = () => {
 
             <div className="dashboard-bottom-grid">
                 {/* Role Suggestions (RSS Feeds) */}
-                <div className="card dashboard-bottom-card">
+                <div className="card dashboard-bottom-card dashboard-roles-card">
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.45rem', flexShrink: 0 }}>
                         <h2 style={{ fontSize: '1.05rem', color: '#333', margin: 0, display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
                             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#0f6e56" strokeWidth="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
@@ -1074,6 +1150,7 @@ const DashboardPage = () => {
 
             {/* Add Event Modal */}
             {isEventModalOpen && (
+                <ModalPortal>
                 <div className="modal-overlay" onClick={() => setIsEventModalOpen(false)}>
                     <div className="modal" onClick={e => e.stopPropagation()}>
                         <div className="modal-header">
@@ -1158,10 +1235,12 @@ const DashboardPage = () => {
                         </form>
                     </div>
                 </div>
+                </ModalPortal>
             )}
 
             {/* Add Interview Modal */}
             {isInterviewModalOpen && (
+                <ModalPortal>
                 <div className="modal-overlay" onClick={() => setIsInterviewModalOpen(false)}>
                     <div className="modal modal--wide" onClick={e => e.stopPropagation()}>
                         <div className="modal-header">
@@ -1264,6 +1343,7 @@ const DashboardPage = () => {
                         </form>
                     </div>
                 </div>
+                </ModalPortal>
             )}
             <datalist id="dashboard-time-slots">
                 {TIME_SLOTS_24H.map((slot) => (

@@ -603,6 +603,49 @@
   transition: box-shadow 0.35s ease, border-color 0.35s ease;
 }
 
+/* ── Keep (Green) / Improve (Red) Modal Input Styling ── */
+.insight-field-keep {
+  background: #f0fdf4;
+  border: 1.5px solid #86efac;
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+.insight-field-keep label {
+  color: #15803d !important;
+}
+
+.insight-field-keep .textarea {
+  background: #ffffff;
+  border-color: #86efac;
+}
+
+.insight-field-keep .textarea:focus {
+  border-color: #16a34a;
+  box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.16);
+}
+
+.insight-field-improve {
+  background: #fef2f2;
+  border: 1.5px solid #fca5a5;
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+.insight-field-improve label {
+  color: #b91c1c !important;
+}
+
+.insight-field-improve .textarea {
+  background: #ffffff;
+  border-color: #fca5a5;
+}
+
+.insight-field-improve .textarea:focus {
+  border-color: #dc2626;
+  box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.16);
+}
+
 /* ── AI Insights Analysis Modal ── */
 .modal.ai-modal {
   width: 900px;

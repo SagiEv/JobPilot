@@ -10,6 +10,7 @@ import { formatDate, formatDateTimeInTimezone, getTodayInTimezone, toDateStringI
 import { validateEntityName, validateInsightLines, extractApiValidationError } from '../utils/inputValidation';
 import { INTERVIEW_STAGES } from '../utils/constants';
 import ApplicationSearchPicker from '../components/ApplicationSearchPicker';
+import ModalPortal from '../components/ModalPortal';
 import LocalizedDateInput from '../components/LocalizedDateInput';
 import InlineSpinner from '../components/InlineSpinner';
 import ProviderBadge from '../components/ProviderBadge';
@@ -1110,6 +1111,7 @@ const InterviewInsightsPage = ({
 
             {/* Modal for Creating/Editing Insight */}
             {showModal && (
+                <ModalPortal>
                 <div className="modal-overlay" onClick={() => { setFormErrors({}); setShowModal(false); }}>
                     <div className="modal modal--wide" onClick={(e) => e.stopPropagation()}>
                         <div className="modal-header">
@@ -1119,78 +1121,85 @@ const InterviewInsightsPage = ({
                         <form onSubmit={handleSubmit} noValidate>
                             <div className="modal-body">
                                 <div className="modal-grid-2">
-                                    <div className="modal-section">
-                                        <label htmlFor="insight-link-application">
-                                            Link to Application <span style={{ opacity: 0.55, fontWeight: 400 }}>(Optional)</span>
-                                        </label>
-                                        <ApplicationSearchPicker
-                                            variant="modal"
-                                            id="insight-link-application"
-                                            applications={applications}
-                                            selectedApp={linkedModalApp}
-                                            onSelect={handleSelectApplication}
-                                            onClearSelection={handleUnlinkApplication}
-                                            maxResults={20}
-                                            emptySearchText="No matching applications"
-                                            emptyListText="No matching applications"
-                                        />
-                                    </div>
-                                    <div className="modal-section">
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '5px' }}>
-                                            <label htmlFor="insight-company" style={{ marginBottom: 0 }}>Company Name</label>
-                                            <span aria-hidden="true" style={{ fontSize: '12px', fontWeight: 600, color: '#dc2626' }}>*</span>
+                                    {/* Left column: Company Name & Date */}
+                                    <div className="modal-col">
+                                        <div className="modal-section">
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '5px' }}>
+                                                <label htmlFor="insight-company" style={{ marginBottom: 0 }}>Company Name</label>
+                                                <span aria-hidden="true" style={{ fontSize: '12px', fontWeight: 600, color: '#dc2626' }}>*</span>
+                                            </div>
+                                            <input
+                                                id="insight-company"
+                                                className="field-input"
+                                                value={formData.company}
+                                                onChange={e => {
+                                                    setFormData({ ...formData, company: e.target.value });
+                                                    if (formErrors.company) setFormErrors(prev => ({ ...prev, company: null }));
+                                                }}
+                                                placeholder="e.g. Google"
+                                                dir="auto"
+                                                required
+                                            />
+                                            {formErrors.company && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{formErrors.company}</div>}
                                         </div>
-                                        <input
-                                            id="insight-company"
-                                            className="field-input"
-                                            value={formData.company}
-                                            onChange={e => {
-                                                setFormData({ ...formData, company: e.target.value });
-                                                if (formErrors.company) setFormErrors(prev => ({ ...prev, company: null }));
-                                            }}
-                                            placeholder="e.g. Google"
-                                            dir="auto"
-                                            required
-                                        />
-                                        {formErrors.company && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{formErrors.company}</div>}
-                                    </div>
-                                    <div className="modal-section">
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '5px' }}>
-                                            <label htmlFor="insight-stage" style={{ marginBottom: 0 }}>Interview Round / Stage</label>
-                                            <span style={{ fontSize: '12px', color: '#666', opacity: 0.65, fontWeight: 400 }}>(optional)</span>
+                                        <div className="modal-section">
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '5px' }}>
+                                                <label htmlFor="insight-date" style={{ marginBottom: 0 }}>Date</label>
+                                                <span aria-hidden="true" style={{ fontSize: '12px', fontWeight: 600, color: '#dc2626' }}>*</span>
+                                            </div>
+                                            <LocalizedDateInput
+                                                id="insight-date"
+                                                value={formData.date}
+                                                onChange={val => setFormData({ ...formData, date: val })}
+                                                timezone={settings?.timezone}
+                                                ariaLabel="Interview Insight Date"
+                                                required
+                                            />
                                         </div>
-                                        <input
-                                            id="insight-stage"
-                                            className="field-input"
-                                            list="interview-stage-suggestions"
-                                            value={formData.stage}
-                                            onChange={e => {
-                                                setFormData({ ...formData, stage: e.target.value });
-                                                if (formErrors.stage) setFormErrors(prev => ({ ...prev, stage: null }));
-                                            }}
-                                            placeholder="e.g. HR Screen, Technical, Technical 2"
-                                            dir="auto"
-                                        />
-                                        <datalist id="interview-stage-suggestions">
-                                            {STAGE_SUGGESTIONS.map(stage => (
-                                                <option key={stage} value={stage} />
-                                            ))}
-                                        </datalist>
-                                        {formErrors.stage && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{formErrors.stage}</div>}
                                     </div>
-                                    <div className="modal-section">
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '5px' }}>
-                                            <label htmlFor="insight-date" style={{ marginBottom: 0 }}>Date</label>
-                                            <span aria-hidden="true" style={{ fontSize: '12px', fontWeight: 600, color: '#dc2626' }}>*</span>
+
+                                    {/* Right column: Link to Application & Interview Round / Stage */}
+                                    <div className="modal-col">
+                                        <div className="modal-section">
+                                            <label htmlFor="insight-link-application">
+                                                Link to Application <span style={{ opacity: 0.55, fontWeight: 400 }}>(Optional)</span>
+                                            </label>
+                                            <ApplicationSearchPicker
+                                                variant="modal"
+                                                id="insight-link-application"
+                                                applications={applications}
+                                                selectedApp={linkedModalApp}
+                                                onSelect={handleSelectApplication}
+                                                onClearSelection={handleUnlinkApplication}
+                                                maxResults={20}
+                                                emptySearchText="No matching applications"
+                                                emptyListText="No matching applications"
+                                            />
                                         </div>
-                                        <LocalizedDateInput
-                                            id="insight-date"
-                                            value={formData.date}
-                                            onChange={val => setFormData({ ...formData, date: val })}
-                                            timezone={settings?.timezone}
-                                            ariaLabel="Interview Insight Date"
-                                            required
-                                        />
+                                        <div className="modal-section">
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '5px' }}>
+                                                <label htmlFor="insight-stage" style={{ marginBottom: 0 }}>Interview Round / Stage</label>
+                                                <span style={{ fontSize: '12px', color: '#666', opacity: 0.65, fontWeight: 400 }}>(optional)</span>
+                                            </div>
+                                            <input
+                                                id="insight-stage"
+                                                className="field-input"
+                                                list="interview-stage-suggestions"
+                                                value={formData.stage}
+                                                onChange={e => {
+                                                    setFormData({ ...formData, stage: e.target.value });
+                                                    if (formErrors.stage) setFormErrors(prev => ({ ...prev, stage: null }));
+                                                }}
+                                                placeholder="e.g. HR Screen, Technical, Technical 2"
+                                                dir="auto"
+                                            />
+                                            <datalist id="interview-stage-suggestions">
+                                                {STAGE_SUGGESTIONS.map(stage => (
+                                                    <option key={stage} value={stage} />
+                                                ))}
+                                            </datalist>
+                                            {formErrors.stage && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{formErrors.stage}</div>}
+                                        </div>
                                     </div>
                                 </div>
 
@@ -1227,9 +1236,9 @@ const InterviewInsightsPage = ({
                                 {formErrors.points && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginBottom: '8px' }}>{formErrors.points}</div>}
 
                                 <div className="modal-grid-2">
-                                    <div className="modal-section">
+                                    <div className="modal-section insight-field-keep">
                                         <label>
-                                            Keep (What went well?) <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span>
+                                            Keep (What went well?) <span style={{ opacity: 0.7, fontWeight: 400 }}>(optional)</span>
                                         </label>
                                         <textarea
                                             className="textarea"
@@ -1246,9 +1255,9 @@ const InterviewInsightsPage = ({
                                         />
                                         {formErrors.keep && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{formErrors.keep}</div>}
                                     </div>
-                                    <div className="modal-section">
+                                    <div className="modal-section insight-field-improve">
                                         <label>
-                                            Improve (Future focus) <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span>
+                                            Improve (Future focus) <span style={{ opacity: 0.7, fontWeight: 400 }}>(optional)</span>
                                         </label>
                                         <textarea
                                             className="textarea"
@@ -1274,6 +1283,7 @@ const InterviewInsightsPage = ({
                         </form>
                     </div>
                 </div>
+                </ModalPortal>
             )}
 
             {/* AI Reports Modal */}

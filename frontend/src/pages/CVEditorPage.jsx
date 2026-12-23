@@ -1,6 +1,6 @@
 import { useToast } from '../components/ToastProvider';
 import { useConfirm } from '../components/ConfirmProvider';
-import React, { useState, useCallback, useMemo, useRef } from 'react';
+import React, { useState, useCallback, useMemo, useRef, useLayoutEffect, useEffect } from 'react';
 import { useProfile } from '../hooks/useProfile';
 import { useCvVersions } from '../hooks/useCvVersions';
 import { useLocalStorage } from '../hooks/useLocalStorage';
@@ -17,6 +17,18 @@ import {
     validateOptionalUrl,
     extractApiValidationError,
 } from '../utils/inputValidation';
+
+const CV_SECTIONS = [
+    { key: 'summary', title: 'Summary' },
+    { key: 'technicalSkills', title: 'Technical Skills' },
+    { key: 'education', title: 'Education' },
+    { key: 'projects', title: 'Projects' },
+    { key: 'experience', title: 'Experience' },
+    { key: 'additionalInformation', title: 'Additional Information' },
+];
+
+const hasHtmlContent = (html) =>
+    typeof html === 'string' && html.replace(/<[^>]+>/g, '').replace(/&nbsp;/gi, ' ').trim().length > 0;
 
 const CVEditorPage = () => {
     const { addToast } = useToast();
@@ -57,6 +69,32 @@ const CVEditorPage = () => {
     const quickImportInputRef = useRef(null);
 
     const [isPersonalMin, setIsPersonalMin] = useLocalStorage('profile_personal_minimized', false);
+    const [layoutMode, setLayoutMode] = useLocalStorage('jobpilot_cv_editor_view_v1', 'vertical');
+    const [activeSectionTab, setActiveSectionTab] = useState('personal');
+    const tabRefs = useRef({});
+    const [pillStyle, setPillStyle] = useState({ left: 0, width: 0, ready: false });
+
+    const measureActivePill = useCallback(() => {
+        const el = tabRefs.current[activeSectionTab];
+        if (!el) return;
+        setPillStyle({
+            left: el.offsetLeft,
+            width: el.offsetWidth,
+            ready: true,
+        });
+    }, [activeSectionTab]);
+
+    useLayoutEffect(() => {
+        if (layoutMode !== 'horizontal') return;
+        measureActivePill();
+    }, [layoutMode, activeSectionTab, measureActivePill]);
+
+    useEffect(() => {
+        if (layoutMode !== 'horizontal') return undefined;
+        const onResize = () => measureActivePill();
+        window.addEventListener('resize', onResize);
+        return () => window.removeEventListener('resize', onResize);
+    }, [layoutMode, measureActivePill]);
 
     const activeVersion = useMemo(() => {
         if (!versions || versions.length === 0) return null;
@@ -125,8 +163,7 @@ const CVEditorPage = () => {
     const handleDeleteVersion = async (targetVersion) => {
         if (!targetVersion || targetVersion._fallback || versions.length <= 1) return;
         const ok = await confirm(
-            `Delete CV version "${targetVersion.name}"?${
-                targetVersion.isDefault ? ' Another version will automatically become your default.' : ''
+            `Delete CV version "${targetVersion.name}"?${targetVersion.isDefault ? ' Another version will automatically become your default.' : ''
             }`
         );
         if (!ok) return;
@@ -183,6 +220,20 @@ const CVEditorPage = () => {
         }
     };
 
+    const horizontalTabs = useMemo(() => {
+        const hasPersonal = Boolean(
+            profile?.name || profile?.email || profile?.phone || profile?.linkedin || profile?.github || profile?.website
+        );
+        return [
+            { key: 'personal', title: 'Personal Info', filled: hasPersonal },
+            ...CV_SECTIONS.map((sec) => ({
+                key: sec.key,
+                title: sec.title,
+                filled: hasHtmlContent(activeCvData?.[sec.key]),
+            })),
+        ];
+    }, [profile, activeCvData]);
+
     if (error) {
         return (
             <div className="section" style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '300px' }}>
@@ -194,101 +245,36 @@ const CVEditorPage = () => {
         );
     }
 
-    return (
-        <div className="section profile-grid">
-            <div className="toolbar profile-span cv-editor-toolbar">
-                <div className="cv-editor-toolbar__left">
-                    <h2 className="section-title desktop-only" style={{ margin: 0 }}>CV Editor</h2>
-                    <div data-tour="cv-version-dropdown">
-                    <CvVersionDropdown
-                        versions={versions}
-                        activeVersion={activeVersion}
-                        maxVersions={maxVersions}
-                        canCreateMore={canCreateMore}
-                        isFallbackMode={isFallbackMode}
-                        isMutating={isMutating}
-                        loading={isCvLoading}
-                        onSelectVersion={setSelectedVersionId}
-                        onSetDefault={handleSetDefault}
-                        onDeleteVersion={handleDeleteVersion}
-                        onOpenNewModal={() => setShowNewVersionModal(true)}
-                    />
-                    </div>
-                </div>
-
-                <div className="cv-editor-toolbar__actions">
-                    <button
-                        type="button"
-                        className="btn"
-                        data-tour="cv-import-btn"
-                        onClick={() => quickImportInputRef.current?.click()}
-                        disabled={isQuickImporting || isCvLoading}
-                        title="Import an existing PDF or Word (.docx) resume"
-                    >
-                        {isQuickImporting ? 'Importing…' : 'Import PDF / DOCX'}
-                    </button>
-                    <input
-                        ref={quickImportInputRef}
-                        type="file"
-                        accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-                        style={{ display: 'none' }}
-                        onChange={handleQuickImportFile}
-                    />
-                    <button
-                        className="btn btn-primary"
-                        data-tour="cv-designs-btn"
-                        onClick={() => setShowPreviewModal(true)}
-                        disabled={isGeneratingCV || isCvLoading}
-                    >
-                        CV Designs
-                    </button>
-                    <button
-                        className="btn"
-                        onClick={() => handleMakeCV(activeCvData, activeCvName)}
-                        disabled={isGeneratingCV || isCvLoading}
-                    >
-                        {isGeneratingCV ? 'Downloading...' : 'Download CV'}
-                    </button>
-                </div>
-            </div>
-
-            {!isCvLoading && isActiveCvEmpty && (
-                <div className="profile-span">
-                    <EmptyStateGuide
-                        guideId="cv-editor"
-                        icon="📄"
-                        title="Load your existing CV or build one right here"
-                        description="Upload a PDF or Word (.docx) resume to auto-populate every section and contact field in seconds, or start typing directly into the cards below."
-                        primaryAction={{
-                            label: isQuickImporting ? 'Importing…' : 'Upload Resume File',
-                            onClick: () => quickImportInputRef.current?.click(),
-                        }}
-                        tourId="cv-editor"
-                    />
-                </div>
-            )}
-
-            <div className="card profile-span" data-tour="cv-personal-info">
-                <div
-                    className="card-title collapsible-header"
-                    onClick={() => setIsPersonalMin(!isPersonalMin)}
-                    style={{ marginBottom: isPersonalMin ? 0 : '14px', transition: 'margin 0.3s ease' }}
-                >
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
-                        Personal Info
-                        {loading && <InlineSpinner size="xs" label="Loading personal info" />}
-                    </span>
+    const personalInfoCard = (
+        <div className="card profile-span" data-tour="cv-personal-info">
+            <div
+                className="card-title collapsible-header"
+                onClick={() => {
+                    if (layoutMode === 'vertical') setIsPersonalMin(!isPersonalMin);
+                }}
+                style={{
+                    marginBottom: layoutMode === 'vertical' && isPersonalMin ? 0 : '14px',
+                    transition: 'margin 0.3s ease',
+                    cursor: layoutMode === 'vertical' ? 'pointer' : 'default',
+                }}
+            >
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                    Personal Info
+                    {loading && <InlineSpinner size="xs" label="Loading personal info" />}
+                </span>
+                {layoutMode === 'vertical' && (
                     <svg className={`collapsible-icon ${isPersonalMin ? 'collapsed' : ''}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                         <polyline points="18 15 12 9 6 15"></polyline>
                     </svg>
-                </div>
-                <div className={`collapsible-content ${isPersonalMin ? 'collapsed' : ''}`}>
-                    <div className="collapsible-content-inner">
-                        {loading ? (
-                            <div className="section-inline-loader section-inline-loader--compact">
-                                <InlineSpinner size="sm" label="Loading personal info fields" />
-                            </div>
-                        ) : (
+                )}
+            </div>
+            <div className={`collapsible-content ${layoutMode === 'vertical' && isPersonalMin ? 'collapsed' : ''}`}>
+                <div className="collapsible-content-inner">
+                    {loading ? (
+                        <div className="section-inline-loader section-inline-loader--compact">
+                            <InlineSpinner size="sm" label="Loading personal info fields" />
+                        </div>
+                    ) : (
                         <div className="personal-info-grid">
                             <div className="field-group">
                                 <div className="field-label">Full Name <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></div>
@@ -369,17 +355,189 @@ const CVEditorPage = () => {
                                 {personalErrors.cv && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{personalErrors.cv}</div>}
                             </div>
                         </div>
-                        )}
+                    )}
+                </div>
+            </div>
+        </div>
+    );
+
+    return (
+        <div className="section profile-grid">
+            <div className="toolbar profile-span cv-editor-toolbar">
+                <div className="cv-editor-toolbar__left">
+                    <h2 className="section-title desktop-only" style={{ margin: 0 }}>CV Editor</h2>
+                    <div data-tour="cv-version-dropdown">
+                        <CvVersionDropdown
+                            versions={versions}
+                            activeVersion={activeVersion}
+                            maxVersions={maxVersions}
+                            canCreateMore={canCreateMore}
+                            isFallbackMode={isFallbackMode}
+                            isMutating={isMutating}
+                            loading={isCvLoading}
+                            onSelectVersion={setSelectedVersionId}
+                            onSetDefault={handleSetDefault}
+                            onDeleteVersion={handleDeleteVersion}
+                            onOpenNewModal={() => setShowNewVersionModal(true)}
+                        />
                     </div>
+                    <div className="cv-layout-toggle" role="group" aria-label="CV Editor layout view">
+                        <button
+                            type="button"
+                            className={`cv-layout-toggle__btn${layoutMode === 'vertical' ? ' is-active' : ''}`}
+                            aria-pressed={layoutMode === 'vertical'}
+                            onClick={() => setLayoutMode('vertical')}
+                            title="Vertical stacked sections view"
+                        >
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                <rect x="3" y="3" width="18" height="7" rx="1.5" />
+                                <rect x="3" y="14" width="18" height="7" rx="1.5" />
+                            </svg>
+                            <span className="cv-layout-toggle__label">Vertical</span>
+                        </button>
+                        <button
+                            type="button"
+                            className={`cv-layout-toggle__btn${layoutMode === 'horizontal' ? ' is-active' : ''}`}
+                            aria-pressed={layoutMode === 'horizontal'}
+                            onClick={() => setLayoutMode('horizontal')}
+                            title="Horizontal pill tabs view"
+                        >
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                <rect x="3" y="3" width="5" height="4" rx="1" />
+                                <rect x="10" y="3" width="5" height="4" rx="1" />
+                                <rect x="17" y="3" width="4" height="4" rx="1" />
+                                <rect x="3" y="10" width="18" height="11" rx="1.5" />
+                            </svg>
+                            <span className="cv-layout-toggle__label">Horizontal</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div className="cv-editor-toolbar__actions">
+                    <button
+                        type="button"
+                        className="btn"
+                        data-tour="cv-import-btn"
+                        onClick={() => quickImportInputRef.current?.click()}
+                        disabled={isQuickImporting || isCvLoading}
+                        title="Import an existing PDF or Word (.docx) resume"
+                    >
+                        {isQuickImporting ? 'Importing…' : 'Import PDF / DOCX'}
+                    </button>
+                    <input
+                        ref={quickImportInputRef}
+                        type="file"
+                        accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                        style={{ display: 'none' }}
+                        onChange={handleQuickImportFile}
+                    />
+                    <button
+                        className="btn btn-primary"
+                        data-tour="cv-designs-btn"
+                        onClick={() => setShowPreviewModal(true)}
+                        disabled={isGeneratingCV || isCvLoading}
+                    >
+                        CV Designs
+                    </button>
+                    <button
+                        className="btn"
+                        onClick={() => handleMakeCV(activeCvData, activeCvName)}
+                        disabled={isGeneratingCV || isCvLoading}
+                    >
+                        {isGeneratingCV ? 'Downloading...' : 'Download CV'}
+                    </button>
                 </div>
             </div>
 
-            <EditableCVField title="Summary" value={activeCvData?.summary} loading={isCvLoading} onChange={(val) => handleSectionChange('summary', val)} />
-            <EditableCVField title="Technical Skills" value={activeCvData?.technicalSkills} loading={isCvLoading} onChange={(val) => handleSectionChange('technicalSkills', val)} />
-            <EditableCVField title="Education" value={activeCvData?.education} loading={isCvLoading} onChange={(val) => handleSectionChange('education', val)} />
-            <EditableCVField title="Projects" value={activeCvData?.projects} loading={isCvLoading} onChange={(val) => handleSectionChange('projects', val)} />
-            <EditableCVField title="Experience" value={activeCvData?.experience} loading={isCvLoading} onChange={(val) => handleSectionChange('experience', val)} />
-            <EditableCVField title="Additional Information" value={activeCvData?.additionalInformation} loading={isCvLoading} onChange={(val) => handleSectionChange('additionalInformation', val)} />
+            {!isCvLoading && isActiveCvEmpty && (
+                <div className="profile-span">
+                    <EmptyStateGuide
+                        guideId="cv-editor"
+                        icon={
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                                <polyline points="14 2 14 8 20 8" />
+                                <line x1="16" y1="13" x2="8" y2="13" />
+                                <line x1="16" y1="17" x2="8" y2="17" />
+                            </svg>
+                        }
+                        title="Load your existing CV or build one right here"
+                        description="Upload a PDF or Word (.docx) resume to auto-populate every section and contact field in seconds, or start typing directly into the cards below."
+                        primaryAction={{
+                            label: isQuickImporting ? 'Importing…' : 'Upload Resume File',
+                            onClick: () => quickImportInputRef.current?.click(),
+                        }}
+                        tourId="cv-editor"
+                    />
+                </div>
+            )}
+
+            {layoutMode === 'horizontal' ? (
+                <div className="profile-span">
+                    <div className="cv-section-tabs-wrap">
+                        <div className="cv-section-tabs" role="tablist" aria-label="CV sections">
+                            <span
+                                className="cv-section-tabs__pill"
+                                aria-hidden="true"
+                                style={{
+                                    transform: `translateX(${pillStyle.left}px)`,
+                                    width: `${pillStyle.width}px`,
+                                    opacity: pillStyle.ready && pillStyle.width > 0 ? 1 : 0,
+                                }}
+                            />
+                            {horizontalTabs.map((tab) => {
+                                const isActive = activeSectionTab === tab.key;
+                                return (
+                                    <button
+                                        key={tab.key}
+                                        ref={(el) => {
+                                            tabRefs.current[tab.key] = el;
+                                        }}
+                                        type="button"
+                                        role="tab"
+                                        aria-selected={isActive}
+                                        className={`cv-section-tab${isActive ? ' is-active' : ''}`}
+                                        onClick={() => setActiveSectionTab(tab.key)}
+                                    >
+                                        <span>{tab.title}</span>
+                                        {tab.filled && <span className="cv-section-tab__dot" aria-hidden="true" />}
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    </div>
+
+                    <div className="cv-horizontal-stage" key={activeSectionTab} role="tabpanel">
+                        {activeSectionTab === 'personal' ? (
+                            personalInfoCard
+                        ) : (() => {
+                            const sec = CV_SECTIONS.find((s) => s.key === activeSectionTab) || CV_SECTIONS[0];
+                            return (
+                                <EditableCVField
+                                    key={sec.key}
+                                    title={sec.title}
+                                    value={activeCvData?.[sec.key]}
+                                    loading={isCvLoading}
+                                    onChange={(val) => handleSectionChange(sec.key, val)}
+                                />
+                            );
+                        })()}
+                    </div>
+                </div>
+            ) : (
+                <>
+                    {personalInfoCard}
+                    {CV_SECTIONS.map((sec) => (
+                        <EditableCVField
+                            key={sec.key}
+                            title={sec.title}
+                            value={activeCvData?.[sec.key]}
+                            loading={isCvLoading}
+                            onChange={(val) => handleSectionChange(sec.key, val)}
+                        />
+                    ))}
+                </>
+            )}
 
             <NewCvVersionModal
                 isOpen={showNewVersionModal}

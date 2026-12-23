@@ -5,10 +5,13 @@ const applicationHistoryService = require('./applicationHistory.service');
 const applicationsService = require('./applications.service');
 const AppError = require('../utils/AppError');
 
+const isNotificationReverted = (notif) =>
+    Boolean(notif?.reverted || notif?.metadata?.reverted || notif?.title?.startsWith('[Reverted]'));
+
 const getNotifications = async (userId, supabaseClient) => {
     const { data, error } = await notificationsRepo.findByUser(userId, supabaseClient);
     if (error) throw new AppError(error.message, error.status || 400, error.code);
-    return data || [];
+    return (data || []).filter((n) => !isNotificationReverted(n));
 };
 
 const getUnreadCount = async (userId, supabaseClient) => {

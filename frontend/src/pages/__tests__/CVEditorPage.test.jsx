@@ -38,6 +38,7 @@ describe('CVEditorPage', () => {
 
     beforeEach(() => {
         vi.clearAllMocks();
+        window.localStorage.clear();
         useCvVersions.mockReturnValue({
             versions: [],
             maxVersions: 10,
@@ -188,6 +189,30 @@ describe('CVEditorPage', () => {
         expect(screen.getByRole('status', { name: 'Loading Summary' })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'CV Designs' })).toBeDisabled();
         expect(screen.getByRole('button', { name: 'Download CV' })).toBeDisabled();
+    });
+
+    it('switches between Vertical and Horizontal pill-tabs view and navigates sections cleanly', () => {
+        render(<CVEditorPage />);
+
+        const horizontalBtn = screen.getByRole('button', { name: /Horizontal/i });
+        fireEvent.click(horizontalBtn);
+        expect(horizontalBtn).toHaveAttribute('aria-pressed', 'true');
+
+        // Tablist shows Personal Info + 6 CV sections; initially Personal Info panel is visible
+        const tablist = screen.getByRole('tablist', { name: 'CV sections' });
+        expect(tablist).toBeInTheDocument();
+        expect(screen.getByDisplayValue('Alex Morgan')).toBeInTheDocument();
+        expect(screen.queryByText('Backend engineer')).not.toBeInTheDocument();
+
+        // Click Summary pill tab -> displays Summary section only
+        fireEvent.click(screen.getByRole('tab', { name: /Summary/i }));
+        expect(screen.getByText('Backend engineer')).toBeInTheDocument();
+        expect(screen.queryByDisplayValue('Alex Morgan')).not.toBeInTheDocument();
+
+        // Switch back to Vertical -> all sections rendered together
+        fireEvent.click(screen.getByRole('button', { name: /Vertical/i }));
+        expect(screen.getByDisplayValue('Alex Morgan')).toBeInTheDocument();
+        expect(screen.getByText('Backend engineer')).toBeInTheDocument();
     });
 });
 

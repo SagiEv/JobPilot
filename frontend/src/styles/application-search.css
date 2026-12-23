@@ -76,6 +76,7 @@
   top: calc(100% + 4px);
   left: 0;
   right: 0;
+  min-width: 100%;
   z-index: 60;
   background: var(--bg);
   border: 1px solid var(--border2);
@@ -83,6 +84,33 @@
   box-shadow: 0 10px 24px rgba(15, 23, 42, 0.14);
   max-height: 220px;
   overflow-y: auto;
+}
+
+.contact-picker__option .dashboard-quick-search__item-main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.contact-picker__option .dashboard-quick-search__company {
+  white-space: normal;
+  word-break: break-word;
+  line-height: 1.3;
+}
+
+.contact-picker__option .dashboard-quick-search__meta {
+  flex-shrink: 0;
+  max-width: 42%;
+}
+
+.contact-picker__badge {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: var(--bg2);
+  color: var(--t2);
+  font-size: 10px;
 }
 
 .insight-app-picker__option {
