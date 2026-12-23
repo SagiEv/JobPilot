@@ -24,7 +24,7 @@ class OpenAIProvider(LLMProvider):
             temperature=temperature,
             max_tokens=max_tokens,
             max_retries=max_retries,
-            request_timeout=timeout,
+            timeout=timeout,
         )
 
     def get_available_models(self) -> List[Dict[str, Any]]:

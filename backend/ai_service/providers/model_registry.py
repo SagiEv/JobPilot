@@ -17,22 +17,22 @@ MODEL_REGISTRY = {
         ]
     },
     "openai": {
-        "default": "gpt-5.6-terra",
-        "fallbacks": ["gpt-5.6-luna", "gpt-5.6-sol"],
+        "default": "gpt-6.1-terra",
+        "fallbacks": ["gpt-6.2-sol", "gpt-6-luna", "gpt-6.3-astra"],
         "available": [
-            {"id": "gpt-6-astra", "name": "GPT-6 Astra"},
-            {"id": "gpt-5.6-sol", "name": "GPT-5.6 Sol"},
-            {"id": "gpt-5.6-terra", "name": "GPT-5.6 Terra"},
-            {"id": "gpt-5.6-luna", "name": "GPT-5.6 Luna"},
+            {"id": "gpt-6.3-astra", "name": "GPT-6.3 Astra"},
+            {"id": "gpt-6.2-sol", "name": "GPT-6.2 Sol"},
+            {"id": "gpt-6.1-terra", "name": "GPT-6.1 Terra"},
+            {"id": "gpt-6-luna", "name": "GPT-6 Luna"},
         ]
     },
     "claude": {
-        "default": "claude-sonnet-5",
-        "fallbacks": ["claude-haiku-4.5", "claude-opus-5"],
+        "default": "claude-sonnet-5-6",
+        "fallbacks": ["claude-haiku-5-5", "claude-opus-5-6"],
         "available": [
-            {"id": "claude-sonnet-5", "name": "Claude Sonnet 5"},
-            {"id": "claude-haiku-4.5", "name": "Claude Haiku 4.5"},
-            {"id": "claude-opus-5", "name": "Claude Opus 5"},
+            {"id": "claude-sonnet-5-6", "name": "Claude Sonnet 5.6"},
+            {"id": "claude-haiku-5-5", "name": "Claude Haiku 5.5"},
+            {"id": "claude-opus-5-6", "name": "Claude Opus 5.6"},
         ]
     },
     "gemini": {

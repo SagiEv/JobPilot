@@ -161,12 +161,11 @@ describe('ai_validator', () => {
             expect(result.valid).toBe(false);
         });
 
-        it('should treat claude non-401 error as valid (API quirk)', async () => {
+        it('should treat claude 400 error as valid (API quirk)', async () => {
             // Arrange
             const token = 'sk-ant-' + 'd'.repeat(50);
             const err = new Error('Bad Request');
             err.response = { status: 400 };
-            // The claude catch block only throws on 401
             axios.get.mockImplementation(() => Promise.reject(err));
 
             // Act
@@ -174,6 +173,24 @@ describe('ai_validator', () => {
 
             // Assert
             expect(result.valid).toBe(true);
+        });
+
+        it('should reject claude on 403, 429, 529, and network errors', async () => {
+            const token = 'sk-ant-' + 'd'.repeat(50);
+
+            for (const status of [403, 429, 529]) {
+                const err = new Error(`HTTP ${status}`);
+                err.response = { status };
+                axios.get.mockRejectedValueOnce(err);
+
+                const result = await validateAiToken('claude', token);
+                expect(result.valid).toBe(false);
+            }
+
+            axios.get.mockRejectedValueOnce(new Error('timeout of 5000ms exceeded'));
+            const timeoutResult = await validateAiToken('claude', token);
+            expect(timeoutResult.valid).toBe(false);
+            expect(timeoutResult.error).toContain('timeout');
         });
     });
 });

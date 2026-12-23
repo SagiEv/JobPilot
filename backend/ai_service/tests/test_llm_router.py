@@ -344,6 +344,92 @@ class TestLLMRouter:
         assert result["projected_score"] == 85
         assert result["tailoring_report"]["ats_score"] >= 1
 
+    @patch("router.llm_router.discover_live_models")
+    @patch("router.llm_router.rate_limiter")
+    def test_dynamic_discovery_recovers_when_all_static_claude_models_404(
+        self, mock_limiter, mock_discover
+    ):
+        """When all static Claude models return 404, auto-discovers live model and recovers for both plain and structured calls."""
+        mock_limiter.is_limited.return_value = False
+        mock_discover.return_value = ["claude-sonnet-6-0"]
+
+        from providers.model_discovery import clear_discovery_cache
+        from router.llm_router import LLMRouter, clear_model_cooldowns
+        from langchain_core.messages import AIMessage
+        from role_fit.models import FitAnalysisResponse
+
+        clear_model_cooldowns()
+        clear_discovery_cache()
+
+        static_404 = MagicMock()
+        static_404.invoke.side_effect = Exception("Error code: 404 - not_found_error: model not found")
+        static_404_structured = MagicMock()
+        static_404_structured.invoke.side_effect = Exception("Error code: 404 - not_found_error: model not found")
+        static_404.with_structured_output.return_value = static_404_structured
+
+        live_ok = MagicMock()
+        live_ok.invoke.return_value = AIMessage(content="Recovered via live Claude model!")
+        expected_fit = FitAnalysisResponse(
+            ai_score=84,
+            short_summary="Recovered structured output.",
+            percentage_matches={"Skills Match": "90%"},
+        )
+        live_ok_structured = MagicMock()
+        live_ok_structured.invoke.return_value = expected_fit
+        live_ok.with_structured_output.return_value = live_ok_structured
+
+        def fake_get_model(model_name, api_key, **kwargs):
+            return live_ok if model_name == "claude-sonnet-6-0" else static_404
+
+        mock_claude_provider = MagicMock()
+        mock_claude_provider.get_model.side_effect = fake_get_model
+
+        with patch.dict(LLMRouter._providers, {"claude": mock_claude_provider}):
+            llm = LLMRouter.get_model(
+                provider="claude",
+                model=None,
+                api_keys={"claude_token": "sk-ant-test-key"},
+            )
+            plain_res = llm.invoke(["Hello"])
+            assert plain_res.content == "Recovered via live Claude model!"
+            assert llm.last_used_provider == "claude"
+            assert llm.last_used_model == "claude-sonnet-6-0"
+
+            structured_res = llm.with_structured_output(FitAnalysisResponse).invoke(["Score fit"])
+            assert structured_res == expected_fit
+            assert llm.last_used_model == "claude-sonnet-6-0"
+
+        assert mock_discover.call_count == 2
+
+    @patch("router.llm_router.discover_live_models")
+    @patch("router.llm_router.rate_limiter")
+    def test_happy_path_never_calls_live_discovery(self, mock_limiter, mock_discover):
+        """Normal successful invoke incurs zero calls to live model discovery."""
+        mock_limiter.is_limited.return_value = False
+
+        from providers.model_discovery import clear_discovery_cache
+        from router.llm_router import LLMRouter, clear_model_cooldowns
+        from langchain_core.messages import AIMessage
+
+        clear_model_cooldowns()
+        clear_discovery_cache()
+
+        ok_llm = MagicMock()
+        ok_llm.invoke.return_value = AIMessage(content="All good")
+        mock_openai_provider = MagicMock()
+        mock_openai_provider.get_model.return_value = ok_llm
+
+        with patch.dict(LLMRouter._providers, {"openai": mock_openai_provider}):
+            llm = LLMRouter.get_model(
+                provider="openai",
+                model=None,
+                api_keys={"openai_token": "sk-test-key"},
+            )
+            res = llm.invoke(["Hi"])
+
+        assert res.content == "All good"
+        mock_discover.assert_not_called()
+
 
 # ── Rate Limiter ─────────────────────────────────────────────────────────────
 

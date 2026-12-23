@@ -367,13 +367,20 @@ export const AiHealthProvider = ({ children }) => {
             ? aiMeta.warnings
             : (Array.isArray(aiMeta.provider_warnings) ? aiMeta.provider_warnings : []);
 
-        if (usedProvider) {
-            markProviderHealthy(usedProvider);
+        const usedLower = usedProvider ? usedProvider.toLowerCase() : null;
+        if (usedLower) {
+            markProviderHealthy(usedLower);
         }
 
         let notifiedInvalidPrimary = false;
         for (const w of warnings) {
             if (!w?.provider || !w?.error_code) continue;
+            const warnProv = w.provider.toLowerCase();
+            // If the same provider succeeded via an internal fallback model (e.g. gemini-3.8-flash 503
+            // -> gemini-3.5-flash-lite 200), don't flag the entire provider as degraded for 3 minutes.
+            if (usedLower && warnProv === usedLower && w.error_code !== AI_ERROR_CODES.INVALID_API_KEY) {
+                continue;
+            }
             recordIssue(w.provider, w.error_code, w.message, w.retry_after_seconds);
 
             if (w.error_code === AI_ERROR_CODES.INVALID_API_KEY && addToast) {
