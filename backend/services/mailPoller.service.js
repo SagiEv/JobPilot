@@ -75,22 +75,21 @@ async function runWithConcurrency(items, concurrency, workerFn) {
 }
 
 // Statuses that must never be overwritten by automated email classification.
-// Once an application reaches one of these states, only the user can change it.
-const TERMINAL_STATUSES = new Set(['Rejected', 'Offer', 'Hired', 'Withdrawn', 'Ignored']);
+// Compared case-insensitively so legacy lowercase DB rows ('rejected', 'offer') are also protected.
+const TERMINAL_STATUSES = new Set(['rejected', 'offer', 'hired', 'withdrawn', 'ignored']);
 
 // Statuses that are purely informational — they are logged but must not
 // trigger a DB status update or an in-app notification.
-const SILENT_STATUSES = new Set(['Applied', 'Unknown', 'unknown']);
+const SILENT_STATUSES = new Set(['applied', 'unknown']);
 
-// Allowed status progressions. An auto-update is only applied when the
-// classified status is a valid next step from the current application status.
-// Anything not listed here (or where current status is TERMINAL) is blocked.
+// Allowed status progressions (keyed by lowercase current status). An auto-update is only applied
+// when the classified status is a valid next step from the current application status.
 const STATUS_TRANSITIONS = {
-    'Applied':    new Set(['Assessment', 'Screening', 'Interviewing', 'Rejected', 'Offer']),
-    'Screening':  new Set(['Assessment', 'Interviewing', 'Rejected', 'Offer']),
-    'Assessment': new Set(['Interviewing', 'Rejected', 'Offer']),
-    'Interviewing': new Set(['Rejected', 'Offer']),
-    // 'Offer', 'Rejected', 'Hired', 'Withdrawn', 'Ignored' are terminal — no transitions allowed.
+    applied:      new Set(['assessment', 'screening', 'interviewing', 'rejected', 'offer']),
+    screening:    new Set(['assessment', 'interviewing', 'rejected', 'offer']),
+    assessment:   new Set(['interviewing', 'rejected', 'offer']),
+    interviewing: new Set(['rejected', 'offer']),
+    // 'offer', 'rejected', 'hired', 'withdrawn', 'ignored' are terminal — no transitions allowed.
 };
 
 const LOGGING_SKEW_CLAMP_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -317,21 +316,26 @@ async function pollUserInbox(settings) {
                     });
 
                     // Auto-update application status if confidence is high enough and match is unambiguous
+                    const normalizedClassifiedStatus = String(result.classifiedStatus || '').toLowerCase();
                     if (
                         result.applicationId &&
                         !result.ambiguous &&
                         result.confidence >= AUTO_UPDATE_THRESHOLD &&
-                        !SILENT_STATUSES.has(result.classifiedStatus)
+                        !SILENT_STATUSES.has(normalizedClassifiedStatus)
                     ) {
                         const currentApp = allApplications.find(a => a.id === result.applicationId);
                         const currentStatus = currentApp?.status || 'Applied';
+                        const normalizedCurrentStatus = String(currentStatus).toLowerCase();
                         const currentDate = currentApp?.date || null;
 
-                        // Guard 1: Never overwrite a terminal status
-                        if (TERMINAL_STATUSES.has(currentStatus)) {
+                        // Guard 1: Never overwrite a terminal status (case-insensitive for legacy rows)
+                        if (TERMINAL_STATUSES.has(normalizedCurrentStatus)) {
                             console.log(`[MAIL POLLER] Skipping auto-update for app ${result.applicationId}: current status "${currentStatus}" is terminal`);
                         // Guard 2: Only allow valid status progressions
-                        } else if (STATUS_TRANSITIONS[currentStatus] && !STATUS_TRANSITIONS[currentStatus].has(result.classifiedStatus)) {
+                        } else if (
+                            STATUS_TRANSITIONS[normalizedCurrentStatus] &&
+                            !STATUS_TRANSITIONS[normalizedCurrentStatus].has(normalizedClassifiedStatus)
+                        ) {
                             console.log(`[MAIL POLLER] Skipping auto-update for app ${result.applicationId}: transition "${currentStatus}" → "${result.classifiedStatus}" is not allowed`);
                         } else {
                             const eventDateIso = resolveEmailEventTimestamp(receivedAt, currentApp);

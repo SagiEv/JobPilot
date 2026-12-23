@@ -60,6 +60,7 @@ const NOISE_SENDER_DOMAINS = new Set([
 
 const ACCOUNT_SETUP_NOISE_SUBJECT_PATTERNS = [
     /^(?:reset your password|verify your (?:candidate )?account|confirm your email|activate your (?:candidate )?account|welcome to .+?'s career site)/i,
+    /^(?:your )?(?:one-time[- ]passcode|one-time password|verification code|security code|login code|otp\b)/i,
 ];
 
 const PERSONAL_EMAIL_DOMAINS = new Set([
@@ -117,9 +118,28 @@ const STRONG_REJECTION_KEYWORDS = [
     'will not be able to move forward',
     'unable to move you forward',
     'unable to move forward',
+    'cannot move forward',
+    "can't move forward",
+    'chosen not to move forward',
     'will not be advancing',
+    "won't be advancing",
+    'not advancing',
     'decided not to proceed',
     'not to proceed',
+    'unable to proceed',
+    'will not be proceeding',
+    "won't be proceeding",
+    'will not be pursuing',
+    'not be pursuing',
+    'not progressing',
+    "won't be progressing",
+    'will not be progressing',
+    'unable to progress',
+    'no longer under consideration',
+    'no longer being considered',
+    'not under consideration',
+    'have not met the requirements',
+    "haven't met the requirements",
     'other candidates',
     'another candidate',
     'pursue other candidates',
@@ -129,6 +149,9 @@ const STRONG_REJECTION_KEYWORDS = [
     'another applicant',
     'regret to inform',
     'not selected',
+    'not been selected',
+    'have not been selected',
+    'not been chosen',
     'position has been filled',
     'role has been filled',
     'role was recently closed',
@@ -1080,7 +1103,7 @@ function detectStatus(rawText, rawSubject = '') {
     // Softer rejection phrases ("after careful consideration", "we have decided") without a strong
     // rejection phrase yield to Applied so confirmations are never misclassified as rejections.
     if (hitCounts.Applied > 0 && hitCounts.Rejected > 0) {
-        if (hasStrongRejection && !hasConfirmationSignal) {
+        if (hasStrongRejection) {
             hitCounts.Applied = 0;
         } else {
             hitCounts.Rejected = 0;

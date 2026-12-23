@@ -1275,5 +1275,37 @@ Noa Maman`;
                 extractJobId('Application Update', 'Logo https://static.vscdn.net/images/1714657312/logo.png Thanks!')
             ).toBe('');
         });
+
+        test('[Workday & Comeet Rejection Phrasings + Confirmation Opening] detects standard Workday rejections & OTP noise', () => {
+            const apps = [
+                { id: 701, company: 'Adtran', role_id: 'Software Engineer I', status: 'Applied' },
+                { id: 702, company: 'DraftKings', role_id: 'Software Engineer, Fullstack', status: 'Applied' },
+                { id: 703, company: 'Check Point Software', role_id: 'Full Stack Developer', status: 'Applied' },
+            ];
+
+            const adtranRes = classifyEmail({
+                from: 'adtran@myworkday.com',
+                subject: 'Your Application for the position of Software Engineer I',
+                bodySnippet: 'We received your application for Software Engineer I. Your application is no longer under consideration at this time.',
+            }, apps);
+            expect(adtranRes.applicationId).toBe(701);
+            expect(adtranRes.classifiedStatus).toBe('Rejected');
+
+            const dkRes = classifyEmail({
+                from: 'draftkings@myworkday.com',
+                subject: 'Update on your Software Engineer, Fullstack Application at DraftKings',
+                bodySnippet: 'Thank you for applying. At this time, you have not been selected for this position and we will not be pursuing your candidacy.',
+            }, apps);
+            expect(dkRes.applicationId).toBe(702);
+            expect(dkRes.classifiedStatus).toBe('Rejected');
+
+            const otpRes = classifyEmail({
+                from: 'notifications@smartrecruiters.com',
+                subject: 'Your one-time-passcode',
+                bodySnippet: 'Your one-time-passcode 572899 Best regards, Hiring Team at Check Point Software Technologies',
+            }, apps);
+            expect(otpRes.isNoise).toBe(true);
+            expect(otpRes.applicationId).toBeNull();
+        });
     });
 });
