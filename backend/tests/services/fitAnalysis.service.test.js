@@ -87,4 +87,30 @@ describe('fitAnalysis.service — triggerAsyncAiAnalysis', () => {
         );
         consoleErrorSpy.mockRestore();
     });
+
+    it('runs AI fit automatically when a key exists even if legacy enabled flag was false, and skips cleanly when no key exists', async () => {
+        settingsRepository.findSettings.mockResolvedValue({
+            data: { ai_routing: { jobFitAnalysis: { enabled: false, provider: 'groq' } } },
+        });
+        settingsService.getAllAiConfigs.mockResolvedValue({ gemini_token: 'gem-key' });
+        axios.post.mockResolvedValue({ data: { ai_score: 78, short_summary: 'Solid match' } });
+
+        const supabase = createSupabaseMock();
+        fitAnalysisService.triggerAsyncAiAnalysis('user-1', 'app-2', 'Backend Engineer', supabase);
+        await flushAsync();
+
+        expect(axios.post).toHaveBeenCalledWith(
+            expect.stringMatching(/\/role-fit\/analyze$/),
+            expect.objectContaining({ provider: 'gemini' })
+        );
+
+        axios.post.mockClear();
+        settingsService.getAllAiConfigs.mockResolvedValue({});
+        const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+        fitAnalysisService.triggerAsyncAiAnalysis('user-1', 'app-3', 'Backend Engineer', supabase);
+        await flushAsync();
+
+        expect(axios.post).not.toHaveBeenCalled();
+        warnSpy.mockRestore();
+    });
 });

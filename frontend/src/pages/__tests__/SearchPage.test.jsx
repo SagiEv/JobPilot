@@ -135,7 +135,7 @@ describe('SearchPage (Auto Search Overhaul)', () => {
 
         fireEvent.click(toggleBtn);
         expect(screen.getByText('Wiz')).toBeInTheDocument();
-        expect(screen.getByText('👤 Tom Cohen, Noa Tal')).toBeInTheDocument();
+        expect(screen.getByText('Tom Cohen, Noa Tal')).toBeInTheDocument();
 
         // Click + Add for Wiz
         const suggestionItem = screen.getByText('Wiz').closest('.sp-network-suggestions__item');

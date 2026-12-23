@@ -20,7 +20,12 @@ describe('frontend inputValidation', () => {
             error: null,
         });
         expect(validateEntityName('דני כהן', { label: 'Name', required: true, requireLetter: true }).valid).toBe(true);
-        expect(validateEntityName(' ', { label: 'Company', required: true }).valid).toBe(false);
+        const blankCheck = validateEntityName('   ', { label: 'Company', required: true });
+        expect(blankCheck.valid).toBe(false);
+        expect(blankCheck.error).toMatch(/cannot be blank or spaces only/i);
+        const emptyCheck = validateEntityName('', { label: 'Company', required: true });
+        expect(emptyCheck.valid).toBe(false);
+        expect(emptyCheck.error).toBe('Company is required.');
         expect(validateEntityName('a', { label: 'Company', required: true }).valid).toBe(false);
         expect(validateEntityName('????', { label: 'Company', required: true }).valid).toBe(false);
     });

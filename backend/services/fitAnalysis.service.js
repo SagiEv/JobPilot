@@ -232,34 +232,24 @@ exports.triggerAsyncAiAnalysis = (userId, applicationId, jobDescription, supabas
     (async () => {
         try {
             const { candidateData, fitConfig } = await exports.getFitContext(userId, supabaseClient);
-            
-            if (fitConfig.enabled === false || !fitConfig.provider) return;
-            
-            const aiProvider = fitConfig.provider;
-            
+
             // Fetch user's decrypted API keys from DB
             const settingsService = require('./settings.service');
+            const { resolveConfiguredProvider } = require('../utils/aiErrorNormalizer');
             const aiConfigs = await settingsService.getAllAiConfigs(userId, supabaseClient);
-            
-            // Resolve the correct token for the chosen provider
-            const providerTokenMap = {
-                groq: aiConfigs?.groq_token,
-                openai: aiConfigs?.openai_token,
-                anthropic: aiConfigs?.claude_token,
-                claude: aiConfigs?.claude_token,
-                gemini: aiConfigs?.gemini_token
-            };
-            const token = providerTokenMap[aiProvider];
-            
-            if (!token) {
-                console.warn(`Skipping AI Fit Analysis: No API key configured by user for provider '${aiProvider}'.`);
+
+            const preferredProvider = fitConfig?.provider === 'anthropic' ? 'claude' : fitConfig?.provider;
+            const normalizedProvider = resolveConfiguredProvider(aiConfigs, preferredProvider);
+
+            if (!normalizedProvider) {
+                console.warn('Skipping AI Fit Analysis: No AI API key configured by user; deterministic score remains active.');
                 return;
             }
-            
+
             const axios = require('axios');
             const aiServiceUrl = process.env.AI_SERVICE_URL || 'http://127.0.0.1:8001';
             const safeJobDesc = (jobDescription || '').substring(0, 15000);
-            const normalizedProvider = aiProvider === 'anthropic' ? 'claude' : aiProvider;
+            const selectedModel = normalizedProvider === preferredProvider ? (fitConfig?.model || null) : null;
             const response = await axios.post(`${aiServiceUrl}/role-fit/analyze`, {
                 job_description: safeJobDesc,
                 candidate_data: candidateData,
@@ -270,7 +260,7 @@ exports.triggerAsyncAiAnalysis = (userId, applicationId, jobDescription, supabas
                     gemini_token: aiConfigs?.gemini_token
                 },
                 provider: normalizedProvider,
-                model: fitConfig.model || null
+                model: selectedModel
             });
             
             if (response.data) {

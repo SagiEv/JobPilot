@@ -31,9 +31,10 @@ describe('contacts.service', () => {
     });
 
     describe('createContact', () => {
-        it('should return new contact', async () => {
+        it('should return new contact when no duplicate exists', async () => {
             // Arrange
             const contact = buildContact({ id: 5 });
+            contactRepository.findByName.mockResolvedValue({ data: [], error: null });
             contactRepository.create.mockResolvedValue({ data: contact, error: null });
 
             // Act
@@ -41,9 +42,34 @@ describe('contacts.service', () => {
 
             // Assert
             expect(result).toEqual(contact);
+            expect(contactRepository.create).toHaveBeenCalledWith('user-123', { name: 'Jane' }, undefined);
+        });
+
+        it('should throw 409 DUPLICATE_CONTACT when a contact with the same name exists', async () => {
+            const existing = [buildContact({ id: 10, name: 'Jane' })];
+            contactRepository.findByName.mockResolvedValue({ data: existing, error: null });
+
+            await expect(contactService.createContact('user-123', { name: 'Jane' })).rejects.toMatchObject({
+                status: 409,
+                code: 'DUPLICATE_CONTACT',
+                details: { existing },
+            });
+            expect(contactRepository.create).not.toHaveBeenCalled();
+        });
+
+        it('should bypass duplicate check and strip allowDuplicate when allowDuplicate is true', async () => {
+            const contact = buildContact({ id: 11, name: 'Jane' });
+            contactRepository.create.mockResolvedValue({ data: contact, error: null });
+
+            const result = await contactService.createContact('user-123', { name: 'Jane', allowDuplicate: true });
+
+            expect(result).toEqual(contact);
+            expect(contactRepository.findByName).not.toHaveBeenCalled();
+            expect(contactRepository.create).toHaveBeenCalledWith('user-123', { name: 'Jane' }, undefined);
         });
 
         it('should throw on error', async () => {
+            contactRepository.findByName.mockResolvedValue({ data: [], error: null });
             contactRepository.create.mockResolvedValue({ data: null, error: { message: 'create fail' } });
             await expect(contactService.createContact('u', {})).rejects.toThrow('create fail');
         });

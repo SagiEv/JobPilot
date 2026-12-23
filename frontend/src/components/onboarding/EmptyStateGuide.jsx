@@ -1,12 +1,13 @@
 import React from 'react';
 import { useOnboarding } from './OnboardingProvider';
+import { SparklesIcon } from '../Icons';
 
 /**
  * Friendly, dismissible empty-state instruction banner/card shown when a page has no user data yet.
  */
 const EmptyStateGuide = ({
     guideId,
-    icon = '✨',
+    icon = <SparklesIcon size={22} />,
     title,
     description,
     primaryAction = null, // { label, onClick }

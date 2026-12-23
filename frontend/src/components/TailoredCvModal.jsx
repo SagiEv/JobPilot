@@ -6,6 +6,7 @@ import EditableCVField from './EditableCVField';
 import CVDesignPreview from './CVDesignPreview';
 import SaveTailoredVersionModal from './SaveTailoredVersionModal';
 import { CV_SECTION_DEFS } from '../utils/tailoredCvMapper';
+import { DownloadIcon, EditIcon, ZapIcon } from './Icons';
 
 const FOCUS_LABELS = {
     full: 'Full Tailor',
@@ -252,13 +253,14 @@ const TailoredCvModal = ({
                         <button
                             type="button"
                             className="btn btn-sm btn-primary studio-pdf-btn"
+                            style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
                             disabled={isDownloadingPdf}
                             onClick={() => handleDownloadPdf(activeTab === 'designs')}
                         >
                             {isDownloadingPdf ? (
                                 'Generating…'
                             ) : (
-                                <>⬇ <span className="studio-mobile-hide">Download </span>PDF</>
+                                <><DownloadIcon size={13} /><span><span className="studio-mobile-hide">Download </span>PDF</span></>
                             )}
                         </button>
 
@@ -328,9 +330,10 @@ const TailoredCvModal = ({
                             role="tab"
                             aria-selected={activeTab === 'edit'}
                             className={`studio-tab ${activeTab === 'edit' ? 'active' : ''}`}
+                            style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
                             onClick={() => setActiveTab('edit')}
                         >
-                            ✎ Edit<span className="studio-mobile-hide"> Sections</span>{isModified ? ' •' : ''}
+                            <EditIcon size={13} /> Edit<span className="studio-mobile-hide"> Sections</span>{isModified ? ' •' : ''}
                         </button>
                         <button
                             type="button"
@@ -413,9 +416,10 @@ const TailoredCvModal = ({
                                         </p>
                                     )}
                                     {report?.fallback_used && (
-                                        <div className="studio-fallback-note" data-testid="studio-fallback-note">
-                                            ⚡ {report.fallback_notice ||
-                                                `Switched to ${report.provider_used || 'backup engine'} because ${report.requested_provider || 'primary provider'} was busy or at quota.`}
+                                        <div className="studio-fallback-note" data-testid="studio-fallback-note" style={{ display: 'flex', alignItems: 'flex-start', gap: '5px' }}>
+                                            <ZapIcon size={13} style={{ marginTop: '2px' }} />
+                                            <span>{report.fallback_notice ||
+                                                `Switched to ${report.provider_used || 'backup engine'} because ${report.requested_provider || 'primary provider'} was busy or at quota.`}</span>
                                         </div>
                                     )}
                                     {report?.provider_used && (

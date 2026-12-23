@@ -265,4 +265,61 @@ describe('CandidateDataPage', () => {
         expect(screen.getByText('Projects')).toBeInTheDocument();
         expect(screen.getByRole('status', { name: 'Loading portfolio' })).toBeInTheDocument();
     });
+
+    it('supports Target Roles tag mechanism (Enter, comma split, paste split, removal, and spaces-only error)', () => {
+        render(<CandidateDataPage initialSubTab="career" />);
+
+        // Existing role rendered as a pill tag
+        expect(screen.getByText('Senior Software Engineer')).toBeInTheDocument();
+        const roleInput = screen.getByLabelText('Target Roles');
+
+        // 1) Pressing Enter adds a new tag
+        fireEvent.change(roleInput, { target: { value: 'Backend Engineer' } });
+        fireEvent.keyDown(roleInput, { key: 'Enter' });
+        expect(mockHandleProfileChange).toHaveBeenCalledWith('roles', 'Senior Software Engineer, Backend Engineer');
+
+        // 2) Typing a comma automatically commits the tag before the comma
+        mockHandleProfileChange.mockClear();
+        fireEvent.change(roleInput, { target: { value: 'Platform Engineer,' } });
+        expect(mockHandleProfileChange).toHaveBeenCalledWith('roles', 'Senior Software Engineer, Platform Engineer');
+
+        // 3) Pasting comma-separated roles splits them into individual tags
+        mockHandleProfileChange.mockClear();
+        fireEvent.paste(roleInput, {
+            clipboardData: { getData: () => 'DevOps Engineer, Cloud Architect' },
+        });
+        expect(mockHandleProfileChange).toHaveBeenCalledWith(
+            'roles',
+            'Senior Software Engineer, DevOps Engineer, Cloud Architect'
+        );
+
+        // 4) Spaces-only submission highlights input in red with inline error
+        mockHandleProfileChange.mockClear();
+        fireEvent.change(roleInput, { target: { value: '     ' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+        expect(roleInput).toHaveAttribute('aria-invalid', 'true');
+        expect(screen.getByRole('alert')).toHaveTextContent(/cannot be blank or spaces only/i);
+        expect(mockHandleProfileChange).not.toHaveBeenCalled();
+
+        // 5) Clicking remove button removes the tag
+        fireEvent.click(screen.getByLabelText('Remove Senior Software Engineer'));
+        expect(mockHandleProfileChange).toHaveBeenCalledWith('roles', '');
+    });
+
+    it('renders per-category skill color themes and shows visible error for spaces-only skill input', () => {
+        const { container } = render(<CandidateDataPage initialSubTab="skills" />);
+
+        expect(container.querySelector('.matrix-card--languages')).toBeInTheDocument();
+        expect(container.querySelector('.skill-tag-pill--languages')).toHaveTextContent('TypeScript');
+        expect(container.querySelector('.matrix-card--frameworks')).toBeInTheDocument();
+        expect(container.querySelector('.skill-tag-pill--frameworks')).toHaveTextContent('React');
+
+        const skillInput = screen.getByPlaceholderText('Type skill and press Enter...');
+        fireEvent.change(skillInput, { target: { value: '     ' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+
+        expect(skillInput).toHaveAttribute('aria-invalid', 'true');
+        expect(screen.getByRole('alert')).toHaveTextContent(/cannot be blank or spaces only/i);
+        expect(mockAddSkill).not.toHaveBeenCalled();
+    });
 });

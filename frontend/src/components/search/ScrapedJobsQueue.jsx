@@ -2,6 +2,7 @@ import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { useConfirm } from '../ConfirmProvider';
 import { formatDate } from '../../utils/helpers';
 import InlineSpinner from '../InlineSpinner';
+import { UserIcon, MapPinIcon } from '../Icons';
 
 const ScrapedJobsQueue = ({
     scrapedJobs = [],
@@ -345,7 +346,7 @@ const ScrapedJobsQueue = ({
                                                     className="sp-referral-badge"
                                                     title={`Network contact${referralContacts.length > 1 ? 's' : ''}: ${referralContacts.join(', ')}`}
                                                 >
-                                                    👤 {referralContacts.length === 1 ? referralContacts[0] : `${referralContacts.length} contacts`}
+                                                    <UserIcon size={11} style={{ marginRight: '3px' }} />{referralContacts.length === 1 ? referralContacts[0] : `${referralContacts.length} contacts`}
                                                 </span>
                                             )}
                                         </div>
@@ -362,7 +363,7 @@ const ScrapedJobsQueue = ({
                                 </div>
 
                                 {job.location && (
-                                    <div className="sp-job-card__location">📍 {job.location}</div>
+                                    <div className="sp-job-card__location" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}><MapPinIcon size={12} /> {job.location}</div>
                                 )}
 
                                 <div className="sp-job-card__footer">

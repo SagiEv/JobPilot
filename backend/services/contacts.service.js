@@ -8,7 +8,25 @@ const getAllContacts = async (userId, supabaseClient) => {
 };
 
 const createContact = async (userId, data, supabaseClient) => {
-    const { data: newContact, error } = await contactRepository.create(userId, data, supabaseClient);
+    const { allowDuplicate = false, ...contactPayload } = data || {};
+
+    if (!allowDuplicate && contactPayload.name) {
+        const lookup = await contactRepository.findByName(userId, contactPayload.name, supabaseClient);
+        if (lookup?.error) {
+            throw new AppError(lookup.error.message, lookup.error.status || 400, lookup.error.code);
+        }
+        const existing = Array.isArray(lookup?.data) ? lookup.data : [];
+        if (existing.length > 0) {
+            throw new AppError(
+                `A contact named "${contactPayload.name}" already exists.`,
+                409,
+                'DUPLICATE_CONTACT',
+                { existing }
+            );
+        }
+    }
+
+    const { data: newContact, error } = await contactRepository.create(userId, contactPayload, supabaseClient);
     if (error) throw new AppError(error.message, error.status || 400, error.code);
     return newContact;
 };

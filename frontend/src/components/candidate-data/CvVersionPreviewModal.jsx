@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import CVDesignPreview from '../CVDesignPreview';
+import { DownloadIcon } from '../Icons';
 
 const PREVIEW_SECTIONS = [
     { key: 'summary', label: 'Summary' },
@@ -93,10 +94,11 @@ const CvVersionPreviewModal = ({
                             <button
                                 type="button"
                                 className="btn btn-sm btn-primary"
+                                style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
                                 disabled={isGeneratingCV}
                                 onClick={() => onDownloadPdf(selectedTheme, version.cvData, version.name)}
                             >
-                                {isGeneratingCV ? 'Generating PDF…' : '⬇ Download PDF'}
+                                {isGeneratingCV ? 'Generating PDF…' : <><DownloadIcon size={13} /> Download PDF</>}
                             </button>
                         )}
 

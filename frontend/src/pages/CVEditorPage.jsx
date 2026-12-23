@@ -10,6 +10,7 @@ import CVDesignPreview from '../components/CVDesignPreview';
 import NewCvVersionModal from '../components/NewCvVersionModal';
 import CvVersionDropdown from '../components/CvVersionDropdown';
 import EmptyStateGuide from '../components/onboarding/EmptyStateGuide';
+import { AlertTriangleIcon, DownloadIcon } from '../components/Icons';
 import {
     validateEntityName,
     validateOptionalEmail,
@@ -238,7 +239,7 @@ const CVEditorPage = () => {
         return (
             <div className="section" style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '300px' }}>
                 <div style={{ textAlign: 'center', color: '#ff6b6b' }}>
-                    <div style={{ fontSize: '2rem', marginBottom: '12px' }}>⚠️</div>
+                    <div style={{ marginBottom: '12px' }}><AlertTriangleIcon size={28} /></div>
                     <p>{error}</p>
                 </div>
             </div>
@@ -279,7 +280,8 @@ const CVEditorPage = () => {
                             <div className="field-group">
                                 <div className="field-label">Full Name <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></div>
                                 <input
-                                    className="field-input"
+                                    className={`field-input${personalErrors.name ? ' field-input--error' : ''}`}
+                                    aria-invalid={Boolean(personalErrors.name)}
                                     value={profile.name || ''}
                                     onChange={(e) => {
                                         if (personalErrors.name) setPersonalErrors(prev => ({ ...prev, name: null }));
@@ -287,12 +289,13 @@ const CVEditorPage = () => {
                                     }}
                                     onBlur={(e) => validatePersonalFieldOnBlur('name', e.target.value)}
                                 />
-                                {personalErrors.name && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{personalErrors.name}</div>}
+                                {personalErrors.name && <div role="alert" className="field-error-msg">{personalErrors.name}</div>}
                             </div>
                             <div className="field-group">
                                 <div className="field-label">Email Address <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></div>
                                 <input
-                                    className="field-input"
+                                    className={`field-input${personalErrors.email ? ' field-input--error' : ''}`}
+                                    aria-invalid={Boolean(personalErrors.email)}
                                     type="email"
                                     value={profile.email || ''}
                                     onChange={(e) => {
@@ -301,12 +304,13 @@ const CVEditorPage = () => {
                                     }}
                                     onBlur={(e) => validatePersonalFieldOnBlur('email', e.target.value)}
                                 />
-                                {personalErrors.email && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{personalErrors.email}</div>}
+                                {personalErrors.email && <div role="alert" className="field-error-msg">{personalErrors.email}</div>}
                             </div>
                             <div className="field-group">
                                 <div className="field-label">Phone <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></div>
                                 <input
-                                    className="field-input"
+                                    className={`field-input${personalErrors.phone ? ' field-input--error' : ''}`}
+                                    aria-invalid={Boolean(personalErrors.phone)}
                                     value={profile.phone || ''}
                                     onChange={(e) => {
                                         if (personalErrors.phone) setPersonalErrors(prev => ({ ...prev, phone: null }));
@@ -314,12 +318,13 @@ const CVEditorPage = () => {
                                     }}
                                     onBlur={(e) => validatePersonalFieldOnBlur('phone', e.target.value)}
                                 />
-                                {personalErrors.phone && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{personalErrors.phone}</div>}
+                                {personalErrors.phone && <div role="alert" className="field-error-msg">{personalErrors.phone}</div>}
                             </div>
                             <div className="field-group">
                                 <div className="field-label">LinkedIn URL <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></div>
                                 <input
-                                    className="field-input"
+                                    className={`field-input${personalErrors.linkedin ? ' field-input--error' : ''}`}
+                                    aria-invalid={Boolean(personalErrors.linkedin)}
                                     value={profile.linkedin || ''}
                                     onChange={(e) => {
                                         if (personalErrors.linkedin) setPersonalErrors(prev => ({ ...prev, linkedin: null }));
@@ -327,12 +332,13 @@ const CVEditorPage = () => {
                                     }}
                                     onBlur={(e) => validatePersonalFieldOnBlur('linkedin', e.target.value)}
                                 />
-                                {personalErrors.linkedin && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{personalErrors.linkedin}</div>}
+                                {personalErrors.linkedin && <div role="alert" className="field-error-msg">{personalErrors.linkedin}</div>}
                             </div>
                             <div className="field-group">
                                 <div className="field-label">GitHub URL <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></div>
                                 <input
-                                    className="field-input"
+                                    className={`field-input${personalErrors.github ? ' field-input--error' : ''}`}
+                                    aria-invalid={Boolean(personalErrors.github)}
                                     value={profile.github || profile.website || ''}
                                     onChange={(e) => {
                                         if (personalErrors.github) setPersonalErrors(prev => ({ ...prev, github: null }));
@@ -340,19 +346,20 @@ const CVEditorPage = () => {
                                     }}
                                     onBlur={(e) => validatePersonalFieldOnBlur('github', e.target.value)}
                                 />
-                                {personalErrors.github && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{personalErrors.github}</div>}
+                                {personalErrors.github && <div role="alert" className="field-error-msg">{personalErrors.github}</div>}
                             </div>
                             <div className="field-group">
                                 <div className="field-label">CV File Name</div>
                                 <input
-                                    className="field-input"
+                                    className={`field-input${personalErrors.cv ? ' field-input--error' : ''}`}
+                                    aria-invalid={Boolean(personalErrors.cv)}
                                     aria-label="CV File Name"
                                     placeholder="e.g. John_Doe_CV.pdf"
                                     value={activeCvName}
                                     onChange={(e) => handleCvFileNameChange(e.target.value)}
                                     onBlur={(e) => validatePersonalFieldOnBlur('cv', e.target.value)}
                                 />
-                                {personalErrors.cv && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{personalErrors.cv}</div>}
+                                {personalErrors.cv && <div role="alert" className="field-error-msg">{personalErrors.cv}</div>}
                             </div>
                         </div>
                     )}
@@ -422,7 +429,7 @@ const CVEditorPage = () => {
                         disabled={isQuickImporting || isCvLoading}
                         title="Import an existing PDF or Word (.docx) resume"
                     >
-                        {isQuickImporting ? 'Importing…' : 'Import PDF / DOCX'}
+                        {isQuickImporting ? 'Importing…' : 'Import'}
                     </button>
                     <input
                         ref={quickImportInputRef}
@@ -562,9 +569,9 @@ const CVEditorPage = () => {
                                     className="btn btn-primary"
                                     onClick={() => handleDownloadJSONResumeCV(selectedTheme, activeCvData, activeCvName)}
                                     disabled={isGeneratingCV}
-                                    style={{ whiteSpace: 'nowrap' }}
+                                    style={{ whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
                                 >
-                                    {isGeneratingCV ? 'Generating PDF…' : '⬇ Download PDF'}
+                                    {isGeneratingCV ? 'Generating PDF…' : <><DownloadIcon size={14} /> Download PDF</>}
                                 </button>
                                 <button className="btn" onClick={() => setShowPreviewModal(false)}>✕ Close</button>
                             </div>

@@ -126,42 +126,26 @@ const ExperienceEditor = ({ experiences = [], onChange, status }) => {
     };
 
     return (
-        <div className="experience-editor" style={{ marginTop: '20px' }}>
+        <div className={`experience-editor experience-editor--${status}`} style={{ marginTop: '20px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px' }}>
-                <div className="field-label" style={{ margin: 0 }}>
+                <div className="field-label experience-editor__title" style={{ margin: 0 }}>
                     {status === 'current' ? 'Current Position' : 'Past Positions'}
                 </div>
-                <button className="btn btn-sm btn-primary" onClick={handleAdd}>+ Add Position</button>
+                <button
+                    type="button"
+                    className={`btn btn-sm ${status === 'current' ? 'btn-position-current' : 'btn-position-previous'}`}
+                    onClick={handleAdd}
+                >
+                    + Add Position
+                </button>
             </div>
             
             {localExperiences.length === 0 && status === 'current' && (
-                <div style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    background: 'var(--accent-light, #e8f0fe)',
-                    color: 'var(--accent, #1a6cf5)',
-                    padding: '6px 12px',
-                    borderRadius: '20px',
-                    fontSize: '0.9em',
-                    fontWeight: '500',
-                    margin: '10px 0'
-                }}>
+                <div className="experience-junior-badge">
                     Junior
                     <span 
                         title="It looks like you're at the beginning of your journey. Add a position to get started, or keep it this way if you're a junior!"
-                        style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            width: '16px',
-                            height: '16px',
-                            borderRadius: '50%',
-                            border: '1px solid currentColor',
-                            fontSize: '11px',
-                            cursor: 'help',
-                            fontWeight: 'bold'
-                        }}
+                        className="experience-junior-badge__info"
                     >
                         i
                     </span>
@@ -174,7 +158,7 @@ const ExperienceEditor = ({ experiences = [], onChange, status }) => {
                 }
                 
                 return (
-                    <div key={index} className="field-group animate-slide-down" style={{ padding: '15px', border: '1px solid var(--border)', borderRadius: '8px', marginBottom: '10px' }}>
+                    <div key={index} className={`field-group animate-slide-down experience-item-card experience-item-card--${status}`}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '10px' }}>
                         <div style={{ flex: 1, marginRight: '10px' }}>
                             <div className="field-label">Position</div>

@@ -8,6 +8,23 @@ import { useEvents } from '../hooks/useEvents';
 import { calculateCompanyFunnelMetrics, calculateMonthlyVolume, calculateReferralMetrics } from '../utils/analyticsCalculations';
 import InlineSpinner from '../components/InlineSpinner';
 import EmptyStateGuide from '../components/onboarding/EmptyStateGuide';
+import {
+    BarChartIcon,
+    ClockIcon,
+    RefreshIcon,
+    HourglassIcon,
+    BuildingIcon,
+    TrendingDownIcon,
+    TrendingUpIcon,
+    MicIcon,
+    TrophyIcon,
+    OctagonXIcon,
+    GhostIcon,
+    XCircleIcon,
+    TargetIcon,
+    UsersIcon,
+    RocketIcon,
+} from '../components/Icons';
 
 /* ── Tiny SVG ring meter ──────────────────────────────────────────────────── */
 const RingMeter = ({ pct, color, size = 80, stroke = 7 }) => {
@@ -236,7 +253,7 @@ const AnalyticsPage = () => {
             {!appLoading && applications.length === 0 && (
                 <EmptyStateGuide
                     guideId="analytics"
-                    icon="📊"
+                    icon={<BarChartIcon size={24} />}
                     title="Your job-search analytics will appear here"
                     description="Once you add or import a few applications, this page automatically tracks response rates, interview conversion funnels, weekly pace, and referral impact."
                     primaryAction={{
@@ -285,32 +302,32 @@ const AnalyticsPage = () => {
             
             <div className="an-kpi-row an-kpi-row--secondary">
                 <KpiCard
-                    icon={<span style={{ fontSize: '18px' }}>⏱️</span>}
+                    icon={<ClockIcon size={18} />}
                     label="Time to 1st Interview"
-                    value={metrics?.timeToInterview?.count > 0 ? `${metrics.timeToInterview.averageDays} days` : 'N/A'}
-                    sub={`Based on ${metrics?.timeToInterview?.count || 0} interviews`}
+                    value={metrics?.timeToInterview?.count > 0 ? `${metrics.timeToInterview.averageDays} days` : '—'}
+                    sub={metrics?.timeToInterview?.count > 0 ? `Based on ${metrics.timeToInterview.count} interviews` : 'No interviews yet'}
                     accent="#d97706"
                     loading={metricsLoading}
                 />
                 <KpiCard
-                    icon={<span style={{ fontSize: '18px' }}>🔄</span>}
+                    icon={<RefreshIcon size={18} />}
                     label="Avg. Interview Cycle"
-                    value={metrics?.interviewCycle?.count > 0 ? `${metrics.interviewCycle.averageDays} days` : 'N/A'}
+                    value={metrics?.interviewCycle?.count > 0 ? `${metrics.interviewCycle.averageDays} days` : '—'}
                     sub={metrics?.interviewCycle?.count > 0 ? `Apply to decision (${metrics.interviewCycle.count} loops)` : 'No completed loops'}
                     accent="#8b5cf6"
                     loading={metricsLoading}
                 />
                 <KpiCard
                     className="an-kpi-card--span-mobile"
-                    icon={<span style={{ fontSize: '18px' }}>⏳</span>}
+                    icon={<HourglassIcon size={18} />}
                     label="Longest Interview Cycle"
-                    value={metrics?.longestInterviewCycle?.days > 0 ? `${metrics.longestInterviewCycle.days} days` : 'N/A'}
+                    value={metrics?.longestInterviewCycle?.days > 0 ? `${metrics.longestInterviewCycle.days} days` : '—'}
                     sub={metrics?.longestInterviewCycle?.company ? `${metrics.longestInterviewCycle.company} • ${metrics.longestInterviewCycle.outcome}` : 'No loops completed'}
                     accent="#ec4899"
                     loading={metricsLoading}
                 />
                 <KpiCard
-                    icon={<span style={{ fontSize: '18px' }}>🏢</span>}
+                    icon={<BuildingIcon size={18} />}
                     label="Interviewed This Year"
                     value={
                         <span>
@@ -323,10 +340,10 @@ const AnalyticsPage = () => {
                     loading={combinedSecondaryLoading}
                 />
                 <KpiCard
-                    icon={<span style={{ fontSize: '18px' }}>📉</span>}
+                    icon={<TrendingDownIcon size={18} />}
                     label="Avg. Time to Reject"
-                    value={metrics?.timeToReject?.count > 0 ? `${metrics.timeToReject.averageDays} days` : 'N/A'}
-                    sub={`Based on ${metrics?.timeToReject?.count || 0} rejections`}
+                    value={metrics?.timeToReject?.count > 0 ? `${metrics.timeToReject.averageDays} days` : '—'}
+                    sub={metrics?.timeToReject?.count > 0 ? `Based on ${metrics.timeToReject.count} rejections` : 'No rejections yet'}
                     accent="#64748b"
                     loading={metricsLoading}
                 />
@@ -473,8 +490,8 @@ const AnalyticsPage = () => {
                                     onClick={() => setExpandedCategory(expandedCategory === 'active' ? null : 'active')}
                                 >
                                     <div className="an-outcome-row">
-                                        <span className="an-status-name" style={{ color: '#d97706', fontWeight: 600 }}>
-                                            🎤 Still Interviewing
+                                        <span className="an-status-name" style={{ color: '#d97706', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                                            <MicIcon size={14} /> Still Interviewing
                                         </span>
                                         <div className="an-status-bar-bg">
                                             <div 
@@ -501,8 +518,8 @@ const AnalyticsPage = () => {
                                     onClick={() => setExpandedCategory(expandedCategory === 'offer' ? null : 'offer')}
                                 >
                                     <div className="an-outcome-row">
-                                        <span className="an-status-name" style={{ color: 'var(--success-c)', fontWeight: 600 }}>
-                                            🏆 Received Offers
+                                        <span className="an-status-name" style={{ color: 'var(--success-c)', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                                            <TrophyIcon size={14} /> Received Offers
                                         </span>
                                         <div className="an-status-bar-bg">
                                             <div 
@@ -529,8 +546,8 @@ const AnalyticsPage = () => {
                                     onClick={() => setExpandedCategory(expandedCategory === 'rejected-post' ? null : 'rejected-post')}
                                 >
                                     <div className="an-outcome-row">
-                                        <span className="an-status-name" style={{ color: '#a32d2d', fontWeight: 600 }}>
-                                            🛑 Rejected Post-Interview
+                                        <span className="an-status-name" style={{ color: '#a32d2d', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                                            <OctagonXIcon size={14} /> Rejected Post-Interview
                                         </span>
                                         <div className="an-status-bar-bg">
                                             <div 
@@ -587,8 +604,8 @@ const AnalyticsPage = () => {
                                 {/* Awaiting Reply */}
                                 <div className="an-outcome-item">
                                     <div className="an-outcome-row">
-                                        <span className="an-status-name" style={{ color: '#64748b', fontWeight: 600 }}>
-                                            ⏳ Awaiting Reply
+                                        <span className="an-status-name" style={{ color: '#64748b', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                                            <HourglassIcon size={14} /> Awaiting Reply
                                         </span>
                                         <div className="an-status-bar-bg">
                                             <div 
@@ -605,8 +622,8 @@ const AnalyticsPage = () => {
                                 {/* Ghosted */}
                                 <div className="an-outcome-item">
                                     <div className="an-outcome-row">
-                                        <span className="an-status-name" style={{ color: '#64748b', fontWeight: 600 }}>
-                                            👻 Ghosted
+                                        <span className="an-status-name" style={{ color: '#64748b', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                                            <GhostIcon size={14} /> Ghosted
                                         </span>
                                         <div className="an-status-bar-bg">
                                             <div 
@@ -623,8 +640,8 @@ const AnalyticsPage = () => {
                                 {/* Screening Rejection */}
                                 <div className="an-outcome-item">
                                     <div className="an-outcome-row">
-                                        <span className="an-status-name" style={{ color: 'var(--danger-c)', fontWeight: 600 }}>
-                                            ❌ Rejected at CV / Screening
+                                        <span className="an-status-name" style={{ color: 'var(--danger-c)', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                                            <XCircleIcon size={14} /> Rejected at CV / Screening
                                         </span>
                                         <div className="an-status-bar-bg">
                                             <div 
@@ -756,7 +773,7 @@ const AnalyticsPage = () => {
                     <div className="an-kpi-row an-kpi-row--secondary">
                         <KpiCard
                             className="an-kpi-card--span-mobile"
-                            icon={<span style={{ fontSize: '18px' }}>🎯</span>}
+                            icon={<TargetIcon size={18} />}
                             label="Avg. Fit Score"
                             value={`${an.fitStats.avgFitScore}%`}
                             sub={`Based on ${an.fitStats.totalFitCount} applications`}
@@ -764,18 +781,18 @@ const AnalyticsPage = () => {
                             loading={appLoading}
                         />
                         <KpiCard
-                            icon={<span style={{ fontSize: '18px' }}>📈</span>}
+                            icon={<TrendingUpIcon size={18} />}
                             label="Interviews Avg. Fit"
-                            value={an.fitStats.avgInterviewFitScore > 0 ? `${an.fitStats.avgInterviewFitScore}%` : 'N/A'}
-                            sub="Average score of applications that reached interviews"
+                            value={an.fitStats.avgInterviewFitScore > 0 ? `${an.fitStats.avgInterviewFitScore}%` : '—'}
+                            sub={an.fitStats.avgInterviewFitScore > 0 ? 'Average score of applications that reached interviews' : 'No scored interviews yet'}
                             accent="#10b981"
                             loading={appLoading}
                         />
                         <KpiCard
-                            icon={<span style={{ fontSize: '18px' }}>📉</span>}
+                            icon={<TrendingDownIcon size={18} />}
                             label="Rejections Avg. Fit"
-                            value={an.fitStats.avgRejectedFitScore > 0 ? `${an.fitStats.avgRejectedFitScore}%` : 'N/A'}
-                            sub="Average score of applications that were rejected"
+                            value={an.fitStats.avgRejectedFitScore > 0 ? `${an.fitStats.avgRejectedFitScore}%` : '—'}
+                            sub={an.fitStats.avgRejectedFitScore > 0 ? 'Average score of applications that were rejected' : 'No scored rejections yet'}
                             accent="#ef4444"
                             loading={appLoading}
                         />
@@ -822,7 +839,7 @@ const AnalyticsPage = () => {
 
                     <div className="an-kpi-row an-kpi-row--secondary an-kpi-row--referral">
                         <KpiCard
-                            icon={<span style={{ fontSize: '18px' }}>👥</span>}
+                            icon={<UsersIcon size={18} />}
                             label="Referred Interview Share"
                             value={`${referralMetrics.refShareOfInterviews}%`}
                             sub={`${referralMetrics.referred.interviewApps.length} of ${referralMetrics.totalInterviewedApps} interviewed applications`}
@@ -831,7 +848,7 @@ const AnalyticsPage = () => {
                         />
                         <KpiCard
                             className="an-kpi-card--span-mobile an-kpi-card--order-last-mobile"
-                            icon={<span style={{ fontSize: '18px' }}>🚀</span>}
+                            icon={<RocketIcon size={18} />}
                             label="Interview Rate (Ref vs Direct)"
                             value={`${referralMetrics.refInterviewRate}% vs ${referralMetrics.directInterviewRate}%`}
                             sub={`${referralMetrics.referred.interviewApps.length}/${referralMetrics.totalReferredCount} ref vs ${referralMetrics.direct.interviewApps.length}/${referralMetrics.totalDirectCount} direct`}
@@ -839,10 +856,10 @@ const AnalyticsPage = () => {
                             loading={combinedSecondaryLoading}
                         />
                         <KpiCard
-                            icon={<span style={{ fontSize: '18px' }}>🏆</span>}
+                            icon={<TrophyIcon size={18} />}
                             label="Referral Advantage"
-                            value={referralMetrics.lift !== null ? `${referralMetrics.lift}× Higher` : 'N/A'}
-                            sub={referralMetrics.lift !== null ? 'Higher interview conversion with referral' : 'Insufficient referral data'}
+                            value={referralMetrics.lift !== null ? `${referralMetrics.lift}× Higher` : '—'}
+                            sub={referralMetrics.lift !== null ? 'Higher interview conversion with referral' : 'Need both cohorts to compare'}
                             accent="#f59e0b"
                             loading={combinedSecondaryLoading}
                         />
@@ -886,7 +903,7 @@ const AnalyticsPage = () => {
                                             <strong>{referralMetrics.referred.outcomes.active.count}</strong> Interviewing ({referralMetrics.referred.outcomes.active.pct}%) •{' '}
                                             <strong>{referralMetrics.referred.outcomes.rejected.count}</strong> Rejected ({referralMetrics.referred.outcomes.rejected.pct}%)
                                         </span>
-                                        <span>Avg. Fit: {referralMetrics.referred.avgFit !== null ? `${referralMetrics.referred.avgFit}%` : 'N/A'}</span>
+                                        <span>Avg. Fit: {referralMetrics.referred.avgFit !== null ? `${referralMetrics.referred.avgFit}%` : '—'}</span>
                                     </div>
 
                                     <div className="an-company-chips" style={{ marginTop: '8px' }}>
@@ -943,7 +960,7 @@ const AnalyticsPage = () => {
                                             <strong>{referralMetrics.direct.outcomes.active.count}</strong> Interviewing ({referralMetrics.direct.outcomes.active.pct}%) •{' '}
                                             <strong>{referralMetrics.direct.outcomes.rejected.count}</strong> Rejected ({referralMetrics.direct.outcomes.rejected.pct}%)
                                         </span>
-                                        <span>Avg. Fit: {referralMetrics.direct.avgFit !== null ? `${referralMetrics.direct.avgFit}%` : 'N/A'}</span>
+                                        <span>Avg. Fit: {referralMetrics.direct.avgFit !== null ? `${referralMetrics.direct.avgFit}%` : '—'}</span>
                                     </div>
 
                                     <div className="an-company-chips" style={{ marginTop: '8px' }}>

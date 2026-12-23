@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import ReactQuill from 'react-quill';
 import 'react-quill/dist/quill.snow.css';
 import { useConfirm } from './ConfirmProvider';
+import { useToast } from './ToastProvider';
 import InlineSpinner from './InlineSpinner';
 import { validateCvSectionHtml } from '../utils/inputValidation';
 
@@ -16,6 +17,7 @@ const QUILL_MODULES = {
 
 const EditableCVField = ({ title, value, onChange, extraActions = null, compact = false, loading = false }) => {
     const confirm = useConfirm();
+    const { addToast } = useToast() || {};
     const [isEditing, setIsEditing] = useState(false);
     const [tempValue, setTempValue] = useState(value || '');
     const [validationError, setValidationError] = useState(null);
@@ -24,6 +26,7 @@ const EditableCVField = ({ title, value, onChange, extraActions = null, compact 
         const check = validateCvSectionHtml(tempValue, { label: title, minLen: 3 });
         if (!check.valid) {
             setValidationError(check.error);
+            addToast?.(check.error, 'warn');
             return;
         }
         setValidationError(null);
@@ -79,7 +82,7 @@ const EditableCVField = ({ title, value, onChange, extraActions = null, compact 
                         {validationError}
                     </div>
                 )}
-                <div style={{ borderRadius: 'var(--r)', overflow: 'hidden' }}>
+                <div style={{ borderRadius: 'var(--r)', overflow: 'hidden', border: validationError ? '1.5px solid #dc2626' : undefined }}>
                     <ReactQuill
                         theme="snow"
                         value={tempValue}

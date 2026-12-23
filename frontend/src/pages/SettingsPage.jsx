@@ -3,6 +3,7 @@ import { useSettings } from '../hooks/useSettings';
 import { authService } from '../services/authService';
 import { downloadExportFile } from '../services/dataService';
 import InlineSpinner from '../components/InlineSpinner';
+import { AlertTriangleIcon, ClockIcon, LockIcon } from '../components/Icons';
 import { useToast } from '../components/ToastProvider';
 import { useConfirm } from '../components/ConfirmProvider';
 import { useAiHealth } from '../components/AiHealthProvider';
@@ -268,17 +269,27 @@ const SettingsPage = ({
     const hasGoogleProvider = authProviders.includes('google');
     const isGoogleOnlyAccount = hasGoogleProvider && !hasEmailProvider;
 
+    const [passwordError, setPasswordError] = useState('');
+    const [tokenInputErrors, setTokenInputErrors] = useState({});
+
     const handleChangePassword = async (e) => {
         e.preventDefault();
-        if (!passwordForm.newPassword || !passwordForm.confirmPassword) {
-            return flash('error', 'Please fill in both password fields.');
+        if (!passwordForm.newPassword.trim() || !passwordForm.confirmPassword.trim()) {
+            const msg = 'Please fill in both password fields.';
+            setPasswordError(msg);
+            return flash('error', msg);
         }
         if (passwordForm.newPassword !== passwordForm.confirmPassword) {
-            return flash('error', 'Passwords do not match.');
+            const msg = 'Passwords do not match.';
+            setPasswordError(msg);
+            return flash('error', msg);
         }
         if (passwordForm.newPassword.length < 6) {
-            return flash('error', 'Password must be at least 6 characters.');
+            const msg = 'Password must be at least 6 characters.';
+            setPasswordError(msg);
+            return flash('error', msg);
         }
+        setPasswordError('');
         setPasswordLoading(true);
         try {
             await authService.changePassword(passwordForm.newPassword);
@@ -287,7 +298,9 @@ const SettingsPage = ({
             setPasswordForm({ newPassword: '', confirmPassword: '' });
             setPasswordExpanded(false);
         } catch (err) {
-            flash('error', err.message || 'Failed to update password.');
+            const msg = err.message || 'Failed to update password.';
+            setPasswordError(msg);
+            flash('error', msg);
         } finally {
             setPasswordLoading(false);
         }
@@ -469,15 +482,19 @@ const SettingsPage = ({
                                             marginTop: passwordExpanded ? '10px' : '0'
                                         }}
                                     >
-                                        <form className="smtp-form-grid" style={{ marginTop: 0 }} onSubmit={handleChangePassword}>
+                                        <form className="smtp-form-grid" style={{ marginTop: 0 }} onSubmit={handleChangePassword} noValidate>
                                             <div className="smtp-field smtp-field-full">
                                                 <label className="field-label">New Password</label>
                                                 <input
-                                                    className="field-input"
+                                                    className={`field-input${passwordError ? ' field-input--error' : ''}`}
+                                                    aria-invalid={Boolean(passwordError)}
                                                     type="password"
                                                     placeholder="Enter new password"
                                                     value={passwordForm.newPassword}
-                                                    onChange={e => setPasswordForm(f => ({ ...f, newPassword: e.target.value }))}
+                                                    onChange={e => {
+                                                        setPasswordForm(f => ({ ...f, newPassword: e.target.value }));
+                                                        if (passwordError) setPasswordError('');
+                                                    }}
                                                     minLength={6}
                                                     disabled={passwordLoading}
                                                 />
@@ -485,17 +502,26 @@ const SettingsPage = ({
                                             <div className="smtp-field smtp-field-full">
                                                 <label className="field-label">Confirm Password</label>
                                                 <input
-                                                    className="field-input"
+                                                    className={`field-input${passwordError ? ' field-input--error' : ''}`}
+                                                    aria-invalid={Boolean(passwordError)}
                                                     type="password"
                                                     placeholder="Confirm new password"
                                                     value={passwordForm.confirmPassword}
-                                                    onChange={e => setPasswordForm(f => ({ ...f, confirmPassword: e.target.value }))}
+                                                    onChange={e => {
+                                                        setPasswordForm(f => ({ ...f, confirmPassword: e.target.value }));
+                                                        if (passwordError) setPasswordError('');
+                                                    }}
                                                     minLength={6}
                                                     disabled={passwordLoading}
                                                 />
                                             </div>
+                                            {passwordError && (
+                                                <div className="smtp-field smtp-field-full">
+                                                    <div role="alert" className="field-error-msg" style={{ marginTop: 0 }}>{passwordError}</div>
+                                                </div>
+                                            )}
                                             <div className="smtp-field smtp-field-full" style={{ display: 'flex', gap: 8, marginTop: 4 }}>
-                                                <button type="submit" className="btn btn-primary btn-sm" disabled={passwordLoading || !passwordForm.newPassword}>
+                                                <button type="submit" className="btn btn-primary btn-sm" disabled={passwordLoading}>
                                                     {passwordLoading ? 'Updating...' : (isGoogleOnlyAccount ? 'Set Password' : 'Update Password')}
                                                 </button>
                                             </div>
@@ -558,7 +584,7 @@ const SettingsPage = ({
                                     <div className="settings-service-status settings-export-btns">
                                         <button
                                             type="button"
-                                            className="btn btn-sm"
+                                            className="btn btn-sm btn-export-excel"
                                             disabled={Boolean(exportingKey)}
                                             onClick={() => handleExportDownload('apps-xlsx', '/api/export/applications', 'JobPilot_Applications.xlsx', 'Applications Excel')}
                                         >
@@ -585,7 +611,7 @@ const SettingsPage = ({
                                         </button>
                                         <button
                                             type="button"
-                                            className="btn btn-sm"
+                                            className="btn btn-sm btn-export-excel"
                                             disabled={Boolean(exportingKey)}
                                             onClick={() => handleExportDownload('interviews-xlsx', '/api/export/interviews?format=xlsx', 'JobPilot_Interview_Insights.xlsx', 'Interview Insights Excel')}
                                         >
@@ -603,7 +629,7 @@ const SettingsPage = ({
                                     <div className="settings-service-status settings-export-btns">
                                         <button
                                             type="button"
-                                            className="btn btn-sm"
+                                            className="btn btn-sm btn-export-excel"
                                             disabled={Boolean(exportingKey)}
                                             onClick={() => handleExportDownload('contacts-xlsx', '/api/export/contacts?format=xlsx', 'JobPilot_Network_Contacts.xlsx', 'Network Contacts Excel')}
                                         >
@@ -612,7 +638,7 @@ const SettingsPage = ({
                                         </button>
                                         <button
                                             type="button"
-                                            className="btn btn-sm"
+                                            className="btn btn-sm btn-export-vcard"
                                             disabled={Boolean(exportingKey)}
                                             onClick={() => handleExportDownload('contacts-vcf', '/api/export/contacts?format=vcf', 'JobPilot_Network_Contacts.vcf', 'Network Contacts vCard')}
                                         >
@@ -630,11 +656,11 @@ const SettingsPage = ({
                                     <div className="settings-service-status settings-export-btns">
                                         <button
                                             type="button"
-                                            className="btn btn-sm"
+                                            className="btn btn-sm btn-export-excel-solid"
                                             disabled={Boolean(exportingKey)}
                                             onClick={() => handleExportDownload('all-xlsx', '/api/export/all', 'JobPilot_Workspace.xlsx', 'Full Workspace Excel')}
                                         >
-                                            {exportingKey === 'all-xlsx' && <InlineSpinner size="xs" tone="inherit" label="Exporting full workspace" />}
+                                            {exportingKey === 'all-xlsx' && <InlineSpinner size="xs" tone="light" label="Exporting full workspace" />}
                                             Export All (.xlsx)
                                         </button>
                                     </div>
@@ -822,17 +848,17 @@ const SettingsPage = ({
                                         if (tokenTestResults[provider].success) {
                                             badge = <span className="token-badge token-badge-active"><CheckIcon /> Valid</span>;
                                         } else {
-                                            badge = <span className="token-badge" style={{ background: '#fff0f0', color: '#a32d2d', border: '1px solid #fca5a5' }}>⚠ {tokenTestResults[provider].error || 'Invalid'}</span>;
+                                            badge = <span className="token-badge" style={{ background: '#fff0f0', color: '#a32d2d', border: '1px solid #fca5a5', display: 'inline-flex', alignItems: 'center', gap: '4px' }}><AlertTriangleIcon size={12} /> {tokenTestResults[provider].error || 'Invalid'}</span>;
                                         }
                                     } else if (runtimeHealth?.status === 'invalid') {
-                                        badge = <span className="token-badge" style={{ background: '#fff0f0', color: '#a32d2d', border: '1px solid #fca5a5' }}>⚠ Invalid key</span>;
+                                        badge = <span className="token-badge" style={{ background: '#fff0f0', color: '#a32d2d', border: '1px solid #fca5a5', display: 'inline-flex', alignItems: 'center', gap: '4px' }}><AlertTriangleIcon size={12} /> Invalid key</span>;
                                     } else if (runtimeHealth) {
                                         const limitLabel = runtimeHealth.status === 'quota_exceeded'
                                             ? 'Quota limit'
                                             : runtimeHealth.status === 'rate_limited'
                                                 ? 'Rate limited'
                                                 : 'High demand';
-                                        badge = <span className="token-badge" style={{ background: '#fffbeb', color: '#b45309', border: '1px solid #fde68a' }}>⏱ {limitLabel}</span>;
+                                        badge = <span className="token-badge" style={{ background: '#fffbeb', color: '#b45309', border: '1px solid #fde68a', display: 'inline-flex', alignItems: 'center', gap: '4px' }}><ClockIcon size={12} /> {limitLabel}</span>;
                                     } else {
                                         badge = <span className="token-badge token-badge-active"><CheckIcon /> Connected</span>;
                                     }
@@ -898,10 +924,19 @@ const SettingsPage = ({
                                                 <form className="token-input-row" onSubmit={async (e) => {
                                                     e.preventDefault();
                                                     const token = tokenInput.trim();
-                                                    if (!token) return;
-                                                    if (config.regex && !config.regex.test(token)) {
-                                                        return flash('error', `Invalid ${config.name} token structure. Please check your key.`);
+                                                    if (!token) {
+                                                        const msg = tokenInput.length > 0
+                                                            ? 'API key cannot be blank or spaces only.'
+                                                            : `Please paste your ${config.name} API key first.`;
+                                                        setTokenInputErrors(prev => ({ ...prev, [provider]: msg }));
+                                                        return flash('error', msg);
                                                     }
+                                                    if (config.regex && !config.regex.test(token)) {
+                                                        const msg = `Invalid ${config.name} token structure. Please check your key.`;
+                                                        setTokenInputErrors(prev => ({ ...prev, [provider]: msg }));
+                                                        return flash('error', msg);
+                                                    }
+                                                    setTokenInputErrors(prev => ({ ...prev, [provider]: null }));
                                                     try {
                                                         await saveAiToken(provider, token);
                                                         clearProviderHealth(provider);
@@ -909,19 +944,33 @@ const SettingsPage = ({
                                                         setShowInputs(prev => ({...prev, [provider]: false}));
                                                         setTokenTestResults(prev => ({...prev, [provider]: { success: true }}));
                                                         flash('success', `${config.name} API key saved successfully.`);
-                                                    } catch (err) { 
-                                                        flash('error', err.response?.data?.error || `Failed to save ${config.name} key. Invalid token.`); 
+                                                    } catch (err) {
+                                                        const msg = err.response?.data?.error || `Failed to save ${config.name} key. Invalid token.`;
+                                                        setTokenInputErrors(prev => ({ ...prev, [provider]: msg }));
+                                                        flash('error', msg); 
                                                     }
-                                                }}>
-                                                    <input className="field-input token-input" type="password"
+                                                }} noValidate>
+                                                    <input
+                                                        className={`field-input token-input${tokenInputErrors[provider] ? ' field-input--error' : ''}`}
+                                                        aria-invalid={Boolean(tokenInputErrors[provider])}
+                                                        type="password"
                                                         placeholder={config.placeholder}
-                                                        value={tokenInput} onChange={e => setTokenInputs(prev => ({...prev, [provider]: e.target.value}))}
-                                                        autoComplete="off" spellCheck={false} />
-                                                    <button className="btn btn-primary" type="submit" disabled={saving || !tokenInput.trim()}>
+                                                        value={tokenInput}
+                                                        onChange={e => {
+                                                            setTokenInputs(prev => ({...prev, [provider]: e.target.value}));
+                                                            if (tokenInputErrors[provider]) setTokenInputErrors(prev => ({ ...prev, [provider]: null }));
+                                                        }}
+                                                        autoComplete="off"
+                                                        spellCheck={false}
+                                                    />
+                                                    <button className="btn btn-primary" type="submit" disabled={saving}>
                                                         {saving ? 'Saving…' : 'Save Key'}
                                                     </button>
-                                                    {showInput && <button type="button" className="btn" onClick={() => { setShowInputs(prev => ({...prev, [provider]: false})); setTokenInputs(prev => ({...prev, [provider]: ''})); }}>Cancel</button>}
+                                                    {showInput && <button type="button" className="btn" onClick={() => { setShowInputs(prev => ({...prev, [provider]: false})); setTokenInputs(prev => ({...prev, [provider]: ''})); setTokenInputErrors(prev => ({ ...prev, [provider]: null })); }}>Cancel</button>}
                                                 </form>
+                                                {tokenInputErrors[provider] && (
+                                                    <div role="alert" className="field-error-msg">{tokenInputErrors[provider]}</div>
+                                                )}
                                             </div>
                                         )}
                                         </>
@@ -1002,6 +1051,11 @@ const SettingsPage = ({
                                             <div className="ai-routing-row__inner">
                                                 <div className="ai-routing-label">
                                                     <div className="settings-service-name">{featureDisplayNames[feature] || feature.replace(/([A-Z])/g, ' $1').trim()}</div>
+                                                    {feature === 'jobFitAnalysis' && (
+                                                        <div style={{ fontSize: '11.5px', color: 'var(--t3, #64748b)', marginTop: '2px' }}>
+                                                            Deterministic fit score always runs; AI breakdown runs automatically when a key is set.
+                                                        </div>
+                                                    )}
                                                 </div>
                                                 <div className="ai-routing-controls">
                                                     <div className="ai-routing-select">
@@ -1025,23 +1079,6 @@ const SettingsPage = ({
                                                             />
                                                         )}
                                                     </div>
-                                                    {feature === 'jobFitAnalysis' && (
-                                                        <div className="ai-routing-toggle">
-                                                            <label className="smtp-toggle" style={{ transform: 'scale(0.82)' }}>
-                                                                <input
-                                                                    type="checkbox"
-                                                                    checked={routing.enabled !== false}
-                                                                    onChange={async (e) => {
-                                                                        const newRouting = { ...settings.ai_routing, [feature]: { ...routing, enabled: e.target.checked } };
-                                                                        try { await saveAiRouting(newRouting); flash('success', 'Routing updated.'); }
-                                                                        catch { flash('error', 'Failed to update routing.'); }
-                                                                    }}
-                                                                    disabled={saving}
-                                                                />
-                                                                <span className="smtp-toggle-track" />
-                                                            </label>
-                                                        </div>
-                                                    )}
                                                 </div>
                                             </div>
                                         </div>
@@ -1217,7 +1254,7 @@ const SettingsPage = ({
                                     {testResult && (
                                         <div className={`settings-toast ${testResult.success ? 'toast-success' : 'toast-error'}`}
                                             style={{ marginTop: 12 }}>
-                                            {testResult.success ? <><CheckIcon /> Connection successful!</> : <>⚠ {testResult.error}</>}
+                                            {testResult.success ? <><CheckIcon /> Connection successful!</> : <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}><AlertTriangleIcon size={14} /> {testResult.error}</span>}
                                         </div>
                                     )}
 
@@ -1309,7 +1346,7 @@ const SettingsPage = ({
 
                         <aside className="email-security-callout" data-tour="settings-mail-security" data-testid="email-security-callout">
                             <div className="email-security-callout__head">
-                                <span aria-hidden="true">🔒</span>
+                                <LockIcon size={15} />
                                 <span>{EMAIL_SECURITY_GUIDE.title}</span>
                             </div>
                             <p className="email-security-callout__body">{EMAIL_SECURITY_GUIDE.summary}</p>

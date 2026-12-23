@@ -34,11 +34,17 @@ export const validateEntityName = (
     val,
     { label = 'Field', required = false, minLen = 2, maxLen = 120, requireLetter = false } = {}
 ) => {
-    const cleaned = stripInvisibleAndTrim(val);
+    const rawStr = val === null || val === undefined ? '' : String(val);
+    const cleaned = stripInvisibleAndTrim(rawStr);
     if (!cleaned) {
-        return required
-            ? { valid: false, value: '', error: `${label} is required.` }
-            : { valid: true, value: '', error: null };
+        if (!required) return { valid: true, value: '', error: null };
+        return {
+            valid: false,
+            value: '',
+            error: rawStr.length > 0
+                ? `${label} is required (cannot be blank or spaces only).`
+                : `${label} is required.`,
+        };
     }
     if (cleaned.length < minLen) {
         return { valid: false, value: cleaned, error: `${label} must be at least ${minLen} characters.` };
@@ -59,11 +65,17 @@ export const validateProseText = (
     val,
     { label = 'Text', required = false, minLen = 10, maxLen = 20000 } = {}
 ) => {
-    const cleaned = stripInvisibleAndTrim(val);
+    const rawStr = val === null || val === undefined ? '' : String(val);
+    const cleaned = stripInvisibleAndTrim(rawStr);
     if (!cleaned) {
-        return required
-            ? { valid: false, value: '', error: `${label} is required.` }
-            : { valid: true, value: '', error: null };
+        if (!required) return { valid: true, value: '', error: null };
+        return {
+            valid: false,
+            value: '',
+            error: rawStr.length > 0
+                ? `${label} is required (cannot be blank or spaces only).`
+                : `${label} is required.`,
+        };
     }
     if (cleaned.length < minLen) {
         return { valid: false, value: cleaned, error: `${label} must be at least ${minLen} characters.` };
@@ -77,7 +89,10 @@ export const validateProseText = (
     return { valid: true, value: cleaned, error: null };
 };
 
-export const validateInsightLines = (raw, { label = 'Points', minLineLen = 3, maxLineLen = 500 } = {}) => {
+export const validateInsightLines = (
+    raw,
+    { label = 'Points', minLineLen = 3, maxLineLen = 650, maxLines = 20 } = {}
+) => {
     let rawLines = [];
     if (Array.isArray(raw)) {
         rawLines = raw.flatMap((item) => String(item ?? '').split(/\r?\n/));
@@ -91,7 +106,16 @@ export const validateInsightLines = (raw, { label = 'Points', minLineLen = 3, ma
         .map((line) => stripInvisibleAndTrim(line))
         .filter((line) => line.length > 0);
 
-    for (const line of cleanedLines) {
+    if (cleanedLines.length > maxLines) {
+        return {
+            valid: false,
+            lines: cleanedLines,
+            error: `${label} can have at most ${maxLines} points.`,
+        };
+    }
+
+    for (let i = 0; i < cleanedLines.length; i += 1) {
+        const line = cleanedLines[i];
         if (line.length < minLineLen) {
             return {
                 valid: false,
@@ -103,7 +127,7 @@ export const validateInsightLines = (raw, { label = 'Points', minLineLen = 3, ma
             return {
                 valid: false,
                 lines: cleanedLines,
-                error: `Each point in ${label} must be at most ${maxLineLen} characters.`,
+                error: `Line ${i + 1} in ${label} is ${line.length}/${maxLineLen} characters (max ${maxLineLen}).`,
             };
         }
         if (countLetters(line) < 2 || isRepeatedCharSpam(line) || isExcessiveSymbolNoise(line)) {

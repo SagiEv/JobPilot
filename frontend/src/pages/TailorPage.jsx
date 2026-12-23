@@ -11,6 +11,7 @@ import InlineSpinner from '../components/InlineSpinner';
 import TailoredCvModal from '../components/TailoredCvModal';
 import SaveTailoredVersionModal from '../components/SaveTailoredVersionModal';
 import AiCandidateNudge from '../components/onboarding/AiCandidateNudge';
+import { FileTextIcon, ZapIcon, EditIcon, AlertTriangleIcon } from '../components/Icons';
 import '../styles/tailor-page.css';
 
 const DEEP_PIPELINE_STAGES = [
@@ -117,6 +118,21 @@ const TailorPage = () => {
     const estimatedTokens = typeof tokenEstimate === 'number' ? tokenEstimate : (tokenEstimate?.tokens ?? 0);
     const isCalculatingTokens = typeof tokenEstimate === 'number' ? false : Boolean(tokenEstimate?.isCalculating);
 
+    const [urlInputError, setUrlInputError] = useState('');
+
+    const handleFetchClick = () => {
+        if (!jobUrl.trim()) {
+            const msg = jobUrl.length > 0
+                ? 'Job URL cannot be blank or spaces only.'
+                : 'Enter a job posting URL first.';
+            setUrlInputError(msg);
+            actions.handleFetchJobUrl();
+            return;
+        }
+        setUrlInputError('');
+        actions.handleFetchJobUrl();
+    };
+
     const hasResult = Boolean(output && !isProcessing);
     const canSaveVersion = !isVersionsFallback && typeof createVersion === 'function';
 
@@ -212,32 +228,41 @@ const TailorPage = () => {
 
                     <div className="tailor-url-row">
                         <input
-                            className="field-input"
+                            className={`field-input${(urlInputError || failedFetchReason) ? ' field-input--error' : ''}`}
+                            aria-invalid={Boolean(urlInputError || failedFetchReason)}
                             type="url"
                             placeholder="https://jobs..."
                             aria-label="Job Posting URL"
                             value={jobUrl}
-                            onChange={(e) => actions.setJobUrl(e.target.value)}
+                            onChange={(e) => {
+                                actions.setJobUrl(e.target.value);
+                                if (urlInputError) setUrlInputError('');
+                            }}
                             onKeyDown={(e) => {
                                 if (e.key === 'Enter') {
                                     e.preventDefault();
-                                    actions.handleFetchJobUrl();
+                                    handleFetchClick();
                                 }
                             }}
                         />
                         <button
                             type="button"
                             className="btn"
-                            disabled={isFetchingJob || !jobUrl.trim() || isFetchBlocked}
+                            disabled={isFetchingJob || isFetchBlocked}
                             title={isFetchBlocked ? failedFetchReason : undefined}
-                            onClick={() => actions.handleFetchJobUrl()}
+                            onClick={handleFetchClick}
                         >
                             {isFetchingJob ? 'Fetching…' : isFetchBlocked ? 'Unavailable' : 'Fetch'}
                         </button>
                     </div>
+                    {urlInputError && (
+                        <div className="field-error-msg" role="alert">
+                            {urlInputError}
+                        </div>
+                    )}
                     {failedFetchReason && (
-                        <div className="app-link-fetch-error" role="alert">
-                            ⚠ {failedFetchReason}
+                        <div className="app-link-fetch-error" role="alert" style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                            <AlertTriangleIcon size={13} /> {failedFetchReason}
                         </div>
                     )}
 
@@ -358,7 +383,7 @@ const TailorPage = () => {
                             className="tailor-drop-compact"
                             onClick={() => refs.fileInputRef.current?.click()}
                         >
-                            <span>{cvFile ? `📄 ${cvFile.name}` : 'Drop or click to upload PDF'}</span>
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>{cvFile ? <><FileTextIcon size={14} /> {cvFile.name}</> : 'Drop or click to upload PDF'}</span>
                             {cvFile && (
                                 <button
                                     type="button"
@@ -488,7 +513,7 @@ const TailorPage = () => {
                         {hasAnyAiKey && (
                             <div className="tailor-agents-compact">
                                 {pipelineMode === 'fast' ? (
-                                    <span className="tailor-fast-chip">⚡ Fast · Single-Shot</span>
+                                    <span className="tailor-fast-chip" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}><ZapIcon size={12} /> Fast · Single-Shot</span>
                                 ) : (
                                     DEEP_PIPELINE_STAGES.map((name) => (
                                         <span key={name} className="ai-agent-chip">{name}</span>
@@ -538,8 +563,8 @@ const TailorPage = () => {
                                 />
                             </div>
                             {progress?.fallbackNotice && (
-                                <div className="tailor-fallback-pill" data-testid="live-fallback-notice">
-                                    ⚡ {progress.fallbackNotice}
+                                <div className="tailor-fallback-pill" data-testid="live-fallback-notice" style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                                    <ZapIcon size={12} /> {progress.fallbackNotice}
                                 </div>
                             )}
                         </div>
@@ -617,8 +642,8 @@ const TailorPage = () => {
                                     </span>
                                 )}
                                 {report?.fallback_used && report?.provider_used && (
-                                    <span className="tailor-fallback-badge" title={report.fallback_notice || ''}>
-                                        ⚡ via {report.provider_used} (fallback)
+                                    <span className="tailor-fallback-badge" title={report.fallback_notice || ''} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                        <ZapIcon size={11} /> via {report.provider_used} (fallback)
                                     </span>
                                 )}
                                 {isDraftModified && (
@@ -636,9 +661,10 @@ const TailorPage = () => {
                                 <button
                                     type="button"
                                     className="btn btn-sm"
+                                    style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
                                     onClick={() => actions.openStudio('edit')}
                                 >
-                                    ✎ Edit Tailored CV
+                                    <EditIcon size={13} /> Edit Tailored CV
                                 </button>
                                 {canSaveVersion && (
                                     <button

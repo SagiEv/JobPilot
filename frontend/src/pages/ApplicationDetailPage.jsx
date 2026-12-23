@@ -12,22 +12,34 @@ import { GHOSTING_THRESHOLD_DAYS, INTERVIEW_STAGES as STAGES } from '../utils/co
 import RoleFitAnalysis from '../components/RoleFitAnalysis';
 import InlineSpinner from '../components/InlineSpinner';
 import apiClient from '../services/apiClient';
+import {
+    ClipboardIcon,
+    PhoneIcon,
+    FileTextIcon,
+    LaptopIcon,
+    AwardIcon,
+    TrophyIcon,
+    UndoIcon,
+    GhostIcon,
+    EditIcon,
+    UserIcon,
+} from '../components/Icons';
 
 // ── Status pipeline order ─────────────────────────────────────────────────────
 const STATUS_PIPELINE = [
-    { label: 'Applied', icon: '📋' },
-    { label: 'Screening', icon: '📞' },
-    { label: 'Assessment', icon: '📝' },
-    { label: 'Interviewing', icon: '💻' },
-    { label: 'Offer', icon: '🎉' },
-    { label: 'Hired', icon: '🏆' },
+    { label: 'Applied', icon: <ClipboardIcon size={13} /> },
+    { label: 'Screening', icon: <PhoneIcon size={13} /> },
+    { label: 'Assessment', icon: <FileTextIcon size={13} /> },
+    { label: 'Interviewing', icon: <LaptopIcon size={13} /> },
+    { label: 'Offer', icon: <AwardIcon size={13} /> },
+    { label: 'Hired', icon: <TrophyIcon size={13} /> },
 ];
 
 const ALL_STATUSES = [
     ...STATUS_PIPELINE,
     { label: 'Rejected', icon: '✕' },
-    { label: 'Withdrawn', icon: '↩️' },
-    { label: 'Ignored', icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="14" height="14"><path d="M9 10h.01M15 10h.01M12 2a8 8 0 0 0-8 8v12l3-3 2.5 2.5L12 19l2.5 2.5L17 19l3 3V10a8 8 0 0 0-8-8z" /></svg> }
+    { label: 'Withdrawn', icon: <UndoIcon size={13} /> },
+    { label: 'Ignored', icon: <GhostIcon size={14} /> }
 ];
 
 // ── Tiny icon helpers ─────────────────────────────────────────────────────────
@@ -91,10 +103,10 @@ function StatusStepper({ current }) {
         let icon = '✕';
         if (isWithdrawn) {
             label = 'Withdrawn';
-            icon = '↩️';
+            icon = <UndoIcon size={15} />;
         } else if (isIgnored) {
             label = 'Ignored';
-            icon = <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="16" height="16"><path d="M9 10h.01M15 10h.01M12 2a8 8 0 0 0-8 8v12l3-3 2.5 2.5L12 19l2.5 2.5L17 19l3 3V10a8 8 0 0 0-8-8z" /></svg>;
+            icon = <GhostIcon size={16} />;
         }
 
         return (
@@ -196,12 +208,20 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
 
     const handleSaveRejectionReason = (e) => {
         e.preventDefault();
+        const cleanedReason = normalizeMultilineText(retroRejectReason);
+        if (!cleanedReason && !retroAutoReject && !(app.REJECTION_REASON || '').trim()) {
+            const msg = 'Enter a rejection reason or check "Automatically rejected".';
+            setRetroRejectError(msg);
+            addToast?.(msg, 'warn');
+            return;
+        }
+        setRetroRejectError('');
         onUpdate(
             app.id,
             app.STATUS,
             app.STAGE,
             null,
-            normalizeMultilineText(retroRejectReason),
+            cleanedReason,
             retroAutoReject
         );
         setIsRejectionReasonModalOpen(false);
@@ -215,7 +235,9 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
     const [tempWithWho, setTempWithWho] = useState('');
 
     const [newNote, setNewNote] = useState('');
+    const [noteError, setNoteError] = useState('');
     const [withWho, setWithWho] = useState('');
+    const [retroRejectError, setRetroRejectError] = useState('');
     const [expandedEvents, setExpandedEvents] = useState({});
 
     // Lazy-fetch full job description (`info`) only when omitted on archived rows
@@ -267,7 +289,15 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
     const handleAddNote = async (e) => {
         e.preventDefault();
         const normalizedNote = normalizeMultilineText(newNote);
-        if (!normalizedNote) return;
+        if (!normalizedNote) {
+            const msg = newNote.length > 0
+                ? 'Note cannot be blank or spaces only.'
+                : 'Please enter a note before adding.';
+            setNoteError(msg);
+            addToast?.(msg, 'warn');
+            return;
+        }
+        setNoteError('');
         await addNote(normalizedNote, withWho.trim());
         setNewNote('');
         setWithWho('');
@@ -368,13 +398,13 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
                                     </button>
                                 )}
                             </div>
-                            <button className="adp-btn-edit" onClick={() => {
+                            <button className="adp-btn-edit" style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }} onClick={() => {
                                 setTempStatus(app.STATUS);
                                 setTempStage(app.STAGE);
                                 setTempDate(getTodayInTimezone(settings?.timezone));
                                 setIsEditing(true);
                             }}>
-                                ✏ Update
+                                <EditIcon size={13} /> Update
                             </button>
                         </div>
                     ) : (
@@ -509,9 +539,9 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
                                 type="button"
                                 className="btn btn-sm"
                                 onClick={openRejectionReasonModal}
-                                style={{ padding: '2px 8px', fontSize: '11px' }}
+                                style={{ padding: '2px 8px', fontSize: '11px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
                             >
-                                ✏ Edit
+                                <EditIcon size={11} /> Edit
                             </button>
                         )}
                     </div>
@@ -633,8 +663,8 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
                                                                                 );
                                                                             })()}
                                                                             {displayWithWho && (
-                                                                                <div style={{ fontSize: '11px', color: 'var(--accent)' }}>
-                                                                                    👤 Interviewer(s): {displayWithWho}
+                                                                                <div style={{ fontSize: '11px', color: 'var(--accent)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                                                                    <UserIcon size={11} /> Interviewer(s): {displayWithWho}
                                                                                 </div>
                                                                             )}
                                                                         </div>
@@ -663,31 +693,38 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
                                     );
                                 })()}
                             </div>
-                            <form onSubmit={handleAddNote} style={{ marginTop: '20px', borderTop: '1px solid var(--border-color)', paddingTop: '15px' }}>
+                            <form onSubmit={handleAddNote} noValidate style={{ marginTop: '20px', borderTop: '1px solid var(--border-color)', paddingTop: '15px' }}>
                                 <div style={{ display: 'flex', gap: '10px', marginBottom: '10px', alignItems: 'flex-start' }}>
-                                    <textarea
-                                        className="textarea"
-                                        placeholder="Add a note..."
-                                        value={newNote}
-                                        onChange={e => setNewNote(e.target.value)}
-                                        onKeyDown={(e) => {
-                                            if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && newNote.trim()) {
-                                                handleAddNote(e);
-                                            }
-                                        }}
-                                        rows={2}
-                                        dir={getTextDirection(newNote)}
-                                        style={{
-                                            flex: 2,
-                                            margin: 0,
-                                            minHeight: '52px',
-                                            fontSize: '12px',
-                                            padding: '6px 8px',
-                                            textAlign: getTextDirection(newNote) === 'rtl' ? 'right' : 'left',
-                                            lineHeight: '1.5'
-                                        }}
-                                        required
-                                    />
+                                    <div style={{ flex: 2 }}>
+                                        <textarea
+                                            className={`textarea${noteError ? ' textarea--error' : ''}`}
+                                            aria-invalid={Boolean(noteError)}
+                                            placeholder="Add a note..."
+                                            value={newNote}
+                                            onChange={e => {
+                                                setNewNote(e.target.value);
+                                                if (noteError) setNoteError('');
+                                            }}
+                                            onKeyDown={(e) => {
+                                                if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                                                    handleAddNote(e);
+                                                }
+                                            }}
+                                            rows={2}
+                                            dir={getTextDirection(newNote)}
+                                            style={{
+                                                width: '100%',
+                                                margin: 0,
+                                                minHeight: '52px',
+                                                fontSize: '12px',
+                                                padding: '6px 8px',
+                                                textAlign: getTextDirection(newNote) === 'rtl' ? 'right' : 'left',
+                                                lineHeight: '1.5'
+                                            }}
+                                            required
+                                        />
+                                        {noteError && <div role="alert" className="field-error-msg">{noteError}</div>}
+                                    </div>
                                     <input
                                         type="text"
                                         className="field-input"
@@ -698,7 +735,7 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
                                         style={{ flex: 1, margin: 0, fontSize: '12px', padding: '6px' }}
                                     />
                                 </div>
-                                <button type="submit" className="btn btn-primary btn-sm" disabled={!newNote.trim()}>
+                                <button type="submit" className="btn btn-primary btn-sm">
                                     Add Note
                                 </button>
                             </form>
@@ -714,7 +751,7 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
                 <div className="adp-notes-card" style={{ margin: 0 }}>
                     <div className="adp-notes-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                            <span className="adp-notes-icon">📝</span>
+                            <span className="adp-notes-icon"><FileTextIcon size={16} /></span>
                             <h2 className="adp-notes-title">Description</h2>
                         </div>
                         {resolvedInfo && (
@@ -812,27 +849,35 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
                             <h2>Rejection Reason: {app.COMPANY}</h2>
                             <button type="button" className="modal-close" onClick={() => setIsRejectionReasonModalOpen(false)}>✕</button>
                         </div>
-                        <form onSubmit={handleSaveRejectionReason}>
+                        <form onSubmit={handleSaveRejectionReason} noValidate>
                             <div className="modal-body">
                                 <div className="modal-section">
                                     <label htmlFor="retroRejectReason">Rejection Reason / Comments</label>
                                     <textarea
                                         id="retroRejectReason"
-                                        className="textarea"
+                                        className={`textarea${retroRejectError ? ' textarea--error' : ''}`}
+                                        aria-invalid={Boolean(retroRejectError)}
                                         style={{ minHeight: '90px' }}
                                         value={retroRejectReason}
-                                        onChange={e => setRetroRejectReason(e.target.value)}
+                                        onChange={e => {
+                                            setRetroRejectReason(e.target.value);
+                                            if (retroRejectError) setRetroRejectError('');
+                                        }}
                                         placeholder="e.g. They went with an internal candidate"
                                         dir={getTextDirection(retroRejectReason)}
                                         autoFocus
                                     />
+                                    {retroRejectError && <div role="alert" className="field-error-msg">{retroRejectError}</div>}
                                 </div>
                                 <div className="modal-section" style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
                                     <input
                                         type="checkbox"
                                         id="retroAutoRejectCheck"
                                         checked={retroAutoReject}
-                                        onChange={e => setRetroAutoReject(e.target.checked)}
+                                        onChange={e => {
+                                            setRetroAutoReject(e.target.checked);
+                                            if (retroRejectError) setRetroRejectError('');
+                                        }}
                                         style={{ width: '16px', height: '16px', cursor: 'pointer' }}
                                     />
                                     <label htmlFor="retroAutoRejectCheck" style={{ margin: 0, cursor: 'pointer' }}>
@@ -841,11 +886,10 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
                                 </div>
                             </div>
                             <div className="modal-footer">
-                                <button type="button" className="btn" onClick={() => setIsRejectionReasonModalOpen(false)}>Cancel</button>
+                                <button type="button" className="btn" onClick={() => { setRetroRejectError(''); setIsRejectionReasonModalOpen(false); }}>Cancel</button>
                                 <button
                                     type="submit"
                                     className="btn btn-primary"
-                                    disabled={!retroRejectReason.trim() && !retroAutoReject && !(app.REJECTION_REASON || '').trim()}
                                 >
                                     Save Reason
                                 </button>

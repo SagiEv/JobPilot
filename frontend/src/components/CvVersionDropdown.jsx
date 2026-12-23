@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import InlineSpinner from './InlineSpinner';
+import { TrashIcon } from './Icons';
 import '../styles/cv-versions.css';
 
 const SOURCE_LABELS = {
@@ -175,7 +176,7 @@ const CvVersionDropdown = ({
                                                         onDeleteVersion(v);
                                                     }}
                                                 >
-                                                    🗑
+                                                    <TrashIcon size={14} />
                                                 </button>
                                             )}
                                         </div>

@@ -1,5 +1,6 @@
 import React, { useState, useRef } from 'react';
 import ModalPortal from './ModalPortal';
+import { FileTextIcon } from './Icons';
 import { useToast } from './ToastProvider';
 import { hasDuplicateVersionName, resolveUniqueVersionName } from '../utils/cvVersionName';
 
@@ -21,6 +22,7 @@ const NewCvVersionModal = ({
     const [pdfFile, setPdfFile] = useState(null);
     const [setAsDefault, setSetAsDefault] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [formErrors, setFormErrors] = useState({});
     const fileInputRef = useRef(null);
 
     if (!isOpen) return null;
@@ -45,14 +47,21 @@ const NewCvVersionModal = ({
     const handleSubmit = async (e) => {
         e.preventDefault();
         const trimmedName = name.trim();
+        const errors = {};
         if (!trimmedName && !effectiveReplaceId) {
-            addToast('Please enter a CV file / version name.', 'warn');
-            return;
+            errors.name = name.length > 0
+                ? 'CV file name cannot be blank or spaces only.'
+                : 'Please enter a CV file / version name.';
         }
         if (creationMode === 'import' && !pdfFile) {
-            addToast('Please select a PDF or DOCX file to import.', 'warn');
+            errors.file = 'Please select a PDF or DOCX file to import.';
+        }
+        if (Object.keys(errors).length > 0) {
+            setFormErrors(errors);
+            addToast(Object.values(errors)[0], 'warn');
             return;
         }
+        setFormErrors({});
 
         setIsSubmitting(true);
         try {
@@ -172,18 +181,22 @@ const NewCvVersionModal = ({
                                 <div className="field-label">Upload PDF or Word (.docx) Resume</div>
                                 <div
                                     className="tailor-drop-compact"
-                                    style={{ marginTop: 0 }}
+                                    style={{ marginTop: 0, borderColor: formErrors.file ? '#dc2626' : undefined, backgroundColor: formErrors.file ? '#fef2f2' : undefined }}
                                     onClick={() => fileInputRef.current?.click()}
                                 >
-                                    <span>{pdfFile ? `📄 ${pdfFile.name}` : 'Click to select a PDF or DOCX file'}</span>
+                                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>{pdfFile ? <><FileTextIcon size={14} /> {pdfFile.name}</> : 'Click to select a PDF or DOCX file'}</span>
                                     <input
                                         ref={fileInputRef}
                                         type="file"
                                         accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
                                         style={{ display: 'none' }}
-                                        onChange={handleFileSelect}
+                                        onChange={(e) => {
+                                            if (formErrors.file) setFormErrors((prev) => ({ ...prev, file: null }));
+                                            handleFileSelect(e);
+                                        }}
                                     />
                                 </div>
+                                {formErrors.file && <div role="alert" className="field-error-msg">{formErrors.file}</div>}
                             </div>
                         )}
 
@@ -207,11 +220,16 @@ const NewCvVersionModal = ({
                         <div className="field-group" style={{ margin: 0 }}>
                             <div className="field-label">CV File Name (Version Name)</div>
                             <input
-                                className="field-input"
+                                className={`field-input${formErrors.name ? ' field-input--error' : ''}`}
+                                aria-invalid={Boolean(formErrors.name)}
                                 placeholder="e.g. Sagi_Backend_CV.pdf"
                                 value={name}
-                                onChange={(e) => setName(e.target.value)}
+                                onChange={(e) => {
+                                    setName(e.target.value);
+                                    if (formErrors.name) setFormErrors((prev) => ({ ...prev, name: null }));
+                                }}
                             />
+                            {formErrors.name && <div role="alert" className="field-error-msg">{formErrors.name}</div>}
                             {isDuplicateName && (
                                 <div
                                     role="status"
