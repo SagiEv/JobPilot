@@ -16,6 +16,7 @@ const {
     validateExtractedCvText,
     sanitizeCvData,
 } = require('../utils/cvInputGuard.util');
+const { validateEntityName } = require('../utils/inputValidation.util');
 
 const MAX_CV_VERSIONS = 10;
 
@@ -384,7 +385,11 @@ const updateVersion = async (userId, versionId, patch = {}, client) => {
 
     const dbPatch = {};
     if (patch.name !== undefined) {
-        dbPatch.name = sanitizeVersionName(patch.name, current.name);
+        const nameCheck = validateEntityName(patch.name, { label: 'CV File Name', required: true, minLen: 2, maxLen: MAX_VERSION_NAME_LEN });
+        if (!nameCheck.valid) {
+            throw new AppError(nameCheck.error, 400, 'INVALID_CV_NAME');
+        }
+        dbPatch.name = sanitizeVersionName(nameCheck.value, current.name);
     }
     if (patch.cvData !== undefined && typeof patch.cvData === 'object') {
         dbPatch.cv_data = sanitizeCvData(patch.cvData);

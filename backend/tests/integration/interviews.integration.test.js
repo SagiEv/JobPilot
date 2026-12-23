@@ -26,6 +26,7 @@ describe('Integration: Interviews API ↔ Database', () => {
                 company: 'TestCorp',
                 stage: 'Technical Interview',
                 date: '2025-02-01',
+                keep: ['Strong technical depth'],
             })
             .expect(200);
 
@@ -97,7 +98,7 @@ describe('Integration: Interviews API ↔ Database', () => {
         const resPassed = await request(app)
             .post('/api/interviews')
             .set('Authorization', AUTH_HEADER)
-            .send({ company: 'Stripe', stage: 'Technical 2', date: '2026-06-05', decision: 'passed' })
+            .send({ company: 'Stripe', stage: 'Technical 2', date: '2026-06-05', decision: 'passed', keep: ['Clear system design'] })
             .expect(200);
         expect(resPassed.body.decision).toBe('passed');
 
@@ -115,6 +116,24 @@ describe('Integration: Interviews API ↔ Database', () => {
             .put('/api/interviews/3')
             .set('Authorization', AUTH_HEADER)
             .send({ decision: 'maybe' })
+            .expect(400);
+
+        await request(app)
+            .post('/api/interviews')
+            .set('Authorization', AUTH_HEADER)
+            .send({ company: '   ', keep: ['Valid point'] })
+            .expect(400);
+
+        await request(app)
+            .post('/api/interviews')
+            .set('Authorization', AUTH_HEADER)
+            .send({ company: 'Stripe', keep: ['a'] })
+            .expect(400);
+
+        await request(app)
+            .post('/api/interviews')
+            .set('Authorization', AUTH_HEADER)
+            .send({ company: 'Stripe', keep: [], improve: [] })
             .expect(400);
     });
 });

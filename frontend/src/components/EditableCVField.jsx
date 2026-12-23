@@ -3,6 +3,7 @@ import ReactQuill from 'react-quill';
 import 'react-quill/dist/quill.snow.css';
 import { useConfirm } from './ConfirmProvider';
 import InlineSpinner from './InlineSpinner';
+import { validateCvSectionHtml } from '../utils/inputValidation';
 
 const QUILL_MODULES = {
     toolbar: [
@@ -17,15 +18,23 @@ const EditableCVField = ({ title, value, onChange, extraActions = null, compact 
     const confirm = useConfirm();
     const [isEditing, setIsEditing] = useState(false);
     const [tempValue, setTempValue] = useState(value || '');
+    const [validationError, setValidationError] = useState(null);
 
     const handleSave = () => {
-        onChange(tempValue);
+        const check = validateCvSectionHtml(tempValue, { label: title, minLen: 3 });
+        if (!check.valid) {
+            setValidationError(check.error);
+            return;
+        }
+        setValidationError(null);
+        onChange(check.isEmpty ? '' : tempValue);
         setIsEditing(false);
     };
 
     const handleClear = async () => {
         if (await confirm('Are you sure you want to clear this section?')) {
             setTempValue('');
+            setValidationError(null);
             onChange('');
             setIsEditing(false);
         }
@@ -51,14 +60,33 @@ const EditableCVField = ({ title, value, onChange, extraActions = null, compact 
                     <span>{title}</span>
                     <div className="btn-group">
                         <button type="button" className="btn btn-primary btn-sm" onClick={handleSave}>Save</button>
-                        <button type="button" className="btn btn-sm" onClick={() => setIsEditing(false)}>Cancel</button>
+                        <button type="button" className="btn btn-sm" onClick={() => { setValidationError(null); setIsEditing(false); }}>Cancel</button>
                     </div>
                 </div>
+                {validationError && (
+                    <div
+                        role="alert"
+                        style={{
+                            color: '#b91c1c',
+                            backgroundColor: '#fef2f2',
+                            border: '1px solid #fecaca',
+                            borderRadius: '6px',
+                            padding: '6px 10px',
+                            fontSize: '12px',
+                            marginBottom: '8px',
+                        }}
+                    >
+                        {validationError}
+                    </div>
+                )}
                 <div style={{ borderRadius: 'var(--r)', overflow: 'hidden' }}>
                     <ReactQuill
                         theme="snow"
                         value={tempValue}
-                        onChange={setTempValue}
+                        onChange={(nextVal) => {
+                            setTempValue(nextVal);
+                            if (validationError) setValidationError(null);
+                        }}
                         modules={QUILL_MODULES}
                         style={{ minHeight: compact ? '120px' : '150px', backgroundColor: 'var(--bg)', color: 'var(--t1)' }}
                     />

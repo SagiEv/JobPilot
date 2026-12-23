@@ -1,6 +1,12 @@
 const profileRepository = require('../repositories/profile.repository');
 const AppError = require('../utils/AppError');
 const { sanitizeCvData } = require('../utils/cvInputGuard.util');
+const {
+    validateEntityName,
+    validateOptionalEmail,
+    validateOptionalPhone,
+    validateOptionalUrl,
+} = require('../utils/inputValidation.util');
 
 const getProfile = async (userId, supabaseClient) => {
     const { data, error } = await profileRepository.findFirstProfile(userId, supabaseClient);
@@ -37,6 +43,25 @@ const upsertProfile = async (userId, payload, supabaseClient) => {
     if ('github' in updateData) {
         updateData.website = updateData.github;
         delete updateData.github;
+    }
+
+    // Validate & trim optional personal info fields when provided
+    const personalChecks = [
+        ['name', (v) => validateEntityName(v, { label: 'Full Name', required: false, minLen: 2, maxLen: 120, requireLetter: true })],
+        ['email', (v) => validateOptionalEmail(v, { label: 'Email Address' })],
+        ['phone', (v) => validateOptionalPhone(v, { label: 'Phone' })],
+        ['linkedin', (v) => validateOptionalUrl(v, { label: 'LinkedIn URL' })],
+        ['website', (v) => validateOptionalUrl(v, { label: 'GitHub URL' })],
+        ['cv', (v) => validateEntityName(v, { label: 'CV File Name', required: false, minLen: 2, maxLen: 120 })],
+    ];
+    for (const [field, validator] of personalChecks) {
+        if (field in updateData && typeof updateData[field] === 'string') {
+            const check = validator(updateData[field]);
+            if (!check.valid) {
+                throw new AppError(check.error, 400, 'INVALID_PROFILE_FIELD');
+            }
+            updateData[field] = check.value;
+        }
     }
 
     const { data, error } = id
