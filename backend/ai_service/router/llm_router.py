@@ -14,6 +14,11 @@ from providers.openai_provider import OpenAIProvider
 from providers.claude_provider import ClaudeProvider
 from providers.gemini_provider import GeminiProvider
 from providers.model_registry import get_default_model, get_fallback_models
+from providers.model_discovery import (
+    discover_live_models,
+    get_cached_discovered_models,
+    is_model_not_found_error,
+)
 from router.rate_limiter import rate_limiter
 from router.progress_events import emit_progress, pretty_provider
 from router.error_classifier import (
@@ -159,12 +164,14 @@ class _FallbackChatModel(Runnable):
         provider_name: str,
         provider_names: list[str] | None = None,
         key_scopes: list[str] | None = None,
+        discovery_factory: Any = None,
     ) -> None:
         self._models = models
         self._model_names = model_names
         self._provider_name = provider_name
         self._provider_names = provider_names or [provider_name] * len(models)
         self._key_scopes = key_scopes or ["global"] * len(models)
+        self._discovery_factory = discovery_factory
         self.last_used_provider: str | None = None
         self.last_used_model: str | None = None
         self.provider_issues: list[dict[str, Any]] = []
@@ -212,7 +219,14 @@ class _FallbackChatModel(Runnable):
             self.provider_issues.append(entry)
         return entry
 
-    def _invoke_with_resilience(self, runnables: list[Any], *args: Any, **kwargs: Any) -> Any:
+    def _invoke_with_resilience(
+        self,
+        runnables: list[Any],
+        *args: Any,
+        structured_schema: Any = None,
+        structured_kwargs: dict[str, Any] | None = None,
+        **kwargs: Any,
+    ) -> Any:
         if not runnables:
             raise RuntimeError(f"No models available to invoke for provider {self._provider_name}")
 
@@ -220,6 +234,8 @@ class _FallbackChatModel(Runnable):
         total_passes = 1 + len(TRANSIENT_RETRY_BACKOFFS)
         last_exc: Exception | None = None
         auth_failed_providers: set[str] = set()
+        not_found_by_provider: dict[str, set[str]] = {}
+        discovered_providers: set[str] = set()
 
         for pass_idx in range(total_passes):
             candidates = [
@@ -244,6 +260,10 @@ class _FallbackChatModel(Runnable):
                     recoverable = self.is_recoverable(e)
                     transient = self.is_transient(e)
                     daily_ttl = _detect_daily_quota_cooldown(e)
+                    model_missing = is_model_not_found_error(e)
+
+                    if model_missing:
+                        not_found_by_provider.setdefault(candidate_provider, set()).add(candidate_name)
 
                     if auth_failed:
                         auth_failed_providers.add(candidate_provider)
@@ -291,6 +311,45 @@ class _FallbackChatModel(Runnable):
                         self._record_issue(candidate_provider, candidate_name, e)
                         saw_retryable_transient = True
                         _mark_model_cooldown(candidate_provider, candidate_name, key_scope=candidate_scope)
+
+                    # Dynamic live model discovery fallback: if ALL static models for this provider
+                    # returned 404/model_not_found, query the provider's /v1/models with the user's key.
+                    has_more_same_provider = any(
+                        c[2] == candidate_provider for c in candidates[idx + 1:]
+                    )
+                    if (
+                        model_missing
+                        and not has_more_same_provider
+                        and self._discovery_factory is not None
+                        and candidate_provider not in discovered_providers
+                    ):
+                        discovered_providers.add(candidate_provider)
+                        discovered_candidates = self._discovery_factory(
+                            candidate_provider,
+                            not_found_by_provider.get(candidate_provider, set()),
+                            structured_schema=structured_schema,
+                            structured_kwargs=structured_kwargs,
+                        )
+                        for disc_runnable, disc_name, disc_provider, _disc_scope in discovered_candidates:
+                            try:
+                                logger.warning(
+                                    "Static %s models returned 404/not_found; retrying with live-discovered model '%s'",
+                                    disc_provider,
+                                    disc_name,
+                                )
+                                result = disc_runnable.invoke(*args, **kwargs)
+                                self.last_used_provider = disc_provider
+                                self.last_used_model = disc_name
+                                return result
+                            except Exception as disc_exc:
+                                last_exc = disc_exc
+                                if is_auth_error(disc_exc):
+                                    auth_failed_providers.add(disc_provider)
+                                    self._record_issue(disc_provider, disc_name, disc_exc)
+                                    break
+                                if self.is_transient(disc_exc):
+                                    self._record_issue(disc_provider, disc_name, disc_exc)
+                                    saw_retryable_transient = True
 
                     has_more_in_pass = any(
                         c[2] not in auth_failed_providers for c in candidates[idx + 1:]
@@ -364,7 +423,12 @@ class _FallbackChatModel(Runnable):
 
     def with_structured_output(self, schema: Any, **kwargs: Any) -> Any:
         structured_models = [m.with_structured_output(schema, **kwargs) for m in self._models]
-        return _FallbackStructuredRunnable(parent=self, runnables=structured_models)
+        return _FallbackStructuredRunnable(
+            parent=self,
+            runnables=structured_models,
+            schema=schema,
+            structured_kwargs=kwargs,
+        )
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self._models[0], name)
@@ -373,9 +437,17 @@ class _FallbackChatModel(Runnable):
 class _FallbackStructuredRunnable(Runnable):
     """Structured-output wrapper routing invoke() through _FallbackChatModel's resilience loop."""
 
-    def __init__(self, parent: _FallbackChatModel, runnables: list[Any]) -> None:
+    def __init__(
+        self,
+        parent: _FallbackChatModel,
+        runnables: list[Any],
+        schema: Any = None,
+        structured_kwargs: dict[str, Any] | None = None,
+    ) -> None:
         self._parent = parent
         self._runnables = runnables
+        self._schema = schema
+        self._structured_kwargs = structured_kwargs or {}
 
     def invoke(
         self,
@@ -384,8 +456,21 @@ class _FallbackStructuredRunnable(Runnable):
         **kwargs: Any,
     ) -> Any:
         if config is not None:
-            return self._parent._invoke_with_resilience(self._runnables, input, config=config, **kwargs)
-        return self._parent._invoke_with_resilience(self._runnables, input, **kwargs)
+            return self._parent._invoke_with_resilience(
+                self._runnables,
+                input,
+                config=config,
+                structured_schema=self._schema,
+                structured_kwargs=self._structured_kwargs,
+                **kwargs,
+            )
+        return self._parent._invoke_with_resilience(
+            self._runnables,
+            input,
+            structured_schema=self._schema,
+            structured_kwargs=self._structured_kwargs,
+            **kwargs,
+        )
 
     @property
     def last_used_provider(self) -> str | None:
@@ -542,6 +627,10 @@ class LLMRouter:
         for fb in get_fallback_models(provider_name):
             if isinstance(fb, str) and fb and fb not in models_to_try:
                 models_to_try.append(fb)
+        # Include any previously live-discovered working models for this user's key
+        for cached_disc in get_cached_discovered_models(provider_name, primary_scope)[:2]:
+            if cached_disc not in models_to_try:
+                models_to_try.append(cached_disc)
 
         instantiated: list[tuple[BaseChatModel, str, str, str]] = []
         cls._append_provider_candidates(
@@ -594,6 +683,48 @@ class LLMRouter:
         if not instantiated:
             raise RuntimeError(f"No models instantiated for provider {provider_name}")
 
+        def _discovery_factory(
+            failed_provider: str,
+            excluded_models: set[str],
+            *,
+            structured_schema: Any = None,
+            structured_kwargs: dict[str, Any] | None = None,
+        ) -> list[tuple[Any, str, str, str]]:
+            prov_key = api_keys.get(f"{failed_provider}_token") if isinstance(api_keys, dict) else None
+            prov_impl = cls._providers.get(failed_provider)
+            if not prov_key or not prov_impl:
+                return []
+            scope = _api_key_scope(prov_key)
+            live_ids = discover_live_models(
+                failed_provider,
+                prov_key,
+                key_scope=scope,
+                exclude_models=excluded_models,
+                max_results=2,
+            )
+            built: list[tuple[Any, str, str, str]] = []
+            for live_id in live_ids:
+                try:
+                    llm_inst = cls._call_provider_get_model(
+                        prov_impl,
+                        model_name=live_id,
+                        api_key=prov_key,
+                        temperature=temperature,
+                        max_tokens=max_tokens,
+                        max_retries=1,
+                        timeout=timeout,
+                        thinking_budget=thinking_budget,
+                    )
+                    runnable = (
+                        llm_inst.with_structured_output(structured_schema, **(structured_kwargs or {}))
+                        if structured_schema is not None
+                        else llm_inst
+                    )
+                    built.append((runnable, live_id, failed_provider, scope))
+                except Exception as exc:
+                    logger.warning("Failed to instantiate discovered %s model '%s': %s", failed_provider, live_id, exc)
+            return built
+
         if len(instantiated) == 1:
             return instantiated[0][0]
 
@@ -603,6 +734,7 @@ class LLMRouter:
             provider_name=provider_name,
             provider_names=[p for _, _, p, _ in instantiated],
             key_scopes=[s for _, _, _, s in instantiated],
+            discovery_factory=_discovery_factory,
         )
 
     @classmethod

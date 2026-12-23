@@ -257,6 +257,77 @@ describe('Integration gating & AI health feedback', () => {
         expect(await screen.findByText(/Gemini was experiencing high demand — completed using Groq instead/i)).toBeInTheDocument();
     });
 
+    it('AiHealthProvider does NOT flag provider overloaded when same-provider internal fallback succeeds', async () => {
+        mockSettingsState = {
+            ...mockSettingsState,
+            settings: { ...mockSettingsState.settings, gemini_token_set: true },
+        };
+
+        const Trigger = () => {
+            const { reportAiSuccessMeta, getProviderHealth } = useAiHealth();
+            const health = getProviderHealth('gemini');
+            return (
+                <div>
+                    <div data-testid="gemini-health-status">{health ? health.status : 'healthy'}</div>
+                    <button
+                        type="button"
+                        onClick={() =>
+                            reportAiSuccessMeta({
+                                requested_provider: 'gemini',
+                                provider_used: 'gemini',
+                                fallback_used: false,
+                                warnings: [
+                                    {
+                                        provider: 'gemini',
+                                        error_code: AI_ERROR_CODES.PROVIDER_OVERLOADED,
+                                        message: 'Google Gemini is experiencing high demand right now.',
+                                    },
+                                ],
+                            })
+                        }
+                    >
+                        Same-Provider Recovery
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() =>
+                            reportAiSuccessMeta({
+                                requested_provider: 'gemini',
+                                provider_used: 'groq',
+                                fallback_used: true,
+                                fallback_reason: AI_ERROR_CODES.PROVIDER_OVERLOADED,
+                                warnings: [
+                                    {
+                                        provider: 'gemini',
+                                        error_code: AI_ERROR_CODES.PROVIDER_OVERLOADED,
+                                        message: 'Google Gemini is experiencing high demand right now.',
+                                    },
+                                ],
+                            })
+                        }
+                    >
+                        Cross-Provider Failover
+                    </button>
+                </div>
+            );
+        };
+
+        renderWithProviders(<Trigger />);
+        expect(screen.getByTestId('gemini-health-status')).toHaveTextContent('healthy');
+
+        // Same-provider fallback (e.g. gemini-3.8-flash 503 -> gemini-3.5-flash-lite 200) keeps provider healthy
+        fireEvent.click(screen.getByText('Same-Provider Recovery'));
+        await waitFor(() => {
+            expect(screen.getByTestId('gemini-health-status')).toHaveTextContent('healthy');
+        });
+
+        // Cross-provider failover (gemini -> groq) DOES mark gemini as overloaded
+        fireEvent.click(screen.getByText('Cross-Provider Failover'));
+        await waitFor(() => {
+            expect(screen.getByTestId('gemini-health-status')).toHaveTextContent('overloaded');
+        });
+    });
+
     it('Sidebar displays invalid-key indicator when all configured keys are marked invalid', async () => {
         mockSettingsState = {
             ...mockSettingsState,

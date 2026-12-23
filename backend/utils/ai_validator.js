@@ -38,7 +38,8 @@ const validateAiToken = async (provider, token) => {
                 });
                 break;
             case 'claude':
-                // Anthropic's models endpoint or failing message endpoint
+                // Anthropic's models endpoint: 400 can occur on restricted orgs,
+                // whereas 401/403/429/529/network failures must surface clearly.
                 await axios.get('https://api.anthropic.com/v1/models', {
                     headers: {
                         'x-api-key': token,
@@ -46,11 +47,10 @@ const validateAiToken = async (provider, token) => {
                     },
                     timeout: 5000
                 }).catch(err => {
-                    // Anthropic might return 400 for model endpoint depending on org access, 
-                    // but 401 Unauthorized means bad key.
-                    if (err.response?.status === 401) {
-                        throw new Error('Invalid token');
+                    if (err.response?.status === 400) {
+                        return;
                     }
+                    throw err;
                 });
                 break;
             case 'gemini':
