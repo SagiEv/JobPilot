@@ -6,6 +6,7 @@ import { useEvents } from '../hooks/useEvents';
 import { useNotifications } from '../hooks/useNotifications';
 import { useRss } from '../hooks/useRss';
 import { useScrapedJobs } from '../hooks/useScrapedJobs';
+import { useSearch } from '../hooks/useSearch';
 import apiClient from '../services/apiClient';
 import ProviderBadge from '../components/ProviderBadge';
 import SetupGateIndicator from '../components/SetupGateIndicator';
@@ -75,8 +76,18 @@ const DashboardPage = () => {
     } = useApplications();
     const { data: dailyStats, isLoading: dailyStatsLoading } = useDailyStats();
     const { events, loading: eventsLoading, addEvent } = useEvents();
-    const { jobs: rssJobs, jobsLoading: rssLoading } = useRss();
+    const { feeds: rssFeeds, jobs: rssJobs, feedsLoading: rssFeedsLoading, jobsLoading: rssLoading } = useRss();
     const { scrapedJobs, loading: scrapedJobsLoading, toggleBookmark, markAsSeen, removeJob } = useScrapedJobs();
+    const { searchSettings, loading: searchSettingsLoading } = useSearch();
+
+    const isSearchConfigured = (rssFeeds?.length || 0) > 0 || (searchSettings?.targetSites?.length || 0) > 0;
+    const searchConfigLoading = rssFeedsLoading || searchSettingsLoading;
+
+    const handleNavigateToSearchConfig = useCallback(() => {
+        window.dispatchEvent(new CustomEvent('jobpilot:navigate', {
+            detail: { tab: 'search', subTab: 'config' },
+        }));
+    }, []);
 
     const mergedJobs = useMemo(() => {
         const rss = (rssJobs || []).map(job => ({ ...job, source: 'rss' }));
@@ -937,9 +948,20 @@ const DashboardPage = () => {
                 {/* Role Suggestions (RSS Feeds) */}
                 <div className="card dashboard-bottom-card dashboard-roles-card">
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.45rem', flexShrink: 0 }}>
-                        <h2 style={{ fontSize: '1.05rem', color: '#333', margin: 0, display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                        <h2 style={{ fontSize: '1.05rem', color: '#333', margin: 0, display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
                             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#0f6e56" strokeWidth="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
                             Role Suggestions
+                            {!searchConfigLoading && !isSearchConfigured && (
+                                <SetupGateIndicator
+                                    type="search"
+                                    interactive
+                                    size={14}
+                                    placement="bottom"
+                                    tooltip="Add company career sites or RSS feeds in Auto Search → Sources & Keywords to automatically surface fresh role suggestions here."
+                                    ariaLabel="Job search sources not configured. Open Auto Search settings."
+                                    onClick={handleNavigateToSearchConfig}
+                                />
+                            )}
                         </h2>
                         {mergedJobs.length > 0 && (
                             <span className="count-badge" style={{ backgroundColor: '#e6f4f1', color: '#0f6e56' }}>
@@ -982,11 +1004,34 @@ const DashboardPage = () => {
                                 <span>Loading suggestions…</span>
                             </div>
                         ) : mergedJobs.length === 0 ? (
-                            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', backgroundColor: '#f9f9f9', borderRadius: '8px', padding: '2rem 1rem', height: '100%', textAlign: 'center' }}>
-                                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#ccc" strokeWidth="2" style={{ marginBottom: '1rem' }}><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-                                <span style={{ color: '#aaa', fontSize: '0.9rem' }}>No new jobs found right now.</span>
-                                <span style={{ color: '#aaa', fontSize: '0.8rem', marginTop: '0.25rem' }}>Make sure your RSS feeds and Scraper sites are active in the Search tab.</span>
-                            </div>
+                            !searchConfigLoading && !isSearchConfigured ? (
+                                <div className="integration-setup-banner integration-setup-banner--centered" data-testid="search-sources-setup-callout">
+                                    <SetupGateIndicator
+                                        type="search"
+                                        size={16}
+                                        tooltip="Add career sites or RSS feeds in Auto Search to enable automated role suggestions."
+                                    />
+                                    <div style={{ fontWeight: 600, color: '#78350f' }}>
+                                        Job search sources not configured
+                                    </div>
+                                    <div style={{ fontSize: '0.82rem', color: '#92400e', maxWidth: '300px' }}>
+                                        Add company career sites or RSS feeds in Auto Search to automatically surface fresh role suggestions here.
+                                    </div>
+                                    <button
+                                        type="button"
+                                        className="integration-setup-banner__cta"
+                                        onClick={handleNavigateToSearchConfig}
+                                    >
+                                        Configure Auto Search →
+                                    </button>
+                                </div>
+                            ) : (
+                                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', backgroundColor: '#f9f9f9', borderRadius: '8px', padding: '2rem 1rem', height: '100%', textAlign: 'center' }}>
+                                    <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#ccc" strokeWidth="2" style={{ marginBottom: '1rem' }}><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                                    <span style={{ color: '#aaa', fontSize: '0.9rem' }}>No new jobs found right now.</span>
+                                    <span style={{ color: '#aaa', fontSize: '0.8rem', marginTop: '0.25rem' }}>Make sure your RSS feeds and Scraper sites are active in the Search tab.</span>
+                                </div>
+                            )
                         ) : (
                             mergedJobs.map(job => (
                                 <div key={job.source + '-' + job.id} style={{
@@ -1222,7 +1267,7 @@ const DashboardPage = () => {
                                 type="file"
                                 className="field-input"
                                 accept=".pdf"
-                                title="Upload CV (Optional — defaults to your profile CV)"
+                                title="Upload CV (Optional — defaults to your Candidate Data CV)"
                                 aria-label="Upload CV (Optional)"
                                 style={{ padding: '4px 8px', fontSize: '0.8rem' }}
                                 onChange={e => setEmailComposer({...emailComposer, cvFile: e.target.files[0]})}
@@ -1232,8 +1277,18 @@ const DashboardPage = () => {
                         <textarea className="textarea" placeholder="Job Description (Optional if link provided)" value={emailComposer.description} onChange={e => setEmailComposer({...emailComposer, description: e.target.value})} style={{ minHeight: '56px', flex: 1 }}></textarea>
 
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', marginTop: 'auto', paddingTop: '2px' }}>
-                            <span style={{ fontSize: '0.75rem', color: '#0f6e56' }}>
-                                <SparklesIcon size={12} style={{ marginRight: '4px' }} />Uses your profile CV &amp; career data automatically
+                            <span style={{ fontSize: '0.75rem', color: '#0f6e56', display: 'inline-flex', alignItems: 'center', flexWrap: 'wrap', gap: '3px' }}>
+                                <SparklesIcon size={12} style={{ marginRight: '1px' }} />
+                                <span>Uses your</span>
+                                <button
+                                    type="button"
+                                    className="dashboard-inline-link"
+                                    onClick={() => window.dispatchEvent(new CustomEvent('jobpilot:navigate', { detail: { tab: 'candidate-data' } }))}
+                                    title="Manage the CV, career goals, skills, and projects sent to AI"
+                                >
+                                    Candidate Data
+                                </button>
+                                <span>(CV, skills &amp; projects) automatically</span>
                             </span>
                             <div style={{ display: 'flex', gap: '0.45rem', flexShrink: 0 }}>
                                 {messageHistory.length > 0 && (

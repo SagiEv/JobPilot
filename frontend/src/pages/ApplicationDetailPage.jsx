@@ -1,4 +1,5 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useContext } from 'react';
+import { QueryClientContext } from '@tanstack/react-query';
 import RejectModal from '../components/RejectModal';
 import LocalizedDateInput from '../components/LocalizedDateInput';
 import { useToast } from '../components/ToastProvider';
@@ -12,6 +13,8 @@ import { GHOSTING_THRESHOLD_DAYS, INTERVIEW_STAGES as STAGES } from '../utils/co
 import RoleFitAnalysis from '../components/RoleFitAnalysis';
 import InlineSpinner from '../components/InlineSpinner';
 import apiClient from '../services/apiClient';
+import { applicationDetailQuery } from '../queries/queryDefinitions';
+import { getUserScopedKey } from '../utils/userScopedStorage';
 import {
     ClipboardIcon,
     PhoneIcon,
@@ -181,7 +184,7 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
     const [retroAutoReject, setRetroAutoReject] = useState(false);
     const [dismissedRejectionPrompts, setDismissedRejectionPrompts] = useState(() => {
         try {
-            return JSON.parse(localStorage.getItem('dismissedRejectionReasonPrompts') || '{}');
+            return JSON.parse(localStorage.getItem(getUserScopedKey('dismissedRejectionReasonPrompts')) || '{}');
         } catch {
             return {};
         }
@@ -191,7 +194,7 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
         setDismissedRejectionPrompts(prev => {
             const next = { ...prev, [appId]: true };
             try {
-                localStorage.setItem('dismissedRejectionReasonPrompts', JSON.stringify(next));
+                localStorage.setItem(getUserScopedKey('dismissedRejectionReasonPrompts'), JSON.stringify(next));
             } catch {
                 // ignore storage write errors
             }
@@ -241,6 +244,7 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
     const [expandedEvents, setExpandedEvents] = useState({});
 
     // Lazy-fetch full job description (`info`) only when omitted on archived rows
+    const queryClient = useContext(QueryClientContext);
     const [hydratedState, setHydratedState] = useState(null); // { appId, info } | null
     const hasHydratedForApp = hydratedState !== null && hydratedState.appId === app?.id;
     const isFetchingInfo = Boolean(app?.id && app?.INFO_OMITTED && !app?.INFO && !hasHydratedForApp);
@@ -248,10 +252,13 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
     useEffect(() => {
         if (!app?.id || !app?.INFO_OMITTED || app?.INFO) return;
         let cancelled = false;
-        apiClient.get(`/api/applications/${app.id}`)
-            .then(({ data }) => {
+        const fetchDetail = queryClient
+            ? queryClient.fetchQuery(applicationDetailQuery(app.id)).then((fullApp) => fullApp?.INFO || '')
+            : apiClient.get(`/api/applications/${app.id}`).then(({ data }) => data?.info || '');
+
+        fetchDetail
+            .then((fetchedInfo) => {
                 if (cancelled) return;
-                const fetchedInfo = data?.info || '';
                 setHydratedState({ appId: app.id, info: fetchedInfo });
                 onHydrateInfo?.(app.id, fetchedInfo);
             })
@@ -261,7 +268,7 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
                 }
             });
         return () => { cancelled = true; };
-    }, [app?.id, app?.INFO_OMITTED, app?.INFO, onHydrateInfo]);
+    }, [app?.id, app?.INFO_OMITTED, app?.INFO, onHydrateInfo, queryClient]);
 
     const resolvedInfo = app?.INFO || (hasHydratedForApp ? hydratedState.info : '');
 

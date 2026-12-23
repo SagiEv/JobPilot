@@ -6,6 +6,7 @@ import { useToast } from '../components/ToastProvider';
 import { isActiveStatus, isArchivedStatus } from '../utils/helpers';
 import { normalizeMultilineText } from '../utils/textNormalizer';
 import { applyColumnMappingToRows } from '../utils/csvApplicationMapper';
+import { getUserScopedKey } from '../utils/userScopedStorage';
 import {
     QUERY_KEYS,
     applicationsQuery,
@@ -42,7 +43,7 @@ export function useApplications() {
     const [pendingCsvImport, setPendingCsvImport] = useState(null);
     const [dismissedGhostings, setDismissedGhostings] = useState(() => {
         try {
-            return JSON.parse(localStorage.getItem('dismissedGhostings') || '{}');
+            return JSON.parse(localStorage.getItem(getUserScopedKey('dismissedGhostings')) || '{}');
         } catch {
             return {};
         }
@@ -51,7 +52,7 @@ export function useApplications() {
     const dismissGhosting = (appId) => {
         setDismissedGhostings(prev => {
             const next = { ...prev, [appId]: true };
-            localStorage.setItem('dismissedGhostings', JSON.stringify(next));
+            localStorage.setItem(getUserScopedKey('dismissedGhostings'), JSON.stringify(next));
             return next;
         });
         addToast?.('Reminder dismissed for this application', 'info');
@@ -147,7 +148,7 @@ export function useApplications() {
         },
         onSettled: (data, error, variables) => {
             queryClient.invalidateQueries({ queryKey: QUERY_KEYS.APPLICATIONS });
-            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.DAILY_STATS });
+            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.DAILY_STATS, refetchType: 'all' });
             queryClient.invalidateQueries({ queryKey: QUERY_KEYS.ANALYTICS_METRICS });
             queryClient.invalidateQueries({ queryKey: QUERY_KEYS.APPLICATION_HISTORY(variables.id) });
         }
@@ -161,7 +162,7 @@ export function useApplications() {
         },
         onSuccess: (createdApp, newApp) => {
             queryClient.invalidateQueries({ queryKey: QUERY_KEYS.APPLICATIONS });
-            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.DAILY_STATS });
+            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.DAILY_STATS, refetchType: 'all' });
             queryClient.invalidateQueries({ queryKey: QUERY_KEYS.ANALYTICS_METRICS });
             const company = createdApp?.company || newApp?.COMPANY || 'Application';
             addToast?.(`Added application for ${company}`, 'success');
@@ -174,7 +175,7 @@ export function useApplications() {
         },
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: QUERY_KEYS.APPLICATIONS });
-            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.DAILY_STATS });
+            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.DAILY_STATS, refetchType: 'all' });
             queryClient.invalidateQueries({ queryKey: QUERY_KEYS.ANALYTICS_METRICS });
         }
     });

@@ -8,61 +8,186 @@
     <style>
       body {
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-        line-height: 1.6;
+        line-height: 1.65;
         color: #1f2937;
         background: #f9fafb;
         margin: 0;
         padding: 2rem 1rem;
       }
       main {
-        max-width: 720px;
+        max-width: 780px;
         margin: 0 auto;
         background: #ffffff;
-        padding: 2rem 2.25rem;
+        padding: 2.25rem 2.5rem;
         border-radius: 12px;
         border: 1px solid #e5e7eb;
         box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
       }
       h1 { margin-top: 0; font-size: 1.75rem; color: #111827; }
-      h2 { margin-top: 1.5rem; font-size: 1.15rem; color: #111827; }
-      p, li { color: #374151; }
+      h2 { margin-top: 1.65rem; font-size: 1.12rem; color: #111827; border-bottom: 1px solid #f3f4f6; padding-bottom: 0.35rem; }
+      p, li { color: #374151; font-size: 0.95rem; }
+      ul { padding-left: 1.35rem; }
+      li { margin-bottom: 0.4rem; }
+      code {
+        background: #f3f4f6;
+        padding: 0.1rem 0.35rem;
+        border-radius: 4px;
+        font-size: 0.88em;
+      }
       a { color: #2563eb; }
       .meta { color: #6b7280; font-size: 0.9rem; margin-bottom: 1.5rem; }
-      .back { display: inline-block; margin-top: 1.5rem; text-decoration: none; font-weight: 500; }
+      .callout {
+        background: #f0fdf4;
+        border: 1px solid #bbf7d0;
+        border-left: 4px solid #0f6e56;
+        border-radius: 8px;
+        padding: 0.9rem 1.1rem;
+        margin: 1rem 0 1.25rem;
+        font-size: 0.92rem;
+        color: #14532d;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        margin: 0.9rem 0 1.1rem;
+        font-size: 0.9rem;
+      }
+      th, td {
+        text-align: left;
+        padding: 0.55rem 0.7rem;
+        border: 1px solid #e5e7eb;
+        vertical-align: top;
+      }
+      th { background: #f8fafc; color: #111827; font-weight: 600; }
+      .links { display: flex; gap: 1.25rem; margin-top: 2rem; padding-top: 1rem; border-top: 1px solid #e5e7eb; flex-wrap: wrap; }
+      .back { text-decoration: none; font-weight: 500; }
+      @media (max-width: 640px) {
+        main { padding: 1.5rem 1.25rem; }
+      }
     </style>
   </head>
   <body>
     <main>
       <h1>JobPilot Privacy Policy</h1>
-      <p class="meta">JobPilot — Personal Job Application Tracker &amp; Career Workspace</p>
-
-      <h2>1. About JobPilot</h2>
-      <p>
-        JobPilot is a personal job search management application that helps users track job applications,
-        organize interview insights, manage professional contacts, and edit or tailor their own CVs.
+      <p class="meta">
+        <strong>Last Updated:</strong> April 2026 &nbsp;|&nbsp;
+        <strong>Database Controller / Operator:</strong> Sagi Evroni &nbsp;|&nbsp;
+        <strong>Privacy Contact:</strong> <a href="mailto:officiallyanimated.contact@gmail.com">officiallyanimated.contact@gmail.com</a>
       </p>
 
-      <h2>2. Authentication &amp; Google Sign-In</h2>
+      <div class="callout">
+        <strong>Core Commitments:</strong> JobPilot does <strong>not</strong> sell or rent your personal information, does <strong>not</strong> share it for cross-context behavioral advertising, and does <strong>not</strong> request Google Gmail, Drive, or Contacts OAuth permissions. Providing personal information is voluntary, though required to create an account and use the workspace.
+      </div>
+
+      <h2>1. Who Controls Your Data</h2>
       <p>
-        JobPilot uses Supabase Authentication for account management. When you choose to sign in with Google,
-        JobPilot requests only standard OpenID Connect identity scopes (<code>openid</code>, <code>email</code>,
-        and <code>profile</code>) to verify your identity and associate your workspace with your account.
-        JobPilot does not request access to your Google Drive, Contacts, or Gmail via Google OAuth.
+        JobPilot is a personal job-application tracker and career workspace operated by <strong>Sagi Evroni</strong> (Israel). For purposes of the Israeli Protection of Privacy Law, 5741-1981 (including Amendment No. 13) and applicable U.S. privacy laws, Sagi Evroni is the operator/controller of the JobPilot database. You may contact the operator regarding any privacy question or rights request at <a href="mailto:officiallyanimated.contact@gmail.com">officiallyanimated.contact@gmail.com</a>.
       </p>
 
-      <h2>3. Data Storage &amp; Security</h2>
+      <h2>2. Information We Collect &amp; How It Is Used</h2>
+      <p>We collect and process only the data you provide or authorize through the application:</p>
+      <table>
+        <thead>
+          <tr>
+            <th>Category</th>
+            <th>Specific Data Stored / Processed</th>
+            <th>Purpose</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Account &amp; Authentication</strong></td>
+            <td>Email address, Supabase user ID, authentication session tokens, and (if using Google Sign-In) basic OpenID Connect profile identity (<code>openid</code>, <code>email</code>, <code>profile</code>).</td>
+            <td>Sign-in, account isolation, password reset, and security rate limiting.</td>
+          </tr>
+          <tr>
+            <td><strong>Career &amp; Workspace Data</strong></td>
+            <td>Profile fields (name, email, phone, LinkedIn/GitHub links, target roles, work experience), CV versions (up to 10 versions; uploaded PDFs are parsed to text in memory and stored as structured CV content), skills, portfolio projects, job applications, status history, calendar events, interview notes &amp; AI reports, networking contacts, RSS feeds, and auto-search preferences/results.</td>
+            <td>Deliver core tracker, CV editor, analytics, and optional AI features you initiate.</td>
+          </tr>
+          <tr>
+            <td><strong>Optional Encrypted Credentials</strong></td>
+            <td>Third-party LLM API keys (Groq, Google Gemini, OpenAI, Anthropic) and optional IMAP email host, port, address, and App Password.</td>
+            <td>Execute AI requests with your own provider keys and poll your mailbox when you explicitly enable IMAP Auto-Sync.</td>
+          </tr>
+          <tr>
+            <td><strong>Optional IMAP Email Sync Logs</strong></td>
+            <td>When you explicitly enable IMAP Auto-Sync: sender address, subject (up to 500 characters), plain-text body snippet (up to 500 characters), received timestamp, message ID, matched company/role, classification status, and confidence score in <code>email_logs</code>, plus in-app notifications.</td>
+            <td>Prevent duplicate processing, display email sync history in Settings, and allow you to revert automated status updates.</td>
+          </tr>
+          <tr>
+            <td><strong>Browser Local Storage</strong></td>
+            <td>Auth refresh token, UI/onboarding state, dismissed reminders, recent generated message cache, and a temporary 5-run tailored CV cache stored locally in your browser&rsquo;s <code>localStorage</code>.</td>
+            <td>Keep your session active and preserve temporary drafts/UI state on your device.</td>
+          </tr>
+          <tr>
+            <td><strong>Technical Request Data</strong></td>
+            <td>IP address (processed transiently in memory for rate limiting such as password-reset protection) and standard server logs.</td>
+            <td>Abuse prevention, troubleshooting, and service availability.</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>
+        <strong>No Obligation to Provide Data:</strong> You are under no legal obligation to provide personal data to JobPilot. However, if you choose not to provide an email address or workspace data, you will not be able to register or use the corresponding features. Optional features (AI keys, IMAP sync, Google Sign-In, Auto Search) remain disabled unless you explicitly enable them.
+      </p>
+
+      <h2>3. How Optional IMAP Email Sync &amp; AI Features Process Your Data</h2>
       <ul>
-        <li>Your applications, CVs, interview notes, and settings are isolated per account using PostgreSQL Row Level Security (RLS).</li>
-        <li>Optional third-party API keys or IMAP settings that you explicitly configure in Settings are encrypted before storage.</li>
-        <li>JobPilot does not sell, rent, or share user data with advertisers or data brokers.</li>
+        <li><strong>Google Sign-In Scope Limitation:</strong> When you choose Sign in with Google, JobPilot requests only standard OpenID Connect identity scopes (<code>openid</code>, <code>email</code>, <code>profile</code>) through Supabase Auth. JobPilot never requests Google OAuth access to your Gmail, Google Drive, or Google Contacts.</li>
+        <li><strong>Local Deterministic IMAP Classification:</strong> If you configure IMAP Auto-Sync, the Node.js backend fetches new emails (skipping messages over 2 MB; capped at 150 messages on initial sync), strips HTML to text in memory (up to 3,000 characters), and classifies them <strong>locally on our backend using deterministic keyword and fuzzy matching</strong>&mdash;your IMAP email contents are <strong>not</strong> sent to third-party LLM providers. Common non-application noise (such as job alerts, OTP codes, and GitHub notifications) is discarded without storing in <code>email_logs</code>.</li>
+        <li><strong>Bring-Your-Own-Key (BYOK) Third-Party AI Providers:</strong> When you actively trigger an AI feature (CV tailoring, role-fit analysis, interview insights, message drafting, or RSS classification), the relevant prompt data (e.g., your CV content, skills, projects, target job description, or interview notes) is transmitted by our backend AI service to the third-party LLM provider(s) you selected (Groq, Google Gemini, OpenAI, or Anthropic) using your own API key. Processing by those providers is governed by your agreement with them and their respective privacy policies.</li>
+        <li><strong>User-Initiated Job URL Fetching:</strong> When you paste a job URL to fetch its description, the backend may request that public URL directly, via a headless browser, or via Jina AI Reader (<code>r.jina.ai</code>) to extract readable text. Only the public job URL is sent to Jina AI Reader, not your personal profile or CV.</li>
       </ul>
 
-      <h2>4. Your Choices</h2>
+      <h2>4. Infrastructure Providers &amp; International Data Transfers</h2>
+      <p>JobPilot relies on established cloud infrastructure providers to host and operate the Service:</p>
+      <ul>
+        <li><strong>Supabase</strong> (Database &amp; Authentication) &mdash; stores account credentials and PostgreSQL workspace data.</li>
+        <li><strong>Oracle Cloud Infrastructure (OCI)</strong> &mdash; hosts the Node.js API gateway, background polling workers, and Python FastAPI AI orchestration service.</li>
+        <li><strong>Vercel</strong> &mdash; hosts the React frontend web application.</li>
+      </ul>
       <p>
-        You may update or remove your saved profile data, CVs, and optional integrations at any time inside the application.
+        Because these cloud providers and any third-party AI providers you configure may process or store data in servers located outside Israel (including in the United States and/or the European Union), using JobPilot involves cross-border transfers of data. By using the Service, you acknowledge and consent to these international transfers in accordance with applicable data-protection frameworks, including Israel&rsquo;s Privacy Protection Regulations (Transfer of Data to Databases Abroad), 5761-2001.
       </p>
 
-      <a class="back" href="/">&larr; Back to JobPilot</a>
+      <h2>5. Security Measures &amp; Data Retention</h2>
+      <ul>
+        <li><strong>Access Isolation &amp; Encryption:</strong> Traffic between your browser, API servers, and database is protected via HTTPS/TLS. Workspace records in PostgreSQL are isolated per user via Row Level Security (RLS), while authenticated backend background workers (IMAP/RSS/Auto-Search and async AI completion) use restricted server-side service credentials strictly to perform user-configured tasks. Optional third-party AI API keys and IMAP App Passwords are encrypted at rest using <strong>AES-256-CBC</strong> before being saved to the database.</li>
+        <li><strong>Security Notice:</strong> While we implement reasonable technical and organizational safeguards appropriate for a personal software project, no internet transmission or electronic storage system can be guaranteed 100% secure. Please use a dedicated, revocable App Password for IMAP and do not upload sensitive government, medical, or financial credentials.</li>
+        <li><strong>Retention:</strong> Your workspace records and any opt-in <code>email_logs</code> are retained for as long as your account remains active or until you remove individual items/credentials in the app or request account deletion. Auth session tokens are removed when you sign out; user-scoped browser <code>localStorage</code> caches (temporary drafts and UI state) remain isolated per account on your device until cleared in-app or via browser storage settings.</li>
+      </ul>
+
+      <h2>6. Your Privacy Rights (Israel &amp; United States)</h2>
+      <p>
+        <strong>Israel (Protection of Privacy Law, 5741-1981 &amp; Amendment 13):</strong> You have the right to inspect/access personal information held about you in our database (Section 13), to request correction or deletion of information that is inaccurate, incomplete, unclear, or outdated (Section 14), and to withdraw consent for optional processing (such as disabling IMAP Auto-Sync or removing stored AI API keys at any time in Settings).
+      </p>
+      <p>
+        <strong>United States (including California CCPA/CPRA &amp; State Privacy Laws):</strong> Although JobPilot is a free independent personal project that may fall below statutory commercial thresholds, we voluntarily honor core U.S. privacy principles:
+      </p>
+      <ul>
+        <li><strong>No Sale or Sharing:</strong> We do <strong>not</strong> sell your personal information and do <strong>not</strong> share it for cross-context behavioral advertising.</li>
+        <li><strong>Access, Correction, Portability &amp; Deletion:</strong> You can view and edit your profile, CVs, applications, notes, and contacts in-app, export your Applications and Contacts from <strong>Settings &rarr; General</strong>, delete individual records or API/IMAP credentials at any time, and request full account and data deletion as described below.</li>
+        <li><strong>Non-Discrimination:</strong> We will never discriminate against you for exercising any privacy right.</li>
+      </ul>
+      <p>
+        <strong>How to Exercise Your Rights (Including Full Account Deletion):</strong> Full self-service account deletion is not yet available directly inside the application UI. To request permanent deletion of your account and all associated database records, or to exercise any access or correction right, email <a href="mailto:officiallyanimated.contact@gmail.com">officiallyanimated.contact@gmail.com</a> from the email address associated with your JobPilot account. We will verify your identity and fulfill verified requests within thirty (30) days (or sooner if required by applicable law).
+      </p>
+
+      <h2>7. Children&rsquo;s Privacy</h2>
+      <p>
+        JobPilot is intended solely for individuals aged 18 and older and is not directed to children under 13 (under U.S. COPPA) or minors under 18. We do not knowingly collect personal information from children. If you believe a minor has provided personal data to JobPilot, please email <a href="mailto:officiallyanimated.contact@gmail.com">officiallyanimated.contact@gmail.com</a> so we can promptly delete it.
+      </p>
+
+      <h2>8. Changes to This Policy</h2>
+      <p>
+        We may update this Privacy Policy periodically to reflect technical or legal changes. Any updates will be posted on this page with an updated &ldquo;Last Updated&rdquo; date.
+      </p>
+
+      <div class="links">
+        <a class="back" href="/">&larr; Back to JobPilot</a>
+        <a class="back" href="/terms.html">Terms of Service</a>
+        <a class="back" href="mailto:officiallyanimated.contact@gmail.com">Contact Privacy Operator</a>
+      </div>
     </main>
   </body>
 </html>

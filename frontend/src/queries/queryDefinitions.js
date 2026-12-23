@@ -14,6 +14,7 @@ export const QUERY_KEYS = {
     RSS_FEEDS: ['rssFeeds'],
     RSS_JOBS: ['rssJobs'],
     SCRAPED_JOBS: ['scrapedJobs'],
+    SEARCH_SETTINGS: ['searchSettings'],
     PROFILE: ['profile'],
     CV_VERSIONS: ['cvVersions'],
     CONTACTS: ['contacts'],
@@ -143,6 +144,35 @@ export const scrapedJobsQuery = {
     },
 };
 
+export const searchSettingsQuery = {
+    queryKey: QUERY_KEYS.SEARCH_SETTINGS,
+    queryFn: async () => {
+        const [settingsRes, sitesRes] = await Promise.all([
+            apiClient.get('/api/search-settings'),
+            apiClient.get('/api/search-settings/sites'),
+        ]);
+
+        return {
+            ...(settingsRes.data && Object.keys(settingsRes.data).length > 0 ? {
+                id: settingsRes.data.id,
+                keywords: settingsRes.data.keywords || [],
+                excludeKeywords: settingsRes.data.exclude_keywords || [],
+                email: settingsRes.data.email || '',
+                scheduleFrequency: settingsRes.data.schedule_frequency || 'Manual only',
+                lastResults: settingsRes.data.last_results || [],
+            } : {
+                id: null,
+                keywords: [],
+                excludeKeywords: [],
+                email: '',
+                scheduleFrequency: 'Manual only',
+                lastResults: [],
+            }),
+            targetSites: [...(sitesRes.data || [])].sort((a, b) => (a.id || 0) - (b.id || 0)),
+        };
+    },
+};
+
 export const profileQuery = {
     queryKey: QUERY_KEYS.PROFILE,
     queryFn: async () => {
@@ -209,18 +239,21 @@ export const CORE_INITIAL_QUERIES = [
 export const BACKGROUND_INITIAL_QUERIES = [
     notificationsQuery,
     unreadCountQuery,
+    rssFeedsQuery,
     rssJobsQuery,
     scrapedJobsQuery,
+    searchSettingsQuery,
 ];
 
 export const TAB_PREFETCH_QUERIES = {
-    dashboard: CORE_INITIAL_QUERIES,
+    dashboard: [...CORE_INITIAL_QUERIES, notificationsQuery],
     applications: [applicationsQuery, settingsQuery, profileQuery, contactsQuery],
-    analytics: [applicationsQuery, interviewsQuery, analyticsMetricsQuery],
+    analytics: [applicationsQuery, interviewsQuery, eventsQuery, analyticsMetricsQuery],
     'cv-editor': [profileQuery, cvVersionsQuery],
     'candidate-data': [profileQuery, cvVersionsQuery, experienceQuery, skillsQuery],
     network: [contactsQuery],
-    search: [rssFeedsQuery, rssJobsQuery, scrapedJobsQuery, contactsQuery],
+    search: [searchSettingsQuery, rssFeedsQuery, rssJobsQuery, scrapedJobsQuery, contactsQuery],
+    tailor: [profileQuery, cvVersionsQuery, settingsQuery],
     interview: [interviewsQuery, aiReportsQuery, applicationsQuery],
     settings: [settingsQuery],
 };

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useProfile } from '../hooks/useProfile';
 import { useSkills } from '../hooks/useSkills';
 import { useExperience } from '../hooks/useExperience';
@@ -53,6 +53,16 @@ const CandidateDataPage = ({ initialSubTab = null, onInitialSubTabConsumed }) =>
         }
     }, [initialSubTab, onInitialSubTabConsumed]);
 
+    const pageRef = useRef(null);
+
+    const handleSelectSubTab = useCallback((tabId) => {
+        setActiveSubTab(tabId);
+        const scrollParent = pageRef.current?.closest('.content');
+        if (scrollParent && scrollParent.scrollTop > 0) {
+            scrollParent.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+    }, []);
+
     const handleActiveCvChange = async (versionId) => {
         if (!versionId || versionId === defaultVersion?.id || isVersionsFallback) return;
         const chosen = cvVersions.find((v) => v.id === versionId);
@@ -76,7 +86,7 @@ const CandidateDataPage = ({ initialSubTab = null, onInitialSubTabConsumed }) =>
     ];
 
     return (
-        <div className="section candidate-data-page">
+        <div ref={pageRef} className="section candidate-data-page">
             <div className="page-header">
                 <div className="page-header__left">
                     <h2 className="section-title desktop-only">Candidate Data</h2>
@@ -86,7 +96,7 @@ const CandidateDataPage = ({ initialSubTab = null, onInitialSubTabConsumed }) =>
                 </div>
             </div>
 
-            <div className="candidate-data-body">
+            <div className="candidate-tabs-sticky">
                 <div className="candidate-tabs" role="tablist" aria-label="Candidate Data sections" data-tour="candidate-tabs">
                     {subTabs.map((tab) => (
                         <button
@@ -95,7 +105,7 @@ const CandidateDataPage = ({ initialSubTab = null, onInitialSubTabConsumed }) =>
                             role="tab"
                             aria-selected={activeSubTab === tab.id}
                             className={`candidate-tab ${activeSubTab === tab.id ? 'active' : ''}`}
-                            onClick={() => setActiveSubTab(tab.id)}
+                            onClick={() => handleSelectSubTab(tab.id)}
                         >
                             <span>{tab.label}</span>
                             {tab.count !== null && (
@@ -110,7 +120,9 @@ const CandidateDataPage = ({ initialSubTab = null, onInitialSubTabConsumed }) =>
                         </button>
                     ))}
                 </div>
+            </div>
 
+            <div className="candidate-data-body">
                 <div className="candidate-tab-panel" role="tabpanel">
                     {activeSubTab === 'cv' && (
                         <CvVersionsSection

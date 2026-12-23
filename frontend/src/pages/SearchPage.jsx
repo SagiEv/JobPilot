@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useSearch } from '../hooks/useSearch';
 import { useRss } from '../hooks/useRss';
 import { useToast } from '../components/ToastProvider';
@@ -219,8 +219,10 @@ const RssFeedRow = ({ feed, onToggle, onDelete, onSave, addToast }) => {
     );
 };
 
+const VALID_SEARCH_VIEWS = ['queue', 'config'];
+
 /* ── main page ────────────────────────────────────────────────── */
-const SearchPage = () => {
+const SearchPage = ({ initialView = null, onInitialViewConsumed } = {}) => {
     const { addToast } = useToast();
     const { settings } = useSettings();
     const {
@@ -247,7 +249,22 @@ const SearchPage = () => {
     const { contacts = [] } = useContacts();
     const { feeds, feedsLoading, addFeed, toggleFeed, deleteFeed, updateFeed } = useRss();
 
-    const [activeView, setActiveView] = useState('queue'); // 'queue' | 'config'
+    const normalizedInitialView = VALID_SEARCH_VIEWS.includes(initialView) ? initialView : 'queue';
+    const [activeView, setActiveView] = useState(normalizedInitialView); // 'queue' | 'config'
+    const [prevInitialView, setPrevInitialView] = useState(initialView);
+
+    if (initialView != null && initialView !== prevInitialView) {
+        setPrevInitialView(initialView);
+        if (VALID_SEARCH_VIEWS.includes(initialView)) {
+            setActiveView(initialView);
+        }
+    }
+
+    useEffect(() => {
+        if (initialView != null) {
+            onInitialViewConsumed?.();
+        }
+    }, [initialView, onInitialViewConsumed]);
     const [newSite, setNewSite] = useState({ name: '', url: '' });
     const [newFeed, setNewFeed] = useState({ url: '', category: '' });
     const [showRssHelp, setShowRssHelp] = useState(false);
@@ -446,20 +463,6 @@ const SearchPage = () => {
                 </div>
             </div>
 
-            {!loading && searchSettings.targetSites.length === 0 && searchSettings.keywords.length === 0 && (
-                <EmptyStateGuide
-                    guideId="search"
-                    icon={<SearchIcon size={24} />}
-                    title="Set up your automated job radar"
-                    description="Switch to Sources & Keywords to add target role keywords, company career pages (or import suggestions from your Network), and RSS feeds — then run an instant search."
-                    primaryAction={{
-                        label: 'Configure Sources & Keywords',
-                        onClick: () => setActiveView('config'),
-                    }}
-                    tourId="search"
-                />
-            )}
-
             {/* ── Workspace Tabs ─────────────────────────────────── */}
             <div className="sp-tabs" role="tablist" aria-label="Auto Search sections">
                 <button
@@ -496,6 +499,20 @@ const SearchPage = () => {
                     </span>
                 </button>
             </div>
+
+            {!loading && searchSettings.targetSites.length === 0 && searchSettings.keywords.length === 0 && (
+                <EmptyStateGuide
+                    guideId="search"
+                    icon={<SearchIcon size={24} />}
+                    title="Set up your automated job radar"
+                    description="Switch to Sources & Keywords to add target role keywords, company career pages (or import suggestions from your Network), and RSS feeds — then run an instant search."
+                    primaryAction={activeView !== 'config' ? {
+                        label: 'Configure Sources & Keywords',
+                        onClick: () => setActiveView('config'),
+                    } : null}
+                    tourId="search"
+                />
+            )}
 
             {/* ── Tab 1: Scraped Job Matches Queue ───────────────── */}
             {activeView === 'queue' && (

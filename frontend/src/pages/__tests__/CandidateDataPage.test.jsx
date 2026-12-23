@@ -322,4 +322,23 @@ describe('CandidateDataPage', () => {
         expect(screen.getByRole('alert')).toHaveTextContent(/cannot be blank or spaces only/i);
         expect(mockAddSkill).not.toHaveBeenCalled();
     });
+
+    it('renders sticky Candidate Data tabs and distinct per-project color themes on Portfolio', () => {
+        useExperience.mockReturnValue({
+            projects: [
+                { id: 100, name: 'JobPilot', tech: 'React, Node.js', bullets: ['Built AI career hub'], link: 'https://example.com/1' },
+                { id: 101, name: 'SnapJob', tech: 'TypeScript, Chrome', bullets: ['Extracts job descriptions'], link: 'https://example.com/2' },
+            ],
+            loading: false,
+            addProject: mockAddProject,
+            updateProject: mockUpdateProject,
+            deleteProject: mockDeleteProject,
+        });
+
+        const { container } = render(<CandidateDataPage initialSubTab="portfolio" />);
+
+        expect(container.querySelector('.candidate-tabs-sticky')).toBeInTheDocument();
+        expect(container.querySelector('.project-tile--c0')).toHaveTextContent('JobPilot');
+        expect(container.querySelector('.project-tile--c1')).toHaveTextContent('SnapJob');
+    });
 });

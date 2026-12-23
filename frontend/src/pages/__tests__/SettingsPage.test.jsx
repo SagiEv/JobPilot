@@ -159,11 +159,13 @@ describe('SettingsPage', () => {
         // Extensions tab
         fireEvent.click(screen.getByRole('button', { name: 'Extensions' }));
         expect(screen.getByText('SnapJob for Chrome')).toBeInTheDocument();
+        expect(screen.getByAltText('SnapJob extension icon')).toHaveAttribute('src', '/snapjob-icon.png');
         const extLink = screen.getByRole('link', { name: /Get SnapJob for Chrome/i });
         expect(extLink).toHaveAttribute(
             'href',
             'https://chromewebstore.google.com/detail/snapjob-%E2%80%94-job-description/denapoknnomfomnehagmhninkdhblaeh'
         );
+        expect(extLink.querySelector('svg')).toBeInTheDocument();
 
         // About tab
         fireEvent.click(screen.getByRole('button', { name: 'About' }));

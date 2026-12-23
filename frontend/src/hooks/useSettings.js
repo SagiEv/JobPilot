@@ -47,7 +47,7 @@ export function useSettings() {
             }
             queryClient.invalidateQueries({ queryKey: QUERY_KEYS.SETTINGS });
             if (variables && 'timezone' in variables) {
-                queryClient.invalidateQueries({ queryKey: QUERY_KEYS.DAILY_STATS });
+                queryClient.invalidateQueries({ queryKey: QUERY_KEYS.DAILY_STATS, refetchType: 'all' });
             }
         },
         onError: (err) => {

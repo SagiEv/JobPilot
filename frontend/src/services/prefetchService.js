@@ -1,5 +1,7 @@
 import { getAccessToken } from './apiClient';
+import { DEFAULT_TIMEZONE } from '../utils/helpers';
 import {
+    QUERY_KEYS,
     CORE_INITIAL_QUERIES,
     BACKGROUND_INITIAL_QUERIES,
     TAB_PREFETCH_QUERIES,
@@ -13,6 +15,8 @@ import {
 export const prefetchInitialData = async (queryClient) => {
     if (!queryClient || !getAccessToken()) return;
 
+    const tzBefore = queryClient.getQueryData(QUERY_KEYS.SETTINGS)?.timezone || DEFAULT_TIMEZONE;
+
     // Prioritize core dashboard & tracker queries first in the browser connection queue
     const corePromise = Promise.allSettled(
         CORE_INITIAL_QUERIES.map((query) => queryClient.prefetchQuery(query))
@@ -24,6 +28,13 @@ export const prefetchInitialData = async (queryClient) => {
     );
 
     await corePromise;
+
+    // If the user's configured timezone differs from the fallback used on cold boot,
+    // refresh dailyStats once settings resolve so day boundaries match their timezone.
+    const tzAfter = queryClient.getQueryData(QUERY_KEYS.SETTINGS)?.timezone || DEFAULT_TIMEZONE;
+    if (tzAfter !== tzBefore) {
+        await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.DAILY_STATS, refetchType: 'all' });
+    }
 };
 
 /**

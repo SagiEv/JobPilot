@@ -582,21 +582,6 @@ const NetworkPage = ({ initialOpenNewModal = false, onInitialOpenNewModalConsume
                 </div>
             </div>
 
-            {!loading && contacts.length === 0 && (
-                <EmptyStateGuide
-                    guideId="network"
-                    icon={<UsersIcon size={22} />}
-                    title="Build your referral network"
-                    description="Add friends, former colleagues, or recruiters — or import a LinkedIn Connections CSV. JobPilot automatically highlights referrals in Applications and Auto Search."
-                    primaryAction={{ label: 'Add First Contact', onClick: openAddModal }}
-                    secondaryAction={{
-                        label: 'Upload Contacts CSV',
-                        onClick: () => document.getElementById('net-csv')?.click(),
-                    }}
-                    tourId="network"
-                />
-            )}
-
             {!showMap && (
                 <div className="net-toolbar">
                     <div className="net-search-wrap">
@@ -668,6 +653,21 @@ const NetworkPage = ({ initialOpenNewModal = false, onInitialOpenNewModalConsume
                         )}
                     </div>
                 </div>
+            )}
+
+            {!loading && contacts.length === 0 && (
+                <EmptyStateGuide
+                    guideId="network"
+                    icon={<UsersIcon size={22} />}
+                    title="Build your referral network"
+                    description="Add friends, former colleagues, or recruiters — or import a LinkedIn Connections CSV. JobPilot automatically highlights referrals in Applications and Auto Search."
+                    primaryAction={{ label: 'Add First Contact', onClick: openAddModal }}
+                    secondaryAction={{
+                        label: 'Upload Contacts CSV',
+                        onClick: () => document.getElementById('net-csv')?.click(),
+                    }}
+                    tourId="network"
+                />
             )}
 
             {loading ? (
