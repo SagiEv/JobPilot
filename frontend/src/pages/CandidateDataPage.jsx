@@ -133,7 +133,13 @@ const CandidateDataPage = ({ initialSubTab = null, onInitialSubTabConsumed }) =>
                                 <EmptyStateGuide
                                     guideId="candidate-career"
                                     compact
-                                    icon="🧭"
+                                    icon={
+                                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                            <circle cx="12" cy="12" r="10" />
+                                            <circle cx="12" cy="12" r="6" />
+                                            <circle cx="12" cy="12" r="2" />
+                                        </svg>
+                                    }
                                     title="Tell AI what roles you're targeting"
                                     description="Add your target role titles and work experience below so Role-Fit scoring and CV Tailoring prioritize the right seniority and domain."
                                 />
@@ -152,7 +158,12 @@ const CandidateDataPage = ({ initialSubTab = null, onInitialSubTabConsumed }) =>
                                 <EmptyStateGuide
                                     guideId="candidate-skills"
                                     compact
-                                    icon="🛠️"
+                                    icon={
+                                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                            <polyline points="16 18 22 12 16 6" />
+                                            <polyline points="8 6 2 12 8 18" />
+                                        </svg>
+                                    }
                                     title="Add your core skills"
                                     description="Listing your technical and domain skills helps AI accurately score job descriptions and highlight verified matches in tailored CVs."
                                 />
@@ -171,7 +182,12 @@ const CandidateDataPage = ({ initialSubTab = null, onInitialSubTabConsumed }) =>
                                 <EmptyStateGuide
                                     guideId="candidate-portfolio"
                                     compact
-                                    icon="🚀"
+                                    icon={
+                                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                            <rect x="2" y="7" width="20" height="14" rx="2" ry="2" />
+                                            <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
+                                        </svg>
+                                    }
                                     title="Add notable projects to your portfolio"
                                     description="AI draws from your project list when tailoring your CV so relevant achievements can be surfaced without fabricating experience."
                                 />

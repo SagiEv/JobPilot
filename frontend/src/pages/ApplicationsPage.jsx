@@ -12,6 +12,7 @@ import { normalizeMultilineText } from '../utils/textNormalizer';
 import { fetchJobFromUrl } from '../services/dataService';
 import InlineSpinner from '../components/InlineSpinner';
 import RejectModal from '../components/RejectModal';
+import ModalPortal from '../components/ModalPortal';
 import ConflictModal from '../components/ConflictModal';
 import ContactAutocompleteInput from '../components/ContactAutocompleteInput';
 import LocalizedDateInput from '../components/LocalizedDateInput';
@@ -820,8 +821,9 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
 
             {/* Add Application Modal */}
             {isAddModalOpen && (
+                <ModalPortal>
                 <div className="modal-overlay" onClick={() => !isAdding && closeAddModal()}>
-                    <div className="modal modal--wide" onClick={(e) => e.stopPropagation()} style={{ maxHeight: '92vh' }}>
+                    <div className="modal modal--wide" onClick={(e) => e.stopPropagation()}>
                         <div className="modal-header">
                             <h2>New Application</h2>
                             <button className="modal-close" onClick={closeAddModal} disabled={isAdding}>✕</button>
@@ -1109,28 +1111,24 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                                                 {appFormErrors.STATUS && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{appFormErrors.STATUS}</div>}
                                             </div>
                                         </div>
-                                        <div className="modal-section">
-                                            <label>Stage <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></label>
-                                            <select
-                                                className="field-input"
-                                                value={newAppForm.STAGE}
-                                                onChange={e => {
-                                                    setNewAppForm({ ...newAppForm, STAGE: e.target.value });
-                                                    if (appFormErrors.STAGE) setAppFormErrors(prev => ({ ...prev, STAGE: null }));
-                                                }}
-                                            >
-                                                <option value="">- No Stage -</option>
-                                                {INTERVIEW_STAGES.map(stageOpt => (
-                                                    <option key={stageOpt} value={stageOpt}>{stageOpt}</option>
-                                                ))}
-                                            </select>
-                                            {appFormErrors.STAGE && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{appFormErrors.STAGE}</div>}
-                                        </div>
-                                    </div>
-
-                                    {/* Right column: Context, CV & Description */}
-                                    <div className="modal-col">
                                         <div className="modal-grid-2 modal-grid-2--tight">
+                                            <div className="modal-section">
+                                                <label>Stage <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></label>
+                                                <select
+                                                    className="field-input"
+                                                    value={newAppForm.STAGE}
+                                                    onChange={e => {
+                                                        setNewAppForm({ ...newAppForm, STAGE: e.target.value });
+                                                        if (appFormErrors.STAGE) setAppFormErrors(prev => ({ ...prev, STAGE: null }));
+                                                    }}
+                                                >
+                                                    <option value="">- No Stage -</option>
+                                                    {INTERVIEW_STAGES.map(stageOpt => (
+                                                        <option key={stageOpt} value={stageOpt}>{stageOpt}</option>
+                                                    ))}
+                                                </select>
+                                                {appFormErrors.STAGE && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{appFormErrors.STAGE}</div>}
+                                            </div>
                                             <div className="modal-section">
                                                 <label>Location <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></label>
                                                 <input
@@ -1145,30 +1143,34 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                                                 />
                                                 {appFormErrors.LOCATION && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{appFormErrors.LOCATION}</div>}
                                             </div>
-                                            <div className="modal-section">
-                                                <label htmlFor="new-app-referral">Referral Name <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></label>
-                                                <ContactAutocompleteInput
-                                                    id="new-app-referral"
-                                                    contacts={contacts}
-                                                    value={newAppForm.REFERAL}
-                                                    companyContext={newAppForm.COMPANY}
-                                                    onChange={(val) => {
-                                                        setNewAppForm(prev => ({ ...prev, REFERAL: val }));
-                                                        if (appFormErrors.REFERAL) setAppFormErrors(prev => ({ ...prev, REFERAL: null }));
-                                                    }}
-                                                    onSelectContact={(contact) => {
-                                                        setNewAppForm(prev => ({
-                                                            ...prev,
-                                                            REFERAL: contact.name || prev.REFERAL,
-                                                            COMPANY: prev.COMPANY.trim() ? prev.COMPANY : (contact.company || prev.COMPANY),
-                                                        }));
-                                                        if (appFormErrors.REFERAL) setAppFormErrors(prev => ({ ...prev, REFERAL: null }));
-                                                    }}
-                                                    placeholder="e.g. Jane Smith"
-                                                    ariaLabel="Referral Name"
-                                                />
-                                                {appFormErrors.REFERAL && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{appFormErrors.REFERAL}</div>}
-                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {/* Right column: Referral (full column width), CV & Description */}
+                                    <div className="modal-col">
+                                        <div className="modal-section">
+                                            <label htmlFor="new-app-referral">Referral Name <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional — type or pick from network)</span></label>
+                                            <ContactAutocompleteInput
+                                                id="new-app-referral"
+                                                contacts={contacts}
+                                                value={newAppForm.REFERAL}
+                                                companyContext={newAppForm.COMPANY}
+                                                onChange={(val) => {
+                                                    setNewAppForm(prev => ({ ...prev, REFERAL: val }));
+                                                    if (appFormErrors.REFERAL) setAppFormErrors(prev => ({ ...prev, REFERAL: null }));
+                                                }}
+                                                onSelectContact={(contact) => {
+                                                    setNewAppForm(prev => ({
+                                                        ...prev,
+                                                        REFERAL: contact.name || prev.REFERAL,
+                                                        COMPANY: prev.COMPANY.trim() ? prev.COMPANY : (contact.company || prev.COMPANY),
+                                                    }));
+                                                    if (appFormErrors.REFERAL) setAppFormErrors(prev => ({ ...prev, REFERAL: null }));
+                                                }}
+                                                placeholder="e.g. Jane Smith"
+                                                ariaLabel="Referral Name"
+                                            />
+                                            {appFormErrors.REFERAL && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{appFormErrors.REFERAL}</div>}
                                         </div>
                                         <div className="modal-section">
                                             <label>CV File Applied <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></label>
@@ -1211,6 +1213,7 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                         </form>
                     </div>
                 </div>
+                </ModalPortal>
             )}
 
             {/* CSV / Excel Column Mapping Modal */}

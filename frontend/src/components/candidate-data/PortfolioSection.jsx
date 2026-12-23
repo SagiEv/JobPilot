@@ -1,6 +1,12 @@
 import React, { useState } from 'react';
 import { useConfirm } from '../ConfirmProvider';
 import InlineSpinner from '../InlineSpinner';
+import ModalPortal from '../ModalPortal';
+import {
+    validateEntityName,
+    validateOptionalUrl,
+    validateInsightLines,
+} from '../../utils/inputValidation';
 
 const EMPTY_FORM = { name: '', tech: '', summary: '', link: '' };
 
@@ -8,9 +14,11 @@ const PortfolioSection = ({ projects = [], loading, addProject, updateProject, d
     const confirm = useConfirm();
     const [projectModal, setProjectModal] = useState({ show: false, mode: 'add', id: null });
     const [formData, setFormData] = useState(EMPTY_FORM);
+    const [formErrors, setFormErrors] = useState({});
 
     const openAddProject = () => {
         setFormData(EMPTY_FORM);
+        setFormErrors({});
         setProjectModal({ show: true, mode: 'add', id: null });
     };
 
@@ -21,16 +29,62 @@ const PortfolioSection = ({ projects = [], loading, addProject, updateProject, d
             summary: (project.bullets || []).join('\n'),
             link: project.link || '',
         });
+        setFormErrors({});
         setProjectModal({ show: true, mode: 'edit', id: project.id });
+    };
+
+    const closeModal = () => {
+        setFormErrors({});
+        setProjectModal({ show: false, mode: 'add', id: null });
     };
 
     const handleProjectSubmit = (e) => {
         e.preventDefault();
-        if (projectModal.mode === 'add') addProject(formData);
-        else updateProject(projectModal.id, formData);
+        const errors = {};
+
+        const nameCheck = validateEntityName(formData.name, {
+            label: 'Project Name',
+            required: true,
+            minLen: 2,
+            maxLen: 120,
+        });
+        if (!nameCheck.valid) errors.name = nameCheck.error;
+
+        const techCheck = validateEntityName(formData.tech, {
+            label: 'Tech Stack',
+            required: true,
+            minLen: 2,
+            maxLen: 240,
+        });
+        if (!techCheck.valid) errors.tech = techCheck.error;
+
+        const linkCheck = validateOptionalUrl(formData.link, { label: 'Project Link' });
+        if (!linkCheck.valid) errors.link = linkCheck.error;
+
+        const summaryCheck = validateInsightLines(formData.summary, { label: 'Summary', minLineLen: 3, maxLineLen: 600 });
+        if (!summaryCheck.valid) {
+            errors.summary = summaryCheck.error;
+        } else if (summaryCheck.lines.length === 0) {
+            errors.summary = 'Add at least one summary bullet point.';
+        }
+
+        if (Object.keys(errors).length > 0) {
+            setFormErrors(errors);
+            return;
+        }
+
+        const payload = {
+            name: nameCheck.value,
+            tech: techCheck.value,
+            link: linkCheck.value,
+            summary: summaryCheck.lines.join('\n'),
+        };
+
+        if (projectModal.mode === 'add') addProject(payload);
+        else updateProject(projectModal.id, payload);
 
         setFormData(EMPTY_FORM);
-        setProjectModal({ show: false, mode: 'add', id: null });
+        closeModal();
     };
 
     const handleDelete = async (id) => {
@@ -120,56 +174,90 @@ const PortfolioSection = ({ projects = [], loading, addProject, updateProject, d
             )}
 
             {projectModal.show && (
-                <div className="modal-overlay" onClick={() => setProjectModal({ ...projectModal, show: false })}>
-                    <div className="modal" onClick={(e) => e.stopPropagation()}>
+                <ModalPortal>
+                <div className="modal-overlay" onClick={closeModal}>
+                    <div className="modal modal--wide" onClick={(e) => e.stopPropagation()}>
                         <div className="modal-header">
                             <h2>{projectModal.mode === 'add' ? 'Add Project' : 'Edit Project'}</h2>
                             <button
+                                type="button"
                                 className="modal-close"
-                                onClick={() => setProjectModal({ ...projectModal, show: false })}
+                                onClick={closeModal}
+                                aria-label="Close"
                             >
                                 ✕
                             </button>
                         </div>
-                        <form onSubmit={handleProjectSubmit}>
+                        <form onSubmit={handleProjectSubmit} noValidate>
                             <div className="modal-body">
-                                <div className="modal-section">
-                                    <label>Project Name</label>
-                                    <input
-                                        className="field-input"
-                                        value={formData.name}
-                                        onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                                        required
-                                    />
-                                </div>
-                                <div className="modal-section">
-                                    <label>Tech Stack</label>
-                                    <input
-                                        className="field-input"
-                                        value={formData.tech}
-                                        onChange={(e) => setFormData({ ...formData, tech: e.target.value })}
-                                        required
-                                    />
-                                </div>
-                                <div className="modal-section">
-                                    <label>Link</label>
-                                    <input
-                                        className="field-input"
-                                        value={formData.link}
-                                        onChange={(e) => setFormData({ ...formData, link: e.target.value })}
-                                    />
-                                </div>
-                                <div className="modal-section">
-                                    <label>Summary (Bullet per line)</label>
-                                    <textarea
-                                        className="textarea"
-                                        value={formData.summary}
-                                        onChange={(e) => setFormData({ ...formData, summary: e.target.value })}
-                                        required
-                                    />
+                                <div className="modal-grid-2">
+                                    <div className="modal-col">
+                                        <div className="modal-section">
+                                            <label>Project Name *</label>
+                                            <input
+                                                className="field-input"
+                                                value={formData.name}
+                                                placeholder="e.g. JobPilot — AI Career Tracker"
+                                                dir="auto"
+                                                onChange={(e) => {
+                                                    setFormData({ ...formData, name: e.target.value });
+                                                    if (formErrors.name) setFormErrors((prev) => ({ ...prev, name: null }));
+                                                }}
+                                                required
+                                            />
+                                            {formErrors.name && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{formErrors.name}</div>}
+                                        </div>
+                                        <div className="modal-section">
+                                            <label>Tech Stack *</label>
+                                            <input
+                                                className="field-input"
+                                                value={formData.tech}
+                                                placeholder="e.g. React, Node.js, PostgreSQL, Python"
+                                                dir="auto"
+                                                onChange={(e) => {
+                                                    setFormData({ ...formData, tech: e.target.value });
+                                                    if (formErrors.tech) setFormErrors((prev) => ({ ...prev, tech: null }));
+                                                }}
+                                                required
+                                            />
+                                            {formErrors.tech && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{formErrors.tech}</div>}
+                                        </div>
+                                        <div className="modal-section">
+                                            <label>Link <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></label>
+                                            <input
+                                                className="field-input"
+                                                value={formData.link}
+                                                placeholder="e.g. https://github.com/username/project"
+                                                onChange={(e) => {
+                                                    setFormData({ ...formData, link: e.target.value });
+                                                    if (formErrors.link) setFormErrors((prev) => ({ ...prev, link: null }));
+                                                }}
+                                            />
+                                            {formErrors.link && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{formErrors.link}</div>}
+                                        </div>
+                                    </div>
+                                    <div className="modal-col">
+                                        <div className="modal-section">
+                                            <label>Summary — Bullet per line *</label>
+                                            <textarea
+                                                className="textarea"
+                                                style={{ minHeight: '158px' }}
+                                                value={formData.summary}
+                                                placeholder={'Built REST APIs reducing latency by 40%\nDesigned responsive React dashboard for 500+ users'}
+                                                dir="auto"
+                                                onChange={(e) => {
+                                                    setFormData({ ...formData, summary: e.target.value });
+                                                    if (formErrors.summary) setFormErrors((prev) => ({ ...prev, summary: null }));
+                                                }}
+                                                required
+                                            />
+                                            {formErrors.summary && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{formErrors.summary}</div>}
+                                        </div>
+                                    </div>
                                 </div>
                             </div>
                             <div className="modal-footer">
+                                <button type="button" className="btn" onClick={closeModal}>Cancel</button>
                                 <button type="submit" className="btn btn-primary">
                                     {projectModal.mode === 'add' ? 'Save Project' : 'Update Project'}
                                 </button>
@@ -177,6 +265,7 @@ const PortfolioSection = ({ projects = [], loading, addProject, updateProject, d
                         </form>
                     </div>
                 </div>
+                </ModalPortal>
             )}
         </div>
     );

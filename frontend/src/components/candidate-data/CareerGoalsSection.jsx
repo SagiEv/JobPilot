@@ -34,17 +34,23 @@ const CareerGoalsSection = ({ profile, loading, error, onProfileChange }) => {
                         />
                     </div>
 
-                    <ExperienceEditor
-                        experiences={profile.experiences || []}
-                        onChange={(newExps) => onProfileChange('experiences', newExps)}
-                        status="current"
-                    />
+                    <div className="career-positions-grid">
+                        <div className="career-position-panel">
+                            <ExperienceEditor
+                                experiences={profile.experiences || []}
+                                onChange={(newExps) => onProfileChange('experiences', newExps)}
+                                status="current"
+                            />
+                        </div>
 
-                    <ExperienceEditor
-                        experiences={profile.experiences || []}
-                        onChange={(newExps) => onProfileChange('experiences', newExps)}
-                        status="previous"
-                    />
+                        <div className="career-position-panel">
+                            <ExperienceEditor
+                                experiences={profile.experiences || []}
+                                onChange={(newExps) => onProfileChange('experiences', newExps)}
+                                status="previous"
+                            />
+                        </div>
+                    </div>
                 </>
             )}
         </div>

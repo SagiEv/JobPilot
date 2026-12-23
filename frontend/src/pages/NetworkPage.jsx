@@ -2,6 +2,7 @@ import { useConfirm } from '../components/ConfirmProvider';
 import React, { useState, useMemo } from 'react';
 import { useContacts } from '../hooks/useContacts';
 import InlineSpinner from '../components/InlineSpinner';
+import ModalPortal from '../components/ModalPortal';
 import NetworkGraph from '../components/NetworkGraph';
 import EmptyStateGuide from '../components/onboarding/EmptyStateGuide';
 import {
@@ -592,6 +593,7 @@ const NetworkPage = () => {
 
             {/* Add / Edit Contact Modal */}
             {showModal && (
+                <ModalPortal>
                 <div className="modal-overlay" onClick={() => !isSavingContact && setShowModal(false)}>
                     <div className="modal modal--wide" onClick={(e) => e.stopPropagation()}>
                         <div className="modal-header">
@@ -606,52 +608,8 @@ const NetworkPage = () => {
                                     </div>
                                 )}
                                 <div className="modal-grid-2">
-                                    {/* Left column: Contact Details */}
+                                    {/* Left column: Identity & Company */}
                                     <div className="modal-col modal-col--divider">
-                                        <div className="modal-col-title">Contact Details</div>
-                                        <div className="modal-section">
-                                            <label>Phone <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></label>
-                                            <input
-                                                className="field-input"
-                                                value={newContact.phone}
-                                                onChange={(e) => {
-                                                    setNewContact({ ...newContact, phone: e.target.value });
-                                                    if (contactErrors.phone) setContactErrors(prev => ({ ...prev, phone: null }));
-                                                }}
-                                                placeholder="Phone number"
-                                            />
-                                            {contactErrors.phone && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{contactErrors.phone}</div>}
-                                        </div>
-                                        <div className="modal-section">
-                                            <label>Email <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></label>
-                                            <input
-                                                className="field-input"
-                                                value={newContact.email}
-                                                onChange={(e) => {
-                                                    setNewContact({ ...newContact, email: e.target.value });
-                                                    if (contactErrors.email) setContactErrors(prev => ({ ...prev, email: null }));
-                                                }}
-                                                placeholder="Email address"
-                                            />
-                                            {contactErrors.email && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{contactErrors.email}</div>}
-                                        </div>
-                                        <div className="modal-section">
-                                            <label>LinkedIn <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></label>
-                                            <input
-                                                className="field-input"
-                                                value={newContact.linkedin}
-                                                onChange={(e) => {
-                                                    setNewContact({ ...newContact, linkedin: e.target.value });
-                                                    if (contactErrors.linkedin) setContactErrors(prev => ({ ...prev, linkedin: null }));
-                                                }}
-                                                placeholder="LinkedIn Profile URL"
-                                            />
-                                            {contactErrors.linkedin && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{contactErrors.linkedin}</div>}
-                                        </div>
-                                    </div>
-
-                                    {/* Right column: Identity & Company */}
-                                    <div className="modal-col">
                                         <div className="modal-col-title">Identity &amp; Company</div>
                                         <div className="modal-section">
                                             <label>Name *</label>
@@ -728,6 +686,50 @@ const NetworkPage = () => {
                                             {contactErrors.link && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{contactErrors.link}</div>}
                                         </div>
                                     </div>
+
+                                    {/* Right column: Contact Details */}
+                                    <div className="modal-col">
+                                        <div className="modal-col-title">Contact Details</div>
+                                        <div className="modal-section">
+                                            <label>Phone <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></label>
+                                            <input
+                                                className="field-input"
+                                                value={newContact.phone}
+                                                onChange={(e) => {
+                                                    setNewContact({ ...newContact, phone: e.target.value });
+                                                    if (contactErrors.phone) setContactErrors(prev => ({ ...prev, phone: null }));
+                                                }}
+                                                placeholder="Phone number"
+                                            />
+                                            {contactErrors.phone && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{contactErrors.phone}</div>}
+                                        </div>
+                                        <div className="modal-section">
+                                            <label>Email <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></label>
+                                            <input
+                                                className="field-input"
+                                                value={newContact.email}
+                                                onChange={(e) => {
+                                                    setNewContact({ ...newContact, email: e.target.value });
+                                                    if (contactErrors.email) setContactErrors(prev => ({ ...prev, email: null }));
+                                                }}
+                                                placeholder="Email address"
+                                            />
+                                            {contactErrors.email && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{contactErrors.email}</div>}
+                                        </div>
+                                        <div className="modal-section">
+                                            <label>LinkedIn <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></label>
+                                            <input
+                                                className="field-input"
+                                                value={newContact.linkedin}
+                                                onChange={(e) => {
+                                                    setNewContact({ ...newContact, linkedin: e.target.value });
+                                                    if (contactErrors.linkedin) setContactErrors(prev => ({ ...prev, linkedin: null }));
+                                                }}
+                                                placeholder="LinkedIn Profile URL"
+                                            />
+                                            {contactErrors.linkedin && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{contactErrors.linkedin}</div>}
+                                        </div>
+                                    </div>
                                 </div>
                             </div>
                             <div className="modal-footer">
@@ -739,10 +741,12 @@ const NetworkPage = () => {
                         </form>
                     </div>
                 </div>
+                </ModalPortal>
             )}
 
             {/* Contact Details Modal (for graph clicks) */}
             {selectedContact && (
+                <ModalPortal>
                 <div className="modal-overlay" onClick={() => setSelectedContact(null)}>
                     <div className="modal net-contact-modal" onClick={(e) => e.stopPropagation()}>
                         <div className="net-contact-modal__wrap">
@@ -758,6 +762,7 @@ const NetworkPage = () => {
                         </div>
                     </div>
                 </div>
+                </ModalPortal>
             )}
         </div>
     );
