@@ -1,4 +1,5 @@
 import React from 'react';
+import { TargetIcon } from './Icons';
 
 const RoleFitAnalysis = ({ app }) => {
     if (app.fit_score_deterministic == null) {
@@ -24,7 +25,7 @@ const RoleFitAnalysis = ({ app }) => {
         <div className="adp-notes-card" style={{ margin: 0 }}>
             <div className="adp-notes-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <span className="adp-notes-icon">🎯</span>
+                    <span className="adp-notes-icon"><TargetIcon size={16} /></span>
                     <h2 className="adp-notes-title">Role Fit Analysis</h2>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -53,7 +54,7 @@ const RoleFitAnalysis = ({ app }) => {
                             <strong style={{ color: 'var(--text-main)' }}>Profile Match Estimate</strong> — Calculated from your profile&apos;s skills and years of experience.
                         </p>
                         <p style={{ margin: 0 }}>
-                            Enable <strong>AI Role Fit Analysis</strong> in <strong>Settings</strong> for a deeper breakdown.
+                            Add an <strong>AI API key</strong> in <strong>Settings</strong> for a deeper AI breakdown.
                         </p>
                     </div>
                 )}

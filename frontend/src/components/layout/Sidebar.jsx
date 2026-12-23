@@ -125,7 +125,7 @@ const Sidebar = ({ activeTab, setActiveTab, backendStatus, isOpen, onClose }) =>
 
             <nav className="nav">
                 <div data-tour="sidebar-core">
-                    <div className="nav-section-label">Core Workspace</div>
+                    <div className="nav-section-label nav-section-label--core">Core Workspace</div>
                     {coreTabs.map(renderNavItem)}
                 </div>
                 <div data-tour="sidebar-power">

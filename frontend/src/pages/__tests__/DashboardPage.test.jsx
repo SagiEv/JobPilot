@@ -70,15 +70,51 @@ describe('DashboardPage quick application search', () => {
         useConfirm.mockReturnValue(vi.fn());
     });
 
-    it('renders quick search bar in header between welcome text and daily stats', () => {
+    it('renders quick search bar flanked by New Contact (left) and New Application (right) between welcome text and daily stats', () => {
         const { container } = render(<DashboardPage />);
         const header = container.querySelector('.dashboard-header');
         expect(header).toBeInTheDocument();
         expect(header.children).toHaveLength(3);
         expect(header.children[0]).toHaveTextContent('Welcome back, Job Hunter!');
-        expect(header.children[1]).toHaveClass('dashboard-quick-search');
+
+        const commandBar = header.children[1];
+        expect(commandBar).toHaveClass('dashboard-command-bar');
+        expect(commandBar.children).toHaveLength(3);
+        expect(commandBar.children[0]).toHaveAttribute('aria-label', 'New Contact');
+        expect(commandBar.children[1]).toHaveClass('dashboard-quick-search');
+        expect(commandBar.children[2]).toHaveAttribute('aria-label', 'New Application');
+
         expect(header.children[2]).toHaveTextContent('Applied Today');
         expect(header.children[2]).toHaveTextContent('Rejected Today');
+    });
+
+    it('dispatches jobpilot:navigate with openNewModal from desktop buttons and mobile speed-dial FAB', () => {
+        const events = [];
+        const listener = (e) => events.push(e.detail);
+        window.addEventListener('jobpilot:navigate', listener);
+
+        try {
+            render(<DashboardPage />);
+
+            fireEvent.click(screen.getByRole('button', { name: 'New Contact' }));
+            expect(events[0]).toEqual({ tab: 'network', openNewModal: true });
+
+            fireEvent.click(screen.getByRole('button', { name: 'New Application' }));
+            expect(events[1]).toEqual({ tab: 'applications', openNewModal: true });
+
+            // Mobile Speed-Dial FAB expands menu and triggers navigation
+            const fabBtn = screen.getByRole('button', { name: 'Quick actions' });
+            expect(fabBtn).toHaveAttribute('aria-expanded', 'false');
+            fireEvent.click(fabBtn);
+            expect(fabBtn).toHaveAttribute('aria-expanded', 'true');
+
+            const menu = screen.getByRole('menu', { name: 'Quick create menu' });
+            fireEvent.click(within(menu).getByRole('menuitem', { name: /New Application/i }));
+            expect(events[2]).toEqual({ tab: 'applications', openNewModal: true });
+            expect(screen.queryByRole('menu', { name: 'Quick create menu' })).not.toBeInTheDocument();
+        } finally {
+            window.removeEventListener('jobpilot:navigate', listener);
+        }
     });
 
     it('filters applications and opens detail view with Back to Dashboard button', () => {

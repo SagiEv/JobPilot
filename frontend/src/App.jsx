@@ -40,6 +40,7 @@ function App() {
     const [pendingCandidateSubTab, setPendingCandidateSubTab] = useState(null);
     const [pendingSettingsTab, setPendingSettingsTab] = useState(null);
     const [pendingSettingsProvider, setPendingSettingsProvider] = useState(null);
+    const [pendingOpenNewModalTab, setPendingOpenNewModalTab] = useState(null);
     const [backendStatus, setBackendStatus] = useState('checking');
     const {
         isAuthenticated,
@@ -68,6 +69,7 @@ function App() {
             const nextSubTab = typeof detail === 'object' ? (detail?.subTab ?? null) : null;
             const nextSettingsTab = typeof detail === 'object' ? (detail?.settingsTab ?? null) : null;
             const nextSettingsProvider = typeof detail === 'object' ? (detail?.settingsProvider ?? null) : null;
+            const nextOpenNewModalTab = typeof detail === 'object' && detail?.openNewModal ? nextTab : null;
             if (!nextTab) return;
             setActiveTab(nextTab);
             setPendingAppId(nextAppId);
@@ -76,6 +78,7 @@ function App() {
             setPendingCandidateSubTab(nextSubTab);
             setPendingSettingsTab(nextSettingsTab);
             setPendingSettingsProvider(nextSettingsProvider);
+            setPendingOpenNewModalTab(nextOpenNewModalTab);
             if (nextTab !== 'login') {
                 setIsAuthenticated(true);
             }
@@ -109,9 +112,17 @@ function App() {
                     key={contentKey}
                     initialAppId={pendingAppId}
                     onInitialAppConsumed={() => setPendingAppId(null)}
+                    initialOpenNewModal={pendingOpenNewModalTab === 'applications'}
+                    onInitialOpenNewModalConsumed={() => setPendingOpenNewModalTab(null)}
                 />
             );
-            case 'network': return <NetworkPage key={contentKey} />;
+            case 'network': return (
+                <NetworkPage
+                    key={contentKey}
+                    initialOpenNewModal={pendingOpenNewModalTab === 'network'}
+                    onInitialOpenNewModalConsumed={() => setPendingOpenNewModalTab(null)}
+                />
+            );
             case 'search': return <SearchPage key={contentKey} />;
             case 'tailor': return <TailorPage key={contentKey} />;
             case 'interview': return (

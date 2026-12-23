@@ -18,6 +18,7 @@ import ContactAutocompleteInput from '../components/ContactAutocompleteInput';
 import LocalizedDateInput from '../components/LocalizedDateInput';
 import CsvColumnMappingModal from '../components/CsvColumnMappingModal';
 import EmptyStateGuide from '../components/onboarding/EmptyStateGuide';
+import { ClipboardIcon, AlertTriangleIcon } from '../components/Icons';
 import { GHOSTING_THRESHOLD_DAYS, APPLICATION_STATUSES, INTERVIEW_STAGES } from '../utils/constants';
 import { parseApplicationJson, UNSUPPORTED_PASTE_MESSAGE } from '../utils/applicationJsonParser';
 import {
@@ -58,7 +59,12 @@ const createInitialAppForm = (defaultCv = '', timezone = undefined) => ({
     LOCATION: '',
 });
 
-const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
+const ApplicationsPage = ({
+    initialAppId = null,
+    onInitialAppConsumed,
+    initialOpenNewModal = false,
+    onInitialOpenNewModalConsumed,
+}) => {
     const { addToast } = useToast();
     const queryClient = useQueryClient();
     const hoverPrefetchTimerRef = useRef(null);
@@ -139,7 +145,8 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
     const [prevInitialAppId, setPrevInitialAppId] = useState(initialAppId);
     const [searchTerm, setSearchTerm] = useState('');
     const [filterType, setFilterType] = useState('active'); // 'all' | 'active' | 'interview' | 'archived'
-    const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+    const [isAddModalOpen, setIsAddModalOpen] = useState(Boolean(initialOpenNewModal));
+    const [prevInitialOpenNew, setPrevInitialOpenNew] = useState(Boolean(initialOpenNewModal));
     const [rejectModalApp, setRejectModalApp] = useState(null);
 
     if (initialAppId != null && initialAppId !== prevInitialAppId) {
@@ -147,11 +154,25 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
         setViewingAppId(initialAppId);
     }
 
+    if (Boolean(initialOpenNewModal) !== prevInitialOpenNew) {
+        setPrevInitialOpenNew(Boolean(initialOpenNewModal));
+        if (initialOpenNewModal) {
+            setViewingAppId(null);
+            setIsAddModalOpen(true);
+        }
+    }
+
     useEffect(() => {
         if (initialAppId != null) {
             onInitialAppConsumed?.();
         }
     }, [initialAppId, onInitialAppConsumed]);
+
+    useEffect(() => {
+        if (initialOpenNewModal) {
+            onInitialOpenNewModalConsumed?.();
+        }
+    }, [initialOpenNewModal, onInitialOpenNewModalConsumed]);
 
 
     const [newAppForm, setNewAppForm] = useState(() => createInitialAppForm('', settings?.timezone));
@@ -221,7 +242,11 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
 
         if (!normalizedUrl) {
             if (!isAuto) {
-                addToast('Enter a valid job link first.', 'warn');
+                const msg = rawUrl
+                    ? 'Enter a valid job URL (e.g. https://...).'
+                    : 'Paste a job link first.';
+                setAppFormErrors(prev => ({ ...prev, LINK: msg }));
+                addToast(msg, 'warn');
             }
             return;
         }
@@ -615,8 +640,7 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                                     <polyline points="17 8 12 3 7 8" />
                                     <line x1="12" y1="3" x2="12" y2="15" />
                                 </svg>
-                                <span className="desktop-only-inline">Import CSV / Excel</span>
-                                <span className="mobile-only-inline apps-btn-csv-label">Import</span>
+                                <span className="apps-btn-csv-label">Import</span>
                             </>
                         )}
                         <input id="app-csv" type="file" accept=".csv,.xlsx,.xls" disabled={isUploadingCsv} onChange={handleUpload} style={{ display: 'none' }} />
@@ -627,7 +651,7 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
             {!loading && applications.length === 0 && (
                 <EmptyStateGuide
                     guideId="applications"
-                    icon="📋"
+                    icon={<ClipboardIcon size={22} />}
                     title="Start tracking your job applications"
                     description="Add your first role manually (paste a job URL to auto-fill details), or import an existing CSV / Excel spreadsheet in seconds."
                     primaryAction={{ label: 'Add First Application', onClick: openAddModal }}
@@ -895,6 +919,7 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
 
                             if (Object.keys(errors).length > 0) {
                                 setAppFormErrors(errors);
+                                addToast(Object.values(errors)[0], 'warn');
                                 return;
                             }
 
@@ -989,7 +1014,8 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                                     <div className="app-link-fetch-row">
                                         <input
                                             id="new-app-link"
-                                            className="field-input"
+                                            className={`field-input${appFormErrors.LINK ? ' field-input--error' : ''}`}
+                                            aria-invalid={Boolean(appFormErrors.LINK)}
                                             value={newAppForm.LINK}
                                             onChange={e => {
                                                 const nextVal = e.target.value;
@@ -1014,7 +1040,7 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                                             type="button"
                                             className="btn app-link-fetch-btn"
                                             onClick={() => handleFetchJobLink()}
-                                            disabled={isFetchingLink || isAdding || !newAppForm.LINK.trim() || isFetchBlocked}
+                                            disabled={isFetchingLink || isAdding || isFetchBlocked}
                                             title={
                                                 isFetchBlocked
                                                     ? 'This URL could not be fetched automatically. Enter a different link to retry.'
@@ -1033,10 +1059,10 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                                             )}
                                         </button>
                                     </div>
-                                    {appFormErrors.LINK && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{appFormErrors.LINK}</div>}
+                                    {appFormErrors.LINK && <div role="alert" className="field-error-msg">{appFormErrors.LINK}</div>}
                                     {currentLinkFailure && (
-                                        <div className="app-link-fetch-error" role="alert">
-                                            ⚠ {currentLinkFailure}
+                                        <div className="app-link-fetch-error" role="alert" style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                                            <AlertTriangleIcon size={13} /> {currentLinkFailure}
                                         </div>
                                     )}
                                 </div>
@@ -1047,7 +1073,8 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                                         <div className="modal-section">
                                             <label>Company *</label>
                                             <input
-                                                className="field-input"
+                                                className={`field-input${appFormErrors.COMPANY ? ' field-input--error' : ''}`}
+                                                aria-invalid={Boolean(appFormErrors.COMPANY)}
                                                 list={networkCompanies.length > 0 ? 'network-company-suggestions' : undefined}
                                                 value={newAppForm.COMPANY}
                                                 onChange={e => {
@@ -1058,7 +1085,7 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                                                 dir="auto"
                                                 required
                                             />
-                                            {appFormErrors.COMPANY && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{appFormErrors.COMPANY}</div>}
+                                            {appFormErrors.COMPANY && <div role="alert" className="field-error-msg">{appFormErrors.COMPANY}</div>}
                                             {networkCompanies.length > 0 && (
                                                 <datalist id="network-company-suggestions">
                                                     {networkCompanies.map(company => (
@@ -1070,7 +1097,8 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                                         <div className="modal-section">
                                             <label>Role ID / Title *</label>
                                             <input
-                                                className="field-input"
+                                                className={`field-input${appFormErrors.ROLE_ID ? ' field-input--error' : ''}`}
+                                                aria-invalid={Boolean(appFormErrors.ROLE_ID)}
                                                 value={newAppForm.ROLE_ID}
                                                 onChange={e => {
                                                     setNewAppForm({ ...newAppForm, ROLE_ID: e.target.value });
@@ -1080,7 +1108,7 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                                                 dir="auto"
                                                 required
                                             />
-                                            {appFormErrors.ROLE_ID && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{appFormErrors.ROLE_ID}</div>}
+                                            {appFormErrors.ROLE_ID && <div role="alert" className="field-error-msg">{appFormErrors.ROLE_ID}</div>}
                                         </div>
                                         <div className="modal-grid-2 modal-grid-2--tight">
                                             <div className="modal-section">
@@ -1097,7 +1125,8 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                                             <div className="modal-section">
                                                 <label>Status *</label>
                                                 <select
-                                                    className="field-input"
+                                                    className={`field-input${appFormErrors.STATUS ? ' field-input--error' : ''}`}
+                                                    aria-invalid={Boolean(appFormErrors.STATUS)}
                                                     value={newAppForm.STATUS}
                                                     onChange={e => {
                                                         setNewAppForm({ ...newAppForm, STATUS: e.target.value });
@@ -1108,14 +1137,15 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                                                         <option key={statusOpt} value={statusOpt}>{statusOpt}</option>
                                                     ))}
                                                 </select>
-                                                {appFormErrors.STATUS && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{appFormErrors.STATUS}</div>}
+                                                {appFormErrors.STATUS && <div role="alert" className="field-error-msg">{appFormErrors.STATUS}</div>}
                                             </div>
                                         </div>
                                         <div className="modal-grid-2 modal-grid-2--tight">
                                             <div className="modal-section">
                                                 <label>Stage <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></label>
                                                 <select
-                                                    className="field-input"
+                                                    className={`field-input${appFormErrors.STAGE ? ' field-input--error' : ''}`}
+                                                    aria-invalid={Boolean(appFormErrors.STAGE)}
                                                     value={newAppForm.STAGE}
                                                     onChange={e => {
                                                         setNewAppForm({ ...newAppForm, STAGE: e.target.value });
@@ -1127,12 +1157,13 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                                                         <option key={stageOpt} value={stageOpt}>{stageOpt}</option>
                                                     ))}
                                                 </select>
-                                                {appFormErrors.STAGE && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{appFormErrors.STAGE}</div>}
+                                                {appFormErrors.STAGE && <div role="alert" className="field-error-msg">{appFormErrors.STAGE}</div>}
                                             </div>
                                             <div className="modal-section">
                                                 <label>Location <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></label>
                                                 <input
-                                                    className="field-input"
+                                                    className={`field-input${appFormErrors.LOCATION ? ' field-input--error' : ''}`}
+                                                    aria-invalid={Boolean(appFormErrors.LOCATION)}
                                                     value={newAppForm.LOCATION}
                                                     onChange={e => {
                                                         setNewAppForm({ ...newAppForm, LOCATION: e.target.value });
@@ -1141,7 +1172,7 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                                                     placeholder="e.g. Tel Aviv / Remote"
                                                     dir="auto"
                                                 />
-                                                {appFormErrors.LOCATION && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{appFormErrors.LOCATION}</div>}
+                                                {appFormErrors.LOCATION && <div role="alert" className="field-error-msg">{appFormErrors.LOCATION}</div>}
                                             </div>
                                         </div>
                                     </div>
@@ -1170,12 +1201,13 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                                                 placeholder="e.g. Jane Smith"
                                                 ariaLabel="Referral Name"
                                             />
-                                            {appFormErrors.REFERAL && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{appFormErrors.REFERAL}</div>}
+                                            {appFormErrors.REFERAL && <div role="alert" className="field-error-msg">{appFormErrors.REFERAL}</div>}
                                         </div>
                                         <div className="modal-section">
                                             <label>CV File Applied <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></label>
                                             <input
-                                                className="field-input"
+                                                className={`field-input${appFormErrors.CV_FILE ? ' field-input--error' : ''}`}
+                                                aria-invalid={Boolean(appFormErrors.CV_FILE)}
                                                 value={effectiveCvFile}
                                                 onChange={e => {
                                                     setCvFileOverride(e.target.value);
@@ -1184,12 +1216,13 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                                                 placeholder="e.g. John_Doe_Resume_Backend.pdf"
                                                 dir="auto"
                                             />
-                                            {appFormErrors.CV_FILE && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{appFormErrors.CV_FILE}</div>}
+                                            {appFormErrors.CV_FILE && <div role="alert" className="field-error-msg">{appFormErrors.CV_FILE}</div>}
                                         </div>
                                         <div className="modal-section">
                                             <label>Description <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></label>
                                             <textarea
-                                                className="textarea"
+                                                className={`textarea${appFormErrors.INFO ? ' textarea--error' : ''}`}
+                                                aria-invalid={Boolean(appFormErrors.INFO)}
                                                 style={{ minHeight: '94px' }}
                                                 value={newAppForm.INFO}
                                                 onChange={e => {
@@ -1199,14 +1232,14 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                                                 placeholder="Job description, notes, etc."
                                                 dir="auto"
                                             />
-                                            {appFormErrors.INFO && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{appFormErrors.INFO}</div>}
+                                            {appFormErrors.INFO && <div role="alert" className="field-error-msg">{appFormErrors.INFO}</div>}
                                         </div>
                                     </div>
                                 </div>
                             </div>
                             <div className="modal-footer">
                                 <button type="button" className="btn" onClick={closeAddModal} disabled={isAdding}>Cancel</button>
-                                <button type="submit" className="btn btn-primary" disabled={isAdding || !newAppForm.COMPANY.trim() || !newAppForm.ROLE_ID.trim()}>
+                                <button type="submit" className="btn btn-primary" disabled={isAdding}>
                                     {isAdding ? 'Adding...' : 'Save Application'}
                                 </button>
                             </div>

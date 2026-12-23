@@ -9,47 +9,80 @@ import ScrapedJobsQueue from '../components/search/ScrapedJobsQueue';
 import NetworkSiteSuggestions from '../components/search/NetworkSiteSuggestions';
 import InlineSpinner from '../components/InlineSpinner';
 import EmptyStateGuide from '../components/onboarding/EmptyStateGuide';
+import { UserIcon, SearchIcon } from '../components/Icons';
+import { validateEntityName, validateOptionalUrl } from '../utils/inputValidation';
 
 /* ── inline editable site row ─────────────────────────────────── */
-const SiteRow = ({ site, referralContacts = [], onToggle, onDelete, onSave }) => {
+const SiteRow = ({ site, referralContacts = [], onToggle, onDelete, onSave, addToast }) => {
     const [editing, setEditing] = useState(false);
     const [name, setName] = useState(site.name);
     const [url, setUrl] = useState(site.url);
+    const [editErrors, setEditErrors] = useState({});
 
     const handleSave = () => {
-        if (name.trim() && url.trim()) {
-            onSave(site.id, name.trim(), url.trim());
+        const errors = {};
+        const nameCheck = validateEntityName(name, { label: 'Company name', required: true, minLen: 2, maxLen: 120 });
+        if (!nameCheck.valid) errors.name = nameCheck.error;
+        const trimmedUrl = url.trim();
+        if (!trimmedUrl) {
+            errors.url = url.length > 0 ? 'Careers URL is required (cannot be blank or spaces only).' : 'Careers URL is required.';
+        } else {
+            const urlCheck = validateOptionalUrl(trimmedUrl, { label: 'Careers URL' });
+            if (!urlCheck.valid) errors.url = urlCheck.error;
         }
+        if (Object.keys(errors).length > 0) {
+            setEditErrors(errors);
+            addToast?.(Object.values(errors)[0], 'warn');
+            return;
+        }
+        setEditErrors({});
+        onSave(site.id, nameCheck.value, trimmedUrl);
         setEditing(false);
     };
 
     const handleCancel = () => {
         setName(site.name);
         setUrl(site.url);
+        setEditErrors({});
         setEditing(false);
     };
 
     if (editing) {
         return (
-            <div className="site-item site-item-editing">
-                <input
-                    className="field-input site-edit-inp"
-                    value={name}
-                    onChange={e => setName(e.target.value)}
-                    placeholder="Company name"
-                    autoFocus
-                />
-                <input
-                    className="field-input site-edit-inp"
-                    value={url}
-                    onChange={e => setUrl(e.target.value)}
-                    placeholder="URL"
-                    onKeyDown={e => e.key === 'Enter' && handleSave()}
-                />
-                <div className="site-edit-actions">
-                    <button type="button" className="btn btn-primary btn-sm" onClick={handleSave}>Save</button>
-                    <button type="button" className="btn btn-sm" onClick={handleCancel}>Cancel</button>
+            <div style={{ width: '100%' }}>
+                <div className="site-item site-item-editing">
+                    <input
+                        className={`field-input site-edit-inp${editErrors.name ? ' field-input--error' : ''}`}
+                        aria-invalid={Boolean(editErrors.name)}
+                        value={name}
+                        onChange={e => {
+                            setName(e.target.value);
+                            if (editErrors.name) setEditErrors(prev => ({ ...prev, name: null }));
+                        }}
+                        placeholder="Company name"
+                        autoFocus
+                    />
+                    <input
+                        className={`field-input site-edit-inp${editErrors.url ? ' field-input--error' : ''}`}
+                        aria-invalid={Boolean(editErrors.url)}
+                        value={url}
+                        onChange={e => {
+                            setUrl(e.target.value);
+                            if (editErrors.url) setEditErrors(prev => ({ ...prev, url: null }));
+                        }}
+                        placeholder="URL"
+                        onKeyDown={e => e.key === 'Enter' && handleSave()}
+                    />
+                    <div className="site-edit-actions">
+                        <button type="button" className="btn btn-primary btn-sm" onClick={handleSave}>Save</button>
+                        <button type="button" className="btn btn-sm" onClick={handleCancel}>Cancel</button>
+                    </div>
                 </div>
+                {(editErrors.name || editErrors.url) && (
+                    <div role="alert" className="field-error-msg" style={{ marginBottom: '6px' }}>
+                        {editErrors.name || editErrors.url}
+                    </div>
+                )}
             </div>
         );
     }
@@ -70,9 +103,10 @@ const SiteRow = ({ site, referralContacts = [], onToggle, onDelete, onSave }) =>
                     {referralContacts.length > 0 && (
                         <span
                             className="sp-referral-badge"
+                            style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
                             title={`Network contact${referralContacts.length > 1 ? 's' : ''}: ${referralContacts.join(', ')}`}
                         >
-                            👤 {referralContacts.length === 1 ? referralContacts[0] : `${referralContacts.length} contacts`}
+                            <UserIcon size={11} /> {referralContacts.length === 1 ? referralContacts[0] : `${referralContacts.length} contacts`}
                         </span>
                     )}
                 </div>
@@ -93,45 +127,66 @@ const SiteRow = ({ site, referralContacts = [], onToggle, onDelete, onSave }) =>
 };
 
 /* ── inline editable rss feed row ─────────────────────────────── */
-const RssFeedRow = ({ feed, onToggle, onDelete, onSave }) => {
+const RssFeedRow = ({ feed, onToggle, onDelete, onSave, addToast }) => {
     const [editing, setEditing] = useState(false);
     const [category, setCategory] = useState(feed.category || 'General');
     const [url, setUrl] = useState(feed.url);
+    const [editError, setEditError] = useState('');
 
     const handleSave = () => {
-        if (url.trim()) {
-            onSave(feed.id, url.trim(), category.trim());
+        const trimmedUrl = url.trim();
+        if (!trimmedUrl) {
+            const msg = url.length > 0 ? 'RSS URL is required (cannot be blank or spaces only).' : 'RSS URL is required.';
+            setEditError(msg);
+            addToast?.(msg, 'warn');
+            return;
         }
+        const urlCheck = validateOptionalUrl(trimmedUrl, { label: 'RSS URL' });
+        if (!urlCheck.valid) {
+            setEditError(urlCheck.error);
+            addToast?.(urlCheck.error, 'warn');
+            return;
+        }
+        setEditError('');
+        onSave(feed.id, trimmedUrl, category.trim() || 'General');
         setEditing(false);
     };
 
     const handleCancel = () => {
         setCategory(feed.category || 'General');
         setUrl(feed.url);
+        setEditError('');
         setEditing(false);
     };
 
     if (editing) {
         return (
-            <div className="site-item site-item-editing">
-                <input
-                    className="field-input site-edit-inp"
-                    value={category}
-                    onChange={e => setCategory(e.target.value)}
-                    placeholder="Category (e.g., General)"
-                    autoFocus
-                />
-                <input
-                    className="field-input site-edit-inp"
-                    value={url}
-                    onChange={e => setUrl(e.target.value)}
-                    placeholder="RSS Feed URL"
-                    onKeyDown={e => e.key === 'Enter' && handleSave()}
-                />
-                <div className="site-edit-actions">
-                    <button type="button" className="btn btn-primary btn-sm" onClick={handleSave}>Save</button>
-                    <button type="button" className="btn btn-sm" onClick={handleCancel}>Cancel</button>
+            <div style={{ width: '100%' }}>
+                <div className="site-item site-item-editing">
+                    <input
+                        className="field-input site-edit-inp"
+                        value={category}
+                        onChange={e => setCategory(e.target.value)}
+                        placeholder="Category (e.g., General)"
+                        autoFocus
+                    />
+                    <input
+                        className={`field-input site-edit-inp${editError ? ' field-input--error' : ''}`}
+                        aria-invalid={Boolean(editError)}
+                        value={url}
+                        onChange={e => {
+                            setUrl(e.target.value);
+                            if (editError) setEditError('');
+                        }}
+                        placeholder="RSS Feed URL"
+                        onKeyDown={e => e.key === 'Enter' && handleSave()}
+                    />
+                    <div className="site-edit-actions">
+                        <button type="button" className="btn btn-primary btn-sm" onClick={handleSave}>Save</button>
+                        <button type="button" className="btn btn-sm" onClick={handleCancel}>Cancel</button>
+                    </div>
                 </div>
+                {editError && <div role="alert" className="field-error-msg" style={{ marginBottom: '6px' }}>{editError}</div>}
             </div>
         );
     }
@@ -220,12 +275,40 @@ const SearchPage = () => {
         [scrapedJobs]
     );
 
+    const [siteErrors, setSiteErrors] = useState({});
+    const [feedError, setFeedError] = useState('');
+
     const handleAddSite = async () => {
-        if (!newSite.name.trim() || !newSite.url.trim()) return;
+        const errors = {};
+        const nameCheck = validateEntityName(newSite.name, {
+            label: 'Company name',
+            required: true,
+            minLen: 2,
+            maxLen: 120,
+        });
+        if (!nameCheck.valid) errors.name = nameCheck.error;
+
+        const trimmedUrl = newSite.url.trim();
+        if (!trimmedUrl) {
+            errors.url = newSite.url.length > 0
+                ? 'Careers URL is required (cannot be blank or spaces only).'
+                : 'Careers URL is required.';
+        } else {
+            const urlCheck = validateOptionalUrl(trimmedUrl, { label: 'Careers URL' });
+            if (!urlCheck.valid) errors.url = urlCheck.error;
+        }
+
+        if (Object.keys(errors).length > 0) {
+            setSiteErrors(errors);
+            addToast(Object.values(errors)[0], 'warn');
+            return;
+        }
+
+        setSiteErrors({});
         try {
-            await addSite(newSite.name.trim(), newSite.url.trim());
+            await addSite(nameCheck.value, trimmedUrl);
             setNewSite({ name: '', url: '' });
-            addToast(`Added ${newSite.name.trim()} to target sites`, 'success');
+            addToast(`Added ${nameCheck.value} to target sites`, 'success');
         } catch (err) {
             addToast(`Failed to add site: ${err.response?.data?.message || err.message || 'Unknown error'}`, 'error');
         }
@@ -256,10 +339,24 @@ const SearchPage = () => {
     };
 
     const handleAddFeed = () => {
-        if (newFeed.url.trim()) {
-            addFeed(newFeed.url.trim(), newFeed.category.trim() || 'General');
-            setNewFeed({ url: '', category: '' });
+        const trimmedUrl = newFeed.url.trim();
+        if (!trimmedUrl) {
+            const msg = newFeed.url.length > 0
+                ? 'RSS URL is required (cannot be blank or spaces only).'
+                : 'RSS URL is required.';
+            setFeedError(msg);
+            addToast(msg, 'warn');
+            return;
         }
+        const urlCheck = validateOptionalUrl(trimmedUrl, { label: 'RSS URL' });
+        if (!urlCheck.valid) {
+            setFeedError(urlCheck.error);
+            addToast(urlCheck.error, 'warn');
+            return;
+        }
+        setFeedError('');
+        addFeed(trimmedUrl, newFeed.category.trim() || 'General');
+        setNewFeed({ url: '', category: '' });
     };
 
     const handleRunSearch = async () => {
@@ -352,7 +449,7 @@ const SearchPage = () => {
             {!loading && searchSettings.targetSites.length === 0 && searchSettings.keywords.length === 0 && (
                 <EmptyStateGuide
                     guideId="search"
-                    icon="🔎"
+                    icon={<SearchIcon size={24} />}
                     title="Set up your automated job radar"
                     description="Switch to Sources & Keywords to add target role keywords, company career pages (or import suggestions from your Network), and RSS feeds — then run an instant search."
                     primaryAction={{
@@ -523,6 +620,7 @@ const SearchPage = () => {
                                             onToggle={toggleSite}
                                             onDelete={removeSite}
                                             onSave={updateSite}
+                                            addToast={addToast}
                                         />
                                     ))}
                                 </>
@@ -532,21 +630,34 @@ const SearchPage = () => {
                         {/* Add site */}
                         <div className="skills-input-wrapper" style={{ marginTop: '12px' }}>
                             <input
-                                className="field-input"
+                                className={`field-input${siteErrors.name ? ' field-input--error' : ''}`}
+                                aria-invalid={Boolean(siteErrors.name)}
                                 placeholder="Company name"
                                 value={newSite.name}
-                                onChange={e => setNewSite({ ...newSite, name: e.target.value })}
+                                onChange={e => {
+                                    setNewSite({ ...newSite, name: e.target.value });
+                                    if (siteErrors.name) setSiteErrors(prev => ({ ...prev, name: null }));
+                                }}
                                 onKeyDown={e => e.key === 'Enter' && handleAddSite()}
                             />
                             <input
-                                className="field-input"
+                                className={`field-input${siteErrors.url ? ' field-input--error' : ''}`}
+                                aria-invalid={Boolean(siteErrors.url)}
                                 placeholder="Careers page URL (https://...)"
                                 value={newSite.url}
-                                onChange={e => setNewSite({ ...newSite, url: e.target.value })}
+                                onChange={e => {
+                                    setNewSite({ ...newSite, url: e.target.value });
+                                    if (siteErrors.url) setSiteErrors(prev => ({ ...prev, url: null }));
+                                }}
                                 onKeyDown={e => e.key === 'Enter' && handleAddSite()}
                             />
                             <button type="button" className="btn btn-primary btn-sm" onClick={handleAddSite}>+ Add Site</button>
                         </div>
+                        {(siteErrors.name || siteErrors.url) && (
+                            <div role="alert" className="field-error-msg">
+                                {siteErrors.name || siteErrors.url}
+                            </div>
+                        )}
 
                         {/* Network Careers Suggestions */}
                         <NetworkSiteSuggestions
@@ -611,6 +722,7 @@ const SearchPage = () => {
                                                 onToggle={toggleFeed}
                                                 onDelete={deleteFeed}
                                                 onSave={updateFeed}
+                                                addToast={addToast}
                                             />
                                         ))}
                                     </>
@@ -626,14 +738,19 @@ const SearchPage = () => {
                                     onKeyDown={e => e.key === 'Enter' && handleAddFeed()}
                                 />
                                 <input
-                                    className="field-input"
+                                    className={`field-input${feedError ? ' field-input--error' : ''}`}
+                                    aria-invalid={Boolean(feedError)}
                                     placeholder="RSS URL"
                                     value={newFeed.url}
-                                    onChange={e => setNewFeed({ ...newFeed, url: e.target.value })}
+                                    onChange={e => {
+                                        setNewFeed({ ...newFeed, url: e.target.value });
+                                        if (feedError) setFeedError('');
+                                    }}
                                     onKeyDown={e => e.key === 'Enter' && handleAddFeed()}
                                 />
                                 <button type="button" className="btn btn-sm" onClick={handleAddFeed}>+ Add</button>
                             </div>
+                            {feedError && <div role="alert" className="field-error-msg">{feedError}</div>}
                         </div>
 
                         <div className="card sp-config-card">

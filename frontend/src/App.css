@@ -191,6 +191,41 @@ body {
   background: var(--bg)
 }
 
+.field-input--error,
+.textarea--error,
+.field-input[aria-invalid="true"],
+.textarea[aria-invalid="true"] {
+  border-color: #dc2626 !important;
+  background-color: #fef2f2;
+}
+
+.field-input--error:focus,
+.textarea--error:focus,
+.field-input[aria-invalid="true"]:focus,
+.textarea[aria-invalid="true"]:focus {
+  border-color: #dc2626 !important;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.14);
+}
+
+.field-error-msg {
+  color: #dc2626;
+  font-size: 12px;
+  font-weight: 500;
+  margin-top: 4px;
+  line-height: 1.35;
+}
+
+.field-warning-notice {
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #92400e;
+  background-color: #fffbeb;
+  border: 1px solid #fde68a;
+  border-radius: 6px;
+  padding: 6px 10px;
+}
+
 .textarea {
   width: 100%;
   min-height: 100px;
@@ -225,14 +260,16 @@ body {
 
 .profile-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 14px;
   padding: 20px 22px;
   align-items: start;
 }
 
 .profile-span {
-  grid-column: 1/-1
+  grid-column: 1/-1;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .stats-bar {
@@ -2427,9 +2464,91 @@ td:nth-child(3) {
   padding: 4px 10px;
   border-radius: 16px;
   font-size: 12.5px;
+  font-weight: 500;
   color: var(--t1);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02);
-  transition: all 0.2s ease;
+  transition: all 0.18s ease;
+}
+
+/* ── Per-Category Skills Color Themes ────────────────────────── */
+.matrix-card--languages {
+  border-top: 3px solid #2563eb;
+  background: linear-gradient(180deg, rgba(239, 246, 255, 0.55) 0%, var(--bg) 52px);
+}
+.matrix-card--languages .matrix-category-header h3 { color: #1e40af; }
+.matrix-card--languages .count-badge { background: #dbeafe; color: #1d4ed8; }
+.skill-tag-pill--languages {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+  color: #1d4ed8;
+}
+.skill-tag-pill--languages:hover {
+  background: #dbeafe;
+  border-color: #60a5fa;
+}
+
+.matrix-card--frameworks {
+  border-top: 3px solid #7c3aed;
+  background: linear-gradient(180deg, rgba(245, 243, 255, 0.58) 0%, var(--bg) 52px);
+}
+.matrix-card--frameworks .matrix-category-header h3 { color: #5b21b6; }
+.matrix-card--frameworks .count-badge { background: #ede9fe; color: #6d28d9; }
+.skill-tag-pill--frameworks {
+  background: #f5f3ff;
+  border-color: #ddd6fe;
+  color: #6d28d9;
+}
+.skill-tag-pill--frameworks:hover {
+  background: #ede9fe;
+  border-color: #a78bfa;
+}
+
+.matrix-card--tools {
+  border-top: 3px solid #059669;
+  background: linear-gradient(180deg, rgba(236, 253, 245, 0.58) 0%, var(--bg) 52px);
+}
+.matrix-card--tools .matrix-category-header h3 { color: #065f46; }
+.matrix-card--tools .count-badge { background: #d1fae5; color: #047857; }
+.skill-tag-pill--tools {
+  background: #ecfdf5;
+  border-color: #a7f3d0;
+  color: #047857;
+}
+.skill-tag-pill--tools:hover {
+  background: #d1fae5;
+  border-color: #34d399;
+}
+
+.matrix-card--soft-skills {
+  border-top: 3px solid #d97706;
+  background: linear-gradient(180deg, rgba(255, 251, 235, 0.65) 0%, var(--bg) 52px);
+}
+.matrix-card--soft-skills .matrix-category-header h3 { color: #92400e; }
+.matrix-card--soft-skills .count-badge { background: #fef3c7; color: #b45309; }
+.skill-tag-pill--soft-skills {
+  background: #fffbeb;
+  border-color: #fde68a;
+  color: #b45309;
+}
+.skill-tag-pill--soft-skills:hover {
+  background: #fef3c7;
+  border-color: #fbbf24;
+}
+
+.matrix-card--other {
+  border-top: 3px solid #e11d48;
+  background: linear-gradient(180deg, rgba(255, 241, 242, 0.58) 0%, var(--bg) 52px);
+}
+.matrix-card--other .matrix-category-header h3 { color: #9f1239; }
+.matrix-card--other .count-badge { background: #ffe4e6; color: #be123c; }
+.skill-tag-pill--other {
+  background: #fff1f2;
+  border-color: #fecdd3;
+  color: #be123c;
+}
+.skill-tag-pill--other:hover {
+  background: #ffe4e6;
+  border-color: #fb7185;
 }
 
 @media (max-width: 1024px) {
@@ -2791,14 +2910,14 @@ td:nth-child(3) {
 }
 
 .dashboard-top-card {
-  padding: 0.85rem 1.05rem !important;
+  padding: 0.75rem 0.95rem !important;
   border-radius: 12px;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.05);
   display: flex;
   flex-direction: column;
-  height: 268px;
-  min-height: 268px;
-  max-height: 268px;
+  height: 244px;
+  min-height: 244px;
+  max-height: 244px;
   margin-bottom: 0 !important;
   box-sizing: border-box;
   overflow: hidden;
@@ -2840,17 +2959,18 @@ td:nth-child(3) {
   gap: 0.5rem;
 }
 
-/* Reverted notification smooth fade-out & collapse */
+/* Reverted notification smooth fade-out & collapse (flex-shrink: 0 keeps list scrollable!) */
 .dashboard-notif-item {
+  flex-shrink: 0;
   transition: opacity 0.42s ease, transform 0.42s ease, max-height 0.42s ease, padding 0.42s ease, margin 0.42s ease, border-width 0.42s ease, background-color 0.2s ease;
-  max-height: 220px;
-  overflow: hidden;
+  max-height: 360px;
 }
 
 .dashboard-notif-item--fading {
   opacity: 0 !important;
   transform: translateX(14px);
   max-height: 0 !important;
+  overflow: hidden !important;
   padding-top: 0 !important;
   padding-bottom: 0 !important;
   margin-top: 0 !important;
@@ -3978,13 +4098,17 @@ td:nth-child(3) {
     backdrop-filter: blur(2px);
   }
 
-  /* Grids and Layouts to single column */
+  /* Grids and Layouts to single column (minmax(0, 1fr) prevents wide children overflowing mobile) */
   .profile-grid,
   .tailor-grid,
   .detail-grid,
   .settings-grid,
   .form-grid {
-    grid-template-columns: 1fr !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .profile-grid {
+    padding: 12px 14px;
   }
 
   /* Sticky single-line stats bar pinned under mobile topbar */
@@ -4033,10 +4157,12 @@ td:nth-child(3) {
     width: 100%;
   }
 
-  /* Unified full-height mobile modals with zero wasted top spacing */
+  /* Unified full-height mobile modals with zero wasted top spacing and no compositor flash */
   .modal-overlay {
     padding: 8px;
     align-items: stretch;
+    overflow: hidden;
+    background: rgba(15, 23, 42, 0.45);
   }
 
   .modal,
@@ -4046,6 +4172,13 @@ td:nth-child(3) {
     max-height: calc(100dvh - 16px);
     margin: 0;
     border-radius: 12px;
+    animation: none;
+  }
+
+  .modal .field-input,
+  .modal .textarea,
+  .modal select {
+    font-size: 16px;
   }
 
   /* Table horizontal scrolling constraint */
@@ -5237,6 +5370,84 @@ td:nth-child(3) {
   margin-top: 14px;
 }
 
+/* ── Target Roles Tag Input ──────────────────────────────────── */
+.target-roles-section {
+  padding: 14px 16px;
+  border-radius: 10px;
+  border: 1px solid #c7d2fe;
+  border-top: 3px solid #4f46e5;
+  background: linear-gradient(180deg, rgba(238, 242, 255, 0.5) 0%, var(--bg) 56px);
+  margin-bottom: 4px;
+}
+
+.target-roles-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.target-roles-header .field-label {
+  color: #3730a3;
+  font-weight: 700;
+}
+
+.target-roles-hint {
+  font-size: 11.5px;
+  color: var(--t3);
+}
+
+.target-roles-input-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.target-roles-input {
+  flex: 1;
+  background: var(--bg);
+}
+
+.target-roles-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 10px;
+  min-height: 28px;
+  align-items: center;
+}
+
+.target-role-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px;
+  border-radius: 16px;
+  font-size: 12.5px;
+  font-weight: 500;
+  background: #eef2ff;
+  border: 1px solid #c7d2fe;
+  color: #3730a3;
+  transition: all 0.16s ease;
+}
+
+.target-role-pill:hover {
+  background: #e0e7ff;
+  border-color: #818cf8;
+  transform: translateY(-1px);
+}
+
+.target-role-pill .tag-delete-btn {
+  color: #6366f1;
+}
+
+.target-role-pill .tag-delete-btn:hover {
+  color: #dc2626;
+}
+
+/* ── Current vs Past Position Panel Themes ───────────────────── */
 .career-position-panel {
   padding: 14px 16px;
   border: 1px solid var(--border);
@@ -5244,8 +5455,139 @@ td:nth-child(3) {
   background: var(--bg2);
 }
 
+.career-position-panel--current {
+  border-color: #a7f3d0;
+  border-top: 3px solid #0f6e56;
+  background: linear-gradient(180deg, rgba(236, 253, 245, 0.55) 0%, var(--bg) 60px);
+}
+
+.career-position-panel--previous {
+  border-color: #c7d2fe;
+  border-top: 3px solid #4f46e5;
+  background: linear-gradient(180deg, rgba(238, 242, 255, 0.5) 0%, var(--bg) 60px);
+}
+
 .career-position-panel .experience-editor {
   margin-top: 0 !important;
+}
+
+.experience-editor--current .experience-editor__title {
+  color: #065f46;
+  font-weight: 700;
+}
+
+.experience-editor--previous .experience-editor__title {
+  color: #3730a3;
+  font-weight: 700;
+}
+
+.btn-position-current {
+  background: #0f6e56;
+  border-color: #0f6e56;
+  color: #fff;
+}
+
+.btn-position-current:hover:not(:disabled) {
+  background: #0b5744;
+  border-color: #0b5744;
+  color: #fff;
+}
+
+.btn-position-previous {
+  background: #4f46e5;
+  border-color: #4f46e5;
+  color: #fff;
+}
+
+.btn-position-previous:hover:not(:disabled) {
+  background: #4338ca;
+  border-color: #4338ca;
+  color: #fff;
+}
+
+.experience-junior-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #d1fae5;
+  border: 1px solid #6ee7b7;
+  color: #065f46;
+  padding: 5px 12px;
+  border-radius: 20px;
+  font-size: 12.5px;
+  font-weight: 600;
+  margin: 6px 0;
+}
+
+.experience-junior-badge__info {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+  font-size: 11px;
+  cursor: help;
+  font-weight: 700;
+}
+
+.experience-item-card {
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  margin-bottom: 10px;
+  background: var(--bg);
+}
+
+.experience-item-card--current {
+  border-color: #a7f3d0;
+  background: #fcfffd;
+}
+
+.experience-item-card--previous {
+  border-color: #c7d2fe;
+  background: #fdfdff;
+}
+
+/* ── Settings Data Export Format Buttons ─────────────────────── */
+.btn-export-excel {
+  background: #ecfdf5;
+  border-color: #86efac;
+  color: #166534;
+  font-weight: 600;
+}
+
+.btn-export-excel:hover:not(:disabled) {
+  background: #dcfce7;
+  border-color: #1d6f42;
+  color: #14532d;
+}
+
+.btn-export-excel-solid {
+  background: #1d6f42;
+  border-color: #1d6f42;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.btn-export-excel-solid:hover:not(:disabled) {
+  background: #155d36;
+  border-color: #155d36;
+  color: #ffffff;
+}
+
+.btn-export-vcard {
+  background: #f5f3ff;
+  border-color: #c4b5fd;
+  color: #6d28d9;
+  font-weight: 600;
+}
+
+.btn-export-vcard:hover:not(:disabled) {
+  background: #ede9fe;
+  border-color: #7c3aed;
+  color: #5b21b6;
 }
 
 @media (max-width: 768px) {

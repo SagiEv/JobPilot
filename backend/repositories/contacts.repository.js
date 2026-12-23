@@ -1,7 +1,21 @@
 
 
+const normalizeContactName = (name) => String(name || '').trim().replace(/\s+/g, ' ').toLowerCase();
+
 const findAll = async (userId, client) => {
     return await client.from('contacts').select('*').eq('user_id', userId);
+};
+
+const findByName = async (userId, name, client) => {
+    const target = normalizeContactName(name);
+    if (!target) return { data: [], error: null };
+    const { data, error } = await client
+        .from('contacts')
+        .select('*')
+        .eq('user_id', userId);
+    if (error) return { data: null, error };
+    const matches = (data || []).filter((contact) => normalizeContactName(contact.name) === target);
+    return { data: matches, error: null };
 };
 
 const create = async (userId, contactData, client) => {
@@ -39,6 +53,7 @@ const bulkInsert = async (userId, contacts, client) => {
 
 module.exports = {
     findAll,
+    findByName,
     create,
     update,
     remove,

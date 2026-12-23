@@ -45,6 +45,10 @@ describe('inputValidation.util & Zod schemas', () => {
         expect(validateInsightLines('...', { label: 'Keep' }).valid).toBe(false);
         expect(validateInsightLines('12345', { label: 'Keep' }).valid).toBe(false);
         expect(validateInsightLines('Good line\nx', { label: 'Improve' }).valid).toBe(false);
+        expect(validateInsightLines('A'.repeat(20) + ' ' + 'word '.repeat(110), { label: 'Improve' }).valid).toBe(true); // ~570 chars (<= 650)
+        expect(validateInsightLines('word '.repeat(140), { label: 'Improve' }).valid).toBe(false); // 700 chars (> 650)
+        const twentyOneLines = Array.from({ length: 21 }, (_, i) => `Valid point number ${i + 1}`).join('\n');
+        expect(validateInsightLines(twentyOneLines, { label: 'Keep' }).valid).toBe(false); // > 20 points
     });
 
     it('validates optional URLs, emails, phones, and prose descriptions', () => {

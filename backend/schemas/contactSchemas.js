@@ -93,6 +93,7 @@ const sharedContactFields = {
 const createContactSchema = z
     .object({
         name: requiredNameField,
+        allowDuplicate: z.boolean().optional(),
         ...sharedContactFields,
     })
     .passthrough();

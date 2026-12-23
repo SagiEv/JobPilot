@@ -1,15 +1,38 @@
 import React, { useState } from 'react';
 import InlineSpinner from '../InlineSpinner';
+import { useToast } from '../ToastProvider';
+import { validateEntityName } from '../../utils/inputValidation';
 
 const SKILL_CATEGORIES = ['Languages', 'Frameworks', 'Tools', 'Soft Skills', 'Other'];
 
+const CATEGORY_THEME_SLUG = {
+    Languages: 'languages',
+    Frameworks: 'frameworks',
+    Tools: 'tools',
+    'Soft Skills': 'soft-skills',
+    Other: 'other',
+};
+
 const SkillsSection = ({ skills = [], loading, addSkill, deleteSkill }) => {
+    const { addToast } = useToast() || {};
     const [newSkillName, setNewSkillName] = useState('');
     const [selectedCategory, setSelectedCategory] = useState('Languages');
+    const [skillError, setSkillError] = useState('');
 
     const handleAdd = () => {
-        if (!newSkillName.trim()) return;
-        addSkill(newSkillName, selectedCategory);
+        const check = validateEntityName(newSkillName, {
+            label: 'Skill',
+            required: true,
+            minLen: 1,
+            maxLen: 60,
+        });
+        if (!check.valid) {
+            setSkillError(check.error);
+            addToast?.(check.error, 'warn');
+            return;
+        }
+        setSkillError('');
+        addSkill(check.value, selectedCategory);
         setNewSkillName('');
     };
 
@@ -42,10 +65,14 @@ const SkillsSection = ({ skills = [], loading, addSkill, deleteSkill }) => {
                     </select>
                     <input
                         type="text"
-                        className="field-input skill-tag-input"
+                        className={`field-input skill-tag-input${skillError ? ' field-input--error' : ''}`}
+                        aria-invalid={Boolean(skillError)}
                         placeholder="Type skill and press Enter..."
                         value={newSkillName}
-                        onChange={(e) => setNewSkillName(e.target.value)}
+                        onChange={(e) => {
+                            setNewSkillName(e.target.value);
+                            if (skillError) setSkillError('');
+                        }}
                         onKeyDown={handleKeyDown}
                     />
                     <button
@@ -55,11 +82,14 @@ const SkillsSection = ({ skills = [], loading, addSkill, deleteSkill }) => {
                         Add
                     </button>
                 </div>
+                {skillError && <div role="alert" className="field-error-msg">{skillError}</div>}
             </div>
 
             <div className="skills-matrix-grid">
-                {SKILL_CATEGORIES.map((cat) => (
-                    <div key={cat} className="card matrix-card">
+                {SKILL_CATEGORIES.map((cat) => {
+                    const slug = CATEGORY_THEME_SLUG[cat] || 'other';
+                    return (
+                    <div key={cat} className={`card matrix-card matrix-card--${slug}`}>
                         <div className="matrix-category-header">
                             <h3>{cat}</h3>
                             <span className="count-badge">
@@ -78,7 +108,7 @@ const SkillsSection = ({ skills = [], loading, addSkill, deleteSkill }) => {
                             ) : (
                                 <>
                                     {groupedSkills[cat]?.map((skill) => (
-                                        <div key={skill.id} className="skill-tag-pill">
+                                        <div key={skill.id} className={`skill-tag-pill skill-tag-pill--${slug}`}>
                                             <span>{skill.name}</span>
                                             <button
                                                 className="tag-delete-btn"
@@ -96,7 +126,8 @@ const SkillsSection = ({ skills = [], loading, addSkill, deleteSkill }) => {
                             )}
                         </div>
                     </div>
-                ))}
+                    );
+                })}
             </div>
         </div>
     );

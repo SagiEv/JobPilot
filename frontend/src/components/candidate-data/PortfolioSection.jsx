@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useConfirm } from '../ConfirmProvider';
+import { useToast } from '../ToastProvider';
 import InlineSpinner from '../InlineSpinner';
 import ModalPortal from '../ModalPortal';
 import {
@@ -12,6 +13,7 @@ const EMPTY_FORM = { name: '', tech: '', summary: '', link: '' };
 
 const PortfolioSection = ({ projects = [], loading, addProject, updateProject, deleteProject }) => {
     const confirm = useConfirm();
+    const { addToast } = useToast() || {};
     const [projectModal, setProjectModal] = useState({ show: false, mode: 'add', id: null });
     const [formData, setFormData] = useState(EMPTY_FORM);
     const [formErrors, setFormErrors] = useState({});
@@ -70,6 +72,7 @@ const PortfolioSection = ({ projects = [], loading, addProject, updateProject, d
 
         if (Object.keys(errors).length > 0) {
             setFormErrors(errors);
+            addToast?.(Object.values(errors)[0], 'warn');
             return;
         }
 
@@ -195,7 +198,8 @@ const PortfolioSection = ({ projects = [], loading, addProject, updateProject, d
                                         <div className="modal-section">
                                             <label>Project Name *</label>
                                             <input
-                                                className="field-input"
+                                                className={`field-input${formErrors.name ? ' field-input--error' : ''}`}
+                                                aria-invalid={Boolean(formErrors.name)}
                                                 value={formData.name}
                                                 placeholder="e.g. JobPilot — AI Career Tracker"
                                                 dir="auto"
@@ -205,12 +209,13 @@ const PortfolioSection = ({ projects = [], loading, addProject, updateProject, d
                                                 }}
                                                 required
                                             />
-                                            {formErrors.name && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{formErrors.name}</div>}
+                                            {formErrors.name && <div role="alert" className="field-error-msg">{formErrors.name}</div>}
                                         </div>
                                         <div className="modal-section">
                                             <label>Tech Stack *</label>
                                             <input
-                                                className="field-input"
+                                                className={`field-input${formErrors.tech ? ' field-input--error' : ''}`}
+                                                aria-invalid={Boolean(formErrors.tech)}
                                                 value={formData.tech}
                                                 placeholder="e.g. React, Node.js, PostgreSQL, Python"
                                                 dir="auto"
@@ -220,12 +225,13 @@ const PortfolioSection = ({ projects = [], loading, addProject, updateProject, d
                                                 }}
                                                 required
                                             />
-                                            {formErrors.tech && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{formErrors.tech}</div>}
+                                            {formErrors.tech && <div role="alert" className="field-error-msg">{formErrors.tech}</div>}
                                         </div>
                                         <div className="modal-section">
                                             <label>Link <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></label>
                                             <input
-                                                className="field-input"
+                                                className={`field-input${formErrors.link ? ' field-input--error' : ''}`}
+                                                aria-invalid={Boolean(formErrors.link)}
                                                 value={formData.link}
                                                 placeholder="e.g. https://github.com/username/project"
                                                 onChange={(e) => {
@@ -233,14 +239,15 @@ const PortfolioSection = ({ projects = [], loading, addProject, updateProject, d
                                                     if (formErrors.link) setFormErrors((prev) => ({ ...prev, link: null }));
                                                 }}
                                             />
-                                            {formErrors.link && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{formErrors.link}</div>}
+                                            {formErrors.link && <div role="alert" className="field-error-msg">{formErrors.link}</div>}
                                         </div>
                                     </div>
                                     <div className="modal-col">
                                         <div className="modal-section">
                                             <label>Summary — Bullet per line *</label>
                                             <textarea
-                                                className="textarea"
+                                                className={`textarea${formErrors.summary ? ' textarea--error' : ''}`}
+                                                aria-invalid={Boolean(formErrors.summary)}
                                                 style={{ minHeight: '158px' }}
                                                 value={formData.summary}
                                                 placeholder={'Built REST APIs reducing latency by 40%\nDesigned responsive React dashboard for 500+ users'}
@@ -251,7 +258,7 @@ const PortfolioSection = ({ projects = [], loading, addProject, updateProject, d
                                                 }}
                                                 required
                                             />
-                                            {formErrors.summary && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{formErrors.summary}</div>}
+                                            {formErrors.summary && <div role="alert" className="field-error-msg">{formErrors.summary}</div>}
                                         </div>
                                     </div>
                                 </div>

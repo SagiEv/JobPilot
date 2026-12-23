@@ -453,4 +453,19 @@ describe('InterviewInsightsPage application linking', () => {
         expect(screen.getByRole('status', { name: 'Loading interview insights' })).toBeInTheDocument();
         expect(screen.queryByText(/No interview insights found/i)).not.toBeInTheDocument();
     });
+
+    it('opens Flashcards in a portaled overlay with persistent header counter and visible Close button', () => {
+        render(<InterviewInsightsPage />);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Flashcards' }));
+        const dialog = screen.getByRole('dialog', { name: 'Interview Insights Flashcards' });
+        expect(dialog).toBeInTheDocument();
+        expect(screen.getByText(/Flashcards \(1 \/ 2\)/i)).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Next flashcard' }));
+        expect(screen.getByText(/Flashcards \(2 \/ 2\)/i)).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Close flashcards' }));
+        expect(screen.queryByRole('dialog', { name: 'Interview Insights Flashcards' })).not.toBeInTheDocument();
+    });
 });

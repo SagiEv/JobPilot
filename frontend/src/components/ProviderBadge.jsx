@@ -3,6 +3,7 @@ import { useSettings } from '../hooks/useSettings';
 import { useIntegrationStatus } from '../hooks/useIntegrationStatus';
 import { useAiHealth, navigateToSettings, prettyProviderName } from './AiHealthProvider';
 import SetupGateIndicator from './SetupGateIndicator';
+import { AlertTriangleIcon, ClockIcon } from './Icons';
 
 const GroqIcon = () => (
     <svg width="14" height="14" viewBox="0 0 560 400" fill="currentColor" style={{ flexShrink: 0 }}>
@@ -110,8 +111,8 @@ const ProviderBadge = ({ feature }) => {
                     {PROVIDER_CONFIGS[activeProvider]?.name || activeProvider}
                 </span>
                 {healthChip && (
-                    <span className="provider-badge-status-chip">
-                        {health?.status === 'invalid' ? '⚠ ' : '⏱ '}
+                    <span className="provider-badge-status-chip" style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+                        {health?.status === 'invalid' ? <AlertTriangleIcon size={11} /> : <ClockIcon size={11} />}
                         {healthChip}
                     </span>
                 )}

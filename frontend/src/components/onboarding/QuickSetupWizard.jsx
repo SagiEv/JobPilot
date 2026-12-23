@@ -43,6 +43,7 @@ const QuickSetupWizard = () => {
 
     const cvInputRef = useRef(null);
     const sheetInputRef = useRef(null);
+    const [apiKeyError, setApiKeyError] = useState('');
 
     if (!onboarding || !onboarding.isWizardOpen) return null;
 
@@ -84,18 +85,30 @@ const QuickSetupWizard = () => {
         e.preventDefault();
         const trimmed = apiKeyInput.trim();
         const meta = PROVIDER_META[selectedProvider];
-        if (!trimmed) return;
-        if (meta?.regex && !meta.regex.test(trimmed)) {
-            addToast(`Key format doesn't match ${selectedProvider}. Click (i) to check how to get one.`, 'error');
+        if (!trimmed) {
+            const msg = apiKeyInput.length > 0
+                ? 'API key cannot be blank or spaces only.'
+                : 'Paste your API key before connecting.';
+            setApiKeyError(msg);
+            addToast(msg, 'warn');
             return;
         }
+        if (meta?.regex && !meta.regex.test(trimmed)) {
+            const msg = `Key format doesn't match ${selectedProvider}. Click (i) to check how to get one.`;
+            setApiKeyError(msg);
+            addToast(msg, 'error');
+            return;
+        }
+        setApiKeyError('');
         try {
             await saveAiToken(selectedProvider, trimmed);
             setAiSavedProvider(selectedProvider);
             setApiKeyInput('');
             addToast(`${selectedProvider.toUpperCase()} API key connected!`, 'success');
         } catch (err) {
-            addToast(err?.response?.data?.error || 'Could not validate or save API key.', 'error');
+            const msg = err?.response?.data?.error || 'Could not validate or save API key.';
+            setApiKeyError(msg);
+            addToast(msg, 'error');
         }
     };
 
@@ -359,21 +372,26 @@ const QuickSetupWizard = () => {
                                                 <div style={{ display: 'flex', gap: '8px' }}>
                                                     <input
                                                         type="password"
-                                                        className="field-input"
+                                                        className={`field-input${apiKeyError ? ' field-input--error' : ''}`}
+                                                        aria-invalid={Boolean(apiKeyError)}
                                                         placeholder={PROVIDER_META[selectedProvider]?.placeholder}
                                                         value={apiKeyInput}
-                                                        onChange={(e) => setApiKeyInput(e.target.value)}
+                                                        onChange={(e) => {
+                                                            setApiKeyInput(e.target.value);
+                                                            if (apiKeyError) setApiKeyError('');
+                                                        }}
                                                         autoComplete="off"
                                                         style={{ flex: 1 }}
                                                     />
                                                     <button
                                                         type="submit"
                                                         className="btn btn-primary btn-sm"
-                                                        disabled={savingSettings || !apiKeyInput.trim()}
+                                                        disabled={savingSettings}
                                                     >
                                                         {savingSettings ? 'Saving…' : 'Connect'}
                                                     </button>
                                                 </div>
+                                                {apiKeyError && <div role="alert" className="field-error-msg" style={{ marginTop: 0 }}>{apiKeyError}</div>}
                                             </form>
                                         )}
 

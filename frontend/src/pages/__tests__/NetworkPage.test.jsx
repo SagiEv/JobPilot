@@ -131,4 +131,89 @@ describe('NetworkPage', () => {
         expect(screen.getByRole('status', { name: 'Loading network' })).toBeInTheDocument();
         expect(screen.queryByText('No contacts in your network yet')).not.toBeInTheDocument();
     });
+
+    it('shows visible validation error and red border when submitting spaces-only name', () => {
+        render(<NetworkPage />);
+
+        fireEvent.click(screen.getByRole('button', { name: /\+ Add\s*Contact/i }));
+        const nameInput = screen.getByPlaceholderText('Full name');
+        fireEvent.change(nameInput, { target: { value: '          ' } });
+
+        const submitBtn = screen.getByRole('button', { name: /^Add Contact$/i });
+        expect(submitBtn).not.toBeDisabled();
+        fireEvent.click(submitBtn);
+
+        expect(screen.getByRole('alert')).toHaveTextContent(/cannot be blank or spaces only/i);
+        expect(nameInput).toHaveAttribute('aria-invalid', 'true');
+        expect(mockAddContact).not.toHaveBeenCalled();
+    });
+
+    it('detects duplicate contact names and lets user Cancel, Create New, or Update Existing', async () => {
+        mockAddContact.mockResolvedValue({ id: 99, name: 'Oren Savich' });
+        mockUpdateContact.mockResolvedValue({ id: 1, name: 'Oren Savich' });
+
+        render(<NetworkPage />);
+
+        fireEvent.click(screen.getByRole('button', { name: /\+ Add\s*Contact/i }));
+        const nameInput = screen.getByPlaceholderText('Full name');
+        const companyInput = screen.getByPlaceholderText('Company');
+
+        // Live amber notice while typing an existing contact's name (case-insensitive)
+        fireEvent.change(nameInput, { target: { value: '  oren savich ' } });
+        expect(screen.getByTestId('duplicate-contact-notice')).toHaveTextContent(/Oren Savich.*already exists/i);
+
+        // Fill only Company (leave email/phone blank to verify non-destructive merge)
+        fireEvent.change(companyInput, { target: { value: 'Wix' } });
+
+        // Submit opens the resolution dialog instead of silently creating a duplicate
+        fireEvent.click(screen.getByRole('button', { name: /^Add Contact$/i }));
+        expect(screen.getByRole('dialog', { name: 'Contact Already Exists' })).toBeInTheDocument();
+        expect(mockAddContact).not.toHaveBeenCalled();
+
+        // 1) Cancel returns to the Add Contact form with typed values intact
+        const dialog = screen.getByRole('dialog', { name: 'Contact Already Exists' });
+        const cancelInDialog = Array.from(dialog.querySelectorAll('button')).find((b) => b.textContent === 'Cancel');
+        fireEvent.click(cancelInDialog);
+        expect(screen.queryByRole('dialog', { name: 'Contact Already Exists' })).not.toBeInTheDocument();
+        expect(screen.getByPlaceholderText('Company')).toHaveValue('Wix');
+
+        // 2) Create New passes allowDuplicate: true
+        fireEvent.click(screen.getByRole('button', { name: /^Add Contact$/i }));
+        fireEvent.click(screen.getByRole('button', { name: 'Create New' }));
+        await vi.waitFor(() => {
+            expect(mockAddContact).toHaveBeenCalledWith(expect.objectContaining({
+                name: 'oren savich',
+                company: 'Wix',
+                allowDuplicate: true,
+            }));
+        });
+
+        // 3) Update Existing smart-merges new Company while preserving untouched email/phone/linkedin/link
+        fireEvent.click(screen.getByRole('button', { name: /\+ Add\s*Contact/i }));
+        fireEvent.change(screen.getByPlaceholderText('Full name'), { target: { value: 'Oren Savich' } });
+        fireEvent.change(screen.getByPlaceholderText('Company'), { target: { value: 'Wix' } });
+        fireEvent.click(screen.getByRole('button', { name: /^Add Contact$/i }));
+        fireEvent.click(screen.getByRole('button', { name: 'Update Existing' }));
+
+        await vi.waitFor(() => {
+            expect(mockUpdateContact).toHaveBeenCalledWith(1, expect.objectContaining({
+                name: 'Oren Savich',
+                company: 'Wix',
+                email: 'orensavich@gmail.com',
+                phone: '0509112342',
+                linkedin: 'https://linkedin.com/in/oren',
+                link: 'https://jfrog.com/careers',
+            }));
+        });
+    });
+
+    it('auto-opens Add Contact modal when navigated with initialOpenNewModal', async () => {
+        const onConsumed = vi.fn();
+        render(<NetworkPage initialOpenNewModal onInitialOpenNewModalConsumed={onConsumed} />);
+
+        expect(screen.getByRole('heading', { name: 'Add Contact' })).toBeInTheDocument();
+        await vi.waitFor(() => {
+            expect(onConsumed).toHaveBeenCalled();
+        });
+    });
 });

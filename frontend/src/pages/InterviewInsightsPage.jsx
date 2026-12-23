@@ -16,6 +16,7 @@ import InlineSpinner from '../components/InlineSpinner';
 import ProviderBadge from '../components/ProviderBadge';
 import SetupGateIndicator from '../components/SetupGateIndicator';
 import EmptyStateGuide from '../components/onboarding/EmptyStateGuide';
+import { TargetIcon } from '../components/Icons';
 
 const STAGE_SUGGESTIONS = Array.from(new Set([
     'HR Screen',
@@ -509,6 +510,7 @@ const InterviewInsightsPage = ({
 
         if (Object.keys(errors).length > 0) {
             setFormErrors(errors);
+            addToast?.(Object.values(errors)[0], 'warn');
             return;
         }
 
@@ -776,7 +778,7 @@ const InterviewInsightsPage = ({
             {!loading && interviews.length === 0 && (
                 <EmptyStateGuide
                     guideId="interview"
-                    icon="🎯"
+                    icon={<TargetIcon size={22} />}
                     title="Capture insights after every interview round"
                     description="Log what went well (Keep) and what to improve after each HR, technical, or hiring-manager round. You can review them as flashcards or run AI pattern analysis."
                     primaryAction={{
@@ -1040,73 +1042,103 @@ const InterviewInsightsPage = ({
             </div>
 
             {/* Flashcards Overlay */}
-            {showFlashcards && (
-                <div className="modal-overlay"
-                    style={{ zIndex: 1000, display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center' }}
+            {showFlashcards && allFlashcards[flashcardIndex] && (
+                <ModalPortal>
+                <div
+                    className="flashcards-overlay"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label="Interview Insights Flashcards"
+                    onClick={(e) => {
+                        if (e.target === e.currentTarget) setShowFlashcards(false);
+                    }}
                     onTouchStart={handleTouchStart}
                     onTouchEnd={handleTouchEnd}
                 >
-                    <div style={{ position: 'absolute', top: '20px', right: '30px' }}>
-                        <button className="btn" style={{ fontSize: '24px', background: 'transparent', color: 'white', border: 'none', cursor: 'pointer' }} onClick={() => setShowFlashcards(false)}>✕</button>
+                    <div className="flashcards-header">
+                        <div className="flashcards-header__left">
+                            <h2 className="flashcards-header__title">Interview Insights</h2>
+                            <span className="flashcards-counter">
+                                Flashcards ({flashcardIndex + 1} / {allFlashcards.length})
+                            </span>
+                        </div>
+                        <button
+                            type="button"
+                            className="flashcards-close-btn"
+                            aria-label="Close flashcards"
+                            onClick={() => setShowFlashcards(false)}
+                        >
+                            <span aria-hidden="true">✕</span>
+                            <span>Close</span>
+                        </button>
                     </div>
 
-                    <h2 style={{ color: 'white', marginBottom: '30px', fontWeight: '500' }}>
-                        Flashcards ({flashcardIndex + 1} / {allFlashcards.length})
-                    </h2>
+                    <div
+                        className="flashcards-stage"
+                        onClick={(e) => {
+                            if (e.target === e.currentTarget) setShowFlashcards(false);
+                        }}
+                    >
+                        <button
+                            type="button"
+                            className="flashcards-nav-btn"
+                            aria-label="Previous flashcard"
+                            onClick={prevFlashcard}
+                        >
+                            ❮
+                        </button>
 
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '100%', maxWidth: '800px', padding: '0 10px', gap: '15px' }}>
-                        <button className="btn" onClick={prevFlashcard} style={{ fontSize: '24px', padding: '10px 15px', background: 'rgba(255,255,255,0.2)', color: 'white', border: 'none', borderRadius: '50%', cursor: 'pointer', flexShrink: 0 }}>❮</button>
-
-                        <div className="card flashcard" style={{
-                            width: '100%',
-                            maxWidth: '600px',
-                            minHeight: '350px',
-                            maxHeight: '80vh',
-                            display: 'flex',
-                            flexDirection: 'column',
-                            justifyContent: 'flex-start',
-                            alignItems: 'center',
-                            padding: '40px',
-                            textAlign: 'center',
-                            backgroundColor: allFlashcards[flashcardIndex].type === 'keep' ? '#f0fdf4' : '#fef2f2',
-                            border: `2px solid ${allFlashcards[flashcardIndex].type === 'keep' ? '#22c55e' : '#ef4444'}`,
-                            borderRadius: '20px',
-                            boxShadow: '0 20px 40px rgba(0,0,0,0.4)',
-                            transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
-                            overflowY: 'auto'
-                        }}>
-                            <div style={{ margin: 'auto 0', width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                                <div style={{
-                                    textTransform: 'uppercase',
-                                    fontWeight: 'bold',
-                                    letterSpacing: '1px',
-                                    color: allFlashcards[flashcardIndex].type === 'keep' ? '#166534' : '#991b1b',
-                                    marginBottom: '20px',
-                                    fontSize: '14px',
-                                    flexShrink: 0
-                                }}>
-                                    {allFlashcards[flashcardIndex].type === 'keep' ? 'Keep Doing' : 'To Improve'}
+                        {(() => {
+                            const currentCard = allFlashcards[flashcardIndex];
+                            const isLongText = String(currentCard.text || '').length > 220;
+                            return (
+                                <div className={`card flashcards-card flashcards-card--${currentCard.type}`}>
+                                    <div className="flashcards-card__badge">
+                                        {currentCard.type === 'keep' ? 'Keep Doing' : 'To Improve'}
+                                    </div>
+                                    <div className="flashcards-card__body custom-scrollbar">
+                                        <h3
+                                            dir="auto"
+                                            className={`flashcards-card__text${isLongText ? ' flashcards-card__text--long' : ''}`}
+                                        >
+                                            &ldquo;{currentCard.text}&rdquo;
+                                        </h3>
+                                    </div>
+                                    <div className="flashcards-card__footer">
+                                        <span>
+                                            {currentCard.company}
+                                            {currentCard.stage ? ` • ${currentCard.stage}` : ''}
+                                            {' • '}
+                                            {currentCard.date ? formatDate(currentCard.date, settings?.timezone) : 'No date'}
+                                        </span>
+                                        {currentCard.decision && (
+                                            <DecisionBadge decision={currentCard.decision} />
+                                        )}
+                                    </div>
                                 </div>
-                                <h3 dir="auto" style={{ fontSize: '28px', color: '#1f2937', lineHeight: '1.4', margin: '0 0 30px 0', fontWeight: '600', wordBreak: 'break-word', width: '100%', flexShrink: 0 }}>
-                                    "{allFlashcards[flashcardIndex].text}"
-                                </h3>
-                                <div style={{ color: '#4b5563', fontSize: '15px', fontWeight: '500', flexShrink: 0, display: 'flex', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'center', gap: '8px' }}>
-                                    <span>
-                                        {allFlashcards[flashcardIndex].company}
-                                        {allFlashcards[flashcardIndex].stage ? ` • ${allFlashcards[flashcardIndex].stage}` : ''}
-                                        {' • '}
-                                        {allFlashcards[flashcardIndex].date ? formatDate(allFlashcards[flashcardIndex].date, settings?.timezone) : 'No date'}
-                                    </span>
-                                    {allFlashcards[flashcardIndex].decision && (
-                                        <DecisionBadge decision={allFlashcards[flashcardIndex].decision} />
-                                    )}
-                                </div>
-                            </div>
-                        </div>
+                            );
+                        })()}
 
-                        <button className="btn" onClick={nextFlashcard} style={{ fontSize: '24px', padding: '10px 15px', background: 'rgba(255,255,255,0.2)', color: 'white', border: 'none', borderRadius: '50%', cursor: 'pointer', flexShrink: 0 }}>❯</button>
+                        <button
+                            type="button"
+                            className="flashcards-nav-btn"
+                            aria-label="Next flashcard"
+                            onClick={nextFlashcard}
+                        >
+                            ❯
+                        </button>
+                    </div>
+
+                    <div className="flashcards-mobile-nav">
+                        <button type="button" className="flashcards-mobile-nav__btn" onClick={prevFlashcard}>
+                            ❮ Previous
+                        </button>
+                        <button type="button" className="flashcards-mobile-nav__btn" onClick={nextFlashcard}>
+                            Next ❯
+                        </button>
                     </div>
                 </div>
+                </ModalPortal>
             )}
 
             {/* Modal for Creating/Editing Insight */}
@@ -1130,7 +1162,8 @@ const InterviewInsightsPage = ({
                                             </div>
                                             <input
                                                 id="insight-company"
-                                                className="field-input"
+                                                className={`field-input${formErrors.company ? ' field-input--error' : ''}`}
+                                                aria-invalid={Boolean(formErrors.company)}
                                                 value={formData.company}
                                                 onChange={e => {
                                                     setFormData({ ...formData, company: e.target.value });
@@ -1140,7 +1173,7 @@ const InterviewInsightsPage = ({
                                                 dir="auto"
                                                 required
                                             />
-                                            {formErrors.company && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{formErrors.company}</div>}
+                                            {formErrors.company && <div role="alert" className="field-error-msg">{formErrors.company}</div>}
                                         </div>
                                         <div className="modal-section">
                                             <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '5px' }}>
@@ -1183,7 +1216,8 @@ const InterviewInsightsPage = ({
                                             </div>
                                             <input
                                                 id="insight-stage"
-                                                className="field-input"
+                                                className={`field-input${formErrors.stage ? ' field-input--error' : ''}`}
+                                                aria-invalid={Boolean(formErrors.stage)}
                                                 list="interview-stage-suggestions"
                                                 value={formData.stage}
                                                 onChange={e => {
@@ -1198,7 +1232,7 @@ const InterviewInsightsPage = ({
                                                     <option key={stage} value={stage} />
                                                 ))}
                                             </datalist>
-                                            {formErrors.stage && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{formErrors.stage}</div>}
+                                            {formErrors.stage && <div role="alert" className="field-error-msg">{formErrors.stage}</div>}
                                         </div>
                                     </div>
                                 </div>
@@ -1231,9 +1265,9 @@ const InterviewInsightsPage = ({
                                 </div>
 
                                 <p style={{ fontSize: '12px', color: 'var(--text-muted)', margin: '0 0 8px' }}>
-                                    Add at least one point in <strong>Keep</strong> or <strong>Improve</strong> (each line at least 3 characters).
+                                    Add at least one point in <strong>Keep</strong> or <strong>Improve</strong> (3–650 characters per line, up to 20 points each).
                                 </p>
-                                {formErrors.points && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginBottom: '8px' }}>{formErrors.points}</div>}
+                                {formErrors.points && <div role="alert" className="field-error-msg" style={{ marginBottom: '8px' }}>{formErrors.points}</div>}
 
                                 <div className="modal-grid-2">
                                     <div className="modal-section insight-field-keep">
@@ -1241,7 +1275,8 @@ const InterviewInsightsPage = ({
                                             Keep (What went well?) <span style={{ opacity: 0.7, fontWeight: 400 }}>(optional)</span>
                                         </label>
                                         <textarea
-                                            className="textarea"
+                                            className={`textarea${(formErrors.keep || formErrors.points) ? ' textarea--error' : ''}`}
+                                            aria-invalid={Boolean(formErrors.keep || formErrors.points)}
                                             style={{ minHeight: '115px' }}
                                             value={formData.keep}
                                             onChange={e => {
@@ -1253,14 +1288,15 @@ const InterviewInsightsPage = ({
                                             placeholder="Handled the technical questions well... (One point per line)"
                                             dir="auto"
                                         />
-                                        {formErrors.keep && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{formErrors.keep}</div>}
+                                        {formErrors.keep && <div role="alert" className="field-error-msg">{formErrors.keep}</div>}
                                     </div>
                                     <div className="modal-section insight-field-improve">
                                         <label>
                                             Improve (Future focus) <span style={{ opacity: 0.7, fontWeight: 400 }}>(optional)</span>
                                         </label>
                                         <textarea
-                                            className="textarea"
+                                            className={`textarea${(formErrors.improve || formErrors.points) ? ' textarea--error' : ''}`}
+                                            aria-invalid={Boolean(formErrors.improve || formErrors.points)}
                                             style={{ minHeight: '115px' }}
                                             value={formData.improve}
                                             onChange={e => {
@@ -1272,7 +1308,7 @@ const InterviewInsightsPage = ({
                                             placeholder="Need to be more concise in behavioral answers... (One point per line)"
                                             dir="auto"
                                         />
-                                        {formErrors.improve && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{formErrors.improve}</div>}
+                                        {formErrors.improve && <div role="alert" className="field-error-msg">{formErrors.improve}</div>}
                                     </div>
                                 </div>
                             </div>

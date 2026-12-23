@@ -1,21 +1,44 @@
 /* ── Sidebar Tier Labels (Core vs Power Tools) ──────────────────────────── */
 .nav-section-label {
   padding: 10px 16px 4px;
-  font-size: 10px;
+  font-size: 10.5px;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--t3);
   user-select: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.nav-section-label--core {
+  color: #2563eb;
+}
+
+.nav-section-label--core::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #2563eb;
+  flex-shrink: 0;
 }
 
 .nav-section-label--power {
   margin-top: 6px;
   padding-top: 10px;
   border-top: 1px solid var(--border);
-  display: flex;
-  align-items: center;
-  gap: 5px;
+  color: #0f6e56;
+}
+
+.nav-section-label--power::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #0f6e56;
+  flex-shrink: 0;
 }
 
 /* ── Quick Setup Wizard Modal ───────────────────────────────────────────── */

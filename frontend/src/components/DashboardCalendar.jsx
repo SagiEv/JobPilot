@@ -1,5 +1,6 @@
 import React, { memo, useState, useMemo, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
+import { BuildingIcon, ClockIcon, FileTextIcon, UserIcon } from './Icons';
 import {
     formatDate,
     formatTimeInTimezone,
@@ -318,17 +319,18 @@ const DashboardCalendar = memo(({ events = [], timezone, todayStr, onAddEventCli
                                 </span>
                             </div>
                             {ev.company && isInterview && (
-                                <div style={{ color: '#cbd5e1', marginBottom: '0.2rem', wordBreak: 'break-word' }}>🏢 {ev.company}</div>
+                                <div style={{ color: '#cbd5e1', marginBottom: '0.2rem', wordBreak: 'break-word', display: 'flex', alignItems: 'center', gap: '5px' }}><BuildingIcon size={12} /> {ev.company}</div>
                             )}
-                            <div style={{ color: '#68d391' }}>🕐 {formatTimeInTimezone(ev.date, timezone)}</div>
+                            <div style={{ color: '#68d391', display: 'flex', alignItems: 'center', gap: '5px' }}><ClockIcon size={12} /> {formatTimeInTimezone(ev.date, timezone)}</div>
                             {ev.details && (
-                                <div style={{ color: '#cbd5e1', marginTop: '0.25rem', whiteSpace: 'pre-wrap', wordBreak: 'break-word', lineHeight: 1.4 }}>
-                                    📝 {normalizeMultilineText(ev.details)}
+                                <div style={{ color: '#cbd5e1', marginTop: '0.25rem', whiteSpace: 'pre-wrap', wordBreak: 'break-word', lineHeight: 1.4, display: 'flex', alignItems: 'flex-start', gap: '5px' }}>
+                                    <FileTextIcon size={12} style={{ marginTop: '3px' }} />
+                                    <span>{normalizeMultilineText(ev.details)}</span>
                                 </div>
                             )}
                             {ev.interviewers && ev.interviewers.length > 0 && (
-                                <div style={{ color: '#a0aec0', marginTop: '0.25rem', wordBreak: 'break-word' }}>
-                                    👤 {Array.isArray(ev.interviewers) ? ev.interviewers.join(', ') : ev.interviewers}
+                                <div style={{ color: '#a0aec0', marginTop: '0.25rem', wordBreak: 'break-word', display: 'flex', alignItems: 'center', gap: '5px' }}>
+                                    <UserIcon size={12} /> {Array.isArray(ev.interviewers) ? ev.interviewers.join(', ') : ev.interviewers}
                                 </div>
                             )}
                             {isInterview && (
@@ -387,9 +389,9 @@ const DashboardCalendar = memo(({ events = [], timezone, todayStr, onAddEventCli
 
     return (
         <div className="card dashboard-top-card dashboard-calendar-card">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.55rem', flexShrink: 0 }}>
-                <h2 style={{ fontSize: '1.08rem', margin: 0, display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.4rem', flexShrink: 0 }}>
+                <h2 style={{ fontSize: '1.05rem', margin: 0, display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
                     Upcoming Events
                 </h2>
                 <button
@@ -400,13 +402,13 @@ const DashboardCalendar = memo(({ events = [], timezone, todayStr, onAddEventCli
                 </button>
             </div>
 
-            <div ref={calendarRef} style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', justifyContent: 'flex-start', gap: '0.3rem' }}>
+            <div ref={calendarRef} style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', justifyContent: 'flex-start', gap: '0.2rem' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <button className="btn btn-sm" style={{ padding: '2px 8px' }} onClick={prevMonth}>&lt;</button>
-                    <div style={{ fontWeight: 'bold', fontSize: '0.88rem' }}>{MONTH_NAMES[month]} {year}</div>
-                    <button className="btn btn-sm" style={{ padding: '2px 8px' }} onClick={nextMonth}>&gt;</button>
+                    <button className="btn btn-sm" style={{ padding: '1px 7px' }} onClick={prevMonth}>&lt;</button>
+                    <div style={{ fontWeight: 'bold', fontSize: '0.86rem' }}>{MONTH_NAMES[month]} {year}</div>
+                    <button className="btn btn-sm" style={{ padding: '1px 7px' }} onClick={nextMonth}>&gt;</button>
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '1px', textAlign: 'center', fontSize: '0.76rem' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '1px', textAlign: 'center', fontSize: '0.75rem' }}>
                     {WEEKDAYS.map((d) => <div key={d} style={{ fontWeight: 'bold', color: '#888', paddingBottom: '2px' }}>{d}</div>)}
                     {Array.from({ length: firstDayOfMonth }).map((_, i) => <div key={`empty-${i}`} />)}
                     {Array.from({ length: daysInMonth }).map((_, i) => {
@@ -462,8 +464,8 @@ const DashboardCalendar = memo(({ events = [], timezone, todayStr, onAddEventCli
                                         cursor: hasEvent ? 'pointer' : 'default',
                                         transition: 'transform 0.1s ease',
                                         transform: (isHovered || isPinned) ? 'scale(1.12)' : 'scale(1)',
-                                        width: '25px',
-                                        height: '25px',
+                                        width: '23px',
+                                        height: '23px',
                                         display: 'flex',
                                         alignItems: 'center',
                                         justifyContent: 'center',

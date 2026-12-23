@@ -59,7 +59,7 @@ describe('ApplicationDetailPage', () => {
         render(<ApplicationDetailPage app={mockApp} onBack={mockOnBack} onUpdate={mockOnUpdate} />);
         
         // Enter edit mode
-        const editButton = screen.getByText('✏ Update');
+        const editButton = screen.getByRole('button', { name: /Update/i });
         fireEvent.click(editButton);
         
         // Change status to Interviewing
@@ -223,7 +223,7 @@ describe('ApplicationDetailPage', () => {
     it('opens reject modal when selecting Rejected in the edit mode dropdown', () => {
         render(<ApplicationDetailPage app={mockApp} onBack={mockOnBack} onUpdate={mockOnUpdate} />);
 
-        fireEvent.click(screen.getByText('✏ Update'));
+        fireEvent.click(screen.getByRole('button', { name: /Update/i }));
 
         const statusSelect = screen.getByDisplayValue('Applied');
         fireEvent.change(statusSelect, { target: { value: 'Rejected' } });

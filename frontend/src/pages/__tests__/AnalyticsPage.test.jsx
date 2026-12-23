@@ -145,7 +145,7 @@ describe('AnalyticsPage', () => {
         expect(screen.getByText('Companies Reached Interview (3)')).toBeInTheDocument();
         expect(screen.getByText('No Interview Reached (2)')).toBeInTheDocument(); // Apple, Amazon
         expect(screen.getByText('Ghosted Rate')).toBeInTheDocument();
-        expect(screen.getByText('👻 Ghosted')).toBeInTheDocument();
+        expect(screen.getByText('Ghosted')).toBeInTheDocument();
 
         // Check interviewed company chips presence
         expect(screen.getByText('Google')).toBeInTheDocument();
@@ -207,5 +207,29 @@ describe('AnalyticsPage', () => {
         expect(screen.getByText('Total Applications')).toBeInTheDocument();
         expect(screen.getByRole('status', { name: 'Loading Time to 1st Interview' })).toBeInTheDocument();
         expect(screen.getAllByRole('status').length).toBeGreaterThan(0);
+    });
+
+    it('renders clean em-dash instead of ugly N/A when timing and fit metrics have no data', () => {
+        useQuery.mockReturnValueOnce({
+            data: {
+                timeToInterview: { averageDays: 0, count: 0 },
+                interviewCycle: { averageDays: 0, count: 0 },
+                longestInterviewCycle: { days: 0 },
+                timeToReject: { averageDays: 0, count: 0 },
+            },
+            isLoading: false,
+        });
+        useApplications.mockReturnValue({
+            applications: [
+                { id: '1', COMPANY: 'Google', ROLE_ID: 'Frontend', STATUS: 'Applied', DATE: '2026-01-01' },
+            ],
+            loading: false,
+            stats: { total: 1, active: 1 },
+        });
+
+        render(<AnalyticsPage />);
+
+        expect(screen.queryByText('N/A')).not.toBeInTheDocument();
+        expect(screen.getAllByText('—').length).toBeGreaterThan(0);
     });
 });

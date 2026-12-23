@@ -36,6 +36,7 @@ const SaveTailoredVersionModal = ({
     const [replaceId, setReplaceId] = useState(versions[0]?.id || '');
     const [setAsDefault, setSetAsDefault] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
+    const [nameError, setNameError] = useState('');
     const [prevOpen, setPrevOpen] = useState(isOpen);
 
     if (isOpen !== prevOpen) {
@@ -45,6 +46,7 @@ const SaveTailoredVersionModal = ({
             setVersionName(defaultSuggested);
             setReplaceId(versions[0]?.id || '');
             setSetAsDefault(false);
+            setNameError('');
         }
     }
 
@@ -63,9 +65,14 @@ const SaveTailoredVersionModal = ({
         if (!draftCvData) return;
         const cleanName = versionName.trim();
         if (effectiveMode === 'new' && !cleanName) {
-            addToast('Enter a CV version name.', 'warn');
+            const msg = versionName.length > 0
+                ? 'CV version name cannot be blank or spaces only.'
+                : 'Enter a CV version name.';
+            setNameError(msg);
+            addToast(msg, 'warn');
             return;
         }
+        setNameError('');
         if (effectiveMode === 'replace' && !effectiveReplaceId) {
             addToast('Select a version to replace.', 'warn');
             return;
@@ -175,11 +182,16 @@ const SaveTailoredVersionModal = ({
                                 {effectiveMode === 'replace' ? 'Version Name (CV File Name)' : 'New Version Name (CV File Name)'}
                             </div>
                             <input
-                                className="field-input"
+                                className={`field-input${nameError ? ' field-input--error' : ''}`}
+                                aria-invalid={Boolean(nameError)}
                                 value={versionName}
                                 placeholder="e.g. Sagi_JFrog_Support_CV.pdf"
-                                onChange={(e) => setVersionName(e.target.value)}
+                                onChange={(e) => {
+                                    setVersionName(e.target.value);
+                                    if (nameError) setNameError('');
+                                }}
                             />
+                            {nameError && <div role="alert" className="field-error-msg">{nameError}</div>}
                             {isDuplicateName && (
                                 <div
                                     role="status"

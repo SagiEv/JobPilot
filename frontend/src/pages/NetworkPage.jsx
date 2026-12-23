@@ -1,10 +1,12 @@
 import { useConfirm } from '../components/ConfirmProvider';
-import React, { useState, useMemo } from 'react';
+import { useToast } from '../components/ToastProvider';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useContacts } from '../hooks/useContacts';
 import InlineSpinner from '../components/InlineSpinner';
 import ModalPortal from '../components/ModalPortal';
 import NetworkGraph from '../components/NetworkGraph';
 import EmptyStateGuide from '../components/onboarding/EmptyStateGuide';
+import { UsersIcon } from '../components/Icons';
 import {
     validateEntityName,
     validateOptionalEmail,
@@ -32,6 +34,9 @@ const EMPTY_CONTACT = {
     relation: 'Colleague',
     connected_by: ''
 };
+
+const normalizeContactName = (name = '') =>
+    String(name || '').trim().replace(/\s+/g, ' ').toLowerCase();
 
 const getCleanInitials = (name = '') => {
     const words = String(name)
@@ -63,17 +68,34 @@ const getRelationVariant = (relation = '') => {
     return 'custom';
 };
 
-const NetworkPage = () => {
+const NetworkPage = ({ initialOpenNewModal = false, onInitialOpenNewModalConsumed } = {}) => {
     const confirm = useConfirm();
+    const { addToast } = useToast() || {};
     const { contacts, loading, isUploadingCsv, handleCSVUpload, addContact, updateContact, deleteContact } = useContacts();
 
-    const [showModal, setShowModal] = useState(false);
+    const [showModal, setShowModal] = useState(Boolean(initialOpenNewModal));
+    const [prevInitialOpenNew, setPrevInitialOpenNew] = useState(Boolean(initialOpenNewModal));
     const [editingId, setEditingId] = useState(null);
+
+    if (Boolean(initialOpenNewModal) !== prevInitialOpenNew) {
+        setPrevInitialOpenNew(Boolean(initialOpenNewModal));
+        if (initialOpenNewModal) {
+            setEditingId(null);
+            setShowModal(true);
+        }
+    }
+
+    useEffect(() => {
+        if (initialOpenNewModal) {
+            onInitialOpenNewModalConsumed?.();
+        }
+    }, [initialOpenNewModal, onInitialOpenNewModalConsumed]);
     const [showMap, setShowMap] = useState(false);
     const [selectedContact, setSelectedContact] = useState(null);
     const [newContact, setNewContact] = useState(EMPTY_CONTACT);
     const [contactErrors, setContactErrors] = useState({});
     const [isSavingContact, setIsSavingContact] = useState(false);
+    const [duplicatePrompt, setDuplicatePrompt] = useState(null);
 
     const [searchTerm, setSearchTerm] = useState('');
     const [sortBy, setSortBy] = useState('');
@@ -100,6 +122,13 @@ const NetworkPage = () => {
         });
         return [...DEFAULT_RELATIONS, ...extras.sort((a, b) => a.localeCompare(b))];
     }, [contacts]);
+
+    const duplicateMatches = useMemo(() => {
+        if (editingId) return [];
+        const normalized = normalizeContactName(newContact.name);
+        if (normalized.length < 2) return [];
+        return contacts.filter((c) => normalizeContactName(c.name) === normalized);
+    }, [contacts, editingId, newContact.name]);
 
     const hasActiveFilters = Boolean(searchTerm.trim() || filterRelation || sortBy);
 
@@ -192,6 +221,7 @@ const NetworkPage = () => {
 
         if (Object.keys(errors).length > 0) {
             setContactErrors(errors);
+            addToast?.(Object.values(errors)[0], 'warn');
             return;
         }
 
@@ -207,6 +237,15 @@ const NetworkPage = () => {
             connected_by: connectedByCheck.value,
         };
 
+        if (!editingId && duplicateMatches.length > 0) {
+            setDuplicatePrompt({
+                payload,
+                existing: duplicateMatches,
+                selectedId: duplicateMatches[0].id,
+            });
+            return;
+        }
+
         setIsSavingContact(true);
         try {
             if (editingId) {
@@ -219,7 +258,80 @@ const NetworkPage = () => {
             setShowModal(false);
             setEditingId(null);
         } catch (err) {
-            setContactErrors({ form: extractApiValidationError(err, 'Failed to save contact.') });
+            if (!editingId && err?.response?.status === 409 && err?.response?.data?.code === 'DUPLICATE_CONTACT') {
+                const existing = err.response.data?.details?.existing || [];
+                if (existing.length > 0) {
+                    setDuplicatePrompt({
+                        payload,
+                        existing,
+                        selectedId: existing[0].id,
+                    });
+                    return;
+                }
+            }
+            const msg = extractApiValidationError(err, 'Failed to save contact.');
+            setContactErrors({ form: msg });
+            addToast?.(msg, 'error');
+        } finally {
+            setIsSavingContact(false);
+        }
+    };
+
+    const handleDuplicateCreateNew = async () => {
+        if (!duplicatePrompt || isSavingContact) return;
+        setIsSavingContact(true);
+        try {
+            await addContact({ ...duplicatePrompt.payload, allowDuplicate: true });
+            const createdName = duplicatePrompt.payload.name;
+            setDuplicatePrompt(null);
+            setContactErrors({});
+            setNewContact(EMPTY_CONTACT);
+            setShowModal(false);
+            setEditingId(null);
+            addToast?.(`Created separate contact "${createdName}".`, 'success');
+        } catch (err) {
+            const msg = extractApiValidationError(err, 'Failed to create contact.');
+            setDuplicatePrompt(null);
+            setContactErrors({ form: msg });
+            addToast?.(msg, 'error');
+        } finally {
+            setIsSavingContact(false);
+        }
+    };
+
+    const handleDuplicateUpdateExisting = async () => {
+        if (!duplicatePrompt || isSavingContact) return;
+        const target =
+            duplicatePrompt.existing.find((c) => c.id === duplicatePrompt.selectedId) ||
+            duplicatePrompt.existing[0];
+        if (!target) return;
+
+        const { payload } = duplicatePrompt;
+        const mergedPayload = {
+            name: payload.name || target.name || '',
+            company: payload.company || target.company || '',
+            phone: payload.phone || target.phone || '',
+            email: payload.email || target.email || '',
+            linkedin: payload.linkedin || target.linkedin || '',
+            link: payload.link || target.link || '',
+            relation: payload.relation || target.relation || 'Colleague',
+            connected_by: payload.connected_by || target.connected_by || '',
+        };
+
+        setIsSavingContact(true);
+        try {
+            await updateContact(target.id, mergedPayload);
+            setDuplicatePrompt(null);
+            setContactErrors({});
+            setNewContact(EMPTY_CONTACT);
+            setShowModal(false);
+            setEditingId(null);
+            addToast?.(`Updated existing contact "${mergedPayload.name}".`, 'success');
+        } catch (err) {
+            const msg = extractApiValidationError(err, 'Failed to update existing contact.');
+            setDuplicatePrompt(null);
+            setContactErrors({ form: msg });
+            addToast?.(msg, 'error');
         } finally {
             setIsSavingContact(false);
         }
@@ -473,7 +585,7 @@ const NetworkPage = () => {
             {!loading && contacts.length === 0 && (
                 <EmptyStateGuide
                     guideId="network"
-                    icon="🤝"
+                    icon={<UsersIcon size={22} />}
                     title="Build your referral network"
                     description="Add friends, former colleagues, or recruiters — or import a LinkedIn Connections CSV. JobPilot automatically highlights referrals in Applications and Auto Search."
                     primaryAction={{ label: 'Add First Contact', onClick: openAddModal }}
@@ -614,7 +726,8 @@ const NetworkPage = () => {
                                         <div className="modal-section">
                                             <label>Name *</label>
                                             <input
-                                                className="field-input"
+                                                className={`field-input${contactErrors.name ? ' field-input--error' : ''}`}
+                                                aria-invalid={Boolean(contactErrors.name)}
                                                 value={newContact.name}
                                                 onChange={(e) => {
                                                     setNewContact({ ...newContact, name: e.target.value });
@@ -624,12 +737,23 @@ const NetworkPage = () => {
                                                 dir="auto"
                                                 required
                                             />
-                                            {contactErrors.name && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{contactErrors.name}</div>}
+                                            {contactErrors.name && <div role="alert" className="field-error-msg">{contactErrors.name}</div>}
+                                            {!editingId && duplicateMatches.length > 0 && !contactErrors.name && (
+                                                <div role="status" data-testid="duplicate-contact-notice" className="field-warning-notice">
+                                                    A contact named <strong>{duplicateMatches[0].name}</strong> already exists
+                                                    {duplicateMatches.length > 1
+                                                        ? ` (${duplicateMatches.length} matches)`
+                                                        : (duplicateMatches[0].company || duplicateMatches[0].relation)
+                                                            ? ` (${[duplicateMatches[0].company, duplicateMatches[0].relation].filter(Boolean).join(' · ')})`
+                                                            : ''}. Submitting will let you update them or create a separate contact.
+                                                </div>
+                                            )}
                                         </div>
                                         <div className="modal-section">
                                             <label>Relation *</label>
                                             <select
-                                                className="field-input"
+                                                className={`field-input${contactErrors.relation ? ' field-input--error' : ''}`}
+                                                aria-invalid={Boolean(contactErrors.relation)}
                                                 value={newContact.relation}
                                                 onChange={(e) => {
                                                     setNewContact({ ...newContact, relation: e.target.value });
@@ -640,13 +764,14 @@ const NetworkPage = () => {
                                                     <option key={rel} value={rel}>{rel}</option>
                                                 ))}
                                             </select>
-                                            {contactErrors.relation && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{contactErrors.relation}</div>}
+                                            {contactErrors.relation && <div role="alert" className="field-error-msg">{contactErrors.relation}</div>}
                                         </div>
                                         {(newContact.relation === 'Friend of a friend' || newContact.relation === 'Friend of family') && (
                                             <div className="modal-section">
                                                 <label>Connected By <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></label>
                                                 <input
-                                                    className="field-input"
+                                                    className={`field-input${contactErrors.connected_by ? ' field-input--error' : ''}`}
+                                                    aria-invalid={Boolean(contactErrors.connected_by)}
                                                     value={newContact.connected_by || ''}
                                                     onChange={(e) => {
                                                         setNewContact({ ...newContact, connected_by: e.target.value });
@@ -655,13 +780,14 @@ const NetworkPage = () => {
                                                     placeholder="Name of the person who connected you"
                                                     dir="auto"
                                                 />
-                                                {contactErrors.connected_by && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{contactErrors.connected_by}</div>}
+                                                {contactErrors.connected_by && <div role="alert" className="field-error-msg">{contactErrors.connected_by}</div>}
                                             </div>
                                         )}
                                         <div className="modal-section">
                                             <label>Company <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></label>
                                             <input
-                                                className="field-input"
+                                                className={`field-input${contactErrors.company ? ' field-input--error' : ''}`}
+                                                aria-invalid={Boolean(contactErrors.company)}
                                                 value={newContact.company}
                                                 onChange={(e) => {
                                                     setNewContact({ ...newContact, company: e.target.value });
@@ -670,12 +796,13 @@ const NetworkPage = () => {
                                                 placeholder="Company"
                                                 dir="auto"
                                             />
-                                            {contactErrors.company && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{contactErrors.company}</div>}
+                                            {contactErrors.company && <div role="alert" className="field-error-msg">{contactErrors.company}</div>}
                                         </div>
                                         <div className="modal-section">
                                             <label>Careers Link <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></label>
                                             <input
-                                                className="field-input"
+                                                className={`field-input${contactErrors.link ? ' field-input--error' : ''}`}
+                                                aria-invalid={Boolean(contactErrors.link)}
                                                 value={newContact.link}
                                                 onChange={(e) => {
                                                     setNewContact({ ...newContact, link: e.target.value });
@@ -683,7 +810,7 @@ const NetworkPage = () => {
                                                 }}
                                                 placeholder="Company Careers URL"
                                             />
-                                            {contactErrors.link && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{contactErrors.link}</div>}
+                                            {contactErrors.link && <div role="alert" className="field-error-msg">{contactErrors.link}</div>}
                                         </div>
                                     </div>
 
@@ -693,7 +820,8 @@ const NetworkPage = () => {
                                         <div className="modal-section">
                                             <label>Phone <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></label>
                                             <input
-                                                className="field-input"
+                                                className={`field-input${contactErrors.phone ? ' field-input--error' : ''}`}
+                                                aria-invalid={Boolean(contactErrors.phone)}
                                                 value={newContact.phone}
                                                 onChange={(e) => {
                                                     setNewContact({ ...newContact, phone: e.target.value });
@@ -701,12 +829,13 @@ const NetworkPage = () => {
                                                 }}
                                                 placeholder="Phone number"
                                             />
-                                            {contactErrors.phone && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{contactErrors.phone}</div>}
+                                            {contactErrors.phone && <div role="alert" className="field-error-msg">{contactErrors.phone}</div>}
                                         </div>
                                         <div className="modal-section">
                                             <label>Email <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></label>
                                             <input
-                                                className="field-input"
+                                                className={`field-input${contactErrors.email ? ' field-input--error' : ''}`}
+                                                aria-invalid={Boolean(contactErrors.email)}
                                                 value={newContact.email}
                                                 onChange={(e) => {
                                                     setNewContact({ ...newContact, email: e.target.value });
@@ -714,12 +843,13 @@ const NetworkPage = () => {
                                                 }}
                                                 placeholder="Email address"
                                             />
-                                            {contactErrors.email && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{contactErrors.email}</div>}
+                                            {contactErrors.email && <div role="alert" className="field-error-msg">{contactErrors.email}</div>}
                                         </div>
                                         <div className="modal-section">
                                             <label>LinkedIn <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></label>
                                             <input
-                                                className="field-input"
+                                                className={`field-input${contactErrors.linkedin ? ' field-input--error' : ''}`}
+                                                aria-invalid={Boolean(contactErrors.linkedin)}
                                                 value={newContact.linkedin}
                                                 onChange={(e) => {
                                                     setNewContact({ ...newContact, linkedin: e.target.value });
@@ -727,18 +857,126 @@ const NetworkPage = () => {
                                                 }}
                                                 placeholder="LinkedIn Profile URL"
                                             />
-                                            {contactErrors.linkedin && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{contactErrors.linkedin}</div>}
+                                            {contactErrors.linkedin && <div role="alert" className="field-error-msg">{contactErrors.linkedin}</div>}
                                         </div>
                                     </div>
                                 </div>
                             </div>
                             <div className="modal-footer">
                                 <button type="button" className="btn" onClick={() => setShowModal(false)} disabled={isSavingContact}>Cancel</button>
-                                <button type="submit" className="btn btn-primary" disabled={isSavingContact || !newContact.name.trim()}>
+                                <button type="submit" className="btn btn-primary" disabled={isSavingContact}>
                                     {isSavingContact ? 'Saving…' : editingId ? 'Update Contact' : 'Add Contact'}
                                 </button>
                             </div>
                         </form>
+                    </div>
+                </div>
+                </ModalPortal>
+            )}
+
+            {/* Duplicate Contact Resolution Modal */}
+            {duplicatePrompt && (
+                <ModalPortal>
+                <div
+                    className="modal-overlay"
+                    style={{ zIndex: 1300 }}
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label="Contact Already Exists"
+                    onClick={() => !isSavingContact && setDuplicatePrompt(null)}
+                >
+                    <div className="modal" style={{ maxWidth: '480px' }} onClick={(e) => e.stopPropagation()}>
+                        <div className="modal-header">
+                            <h2>Contact Already Exists</h2>
+                            <button
+                                type="button"
+                                className="modal-close"
+                                onClick={() => setDuplicatePrompt(null)}
+                                disabled={isSavingContact}
+                                aria-label="Close"
+                            >
+                                ✕
+                            </button>
+                        </div>
+                        <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                            <p style={{ margin: 0, fontSize: '13.5px', color: 'var(--t2)', lineHeight: 1.5 }}>
+                                You already have {duplicatePrompt.existing.length > 1 ? `${duplicatePrompt.existing.length} contacts` : 'a contact'} named{' '}
+                                <strong>{duplicatePrompt.payload.name}</strong>. Would you like to update the existing contact or create a separate one?
+                            </p>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '200px', overflowY: 'auto' }}>
+                                {duplicatePrompt.existing.map((existingContact) => {
+                                    const isSelected = duplicatePrompt.selectedId === existingContact.id;
+                                    const metaParts = [
+                                        existingContact.company,
+                                        existingContact.relation,
+                                        existingContact.email,
+                                        existingContact.phone,
+                                    ].filter(Boolean);
+                                    return (
+                                        <label
+                                            key={existingContact.id}
+                                            style={{
+                                                display: 'flex',
+                                                alignItems: 'flex-start',
+                                                gap: '10px',
+                                                padding: '10px 12px',
+                                                borderRadius: '8px',
+                                                border: `1.5px solid ${isSelected ? 'var(--accent, #2563eb)' : 'var(--border2, #d1d5db)'}`,
+                                                background: isSelected ? 'var(--accent-light, #eff6ff)' : 'var(--bg2, #f8fafc)',
+                                                cursor: duplicatePrompt.existing.length > 1 ? 'pointer' : 'default',
+                                            }}
+                                        >
+                                            {duplicatePrompt.existing.length > 1 && (
+                                                <input
+                                                    type="radio"
+                                                    name="duplicate-contact-target"
+                                                    checked={isSelected}
+                                                    onChange={() => setDuplicatePrompt((prev) => ({ ...prev, selectedId: existingContact.id }))}
+                                                    style={{ marginTop: '3px' }}
+                                                />
+                                            )}
+                                            <div style={{ minWidth: 0, flex: 1 }}>
+                                                <div style={{ fontWeight: 600, fontSize: '13.5px', color: 'var(--t1)' }}>
+                                                    {existingContact.name}
+                                                </div>
+                                                <div style={{ fontSize: '12px', color: 'var(--t2)', marginTop: '2px', wordBreak: 'break-word' }}>
+                                                    {metaParts.length > 0 ? metaParts.join(' · ') : 'No additional details saved yet'}
+                                                </div>
+                                            </div>
+                                        </label>
+                                    );
+                                })}
+                            </div>
+                            <div style={{ fontSize: '12px', color: 'var(--t3)' }}>
+                                <strong>Update Existing</strong> merges any new details you entered without erasing existing info you left blank.
+                            </div>
+                        </div>
+                        <div className="modal-footer" style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', flexWrap: 'wrap' }}>
+                            <button
+                                type="button"
+                                className="btn"
+                                onClick={() => setDuplicatePrompt(null)}
+                                disabled={isSavingContact}
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                type="button"
+                                className="btn"
+                                onClick={handleDuplicateCreateNew}
+                                disabled={isSavingContact}
+                            >
+                                {isSavingContact ? 'Saving…' : 'Create New'}
+                            </button>
+                            <button
+                                type="button"
+                                className="btn btn-primary"
+                                onClick={handleDuplicateUpdateExisting}
+                                disabled={isSavingContact}
+                            >
+                                {isSavingContact ? 'Saving…' : 'Update Existing'}
+                            </button>
+                        </div>
                     </div>
                 </div>
                 </ModalPortal>

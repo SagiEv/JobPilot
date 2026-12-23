@@ -148,11 +148,197 @@
 /* ════════════════════════════════════════════════════════════════
    Dashboard Quick Application Search Bar
    ════════════════════════════════════════════════════════════════ */
+.dashboard-command-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex: 1 1 360px;
+  min-width: 0;
+  max-width: 620px;
+}
+
 .dashboard-quick-search {
   position: relative;
   flex: 1;
-  min-width: 240px;
-  max-width: 440px;
+  min-width: 190px;
+  max-width: 360px;
+}
+
+.dashboard-quick-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 36px;
+  padding: 0 11px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+}
+
+.dashboard-quick-btn:hover {
+  transform: translateY(-1px);
+}
+
+.dashboard-quick-btn--contact {
+  background: #f5f3ff;
+  border: 1px solid #ddd6fe;
+  color: #6d28d9;
+}
+
+.dashboard-quick-btn--contact:hover {
+  background: #ede9fe;
+  border-color: #a78bfa;
+  color: #5b21b6;
+}
+
+.dashboard-quick-btn--app {
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1d4ed8;
+}
+
+.dashboard-quick-btn--app:hover {
+  background: #dbeafe;
+  border-color: #60a5fa;
+  color: #1e40af;
+}
+
+.dashboard-quick-btn__label-short {
+  display: none;
+}
+
+@media (max-width: 1320px) and (min-width: 821px) {
+  .dashboard-quick-btn__label-full {
+    display: none;
+  }
+  .dashboard-quick-btn__label-short {
+    display: inline;
+  }
+  .dashboard-quick-btn {
+    padding: 0 9px;
+    font-size: 12px;
+  }
+}
+
+.desktop-only-inline-flex {
+  display: inline-flex;
+}
+
+@media (max-width: 820px) {
+  .desktop-only-inline-flex {
+    display: none !important;
+  }
+
+  .dashboard-command-bar {
+    flex: 1 1 100%;
+    max-width: 100%;
+  }
+
+  .dashboard-quick-search {
+    max-width: 100%;
+  }
+}
+
+/* ── Mobile Speed-Dial FAB (Option B) ────────────────────────── */
+.dashboard-fab-backdrop {
+  display: none;
+}
+
+.dashboard-fab-wrap {
+  display: none;
+}
+
+@media (max-width: 820px) {
+  .dashboard-fab-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 940;
+    background: rgba(15, 23, 42, 0.28);
+    backdrop-filter: blur(1.5px);
+  }
+
+  .dashboard-fab-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 10px;
+    position: fixed;
+    right: 16px;
+    bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+    z-index: 950;
+  }
+
+  .dashboard-fab-menu {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 8px;
+    animation: dashboardFabPop 0.16s ease-out;
+  }
+
+  .dashboard-fab-action {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 14px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 600;
+    box-shadow: 0 6px 20px rgba(15, 23, 42, 0.16);
+    cursor: pointer;
+    border: 1px solid transparent;
+    white-space: nowrap;
+  }
+
+  .dashboard-fab-action--app {
+    background: #eff6ff;
+    border-color: #93c5fd;
+    color: #1d4ed8;
+  }
+
+  .dashboard-fab-action--contact {
+    background: #f5f3ff;
+    border-color: #c4b5fd;
+    color: #6d28d9;
+  }
+
+  .dashboard-fab-trigger {
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    border: none;
+    background: var(--accent, #2563eb);
+    color: #ffffff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 8px 24px rgba(37, 99, 235, 0.36);
+    cursor: pointer;
+    transition: transform 0.18s ease, background-color 0.18s ease;
+  }
+
+  .dashboard-fab-trigger.is-open {
+    background: #1e293b;
+    transform: rotate(45deg);
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.3);
+  }
+}
+
+@keyframes dashboardFabPop {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 
 .dashboard-quick-search__box {

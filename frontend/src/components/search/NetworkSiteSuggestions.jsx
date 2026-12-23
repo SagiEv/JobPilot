@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { UserIcon } from '../Icons';
 
 const normalizeUrl = (raw = '') => {
     const trimmed = String(raw).trim();
@@ -112,8 +113,8 @@ const NetworkSiteSuggestions = ({ contacts = [], targetSites = [], onAddSite, on
                                 <div className="sp-network-suggestions__name-row">
                                     <strong>{item.name}</strong>
                                     {item.contacts.length > 0 && (
-                                        <span className="sp-referral-badge">
-                                            👤 {item.contacts.join(', ')}
+                                        <span className="sp-referral-badge" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                            <UserIcon size={11} /> {item.contacts.join(', ')}
                                         </span>
                                     )}
                                 </div>
