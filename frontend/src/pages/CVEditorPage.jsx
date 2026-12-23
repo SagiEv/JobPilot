@@ -10,6 +10,13 @@ import CVDesignPreview from '../components/CVDesignPreview';
 import NewCvVersionModal from '../components/NewCvVersionModal';
 import CvVersionDropdown from '../components/CvVersionDropdown';
 import EmptyStateGuide from '../components/onboarding/EmptyStateGuide';
+import {
+    validateEntityName,
+    validateOptionalEmail,
+    validateOptionalPhone,
+    validateOptionalUrl,
+    extractApiValidationError,
+} from '../utils/inputValidation';
 
 const CVEditorPage = () => {
     const { addToast } = useToast();
@@ -46,6 +53,7 @@ const CVEditorPage = () => {
     const [showPreviewModal, setShowPreviewModal] = useState(false);
     const [selectedTheme, setSelectedTheme] = useState('claude');
     const [isQuickImporting, setIsQuickImporting] = useState(false);
+    const [personalErrors, setPersonalErrors] = useState({});
     const quickImportInputRef = useRef(null);
 
     const [isPersonalMin, setIsPersonalMin] = useLocalStorage('profile_personal_minimized', false);
@@ -66,8 +74,8 @@ const CVEditorPage = () => {
     const handleSectionChange = (sectionKey, htmlValue) => {
         if (hasRealVersion) {
             const nextCvData = { ...(activeVersion.cvData || {}), [sectionKey]: htmlValue };
-            updateVersion({ id: activeVersion.id, cvData: nextCvData }).catch(() => {
-                addToast('Failed to save CV section', 'error');
+            updateVersion({ id: activeVersion.id, cvData: nextCvData }).catch((err) => {
+                addToast(extractApiValidationError(err, 'Failed to save CV section'), 'error');
             });
             return;
         }
@@ -75,13 +83,33 @@ const CVEditorPage = () => {
     };
 
     const handleCvFileNameChange = (newName) => {
+        if (personalErrors.cv) setPersonalErrors(prev => ({ ...prev, cv: null }));
         if (hasRealVersion) {
-            updateVersion({ id: activeVersion.id, name: newName }).catch(() => {
-                addToast('Failed to rename CV version', 'error');
+            updateVersion({ id: activeVersion.id, name: newName }).catch((err) => {
+                addToast(extractApiValidationError(err, 'Failed to rename CV version'), 'error');
             });
             return;
         }
         handleProfileChange('cv', newName);
+    };
+
+    const validatePersonalFieldOnBlur = (field, rawVal) => {
+        let check;
+        if (field === 'name') {
+            check = validateEntityName(rawVal, { label: 'Full Name', required: false, minLen: 2, maxLen: 120, requireLetter: true });
+        } else if (field === 'email') {
+            check = validateOptionalEmail(rawVal, { label: 'Email Address' });
+        } else if (field === 'phone') {
+            check = validateOptionalPhone(rawVal, { label: 'Phone' });
+        } else if (field === 'linkedin') {
+            check = validateOptionalUrl(rawVal, { label: 'LinkedIn URL' });
+        } else if (field === 'github') {
+            check = validateOptionalUrl(rawVal, { label: 'GitHub URL' });
+        } else if (field === 'cv') {
+            check = validateEntityName(rawVal, { label: 'CV File Name', required: false, minLen: 2, maxLen: 120 });
+        }
+        if (!check) return;
+        setPersonalErrors(prev => ({ ...prev, [field]: check.valid ? null : check.error }));
     };
 
     const handleSetDefault = async (targetVersion) => {
@@ -263,24 +291,70 @@ const CVEditorPage = () => {
                         ) : (
                         <div className="personal-info-grid">
                             <div className="field-group">
-                                <div className="field-label">Full Name</div>
-                                <input className="field-input" value={profile.name || ''} onChange={(e) => handleProfileChange('name', e.target.value)} />
+                                <div className="field-label">Full Name <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></div>
+                                <input
+                                    className="field-input"
+                                    value={profile.name || ''}
+                                    onChange={(e) => {
+                                        if (personalErrors.name) setPersonalErrors(prev => ({ ...prev, name: null }));
+                                        handleProfileChange('name', e.target.value);
+                                    }}
+                                    onBlur={(e) => validatePersonalFieldOnBlur('name', e.target.value)}
+                                />
+                                {personalErrors.name && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{personalErrors.name}</div>}
                             </div>
                             <div className="field-group">
-                                <div className="field-label">Email Address</div>
-                                <input className="field-input" type="email" value={profile.email || ''} onChange={(e) => handleProfileChange('email', e.target.value)} />
+                                <div className="field-label">Email Address <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></div>
+                                <input
+                                    className="field-input"
+                                    type="email"
+                                    value={profile.email || ''}
+                                    onChange={(e) => {
+                                        if (personalErrors.email) setPersonalErrors(prev => ({ ...prev, email: null }));
+                                        handleProfileChange('email', e.target.value);
+                                    }}
+                                    onBlur={(e) => validatePersonalFieldOnBlur('email', e.target.value)}
+                                />
+                                {personalErrors.email && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{personalErrors.email}</div>}
                             </div>
                             <div className="field-group">
-                                <div className="field-label">Phone</div>
-                                <input className="field-input" value={profile.phone || ''} onChange={(e) => handleProfileChange('phone', e.target.value)} />
+                                <div className="field-label">Phone <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></div>
+                                <input
+                                    className="field-input"
+                                    value={profile.phone || ''}
+                                    onChange={(e) => {
+                                        if (personalErrors.phone) setPersonalErrors(prev => ({ ...prev, phone: null }));
+                                        handleProfileChange('phone', e.target.value);
+                                    }}
+                                    onBlur={(e) => validatePersonalFieldOnBlur('phone', e.target.value)}
+                                />
+                                {personalErrors.phone && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{personalErrors.phone}</div>}
                             </div>
                             <div className="field-group">
-                                <div className="field-label">LinkedIn URL</div>
-                                <input className="field-input" value={profile.linkedin || ''} onChange={(e) => handleProfileChange('linkedin', e.target.value)} />
+                                <div className="field-label">LinkedIn URL <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></div>
+                                <input
+                                    className="field-input"
+                                    value={profile.linkedin || ''}
+                                    onChange={(e) => {
+                                        if (personalErrors.linkedin) setPersonalErrors(prev => ({ ...prev, linkedin: null }));
+                                        handleProfileChange('linkedin', e.target.value);
+                                    }}
+                                    onBlur={(e) => validatePersonalFieldOnBlur('linkedin', e.target.value)}
+                                />
+                                {personalErrors.linkedin && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{personalErrors.linkedin}</div>}
                             </div>
                             <div className="field-group">
-                                <div className="field-label">GitHub URL</div>
-                                <input className="field-input" value={profile.github || profile.website || ''} onChange={(e) => handleProfileChange('github', e.target.value)} />
+                                <div className="field-label">GitHub URL <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></div>
+                                <input
+                                    className="field-input"
+                                    value={profile.github || profile.website || ''}
+                                    onChange={(e) => {
+                                        if (personalErrors.github) setPersonalErrors(prev => ({ ...prev, github: null }));
+                                        handleProfileChange('github', e.target.value);
+                                    }}
+                                    onBlur={(e) => validatePersonalFieldOnBlur('github', e.target.value)}
+                                />
+                                {personalErrors.github && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{personalErrors.github}</div>}
                             </div>
                             <div className="field-group">
                                 <div className="field-label">CV File Name</div>
@@ -290,7 +364,9 @@ const CVEditorPage = () => {
                                     placeholder="e.g. John_Doe_CV.pdf"
                                     value={activeCvName}
                                     onChange={(e) => handleCvFileNameChange(e.target.value)}
+                                    onBlur={(e) => validatePersonalFieldOnBlur('cv', e.target.value)}
                                 />
+                                {personalErrors.cv && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{personalErrors.cv}</div>}
                             </div>
                         </div>
                         )}

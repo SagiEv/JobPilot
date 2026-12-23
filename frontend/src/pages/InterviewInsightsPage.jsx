@@ -7,6 +7,7 @@ import { useSettings } from '../hooks/useSettings';
 import { useIntegrationStatus } from '../hooks/useIntegrationStatus';
 import { useAiHealth, navigateToSettings, prettyProviderName } from '../components/AiHealthProvider';
 import { formatDate, formatDateTimeInTimezone, getTodayInTimezone, toDateStringInTimezone, getTextDirection, statusBadgeClass } from '../utils/helpers';
+import { validateEntityName, validateInsightLines, extractApiValidationError } from '../utils/inputValidation';
 import { INTERVIEW_STAGES } from '../utils/constants';
 import ApplicationSearchPicker from '../components/ApplicationSearchPicker';
 import LocalizedDateInput from '../components/LocalizedDateInput';
@@ -228,6 +229,7 @@ const InterviewInsightsPage = ({
     const [showModal, setShowModal] = useState(false);
     const [editingId, setEditingId] = useState(null);
     const [formData, setFormData] = useState(EMPTY_FORM);
+    const [formErrors, setFormErrors] = useState({});
     const [highlightedInsightId, setHighlightedInsightId] = useState(null);
     const [consumedInitialId, setConsumedInitialId] = useState(null);
     const [consumedInitialDraft, setConsumedInitialDraft] = useState(null);
@@ -475,25 +477,66 @@ const InterviewInsightsPage = ({
         return cards;
     }, [sortedInterviews, viewMode]);
 
-    const handleSubmit = (e) => {
+    const handleSubmit = async (e) => {
         e.preventDefault();
+        const errors = {};
+        const companyCheck = validateEntityName(formData.company, {
+            label: 'Company Name',
+            required: true,
+            minLen: 2,
+            maxLen: 120,
+        });
+        if (!companyCheck.valid) errors.company = companyCheck.error;
+
+        const stageCheck = validateEntityName(formData.stage, {
+            label: 'Interview Round / Stage',
+            required: false,
+            minLen: 2,
+            maxLen: 100,
+        });
+        if (!stageCheck.valid) errors.stage = stageCheck.error;
+
+        const keepCheck = validateInsightLines(formData.keep, { label: 'Keep' });
+        if (!keepCheck.valid) errors.keep = keepCheck.error;
+
+        const improveCheck = validateInsightLines(formData.improve, { label: 'Improve' });
+        if (!improveCheck.valid) errors.improve = improveCheck.error;
+
+        if (!errors.keep && !errors.improve && keepCheck.lines.length === 0 && improveCheck.lines.length === 0) {
+            errors.points = 'Please add at least one valid point in Keep or Improve.';
+        }
+
+        if (Object.keys(errors).length > 0) {
+            setFormErrors(errors);
+            return;
+        }
+
         const payload = {
             ...formData,
-            stage: formData.stage?.trim() || null,
+            company: companyCheck.value,
+            stage: stageCheck.value || null,
             decision: formData.decision === 'passed' || formData.decision === 'failed' ? formData.decision : null,
+            keep: keepCheck.lines.join('\n'),
+            improve: improveCheck.lines.join('\n'),
             application_id: formData.application_id ? Number(formData.application_id) : null
         };
-        if (editingId) {
-            updateInterview(editingId, payload);
-        } else {
-            addInterview(payload);
+        try {
+            if (editingId) {
+                await updateInterview(editingId, payload);
+            } else {
+                await addInterview(payload);
+            }
+            setFormErrors({});
+            setFormData(EMPTY_FORM);
+            setShowModal(false);
+            setEditingId(null);
+        } catch (err) {
+            addToast(extractApiValidationError(err, 'Failed to save interview insight.'), 'error');
         }
-        setFormData(EMPTY_FORM);
-        setShowModal(false);
-        setEditingId(null);
     };
 
     const handleEdit = (int) => {
+        setFormErrors({});
         setFormData({
             company: int.company || '',
             stage: int.stage || '',
@@ -1063,16 +1106,18 @@ const InterviewInsightsPage = ({
 
             {/* Modal for Creating/Editing Insight */}
             {showModal && (
-                <div className="modal-overlay" onClick={() => setShowModal(false)}>
+                <div className="modal-overlay" onClick={() => { setFormErrors({}); setShowModal(false); }}>
                     <div className="modal" onClick={(e) => e.stopPropagation()}>
                         <div className="modal-header">
                             <h2>{editingId ? 'Edit Interview Insight' : 'New Interview Insight'}</h2>
-                            <button className="modal-close" onClick={() => setShowModal(false)}>✕</button>
+                            <button className="modal-close" onClick={() => { setFormErrors({}); setShowModal(false); }}>✕</button>
                         </div>
-                        <form onSubmit={handleSubmit}>
+                        <form onSubmit={handleSubmit} noValidate>
                             <div className="modal-body">
                                 <div className="modal-section">
-                                    <label htmlFor="insight-link-application">Link to Application (Optional)</label>
+                                    <label htmlFor="insight-link-application">
+                                        Link to Application <span style={{ opacity: 0.55, fontWeight: 400 }}>(Optional)</span>
+                                    </label>
                                     <ApplicationSearchPicker
                                         variant="modal"
                                         id="insight-link-application"
@@ -1086,25 +1131,38 @@ const InterviewInsightsPage = ({
                                     />
                                 </div>
                                 <div className="modal-section">
-                                    <label htmlFor="insight-company">Company Name</label>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '5px' }}>
+                                        <label htmlFor="insight-company" style={{ marginBottom: 0 }}>Company Name</label>
+                                        <span aria-hidden="true" style={{ fontSize: '12px', fontWeight: 600, color: '#dc2626' }}>*</span>
+                                    </div>
                                     <input
                                         id="insight-company"
                                         className="field-input"
                                         value={formData.company}
-                                        onChange={e => setFormData({ ...formData, company: e.target.value })}
+                                        onChange={e => {
+                                            setFormData({ ...formData, company: e.target.value });
+                                            if (formErrors.company) setFormErrors(prev => ({ ...prev, company: null }));
+                                        }}
                                         placeholder="e.g. Google"
                                         dir="auto"
                                         required
                                     />
+                                    {formErrors.company && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{formErrors.company}</div>}
                                 </div>
                                 <div className="modal-section">
-                                    <label htmlFor="insight-stage">Interview Round / Stage</label>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '5px' }}>
+                                        <label htmlFor="insight-stage" style={{ marginBottom: 0 }}>Interview Round / Stage</label>
+                                        <span style={{ fontSize: '12px', color: '#666', opacity: 0.65, fontWeight: 400 }}>(optional)</span>
+                                    </div>
                                     <input
                                         id="insight-stage"
                                         className="field-input"
                                         list="interview-stage-suggestions"
                                         value={formData.stage}
-                                        onChange={e => setFormData({ ...formData, stage: e.target.value })}
+                                        onChange={e => {
+                                            setFormData({ ...formData, stage: e.target.value });
+                                            if (formErrors.stage) setFormErrors(prev => ({ ...prev, stage: null }));
+                                        }}
                                         placeholder="e.g. HR Screen, Technical, Technical 2"
                                         dir="auto"
                                     />
@@ -1113,9 +1171,13 @@ const InterviewInsightsPage = ({
                                             <option key={stage} value={stage} />
                                         ))}
                                     </datalist>
+                                    {formErrors.stage && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{formErrors.stage}</div>}
                                 </div>
                                 <div className="modal-section">
-                                    <label htmlFor="insight-date">Date</label>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '5px' }}>
+                                        <label htmlFor="insight-date" style={{ marginBottom: 0 }}>Date</label>
+                                        <span aria-hidden="true" style={{ fontSize: '12px', fontWeight: 600, color: '#dc2626' }}>*</span>
+                                    </div>
                                     <LocalizedDateInput
                                         id="insight-date"
                                         value={formData.date}
@@ -1126,7 +1188,9 @@ const InterviewInsightsPage = ({
                                     />
                                 </div>
                                 <div className="modal-section">
-                                    <label>Decision</label>
+                                    <label>
+                                        Decision <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span>
+                                    </label>
                                     <div className="insight-decision-selector" role="group" aria-label="Interview decision">
                                         {[
                                             { value: null, label: 'Pending', icon: '○', key: 'pending' },
@@ -1149,31 +1213,51 @@ const InterviewInsightsPage = ({
                                         })}
                                     </div>
                                 </div>
+                                <p style={{ fontSize: '12px', color: 'var(--text-muted)', margin: '0 0 8px' }}>
+                                    Add at least one point in <strong>Keep</strong> or <strong>Improve</strong> (each line at least 3 characters).
+                                </p>
+                                {formErrors.points && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginBottom: '8px' }}>{formErrors.points}</div>}
                                 <div className="modal-section">
-                                    <label>Keep (What went well?)</label>
+                                    <label>
+                                        Keep (What went well?) <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span>
+                                    </label>
                                     <textarea
                                         className="textarea"
                                         style={{ minHeight: '100px' }}
                                         value={formData.keep}
-                                        onChange={e => setFormData({ ...formData, keep: e.target.value })}
+                                        onChange={e => {
+                                            setFormData({ ...formData, keep: e.target.value });
+                                            if (formErrors.keep || formErrors.points) {
+                                                setFormErrors(prev => ({ ...prev, keep: null, points: null }));
+                                            }
+                                        }}
                                         placeholder="Handled the technical questions well... (One point per line)"
                                         dir="auto"
                                     />
+                                    {formErrors.keep && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{formErrors.keep}</div>}
                                 </div>
                                 <div className="modal-section">
-                                    <label>Improve (Future focus)</label>
+                                    <label>
+                                        Improve (Future focus) <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span>
+                                    </label>
                                     <textarea
                                         className="textarea"
                                         style={{ minHeight: '100px' }}
                                         value={formData.improve}
-                                        onChange={e => setFormData({ ...formData, improve: e.target.value })}
+                                        onChange={e => {
+                                            setFormData({ ...formData, improve: e.target.value });
+                                            if (formErrors.improve || formErrors.points) {
+                                                setFormErrors(prev => ({ ...prev, improve: null, points: null }));
+                                            }
+                                        }}
                                         placeholder="Need to be more concise in behavioral answers... (One point per line)"
                                         dir="auto"
                                     />
+                                    {formErrors.improve && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{formErrors.improve}</div>}
                                 </div>
                             </div>
                             <div className="modal-footer">
-                                <button type="button" className="btn" onClick={() => setShowModal(false)}>Cancel</button>
+                                <button type="button" className="btn" onClick={() => { setFormErrors({}); setShowModal(false); }}>Cancel</button>
                                 <button type="submit" className="btn btn-primary">{editingId ? 'Update Insights' : 'Save Insights'}</button>
                             </div>
                         </form>

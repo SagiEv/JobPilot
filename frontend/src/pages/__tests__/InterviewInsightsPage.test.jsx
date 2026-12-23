@@ -86,9 +86,12 @@ describe('InterviewInsightsPage application linking', () => {
         // Company auto-filled
         expect(screen.getByPlaceholderText('e.g. Google')).toHaveValue('Figma');
 
-        // Fill date in Israel DD/MM/YYYY format and submit
+        // Fill date in Israel DD/MM/YYYY format and a valid Keep point, then submit
         const dateInput = screen.getByLabelText('Date');
         fireEvent.change(dateInput, { target: { value: '10/06/2026' } });
+        fireEvent.change(screen.getByPlaceholderText(/Handled the technical questions/i), {
+            target: { value: 'Explained architecture trade-offs clearly' }
+        });
 
         fireEvent.click(screen.getByText('Save Insights'));
 
@@ -96,7 +99,8 @@ describe('InterviewInsightsPage application linking', () => {
             expect.objectContaining({
                 company: 'Figma',
                 date: '2026-06-10',
-                application_id: 102
+                application_id: 102,
+                keep: 'Explained architecture trade-offs clearly'
             })
         );
     });
@@ -138,6 +142,9 @@ describe('InterviewInsightsPage application linking', () => {
         fireEvent.change(screen.getByLabelText('Company Name'), { target: { value: 'Datadog' } });
         fireEvent.change(screen.getByLabelText('Interview Round / Stage'), { target: { value: 'Technical 2' } });
         fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-06-15' } });
+        fireEvent.change(screen.getByPlaceholderText(/Handled the technical questions/i), {
+            target: { value: 'Strong distributed systems answers' }
+        });
         fireEvent.click(screen.getByRole('button', { name: /Passed/i, pressed: false }));
         fireEvent.click(screen.getByText('Save Insights'));
 
@@ -146,9 +153,30 @@ describe('InterviewInsightsPage application linking', () => {
                 company: 'Datadog',
                 stage: 'Technical 2',
                 date: '2026-06-15',
-                decision: 'passed'
+                decision: 'passed',
+                keep: 'Strong distributed systems answers'
             })
         );
+    });
+
+    it('blocks saving an insight with whitespace company, empty keep/improve, or single-char points', () => {
+        render(<InterviewInsightsPage />);
+
+        fireEvent.click(screen.getByText('+ Add Insights'));
+        fireEvent.change(screen.getByLabelText('Company Name'), { target: { value: '   ' } });
+        fireEvent.click(screen.getByText('Save Insights'));
+        expect(mockAddInterview).not.toHaveBeenCalled();
+        expect(screen.getByText(/Company Name is required/i)).toBeInTheDocument();
+
+        fireEvent.change(screen.getByLabelText('Company Name'), { target: { value: 'Datadog' } });
+        fireEvent.click(screen.getByText('Save Insights'));
+        expect(mockAddInterview).not.toHaveBeenCalled();
+        expect(screen.getByText(/at least one point/i)).toBeInTheDocument();
+
+        fireEvent.change(screen.getByPlaceholderText(/Handled the technical questions/i), { target: { value: 'a' } });
+        fireEvent.click(screen.getByText('Save Insights'));
+        expect(mockAddInterview).not.toHaveBeenCalled();
+        expect(screen.getByRole('alert')).toHaveTextContent(/at least 3 characters/i);
     });
 
     it('allows quick-setting decision on a pending round without opening the modal', () => {

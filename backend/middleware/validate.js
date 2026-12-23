@@ -1,6 +1,9 @@
 const validate = (schema) => (req, res, next) => {
     try {
-        schema.parse(req.body);
+        const parsed = schema.parse(req.body);
+        if (parsed && typeof parsed === 'object') {
+            req.body = parsed;
+        }
         next();
     } catch (error) {
         const issues = error?.issues || error?.errors || [];

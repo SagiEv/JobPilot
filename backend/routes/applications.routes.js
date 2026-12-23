@@ -10,8 +10,8 @@ router.get('/', authenticate, asyncHandler(applicationController.getAll));
 router.get('/stats/daily', authenticate, asyncHandler(applicationController.getDailyStats));
 router.get('/analytics/metrics', authenticate, asyncHandler(applicationController.getAnalyticsMetrics));
 router.get('/:id', authenticate, asyncHandler(applicationController.getById));
-router.post('/', authenticate, asyncHandler(applicationController.create));
-router.put('/:id', authenticate, asyncHandler(applicationController.update));
+router.post('/', authenticate, validate(createApplicationSchema), asyncHandler(applicationController.create));
+router.put('/:id', authenticate, validate(updateApplicationSchema), asyncHandler(applicationController.update));
 router.delete('/:id', authenticate, asyncHandler(applicationController.remove));
 router.post('/bulk', authenticate, asyncHandler(applicationController.bulkCreate));
 

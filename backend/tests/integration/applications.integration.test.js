@@ -134,7 +134,7 @@ describe('Integration: Applications API ↔ Database', () => {
                 .forSelect({ data: [], error: null })  // First call: check conflicts
                 .forSelect({                            // Second call: recalculate
                     data: [
-                        { id: 1, event_date: new Date().toISOString(), new_status: 'Interviewing', new_stage: 'HR Screen' },
+                        { id: 1, event_date: new Date().toISOString(), new_status: 'Interviewing', new_stage: 'Recruiter / HR Screen' },
                     ],
                     error: null,
                 });
@@ -144,17 +144,40 @@ describe('Integration: Applications API ↔ Database', () => {
 
             // applicationRepository.update
             sandbox.onTable('applications').forUpdate({
-                data: { id: 5, status: 'Interviewing', stage: 'HR Screen' },
+                data: { id: 5, status: 'Interviewing', stage: 'Recruiter / HR Screen' },
                 error: null,
             });
 
             const res = await request(app)
                 .put('/api/applications/5')
                 .set('Authorization', AUTH_HEADER)
-                .send({ status: 'Interviewing', stage: 'HR Screen' })
+                .send({ status: 'Interviewing', stage: 'Recruiter / HR Screen' })
                 .expect(200);
 
             expect(res.body.status).toBe('Interviewing');
+        });
+
+        it('should reject tampered status or stage values with 400', async () => {
+            const badStatus = await request(app)
+                .post('/api/applications')
+                .set('Authorization', AUTH_HEADER)
+                .send({ company: 'Acme', role_id: 'Engineer', status: 'InventedStatus' })
+                .expect(400);
+            expect(badStatus.body.details[0].issue).toMatch(/Invalid status/i);
+
+            const badStage = await request(app)
+                .put('/api/applications/5')
+                .set('Authorization', AUTH_HEADER)
+                .send({ status: 'Interviewing', stage: 'Made Up Stage' })
+                .expect(400);
+            expect(badStage.body.details[0].issue).toMatch(/Invalid stage/i);
+
+            const blankCompany = await request(app)
+                .post('/api/applications')
+                .set('Authorization', AUTH_HEADER)
+                .send({ company: '   ', role_id: 'Engineer', status: 'Applied' })
+                .expect(400);
+            expect(blankCompany.body.details[0].issue).toMatch(/Company is required/i);
         });
 
         it('should return 409 on conflicting event_date without resolution', async () => {
@@ -180,7 +203,7 @@ describe('Integration: Applications API ↔ Database', () => {
                 .set('Authorization', AUTH_HEADER)
                 .send({
                     status: 'Interviewing',
-                    stage: 'HR Screen',
+                    stage: 'Recruiter / HR Screen',
                     event_date: `${targetDate}T12:00:00Z`,
                     // No conflict_resolution → should throw
                 })

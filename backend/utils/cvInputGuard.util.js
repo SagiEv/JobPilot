@@ -2,6 +2,16 @@
 
 const multer = require('multer');
 const AppError = require('./AppError');
+const { validateCvSectionHtml } = require('./inputValidation.util');
+
+const CV_SECTION_LABELS = {
+    summary: 'Summary',
+    technicalSkills: 'Technical Skills',
+    education: 'Education',
+    projects: 'Projects',
+    experience: 'Experience',
+    additionalInformation: 'Additional Information',
+};
 
 const MAX_PDF_BYTES = 5 * 1024 * 1024; // 5 MB
 const MAX_PDF_EXTRACTED_CHARS = 40000;
@@ -324,8 +334,16 @@ const sanitizeCvData = (cvData = {}) => {
     for (const key of ALLOWED_CV_KEYS) {
         if (key in cvData && typeof cvData[key] === 'string') {
             const clean = sanitizeCvHtml(cvData[key]);
-            totalLen += clean.length;
-            sanitized[key] = clean;
+            const check = validateCvSectionHtml(clean, {
+                label: CV_SECTION_LABELS[key] || key,
+                minLen: 3,
+            });
+            if (!check.valid) {
+                throw new AppError(check.error, 400, 'CV_SECTION_INVALID');
+            }
+            const normalized = check.isEmpty ? '' : clean;
+            totalLen += normalized.length;
+            sanitized[key] = normalized;
         }
     }
 
