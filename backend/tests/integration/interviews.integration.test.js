@@ -136,4 +136,21 @@ describe('Integration: Interviews API ↔ Database', () => {
             .send({ company: 'Stripe', keep: [], improve: [] })
             .expect(400);
     });
+
+    it('should delete an interview when row exists and return 404 when 0 rows are deleted', async () => {
+        sandbox.onTable('application_history').forDelete({ data: [], error: null });
+        sandbox.onTable('interviews').forDelete({ data: [{ id: 1 }], error: null });
+
+        const okRes = await request(app)
+            .delete('/api/interviews/1')
+            .set('Authorization', AUTH_HEADER)
+            .expect(200);
+        expect(okRes.body).toEqual({ success: true });
+
+        sandbox.onTable('interviews').forDelete({ data: [], error: null });
+        await request(app)
+            .delete('/api/interviews/999')
+            .set('Authorization', AUTH_HEADER)
+            .expect(404);
+    });
 });

@@ -130,14 +130,20 @@ describe('interviews.service', () => {
     });
 
     describe('deleteInterview', () => {
-        it('should return success', async () => {
-            interviewRepository.remove.mockResolvedValue({ error: null });
+        it('should return success when a row is deleted', async () => {
+            interviewRepository.remove.mockResolvedValue({ data: [{ id: 1 }], error: null });
             const result = await interviewService.deleteInterview('user-123', 1);
             expect(result).toEqual({ success: true });
         });
 
+        it('should throw 404 when 0 rows were deleted (e.g. missing row or RLS block)', async () => {
+            interviewRepository.remove.mockResolvedValue({ data: [], error: null });
+            await expect(interviewService.deleteInterview('user-123', 999))
+                .rejects.toThrow(/not found or could not be deleted/i);
+        });
+
         it('should throw on error', async () => {
-            interviewRepository.remove.mockResolvedValue({ error: { message: 'fail' } });
+            interviewRepository.remove.mockResolvedValue({ data: null, error: { message: 'fail' } });
             await expect(interviewService.deleteInterview('u', 1)).rejects.toThrow('fail');
         });
     });

@@ -14,11 +14,20 @@ import InlineSpinner from '../components/InlineSpinner';
 import ConflictModal from '../components/ConflictModal';
 import ApplicationSearchPicker from '../components/ApplicationSearchPicker';
 import DashboardCalendar from '../components/DashboardCalendar';
+import GeneratedMessageModal from '../components/GeneratedMessageModal';
 import LocalizedDateInput from '../components/LocalizedDateInput';
 import ApplicationDetailPage from './ApplicationDetailPage';
 import { useSettings } from '../hooks/useSettings';
 import { useIntegrationStatus } from '../hooks/useIntegrationStatus';
 import AiCandidateNudge from '../components/onboarding/AiCandidateNudge';
+import {
+    MAX_CACHED_MESSAGES,
+    readMessageHistory,
+    writeMessageHistory,
+    createCachedMessageEntry,
+    prependCachedMessage,
+    updateCachedMessageText,
+} from '../utils/messageHistoryCache';
 import {
     formatDate,
     formatTimeInTimezone,
@@ -164,7 +173,9 @@ const DashboardPage = () => {
         purpose: 'referral', jobLink: '', description: '', addresseeName: '', cvFile: null, githubPortfolio: '', recipientEmail: '', language: 'En'
     });
     const [isComposing, setIsComposing] = useState(false);
-    const [composedMessage, setComposedMessage] = useState('');
+    const [messageHistory, setMessageHistory] = useState(() => readMessageHistory());
+    const [activeMessageId, setActiveMessageId] = useState(() => readMessageHistory()[0]?.id || null);
+    const [isMessageModalOpen, setIsMessageModalOpen] = useState(false);
     const [messageAiError, setMessageAiError] = useState(null);
 
     const mailAi = getFeatureAiState('mailCreator');
@@ -319,7 +330,6 @@ const DashboardPage = () => {
             return;
         }
         setIsComposing(true);
-        setComposedMessage('');
         setMessageAiError(null);
         addToast("Generating your message, this might take a moment...", 'info');
         try {
@@ -336,10 +346,23 @@ const DashboardPage = () => {
             const res = await apiClient.post('/api/messages/generate', formData, {
                 headers: { 'Content-Type': 'multipart/form-data' }
             });
-            setComposedMessage(res.data.message);
+            const generatedText = res.data?.message || '';
             if (res.data?.ai_meta) {
                 reportAiSuccessMeta(res.data.ai_meta);
             }
+            const entry = createCachedMessageEntry({
+                message: generatedText,
+                purpose: emailComposer.purpose,
+                language: emailComposer.language,
+                recipientName: emailComposer.addresseeName,
+                recipientEmail: emailComposer.recipientEmail,
+                jobLink: emailComposer.jobLink,
+                description: emailComposer.description,
+                provider: res.data?.ai_meta?.provider_used || activeMailProvider || '',
+            });
+            setMessageHistory((prev) => prependCachedMessage(prev, entry));
+            setActiveMessageId(entry.id);
+            setIsMessageModalOpen(true);
         } catch(err) {
             console.error(err);
             const parsed = reportAiError(err, { fallbackProvider: activeMailProvider });
@@ -347,6 +370,18 @@ const DashboardPage = () => {
         } finally {
             setIsComposing(false);
         }
+    };
+
+    const handleUpdateCachedMessage = (id, nextText) => {
+        setMessageHistory((prev) => updateCachedMessageText(prev, id, nextText));
+    };
+
+    const handleClearMessageHistory = () => {
+        setMessageHistory([]);
+        setActiveMessageId(null);
+        writeMessageHistory([]);
+        setIsMessageModalOpen(false);
+        addToast('Cleared cached generated messages.', 'info');
     };
 
     const selectedQuickApp = viewingAppId ? (applications || []).find(a => a.id === viewingAppId) : null;
@@ -367,11 +402,11 @@ const DashboardPage = () => {
     }
 
     return (
-        <div className="section dashboard-page" style={{ padding: '2rem', display: 'flex', flexDirection: 'column', gap: '2rem' }}>
-            <div className="dashboard-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1.5rem', flexWrap: 'wrap' }}>
+        <div className="section dashboard-page" style={{ display: 'flex', flexDirection: 'column' }}>
+            <div className="dashboard-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
                 <div className="desktop-only">
-                    <h1 style={{ fontSize: '2rem', fontWeight: 600, color: '#1a1a1a', margin: 0 }}>Welcome back, Job Hunter!</h1>
-                    <p style={{ color: '#666', marginTop: '0.5rem', marginBottom: 0 }}>Here is your career command center overview.</p>
+                    <h1 style={{ fontSize: '1.45rem', fontWeight: 600, color: '#1a1a1a', margin: 0, lineHeight: 1.2 }}>Welcome back, Job Hunter!</h1>
+                    <p style={{ color: '#666', marginTop: '0.2rem', marginBottom: 0, fontSize: '0.85rem' }}>Here is your career command center overview.</p>
                 </div>
 
                 {/* Quick Application Search */}
@@ -389,7 +424,7 @@ const DashboardPage = () => {
                     onSelect={(app) => setViewingAppId(app.id)}
                 />
 
-                <div className="dashboard-daily-stats" style={{ display: 'flex', gap: '1.5rem', backgroundColor: '#fff', padding: '1rem', borderRadius: '12px', boxShadow: '0 4px 15px rgba(0,0,0,0.05)' }}>
+                <div className="dashboard-daily-stats" style={{ display: 'flex', gap: '1rem', backgroundColor: '#fff', padding: '0.5rem 1rem', borderRadius: '10px', boxShadow: '0 2px 10px rgba(0,0,0,0.05)' }}>
                     <div className="dashboard-daily-stat" style={{ textAlign: 'center' }}>
                         <div className="dashboard-daily-stat-val" style={{ color: '#0f6e56' }}>
                             {dailyStatsLoading ? (
@@ -398,7 +433,7 @@ const DashboardPage = () => {
                                 stats.appliedToday
                             )}
                         </div>
-                        <div style={{ fontSize: '0.85rem', color: '#666' }}>Applied Today</div>
+                        <div style={{ fontSize: '0.75rem', color: '#666' }}>Applied Today</div>
                     </div>
                     <div style={{ width: '1px', backgroundColor: '#eee' }}></div>
                     <div className="dashboard-daily-stat" style={{ textAlign: 'center' }}>
@@ -409,7 +444,7 @@ const DashboardPage = () => {
                                 stats.rejectedToday
                             )}
                         </div>
-                        <div style={{ fontSize: '0.85rem', color: '#666' }}>Rejected Today</div>
+                        <div style={{ fontSize: '0.75rem', color: '#666' }}>Rejected Today</div>
                     </div>
                 </div>
             </div>
@@ -418,10 +453,10 @@ const DashboardPage = () => {
 
             <div className="dashboard-top-grid">
                 {/* Notifications & Recent Updates */}
-                <div className="card" style={{ padding: '1.5rem', borderRadius: '12px', boxShadow: '0 4px 20px rgba(0,0,0,0.05)' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', marginBottom: '1rem' }}>
-                        <h2 style={{ fontSize: '1.25rem', margin: 0, display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
+                <div className="card dashboard-top-card">
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', marginBottom: '0.65rem', flexShrink: 0 }}>
+                        <h2 style={{ fontSize: '1.08rem', margin: 0, display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
                             Notifications & Updates
                             {!settingsLoading && !isEmailConfigured && (
                                 <SetupGateIndicator
@@ -448,12 +483,12 @@ const DashboardPage = () => {
                             )}
                         </h2>
                         {notifications.length > 0 && (
-                            <button type="button" className="btn btn-sm" style={{ color: '#0f6e56', whiteSpace: 'nowrap' }} onClick={() => markAllRead()}>
+                            <button type="button" className="btn btn-sm" style={{ color: '#0f6e56', whiteSpace: 'nowrap', padding: '2px 8px' }} onClick={() => markAllRead()}>
                                 Mark all as read
                             </button>
                         )}
                     </div>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', maxHeight: '260px', overflowY: 'auto', paddingRight: '0.5rem' }} className="custom-scrollbar">
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }} className="dashboard-card-scroll custom-scrollbar">
                         {notifications.length === 0 ? (
                             notifLoading ? (
                                 <div style={{ textAlign: 'center', padding: '2rem 0', color: '#888', fontSize: '0.9rem' }}>
@@ -579,10 +614,10 @@ const DashboardPage = () => {
                 />
 
                 {/* Upcoming Interviews */}
-                <div className="card" data-tour="dashboard-events" style={{ padding: '1.5rem', borderRadius: '12px', boxShadow: '0 4px 20px rgba(0,0,0,0.05)' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-                        <h2 style={{ fontSize: '1.25rem', margin: 0, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+                <div className="card dashboard-top-card" data-tour="dashboard-events">
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.65rem', flexShrink: 0 }}>
+                        <h2 style={{ fontSize: '1.08rem', margin: 0, display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
                             Upcoming Interviews
                         </h2>
                         <button
@@ -606,14 +641,15 @@ const DashboardPage = () => {
                         </button>
                     </div>
 
+                    <div className="dashboard-card-scroll custom-scrollbar">
                     {eventsLoading ? (
                         <div className="section-inline-loader section-inline-loader--compact">
                             <InlineSpinner size="sm" tone="green" label="Loading interviews" />
                             <span>Loading interviews…</span>
                         </div>
-                    ) : upcomingInterviews.slice(0,3).length > 0 ? (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                            {upcomingInterviews.slice(0,3).map((interview, idx) => {
+                    ) : upcomingInterviews.length > 0 ? (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+                            {upcomingInterviews.slice(0, 6).map((interview, idx) => {
                                 const interviewDateObj = new Date(interview.date);
                                 const isSameDay = localDateStr(interviewDateObj) === localDateStr(now);
                                 const hasPassedToday = isSameDay && !isNaN(interviewDateObj.getTime()) && now.getTime() >= interviewDateObj.getTime();
@@ -624,20 +660,21 @@ const DashboardPage = () => {
                                             display: 'flex',
                                             justifyContent: 'space-between',
                                             alignItems: 'center',
-                                            padding: '1rem',
+                                            padding: '0.65rem 0.8rem',
                                             border: hasPassedToday ? '1px solid rgba(26, 108, 245, 0.35)' : '1px solid #eaeaea',
                                             backgroundColor: hasPassedToday ? 'rgba(26, 108, 245, 0.04)' : 'transparent',
-                                            borderRadius: '8px'
+                                            borderRadius: '8px',
+                                            gap: '0.5rem'
                                         }}
                                     >
-                                        <div>
-                                            <div style={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                                        <div style={{ minWidth: 0 }}>
+                                            <div style={{ fontWeight: 600, fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
                                                 <span>{interview.title || interview.company}</span>
                                                 {hasPassedToday && (
                                                     <span style={{
-                                                        fontSize: '0.7rem',
+                                                        fontSize: '0.68rem',
                                                         fontWeight: 600,
-                                                        padding: '2px 7px',
+                                                        padding: '1px 6px',
                                                         borderRadius: '999px',
                                                         backgroundColor: 'rgba(26, 108, 245, 0.12)',
                                                         color: '#1a6cf5'
@@ -646,16 +683,16 @@ const DashboardPage = () => {
                                                     </span>
                                                 )}
                                             </div>
-                                            <div style={{ fontSize: '0.9rem', color: '#666' }}>{interview.company} • {interview.type}</div>
+                                            <div style={{ fontSize: '0.82rem', color: '#666' }}>{interview.company} • {interview.type}</div>
                                             {hasPassedToday && (
-                                                <div style={{ fontSize: '0.78rem', color: '#1a6cf5', marginTop: '0.2rem' }}>
+                                                <div style={{ fontSize: '0.74rem', color: '#1a6cf5', marginTop: '0.15rem' }}>
                                                     Done with this interview? Capture your insights while fresh.
                                                 </div>
                                             )}
                                         </div>
-                                        <div style={{ textAlign: 'right', display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.25rem' }}>
-                                            <div style={{ color: '#0f6e56', fontWeight: 500 }}>{formatDate(interview.date, settings?.timezone)}</div>
-                                            <div style={{ fontSize: '0.85rem', color: '#888' }}>{formatTimeInTimezone(interview.date, settings?.timezone)}</div>
+                                        <div style={{ textAlign: 'right', display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.15rem', flexShrink: 0 }}>
+                                            <div style={{ color: '#0f6e56', fontWeight: 500, fontSize: '0.84rem' }}>{formatDate(interview.date, settings?.timezone)}</div>
+                                            <div style={{ fontSize: '0.78rem', color: '#888' }}>{formatTimeInTimezone(interview.date, settings?.timezone)}</div>
                                             {hasPassedToday ? (
                                                 <button
                                                     type="button"
@@ -671,13 +708,13 @@ const DashboardPage = () => {
                                                             }
                                                         }
                                                     }))}
-                                                    style={{ marginTop: '4px', padding: '3px 10px', fontSize: '0.8rem', backgroundColor: '#1a6cf5', borderColor: '#1a6cf5' }}
+                                                    style={{ marginTop: '2px', padding: '2px 9px', fontSize: '0.76rem', backgroundColor: '#1a6cf5', borderColor: '#1a6cf5' }}
                                                     title="Fill in interview insights for this interview"
                                                 >
                                                     Fill Insights
                                                 </button>
                                             ) : (
-                                                <button className="btn btn-sm btn-primary" onClick={() => window.dispatchEvent(new CustomEvent('jobpilot:navigate', { detail: 'interview' }))} style={{ marginTop: '4px', padding: '2px 8px', fontSize: '0.8rem' }}>Get Ready</button>
+                                                <button className="btn btn-sm btn-primary" onClick={() => window.dispatchEvent(new CustomEvent('jobpilot:navigate', { detail: 'interview' }))} style={{ marginTop: '2px', padding: '2px 8px', fontSize: '0.76rem' }}>Get Ready</button>
                                             )}
                                         </div>
                                     </div>
@@ -685,19 +722,20 @@ const DashboardPage = () => {
                             })}
                         </div>
                     ) : (
-                        <div style={{ textAlign: 'center', padding: '1rem 0', color: '#888' }}>
-                            <p>No upcoming interviews scheduled.</p>
+                        <div style={{ textAlign: 'center', padding: '2rem 0', color: '#888', fontSize: '0.88rem' }}>
+                            <p style={{ margin: 0 }}>No upcoming interviews scheduled.</p>
                         </div>
                     )}
+                    </div>
                 </div>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '1.5rem' }}>
+            <div className="dashboard-bottom-grid">
                 {/* Role Suggestions (RSS Feeds) */}
-                <div className="card" style={{ padding: '1.5rem', borderRadius: '12px', border: '1px solid #e0e0e0', backgroundColor: '#fff', boxShadow: '0 4px 20px rgba(0,0,0,0.05)', display: 'flex', flexDirection: 'column' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-                        <h2 style={{ fontSize: '1.1rem', color: '#333', margin: 0, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0f6e56" strokeWidth="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
+                <div className="card dashboard-bottom-card">
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.45rem', flexShrink: 0 }}>
+                        <h2 style={{ fontSize: '1.05rem', color: '#333', margin: 0, display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#0f6e56" strokeWidth="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
                             Role Suggestions
                         </h2>
                         {mergedJobs.length > 0 && (
@@ -707,22 +745,22 @@ const DashboardPage = () => {
                         )}
                     </div>
 
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-                        <p style={{ color: '#888', fontSize: '0.9rem', margin: 0 }}>
-                            Fresh opportunities discovered via Google Alerts and Career Site Scraping.
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.6rem', gap: '0.5rem', flexWrap: 'wrap', flexShrink: 0 }}>
+                        <p style={{ color: '#888', fontSize: '0.82rem', margin: 0 }}>
+                            Fresh opportunities via Google Alerts &amp; Career Site Scraping.
                         </p>
                         
                         {mergedJobs.filter(j => j.source === 'scraper').length > 0 && (
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
                                 {selectedJobs.length > 0 && (
-                                    <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-                                        <span style={{ fontSize: '0.85rem', color: '#0f6e56', fontWeight: 500, marginRight: '0.5rem' }}>{selectedJobs.length} selected</span>
-                                        <button className="btn btn-sm" onClick={handleBulkStar} style={{ color: '#0f6e56', padding: '0.2rem 0.5rem' }}>⭐ Star selected</button>
-                                        <button className="btn btn-sm" onClick={handleBulkSeen} style={{ color: '#0f6e56', padding: '0.2rem 0.5rem' }}>👁 Mark seen</button>
-                                        <button className="btn btn-sm" onClick={handleBulkRemove} style={{ color: 'var(--danger-c)', padding: '0.2rem 0.5rem' }}>✕ Remove selected</button>
+                                    <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
+                                        <span style={{ fontSize: '0.78rem', color: '#0f6e56', fontWeight: 500 }}>{selectedJobs.length} selected</span>
+                                        <button className="btn btn-sm" onClick={handleBulkStar} style={{ color: '#0f6e56', padding: '0.15rem 0.4rem' }}>⭐ Star</button>
+                                        <button className="btn btn-sm" onClick={handleBulkSeen} style={{ color: '#0f6e56', padding: '0.15rem 0.4rem' }}>👁 Seen</button>
+                                        <button className="btn btn-sm" onClick={handleBulkRemove} style={{ color: 'var(--danger-c)', padding: '0.15rem 0.4rem' }}>✕ Remove</button>
                                     </div>
                                 )}
-                                <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.85rem', cursor: 'pointer', color: '#555' }}>
+                                <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.8rem', cursor: 'pointer', color: '#555' }}>
                                     <input 
                                         type="checkbox" 
                                         onChange={handleSelectAllScraped}
@@ -734,7 +772,7 @@ const DashboardPage = () => {
                         )}
                     </div>
 
-                    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '1rem', maxHeight: '400px', overflowY: 'auto', paddingRight: '0.5rem' }} className="custom-scrollbar">
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }} className="dashboard-card-scroll custom-scrollbar">
                         {rssLoading || scrapedJobsLoading ? (
                             <div className="section-inline-loader">
                                 <InlineSpinner size="sm" tone="green" label="Loading suggestions" />
@@ -834,10 +872,10 @@ const DashboardPage = () => {
                 </div>
 
                 {/* Fast Mail Creation */}
-                <div className="card" style={{ padding: '1.5rem', borderRadius: '12px', border: '1px solid #e0e0e0', backgroundColor: '#fff', boxShadow: '0 4px 20px rgba(0,0,0,0.05)' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem', flexWrap: 'wrap' }}>
-                        <h2 style={{ fontSize: '1.1rem', color: '#333', margin: 0, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
+                <div className="card dashboard-bottom-card">
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', marginBottom: '0.4rem', flexWrap: 'wrap', flexShrink: 0 }}>
+                        <h2 style={{ fontSize: '1.05rem', color: '#333', margin: 0, display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
                             Quick Message Sender
                             {needsMailAiSetup && (
                                 <SetupGateIndicator
@@ -851,12 +889,29 @@ const DashboardPage = () => {
                                 />
                             )}
                         </h2>
-                        <ProviderBadge feature="mailCreator" />
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                            {messageHistory.length > 0 && (
+                                <button
+                                    type="button"
+                                    className="msg-cache-btn"
+                                    onClick={() => {
+                                        if (!activeMessageId && messageHistory[0]) {
+                                            setActiveMessageId(messageHistory[0].id);
+                                        }
+                                        setIsMessageModalOpen(true);
+                                    }}
+                                    title="View your last 5 generated messages"
+                                >
+                                    Recent ({messageHistory.length}/{MAX_CACHED_MESSAGES})
+                                </button>
+                            )}
+                            <ProviderBadge feature="mailCreator" />
+                        </div>
                     </div>
-                    <p style={{ color: '#888', fontSize: '0.9rem', marginBottom: '1rem' }}>Instantly generate referral requests or application messages.</p>
 
+                    <div className="dashboard-card-scroll custom-scrollbar" style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
                     {needsMailAiSetup && (
-                        <div className="integration-setup-banner" style={{ marginBottom: '1rem' }} data-testid="quick-message-setup-banner">
+                        <div className="integration-setup-banner" style={{ marginBottom: '0.25rem' }} data-testid="quick-message-setup-banner">
                             <span className="integration-setup-banner__text">
                                 Add an AI API key in Settings to choose a provider and generate personalized messages.
                             </span>
@@ -876,7 +931,7 @@ const DashboardPage = () => {
                         return (
                             <div
                                 className={`ai-health-banner ${isInvalidBanner ? 'ai-health-banner--error' : 'ai-health-banner--warn'}`}
-                                style={{ marginBottom: '1rem' }}
+                                style={{ marginBottom: '0.25rem' }}
                                 role="alert"
                             >
                                 <span>{messageAiError?.message || activeMailHealth?.message}</span>
@@ -908,26 +963,25 @@ const DashboardPage = () => {
                         );
                     })()}
                     
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                        <div style={{ display: 'flex', gap: '1rem' }}>
-                            <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.9rem' }}>
+                        <div style={{ display: 'flex', gap: '0.85rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                            <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.84rem', cursor: 'pointer' }}>
                                 <input type="radio" name="purpose" value="referral" checked={emailComposer.purpose === 'referral'} onChange={() => setEmailComposer({...emailComposer, purpose: 'referral'})} /> Ask for Referral
                             </label>
-                            <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.9rem' }}>
+                            <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.84rem', cursor: 'pointer' }}>
                                 <input type="radio" name="purpose" value="application" checked={emailComposer.purpose === 'application'} onChange={() => setEmailComposer({...emailComposer, purpose: 'application'})} /> Application Message
                             </label>
-                            <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                                <span style={{ fontSize: '0.85rem', color: '#555' }}>Language:</span>
-                                <select className="field-input" style={{ padding: '0.2rem 0.5rem', height: 'auto' }} value={emailComposer.language} onChange={e => setEmailComposer({...emailComposer, language: e.target.value})}>
+                            <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                                <span style={{ fontSize: '0.8rem', color: '#555' }}>Lang:</span>
+                                <select className="field-input" style={{ padding: '0.18rem 0.45rem', height: 'auto', width: 'auto', fontSize: '0.82rem' }} value={emailComposer.language} onChange={e => setEmailComposer({...emailComposer, language: e.target.value})}>
                                     <option value="En">English</option>
                                     <option value="He">Hebrew</option>
                                 </select>
                             </div>
                         </div>
 
-                        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-                            <input type="text" className="field-input" placeholder="Job Link" value={emailComposer.jobLink} onChange={e => setEmailComposer({...emailComposer, jobLink: e.target.value})} style={{ flex: 1, minWidth: '200px' }} />
-                            <div style={{ flex: 1, minWidth: '200px' }}>
+                        <div className="dashboard-msg-grid">
+                            <input type="text" className="field-input" placeholder="Job Link" value={emailComposer.jobLink} onChange={e => setEmailComposer({...emailComposer, jobLink: e.target.value})} />
+                            <div>
                                 <input 
                                     type="text" 
                                     list="app-search-list" 
@@ -953,41 +1007,70 @@ const DashboardPage = () => {
                             </div>
                         </div>
 
-                        <textarea className="textarea" placeholder="Job Description (Optional if fetched)" value={emailComposer.description} onChange={e => setEmailComposer({...emailComposer, description: e.target.value})} style={{ minHeight: '60px' }}></textarea>
-                        
-                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+                        <div className="dashboard-msg-grid">
                             <input type="text" className="field-input" placeholder="Recipient Full Name" value={emailComposer.addresseeName} onChange={e => setEmailComposer({...emailComposer, addresseeName: e.target.value})} />
                             <input type="email" className="field-input" placeholder="Recipient Email" value={emailComposer.recipientEmail} onChange={e => setEmailComposer({...emailComposer, recipientEmail: e.target.value})} />
                         </div>
-                        <input type="text" className="field-input" placeholder="GitHub Portfolio (Optional)" value={emailComposer.githubPortfolio} onChange={e => setEmailComposer({...emailComposer, githubPortfolio: e.target.value})} />
 
-                        <div>
-                            <label style={{ fontSize: '0.85rem', color: '#555', marginBottom: '0.25rem', display: 'block' }}>Upload CV (Optional):</label>
-                            <input type="file" className="field-input" accept=".pdf" onChange={e => setEmailComposer({...emailComposer, cvFile: e.target.files[0]})} />
-                            <div style={{ fontSize: '0.8rem', color: '#0f6e56', marginTop: '0.5rem' }}>
-                                ✨ Your profile data (Skills, Projects, Experience) will be automatically used to personalize the message fit!
-                            </div>
+                        <div className="dashboard-msg-grid">
+                            <input type="text" className="field-input" placeholder="GitHub Portfolio (Optional)" value={emailComposer.githubPortfolio} onChange={e => setEmailComposer({...emailComposer, githubPortfolio: e.target.value})} />
+                            <input
+                                type="file"
+                                className="field-input"
+                                accept=".pdf"
+                                title="Upload CV (Optional — defaults to your profile CV)"
+                                aria-label="Upload CV (Optional)"
+                                style={{ padding: '4px 8px', fontSize: '0.8rem' }}
+                                onChange={e => setEmailComposer({...emailComposer, cvFile: e.target.files[0]})}
+                            />
                         </div>
 
-                        <button
-                            type="button"
-                            className={`btn btn-primary${isMailBlocked && !settingsLoading ? (mailAi.isInvalid ? ' btn-ai-blocked btn-ai-blocked--invalid' : ' btn-ai-blocked') : ''}`}
-                            onClick={handleGenerateMessage}
-                            disabled={isComposing || isMailBlocked || settingsLoading}
-                            title={isMailBlocked && !settingsLoading ? (mailAi.blockReason || undefined) : undefined}
-                        >
-                            {isComposing ? 'Generating...' : 'Generate Message'}
-                        </button>
+                        <textarea className="textarea" placeholder="Job Description (Optional if link provided)" value={emailComposer.description} onChange={e => setEmailComposer({...emailComposer, description: e.target.value})} style={{ minHeight: '56px', flex: 1 }}></textarea>
 
-                        {composedMessage && (
-                            <div style={{ marginTop: '1rem', padding: '1rem', backgroundColor: '#f0f9ff', border: '1px solid #bae6fd', borderRadius: '8px' }}>
-                                <div style={{ fontWeight: 'bold', fontSize: '0.9rem', marginBottom: '0.5rem', color: '#0369a1' }}>Generated Message:</div>
-                                <div style={{ fontSize: '0.9rem', whiteSpace: 'pre-wrap', color: '#333' }}>{composedMessage}</div>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', marginTop: 'auto', paddingTop: '2px' }}>
+                            <span style={{ fontSize: '0.75rem', color: '#0f6e56' }}>
+                                ✨ Uses your profile CV &amp; career data automatically
+                            </span>
+                            <div style={{ display: 'flex', gap: '0.45rem', flexShrink: 0 }}>
+                                {messageHistory.length > 0 && (
+                                    <button
+                                        type="button"
+                                        className="btn btn-sm"
+                                        onClick={() => {
+                                            if (!activeMessageId && messageHistory[0]) {
+                                                setActiveMessageId(messageHistory[0].id);
+                                            }
+                                            setIsMessageModalOpen(true);
+                                        }}
+                                    >
+                                        View Last
+                                    </button>
+                                )}
+                                <button
+                                    type="button"
+                                    className={`btn btn-primary btn-sm${isMailBlocked && !settingsLoading ? (mailAi.isInvalid ? ' btn-ai-blocked btn-ai-blocked--invalid' : ' btn-ai-blocked') : ''}`}
+                                    onClick={handleGenerateMessage}
+                                    disabled={isComposing || isMailBlocked || settingsLoading}
+                                    title={isMailBlocked && !settingsLoading ? (mailAi.blockReason || undefined) : undefined}
+                                >
+                                    {isComposing ? 'Generating...' : 'Generate Message'}
+                                </button>
                             </div>
-                        )}
+                        </div>
                     </div>
                 </div>
             </div>
+
+            <GeneratedMessageModal
+                isOpen={isMessageModalOpen}
+                onClose={() => setIsMessageModalOpen(false)}
+                messages={messageHistory}
+                activeId={activeMessageId}
+                onSelectId={setActiveMessageId}
+                onUpdateMessage={handleUpdateCachedMessage}
+                onClearHistory={handleClearMessageHistory}
+                onCopied={() => addToast('Message copied to clipboard!', 'success')}
+            />
 
             {/* Add Event Modal */}
             {isEventModalOpen && (
@@ -1080,92 +1163,98 @@ const DashboardPage = () => {
             {/* Add Interview Modal */}
             {isInterviewModalOpen && (
                 <div className="modal-overlay" onClick={() => setIsInterviewModalOpen(false)}>
-                    <div className="modal" onClick={e => e.stopPropagation()}>
+                    <div className="modal modal--wide" onClick={e => e.stopPropagation()}>
                         <div className="modal-header">
                             <h2>Schedule Interview</h2>
                             <button className="modal-close" onClick={() => setIsInterviewModalOpen(false)}>✕</button>
                         </div>
                         <form onSubmit={handleInterviewSubmit}>
                             <div className="modal-body">
-                                <div className="modal-section">
-                                    <label>Interview Title</label>
-                                    <input className="field-input" required value={interviewForm.title} onChange={e => setInterviewForm({...interviewForm, title: e.target.value})} placeholder="e.g. First Round Technical" />
-                                </div>
-                                <div className="modal-section">
-                                    <label>Company</label>
-                                    <input className="field-input" required value={interviewForm.company} onChange={e => setInterviewForm({...interviewForm, company: e.target.value})} />
-                                </div>
-                                <div className="modal-section">
-                                    <label htmlFor="interview-date">Date &amp; Time</label>
-                                    <div style={{ display: 'flex', gap: '0.75rem' }}>
-                                        <LocalizedDateInput
-                                            id="interview-date"
-                                            value={interviewForm.date}
-                                            onChange={val => setInterviewForm({ ...interviewForm, date: val })}
-                                            timezone={settings?.timezone}
-                                            ariaLabel="Interview Date"
-                                            required
-                                            style={{ flex: 1.3 }}
-                                        />
-                                        <input
-                                            id="interview-time"
-                                            type="text"
-                                            inputMode="numeric"
-                                            list="dashboard-time-slots"
-                                            className="field-input"
-                                            required
-                                            value={interviewForm.time}
-                                            onChange={e => setInterviewForm({ ...interviewForm, time: e.target.value })}
-                                            pattern="^([01]?\d|2[0-3]):[0-5]\d$"
-                                            title="Enter time in 24-hour HH:mm format (e.g. 14:30)"
-                                            placeholder="HH:mm"
-                                            aria-label="Interview Time"
-                                            style={{ flex: 0.7 }}
-                                            dir="ltr"
-                                        />
+                                <div className="modal-grid-2">
+                                    <div className="modal-col">
+                                        <div className="modal-section">
+                                            <label>Interview Title *</label>
+                                            <input className="field-input" required value={interviewForm.title} onChange={e => setInterviewForm({...interviewForm, title: e.target.value})} placeholder="e.g. First Round Technical" />
+                                        </div>
+                                        <div className="modal-section">
+                                            <label>Company *</label>
+                                            <input className="field-input" required value={interviewForm.company} onChange={e => setInterviewForm({...interviewForm, company: e.target.value})} />
+                                        </div>
+                                        <div className="modal-section">
+                                            <label htmlFor="interview-date">Date &amp; Time *</label>
+                                            <div style={{ display: 'flex', gap: '0.5rem' }}>
+                                                <LocalizedDateInput
+                                                    id="interview-date"
+                                                    value={interviewForm.date}
+                                                    onChange={val => setInterviewForm({ ...interviewForm, date: val })}
+                                                    timezone={settings?.timezone}
+                                                    ariaLabel="Interview Date"
+                                                    required
+                                                    style={{ flex: 1.3 }}
+                                                />
+                                                <input
+                                                    id="interview-time"
+                                                    type="text"
+                                                    inputMode="numeric"
+                                                    list="dashboard-time-slots"
+                                                    className="field-input"
+                                                    required
+                                                    value={interviewForm.time}
+                                                    onChange={e => setInterviewForm({ ...interviewForm, time: e.target.value })}
+                                                    pattern="^([01]?\d|2[0-3]):[0-5]\d$"
+                                                    title="Enter time in 24-hour HH:mm format (e.g. 14:30)"
+                                                    placeholder="HH:mm"
+                                                    aria-label="Interview Time"
+                                                    style={{ flex: 0.7 }}
+                                                    dir="ltr"
+                                                />
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div className="modal-col">
+                                        <div className="modal-section">
+                                            <label>Type</label>
+                                            <select className="field-input" value={interviewForm.type} onChange={e => setInterviewForm({...interviewForm, type: e.target.value})}>
+                                                <option value="phone">Phone Screen</option>
+                                                <option value="technical">Technical</option>
+                                                <option value="behavioral">Behavioral</option>
+                                                <option value="onsite">On-site</option>
+                                            </select>
+                                        </div>
+                                        <div className="modal-section">
+                                            <label>Interviewers <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional, comma separated)</span></label>
+                                            <input className="field-input" value={interviewForm.interviewers} onChange={e => setInterviewForm({...interviewForm, interviewers: e.target.value})} placeholder="e.g. John Doe, Jane Smith" />
+                                        </div>
+                                        <div className="modal-section">
+                                            <label>Link to Application <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></label>
+                                            <input 
+                                                type="text" 
+                                                list="add-interview-app-list" 
+                                                placeholder="🔍 Search application..." 
+                                                className="field-input"
+                                                value={interviewForm.application_search || ''}
+                                                onChange={(e) => {
+                                                    const val = e.target.value;
+                                                    const selected = applications.find(a => `${a.COMPANY} - ${a.ROLE_ID}` === val);
+                                                    setInterviewForm({
+                                                        ...interviewForm,
+                                                        application_search: val,
+                                                        application_id: selected ? selected.id : '',
+                                                        company: selected ? selected.COMPANY : interviewForm.company
+                                                    });
+                                                }}
+                                            />
+                                            <datalist id="add-interview-app-list">
+                                                {applications.map(app => (
+                                                    <option key={app.id} value={`${app.COMPANY} - ${app.ROLE_ID}`} />
+                                                ))}
+                                            </datalist>
+                                        </div>
                                     </div>
                                 </div>
-                                <div className="modal-section">
-                                    <label>Type</label>
-                                    <select className="field-input" value={interviewForm.type} onChange={e => setInterviewForm({...interviewForm, type: e.target.value})}>
-                                        <option value="phone">Phone Screen</option>
-                                        <option value="technical">Technical</option>
-                                        <option value="behavioral">Behavioral</option>
-                                        <option value="onsite">On-site</option>
-                                    </select>
-                                </div>
-                                <div className="modal-section">
-                                    <label>Interviewers (comma separated)</label>
-                                    <input className="field-input" value={interviewForm.interviewers} onChange={e => setInterviewForm({...interviewForm, interviewers: e.target.value})} placeholder="e.g. John Doe, Jane Smith" />
-                                </div>
-                                <div className="modal-section">
-                                    <label>Link to Application</label>
-                                    <input 
-                                        type="text" 
-                                        list="add-interview-app-list" 
-                                        placeholder="🔍 Search application..." 
-                                        className="field-input"
-                                        value={interviewForm.application_search || ''}
-                                        onChange={(e) => {
-                                            const val = e.target.value;
-                                            const selected = applications.find(a => `${a.COMPANY} - ${a.ROLE_ID}` === val);
-                                            setInterviewForm({
-                                                ...interviewForm,
-                                                application_search: val,
-                                                application_id: selected ? selected.id : '',
-                                                company: selected ? selected.COMPANY : interviewForm.company
-                                            });
-                                        }}
-                                    />
-                                    <datalist id="add-interview-app-list">
-                                        {applications.map(app => (
-                                            <option key={app.id} value={`${app.COMPANY} - ${app.ROLE_ID}`} />
-                                        ))}
-                                    </datalist>
-                                </div>
-                                <div className="modal-section">
-                                    <label>Details (Optional)</label>
-                                    <textarea className="textarea" value={interviewForm.details} onChange={e => setInterviewForm({...interviewForm, details: e.target.value})}></textarea>
+                                <div className="modal-section" style={{ marginTop: '10px' }}>
+                                    <label>Details <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></label>
+                                    <textarea className="textarea" style={{ minHeight: '64px' }} value={interviewForm.details} onChange={e => setInterviewForm({...interviewForm, details: e.target.value})}></textarea>
                                 </div>
                             </div>
                             <div className="modal-footer">

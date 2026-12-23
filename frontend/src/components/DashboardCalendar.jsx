@@ -386,10 +386,10 @@ const DashboardCalendar = memo(({ events = [], timezone, todayStr, onAddEventCli
     ) : null;
 
     return (
-        <div className="card" style={{ padding: '1.5rem', borderRadius: '12px', boxShadow: '0 4px 20px rgba(0,0,0,0.05)' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-                <h2 style={{ fontSize: '1.25rem', margin: 0, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+        <div className="card dashboard-top-card dashboard-calendar-card">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.55rem', flexShrink: 0 }}>
+                <h2 style={{ fontSize: '1.08rem', margin: 0, display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
                     Upcoming Events
                 </h2>
                 <button
@@ -400,14 +400,14 @@ const DashboardCalendar = memo(({ events = [], timezone, todayStr, onAddEventCli
                 </button>
             </div>
 
-            <div ref={calendarRef}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
-                    <button className="btn btn-sm" onClick={prevMonth}>&lt;</button>
-                    <div style={{ fontWeight: 'bold' }}>{MONTH_NAMES[month]} {year}</div>
-                    <button className="btn btn-sm" onClick={nextMonth}>&gt;</button>
+            <div ref={calendarRef} style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
+                    <button className="btn btn-sm" style={{ padding: '2px 8px' }} onClick={prevMonth}>&lt;</button>
+                    <div style={{ fontWeight: 'bold', fontSize: '0.9rem' }}>{MONTH_NAMES[month]} {year}</div>
+                    <button className="btn btn-sm" style={{ padding: '2px 8px' }} onClick={nextMonth}>&gt;</button>
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '2px', textAlign: 'center', fontSize: '0.8rem' }}>
-                    {WEEKDAYS.map((d) => <div key={d} style={{ fontWeight: 'bold', color: '#888' }}>{d}</div>)}
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '1px', textAlign: 'center', fontSize: '0.78rem' }}>
+                    {WEEKDAYS.map((d) => <div key={d} style={{ fontWeight: 'bold', color: '#888', paddingBottom: '2px' }}>{d}</div>)}
                     {Array.from({ length: firstDayOfMonth }).map((_, i) => <div key={`empty-${i}`} />)}
                     {Array.from({ length: daysInMonth }).map((_, i) => {
                         const day = i + 1;
@@ -453,7 +453,7 @@ const DashboardCalendar = memo(({ events = [], timezone, todayStr, onAddEventCli
                                 <div
                                     onClick={handleDayClick}
                                     style={{
-                                        padding: '0.25rem',
+                                        padding: '0.15rem',
                                         borderRadius: isToday ? '50%' : '4px',
                                         backgroundColor: hasEvent ? '#0f6e56' : 'transparent',
                                         color: hasEvent ? '#fff' : (isToday ? '#0f6e56' : '#333'),
@@ -461,9 +461,9 @@ const DashboardCalendar = memo(({ events = [], timezone, todayStr, onAddEventCli
                                         border: isToday ? (hasEvent ? '2px solid #fff' : '2px solid #0f6e56') : '2px solid transparent',
                                         cursor: hasEvent ? 'pointer' : 'default',
                                         transition: 'transform 0.1s ease',
-                                        transform: (isHovered || isPinned) ? 'scale(1.15)' : 'scale(1)',
-                                        width: '32px',
-                                        height: '32px',
+                                        transform: (isHovered || isPinned) ? 'scale(1.12)' : 'scale(1)',
+                                        width: '27px',
+                                        height: '27px',
                                         display: 'flex',
                                         alignItems: 'center',
                                         justifyContent: 'center',

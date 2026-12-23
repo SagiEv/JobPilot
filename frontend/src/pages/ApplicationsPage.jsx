@@ -821,7 +821,7 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
             {/* Add Application Modal */}
             {isAddModalOpen && (
                 <div className="modal-overlay" onClick={() => !isAdding && closeAddModal()}>
-                    <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxHeight: '90vh', overflowY: 'auto' }}>
+                    <div className="modal modal--wide" onClick={(e) => e.stopPropagation()} style={{ maxHeight: '92vh' }}>
                         <div className="modal-header">
                             <h2>New Application</h2>
                             <button className="modal-close" onClick={closeAddModal} disabled={isAdding}>✕</button>
@@ -983,89 +983,7 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                                 </div>
                                 */}
                                 <div className="modal-section">
-                                    <label>Company *</label>
-                                    <input
-                                        className="field-input"
-                                        list={networkCompanies.length > 0 ? 'network-company-suggestions' : undefined}
-                                        value={newAppForm.COMPANY}
-                                        onChange={e => {
-                                            setNewAppForm({ ...newAppForm, COMPANY: e.target.value });
-                                            if (appFormErrors.COMPANY) setAppFormErrors(prev => ({ ...prev, COMPANY: null }));
-                                        }}
-                                        placeholder="e.g. Google"
-                                        dir="auto"
-                                        required
-                                    />
-                                    {appFormErrors.COMPANY && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{appFormErrors.COMPANY}</div>}
-                                    {networkCompanies.length > 0 && (
-                                        <datalist id="network-company-suggestions">
-                                            {networkCompanies.map(company => (
-                                                <option key={company} value={company} />
-                                            ))}
-                                        </datalist>
-                                    )}
-                                </div>
-                                <div className="modal-section">
-                                    <label>Role ID / Title *</label>
-                                    <input
-                                        className="field-input"
-                                        value={newAppForm.ROLE_ID}
-                                        onChange={e => {
-                                            setNewAppForm({ ...newAppForm, ROLE_ID: e.target.value });
-                                            if (appFormErrors.ROLE_ID) setAppFormErrors(prev => ({ ...prev, ROLE_ID: null }));
-                                        }}
-                                        placeholder="e.g. Frontend Engineer"
-                                        dir="auto"
-                                        required
-                                    />
-                                    {appFormErrors.ROLE_ID && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{appFormErrors.ROLE_ID}</div>}
-                                </div>
-                                <div className="modal-section">
-                                    <label htmlFor="new-app-date">Date *</label>
-                                    <LocalizedDateInput
-                                        id="new-app-date"
-                                        value={newAppForm.DATE}
-                                        onChange={val => setNewAppForm({ ...newAppForm, DATE: val })}
-                                        timezone={settings?.timezone}
-                                        ariaLabel="Application Date"
-                                        required
-                                    />
-                                </div>
-                                <div className="modal-section">
-                                    <label>Status *</label>
-                                    <select
-                                        className="field-input"
-                                        value={newAppForm.STATUS}
-                                        onChange={e => {
-                                            setNewAppForm({ ...newAppForm, STATUS: e.target.value });
-                                            if (appFormErrors.STATUS) setAppFormErrors(prev => ({ ...prev, STATUS: null }));
-                                        }}
-                                    >
-                                        {APPLICATION_STATUSES.map(statusOpt => (
-                                            <option key={statusOpt} value={statusOpt}>{statusOpt}</option>
-                                        ))}
-                                    </select>
-                                    {appFormErrors.STATUS && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{appFormErrors.STATUS}</div>}
-                                </div>
-                                <div className="modal-section">
-                                    <label>Stage <span style={{ opacity: 0.5, fontWeight: 400 }}>(optional)</span></label>
-                                    <select
-                                        className="field-input"
-                                        value={newAppForm.STAGE}
-                                        onChange={e => {
-                                            setNewAppForm({ ...newAppForm, STAGE: e.target.value });
-                                            if (appFormErrors.STAGE) setAppFormErrors(prev => ({ ...prev, STAGE: null }));
-                                        }}
-                                    >
-                                        <option value="">- No Stage -</option>
-                                        {INTERVIEW_STAGES.map(stageOpt => (
-                                            <option key={stageOpt} value={stageOpt}>{stageOpt}</option>
-                                        ))}
-                                    </select>
-                                    {appFormErrors.STAGE && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{appFormErrors.STAGE}</div>}
-                                </div>
-                                <div className="modal-section">
-                                    <label htmlFor="new-app-link">Job Link <span style={{ opacity: 0.5, fontWeight: 400 }}>(optional)</span></label>
+                                    <label htmlFor="new-app-link">Job Link <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional — paste URL to auto-fill)</span></label>
                                     <div className="app-link-fetch-row">
                                         <input
                                             id="new-app-link"
@@ -1120,72 +1038,168 @@ const ApplicationsPage = ({ initialAppId = null, onInitialAppConsumed }) => {
                                         </div>
                                     )}
                                 </div>
-                                <div className="modal-section">
-                                    <label>Description <span style={{ opacity: 0.5, fontWeight: 400 }}>(optional)</span></label>
-                                    <textarea
-                                        className="textarea"
-                                        style={{ minHeight: '80px' }}
-                                        value={newAppForm.INFO}
-                                        onChange={e => {
-                                            setNewAppForm({ ...newAppForm, INFO: e.target.value });
-                                            if (appFormErrors.INFO) setAppFormErrors(prev => ({ ...prev, INFO: null }));
-                                        }}
-                                        placeholder="Job description, notes, etc."
-                                        dir="auto"
-                                    />
-                                    {appFormErrors.INFO && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{appFormErrors.INFO}</div>}
-                                </div>
-                                <div className="modal-section">
-                                    <label htmlFor="new-app-referral">Referral Name <span style={{ opacity: 0.5, fontWeight: 400 }}>(optional — type or pick from network)</span></label>
-                                    <ContactAutocompleteInput
-                                        id="new-app-referral"
-                                        contacts={contacts}
-                                        value={newAppForm.REFERAL}
-                                        companyContext={newAppForm.COMPANY}
-                                        onChange={(val) => {
-                                            setNewAppForm(prev => ({ ...prev, REFERAL: val }));
-                                            if (appFormErrors.REFERAL) setAppFormErrors(prev => ({ ...prev, REFERAL: null }));
-                                        }}
-                                        onSelectContact={(contact) => {
-                                            setNewAppForm(prev => ({
-                                                ...prev,
-                                                REFERAL: contact.name || prev.REFERAL,
-                                                COMPANY: prev.COMPANY.trim() ? prev.COMPANY : (contact.company || prev.COMPANY),
-                                            }));
-                                            if (appFormErrors.REFERAL) setAppFormErrors(prev => ({ ...prev, REFERAL: null }));
-                                        }}
-                                        placeholder="e.g. Jane Smith"
-                                        ariaLabel="Referral Name"
-                                    />
-                                    {appFormErrors.REFERAL && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{appFormErrors.REFERAL}</div>}
-                                </div>
-                                <div className="modal-section">
-                                    <label>Location <span style={{ opacity: 0.5, fontWeight: 400 }}>(optional)</span></label>
-                                    <input
-                                        className="field-input"
-                                        value={newAppForm.LOCATION}
-                                        onChange={e => {
-                                            setNewAppForm({ ...newAppForm, LOCATION: e.target.value });
-                                            if (appFormErrors.LOCATION) setAppFormErrors(prev => ({ ...prev, LOCATION: null }));
-                                        }}
-                                        placeholder="e.g. Tel Aviv / Remote"
-                                        dir="auto"
-                                    />
-                                    {appFormErrors.LOCATION && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{appFormErrors.LOCATION}</div>}
-                                </div>
-                                <div className="modal-section">
-                                    <label>CV File Applied <span style={{ opacity: 0.5, fontWeight: 400 }}>(optional)</span></label>
-                                    <input
-                                        className="field-input"
-                                        value={effectiveCvFile}
-                                        onChange={e => {
-                                            setCvFileOverride(e.target.value);
-                                            if (appFormErrors.CV_FILE) setAppFormErrors(prev => ({ ...prev, CV_FILE: null }));
-                                        }}
-                                        placeholder="e.g. John_Doe_Resume_Backend.pdf"
-                                        dir="auto"
-                                    />
-                                    {appFormErrors.CV_FILE && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{appFormErrors.CV_FILE}</div>}
+
+                                <div className="modal-grid-2">
+                                    {/* Left column: Core Role & Status */}
+                                    <div className="modal-col">
+                                        <div className="modal-section">
+                                            <label>Company *</label>
+                                            <input
+                                                className="field-input"
+                                                list={networkCompanies.length > 0 ? 'network-company-suggestions' : undefined}
+                                                value={newAppForm.COMPANY}
+                                                onChange={e => {
+                                                    setNewAppForm({ ...newAppForm, COMPANY: e.target.value });
+                                                    if (appFormErrors.COMPANY) setAppFormErrors(prev => ({ ...prev, COMPANY: null }));
+                                                }}
+                                                placeholder="e.g. Google"
+                                                dir="auto"
+                                                required
+                                            />
+                                            {appFormErrors.COMPANY && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{appFormErrors.COMPANY}</div>}
+                                            {networkCompanies.length > 0 && (
+                                                <datalist id="network-company-suggestions">
+                                                    {networkCompanies.map(company => (
+                                                        <option key={company} value={company} />
+                                                    ))}
+                                                </datalist>
+                                            )}
+                                        </div>
+                                        <div className="modal-section">
+                                            <label>Role ID / Title *</label>
+                                            <input
+                                                className="field-input"
+                                                value={newAppForm.ROLE_ID}
+                                                onChange={e => {
+                                                    setNewAppForm({ ...newAppForm, ROLE_ID: e.target.value });
+                                                    if (appFormErrors.ROLE_ID) setAppFormErrors(prev => ({ ...prev, ROLE_ID: null }));
+                                                }}
+                                                placeholder="e.g. Frontend Engineer"
+                                                dir="auto"
+                                                required
+                                            />
+                                            {appFormErrors.ROLE_ID && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{appFormErrors.ROLE_ID}</div>}
+                                        </div>
+                                        <div className="modal-grid-2 modal-grid-2--tight">
+                                            <div className="modal-section">
+                                                <label htmlFor="new-app-date">Date *</label>
+                                                <LocalizedDateInput
+                                                    id="new-app-date"
+                                                    value={newAppForm.DATE}
+                                                    onChange={val => setNewAppForm({ ...newAppForm, DATE: val })}
+                                                    timezone={settings?.timezone}
+                                                    ariaLabel="Application Date"
+                                                    required
+                                                />
+                                            </div>
+                                            <div className="modal-section">
+                                                <label>Status *</label>
+                                                <select
+                                                    className="field-input"
+                                                    value={newAppForm.STATUS}
+                                                    onChange={e => {
+                                                        setNewAppForm({ ...newAppForm, STATUS: e.target.value });
+                                                        if (appFormErrors.STATUS) setAppFormErrors(prev => ({ ...prev, STATUS: null }));
+                                                    }}
+                                                >
+                                                    {APPLICATION_STATUSES.map(statusOpt => (
+                                                        <option key={statusOpt} value={statusOpt}>{statusOpt}</option>
+                                                    ))}
+                                                </select>
+                                                {appFormErrors.STATUS && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{appFormErrors.STATUS}</div>}
+                                            </div>
+                                        </div>
+                                        <div className="modal-section">
+                                            <label>Stage <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></label>
+                                            <select
+                                                className="field-input"
+                                                value={newAppForm.STAGE}
+                                                onChange={e => {
+                                                    setNewAppForm({ ...newAppForm, STAGE: e.target.value });
+                                                    if (appFormErrors.STAGE) setAppFormErrors(prev => ({ ...prev, STAGE: null }));
+                                                }}
+                                            >
+                                                <option value="">- No Stage -</option>
+                                                {INTERVIEW_STAGES.map(stageOpt => (
+                                                    <option key={stageOpt} value={stageOpt}>{stageOpt}</option>
+                                                ))}
+                                            </select>
+                                            {appFormErrors.STAGE && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{appFormErrors.STAGE}</div>}
+                                        </div>
+                                    </div>
+
+                                    {/* Right column: Context, CV & Description */}
+                                    <div className="modal-col">
+                                        <div className="modal-grid-2 modal-grid-2--tight">
+                                            <div className="modal-section">
+                                                <label>Location <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></label>
+                                                <input
+                                                    className="field-input"
+                                                    value={newAppForm.LOCATION}
+                                                    onChange={e => {
+                                                        setNewAppForm({ ...newAppForm, LOCATION: e.target.value });
+                                                        if (appFormErrors.LOCATION) setAppFormErrors(prev => ({ ...prev, LOCATION: null }));
+                                                    }}
+                                                    placeholder="e.g. Tel Aviv / Remote"
+                                                    dir="auto"
+                                                />
+                                                {appFormErrors.LOCATION && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{appFormErrors.LOCATION}</div>}
+                                            </div>
+                                            <div className="modal-section">
+                                                <label htmlFor="new-app-referral">Referral Name <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></label>
+                                                <ContactAutocompleteInput
+                                                    id="new-app-referral"
+                                                    contacts={contacts}
+                                                    value={newAppForm.REFERAL}
+                                                    companyContext={newAppForm.COMPANY}
+                                                    onChange={(val) => {
+                                                        setNewAppForm(prev => ({ ...prev, REFERAL: val }));
+                                                        if (appFormErrors.REFERAL) setAppFormErrors(prev => ({ ...prev, REFERAL: null }));
+                                                    }}
+                                                    onSelectContact={(contact) => {
+                                                        setNewAppForm(prev => ({
+                                                            ...prev,
+                                                            REFERAL: contact.name || prev.REFERAL,
+                                                            COMPANY: prev.COMPANY.trim() ? prev.COMPANY : (contact.company || prev.COMPANY),
+                                                        }));
+                                                        if (appFormErrors.REFERAL) setAppFormErrors(prev => ({ ...prev, REFERAL: null }));
+                                                    }}
+                                                    placeholder="e.g. Jane Smith"
+                                                    ariaLabel="Referral Name"
+                                                />
+                                                {appFormErrors.REFERAL && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{appFormErrors.REFERAL}</div>}
+                                            </div>
+                                        </div>
+                                        <div className="modal-section">
+                                            <label>CV File Applied <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></label>
+                                            <input
+                                                className="field-input"
+                                                value={effectiveCvFile}
+                                                onChange={e => {
+                                                    setCvFileOverride(e.target.value);
+                                                    if (appFormErrors.CV_FILE) setAppFormErrors(prev => ({ ...prev, CV_FILE: null }));
+                                                }}
+                                                placeholder="e.g. John_Doe_Resume_Backend.pdf"
+                                                dir="auto"
+                                            />
+                                            {appFormErrors.CV_FILE && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{appFormErrors.CV_FILE}</div>}
+                                        </div>
+                                        <div className="modal-section">
+                                            <label>Description <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></label>
+                                            <textarea
+                                                className="textarea"
+                                                style={{ minHeight: '94px' }}
+                                                value={newAppForm.INFO}
+                                                onChange={e => {
+                                                    setNewAppForm({ ...newAppForm, INFO: e.target.value });
+                                                    if (appFormErrors.INFO) setAppFormErrors(prev => ({ ...prev, INFO: null }));
+                                                }}
+                                                placeholder="Job description, notes, etc."
+                                                dir="auto"
+                                            />
+                                            {appFormErrors.INFO && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{appFormErrors.INFO}</div>}
+                                        </div>
+                                    </div>
                                 </div>
                             </div>
                             <div className="modal-footer">

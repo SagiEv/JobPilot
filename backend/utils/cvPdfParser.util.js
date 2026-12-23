@@ -117,6 +117,58 @@ const parseDocxBuffer = async (buffer) => {
     return { text: lines.join('\n') };
 };
 
+const {
+    validateEntityName,
+    validateOptionalEmail,
+    validateOptionalPhone,
+    validateOptionalUrl,
+} = require('./inputValidation.util');
+
+const PAGE_NOISE_PATTERNS = [
+    /^--\s*\d+\s+of\s+\d+\s*--$/i,
+    /^page\s+\d+(?:\s*(?:of|\/)\s*\d+)?$/i,
+    /^\d+\s*(?:of|\/)\s*\d+$/i,
+    /^[-_=•·—–]{3,}$/,
+];
+
+const isPageNoiseLine = (line = '') => {
+    const trimmed = String(line || '').trim();
+    if (!trimmed) return false;
+    return PAGE_NOISE_PATTERNS.some((re) => re.test(trimmed));
+};
+
+const NON_NAME_HEADER_RE = /\b(resume|curriculum\s+vitae|cv|summary|profile|objective|skills?|experience|education|projects?|contact|portfolio|engineer|developer|manager|analyst|architect|designer|intern|student|specialist|consultant|lead|director|senior|junior|full[\s-]?stack|backend|frontend|devops|qa|data|software|product)\b/i;
+
+const extractCandidateFullName = (rawText = '') => {
+    const lines = String(rawText || '')
+        .replace(/\f/g, '\n')
+        .replace(/\r\n/g, '\n')
+        .split('\n')
+        .map((l) => l.trim())
+        .filter((l) => l && !isPageNoiseLine(l))
+        .slice(0, 6);
+
+    for (const line of lines) {
+        if (/@|https?:\/\/|linkedin\.com|github\.com|\d/i.test(line)) continue;
+        // Handle "Jane Doe | Software Engineer" or "Jane Doe — Backend Developer"
+        const primarySegment = line.split(/\s*[|•—–]\s*|\s+-\s+/)[0].trim();
+        const tokens = primarySegment.split(/\s+/).filter(Boolean);
+        if (tokens.length < 2 || tokens.length > 4) continue;
+        if (!/^[\p{L}][\p{L}\s'.-]{2,59}$/u.test(primarySegment)) continue;
+        if (NON_NAME_HEADER_RE.test(primarySegment)) continue;
+
+        const check = validateEntityName(primarySegment, {
+            label: 'Full Name',
+            required: true,
+            minLen: 2,
+            maxLen: 120,
+            requireLetter: true,
+        });
+        if (check.valid) return check.value;
+    }
+    return null;
+};
+
 /**
  * Extracts optional contact/personal info hints from raw CV text (for pre-filling empty profile fields).
  */
@@ -124,27 +176,35 @@ const extractPersonalInfoHints = (rawText = '') => {
     const text = String(rawText || '');
     const hints = {};
 
+    const detectedName = extractCandidateFullName(text);
+    if (detectedName) hints.name = detectedName;
+
     const emailMatch = text.match(/\b([a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,})\b/i);
-    if (emailMatch) hints.email = emailMatch[1].trim();
+    if (emailMatch) {
+        const emailCheck = validateOptionalEmail(emailMatch[1].trim());
+        if (emailCheck.valid && emailCheck.value) hints.email = emailCheck.value;
+    }
 
     const phoneMatch = text.match(/(?:\+?\d{1,3}[\s.-]?)?(?:\(?\d{2,4}\)?[\s.-]?)\d{3,4}[\s.-]?\d{3,4}/);
     if (phoneMatch) {
-        const digits = phoneMatch[0].replace(/\D/g, '');
-        if (digits.length >= 8 && digits.length <= 15) {
-            hints.phone = phoneMatch[0].trim();
-        }
+        const phoneCheck = validateOptionalPhone(phoneMatch[0].trim());
+        if (phoneCheck.valid && phoneCheck.value) hints.phone = phoneCheck.value;
     }
 
     const linkedinMatch = text.match(/(?:https?:\/\/)?(?:www\.)?linkedin\.com\/in\/[a-z0-9\-_%]+/i);
     if (linkedinMatch) {
         const raw = linkedinMatch[0].replace(/[.,;)]+$/, '');
-        hints.linkedin = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+        const normalized = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+        const urlCheck = validateOptionalUrl(normalized);
+        if (urlCheck.valid && urlCheck.value) hints.linkedin = urlCheck.value;
     }
 
     const githubMatch = text.match(/(?:https?:\/\/)?(?:www\.)?github\.com\/[a-z0-9\-_]+/i);
     if (githubMatch) {
         const raw = githubMatch[0].replace(/[.,;)]+$/, '');
-        hints.github = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+        const normalized = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+        const urlCheck = validateOptionalUrl(normalized);
+        if (urlCheck.valid && urlCheck.value) hints.github = urlCheck.value;
     }
 
     return hints;
@@ -228,7 +288,7 @@ const parsePdfTextToCvData = (rawText = '') => {
         additionalInformation: '',
     };
 
-    const lines = String(rawText || '').replace(/\r\n/g, '\n').split('\n');
+    const lines = String(rawText || '').replace(/\f/g, '\n').replace(/\r\n/g, '\n').split('\n');
     const buckets = {
         summary: [],
         technicalSkills: [],
@@ -245,6 +305,9 @@ const parsePdfTextToCvData = (rawText = '') => {
         const trimmed = rawLine.trim();
         if (!trimmed) {
             if (currentKey) buckets[currentKey].push('');
+            continue;
+        }
+        if (isPageNoiseLine(trimmed)) {
             continue;
         }
 
