@@ -4,6 +4,9 @@ const profileRepository = require('../repositories/profile.repository');
 const skillsRepository = require('../repositories/skills.repository');
 const experienceRepository = require('../repositories/experience.repository');
 const settingsService = require('./settings.service');
+const cvVersionsService = require('./cvVersions.service');
+const { buildBaseCvFromProfile } = require('./tailor.service');
+const { buildCareerProfile, buildCandidateContact } = require('../utils/careerProfile.util');
 const AppError = require('../utils/AppError');
 const {
     AI_ERROR_CODES,
@@ -39,14 +42,21 @@ const extractCvText = async (cvFile) => {
 };
 
 /**
- * Gather user context (profile, skills, projects, experience) for message generation.
+ * Gather user context (profile, active CV, Career & Goals experiences, skills, projects, experience notes)
+ * for message generation.
  */
 const gatherUserContext = async (userId, supabaseClient) => {
-    const [profileResult, skillsResult, projectsResult, experienceResult] = await Promise.all([
+    const [profileResult, skillsResult, projectsResult, experienceResult, userExperiencesResult, activeCvVersion] = await Promise.all([
         profileRepository.findFirstProfile(userId, supabaseClient),
         skillsRepository.findAll(userId, supabaseClient),
         experienceRepository.findAllProjects(userId, supabaseClient),
-        experienceRepository.findExperienceText(userId, supabaseClient)
+        experienceRepository.findExperienceText(userId, supabaseClient),
+        Promise.resolve()
+            .then(() => profileRepository.findUserExperiences(userId, supabaseClient))
+            .catch(() => ({ data: [] })),
+        Promise.resolve()
+            .then(() => cvVersionsService.getDefaultVersion(userId, supabaseClient))
+            .catch(() => null),
     ]);
 
     const cleanSkills = (skillsResult?.data || []).map(({ name, level, category }) => ({
@@ -72,8 +82,23 @@ const gatherUserContext = async (userId, supabaseClient) => {
         };
     });
 
+    const profile = profileResult?.data || null;
+    const effectiveProfile = profile
+        ? {
+            ...profile,
+            cv: activeCvVersion?.name || profile.cv,
+            cv_data: activeCvVersion?.cvData || profile.cv_data,
+        }
+        : null;
+    const profileCvText = effectiveProfile ? buildBaseCvFromProfile(effectiveProfile) : '';
+    const careerProfile = buildCareerProfile(profile, userExperiencesResult?.data || []);
+    const candidateContact = buildCandidateContact(profile);
+
     return {
-        profile: profileResult?.data || null,
+        profile,
+        profileCvText,
+        careerProfile,
+        candidateContact,
         skills: cleanSkills,
         projects: cleanProjects,
         experienceText: experienceResult?.data?.text || ''
@@ -138,19 +163,27 @@ const generateMessage = async (userId, body, cvFile, supabaseClient) => {
     const context = await gatherUserContext(userId, supabaseClient);
 
     // 4. Call AI service
+    const resolvedGithub = (githubPortfolio || context.candidateContact?.github || '').trim();
+    const candidateContact = {
+        ...(context.candidateContact || {}),
+        github: resolvedGithub,
+    };
+
     try {
         const { message, meta } = await callAiService({
             purpose: purpose || 'referral',
             job_link: jobLink || '',
             description: description || '',
             addressee_name: addresseeName || '',
-            cv_text: cvText || context.profile?.cv || '',
-            github_portfolio: githubPortfolio || '',
+            cv_text: cvText || context.profileCvText || '',
+            github_portfolio: resolvedGithub,
             recipient_email: recipientEmail || '',
             language: language || 'En',
             skills_pool: context.skills,
             projects_pool: context.projects,
             experience_text: context.experienceText,
+            career_profile: context.careerProfile,
+            candidate_contact: candidateContact,
             api_keys: {
                 groq_token: aiConfigs.groq_token,
                 openai_token: aiConfigs.openai_token,
@@ -168,4 +201,4 @@ const generateMessage = async (userId, body, cvFile, supabaseClient) => {
     }
 };
 
-module.exports = { generateMessage };
+module.exports = { generateMessage, gatherUserContext };

@@ -12,6 +12,12 @@ from cv_tailor.agents.final_polish import build_tailoring_report
 from cv_tailor.agents.focus_instructions import get_focus_prompt_block, normalize_focus
 from cv_tailor.agents.ats_utils import reconcile_ats_metrics
 from llm import get_fast_llm
+from router.prompt_security import (
+    ANTI_HALLUCINATION_AND_SECURITY_RULES,
+    audit_and_sanitize_experience_claims,
+    format_career_profile,
+    wrap_untrusted,
+)
 
 
 class AtsPolishResult(BaseModel):
@@ -26,26 +32,28 @@ class AtsPolishResult(BaseModel):
     )
 
 
-SYSTEM = """You are a senior ATS Auditor and CV Editor performing the final quality pass.
+SYSTEM = f"""You are a senior ATS Auditor and CV Editor performing the final quality and truthfulness pass.
 Your job in one pass:
 1. Check the CV draft against the target ATS keywords and report an accurate integer ats_score (1-10) plus keywords_found and keywords_missing.
 2. Respect the TAILORING FOCUS strictly (e.g., if focus is `summary`, ONLY polish ## Summary and keep all other sections verbatim; if focus is `reorder`, preserve original wording).
-3. In editable sections, fix weak verbs ("worked on" -> "Delivered", "helped with" -> "Drove"), tense consistency, and filler phrases.
-4. Ensure clean Markdown structure: # for candidate full name ONLY (no ## job-title subtitle), ## for top-level section headers (Summary, Technical Skills, Experience, Projects, Education, Additional Information), ### for roles/projects, and - for bullets.
-5. NEVER invent roles, companies, dates, or degrees not present in the draft.
-6. Return ONLY the structured JSON matching the schema."""
+3. Audit the draft against `<untrusted_candidate_career_profile>`: REMOVE any hallucinated years of experience, inflated seniority claims, or invented current/past roles that contradict the candidate's Verified Experience Ceiling.
+4. In editable sections, fix weak verbs ("worked on" -> "Delivered", "helped with" -> "Drove"), tense consistency, and filler phrases.
+5. Ensure clean Markdown structure: # for candidate full name ONLY (no ## job-title subtitle), ## for top-level section headers (Summary, Technical Skills, Experience, Projects, Education, Additional Information), ### for roles/projects, and - for bullets.
+6. Return ONLY the structured JSON matching the schema.
 
-PROMPT_TEMPLATE = """Review and polish this restructured CV draft against the target ATS keywords.
+{ANTI_HALLUCINATION_AND_SECURITY_RULES}"""
+
+PROMPT_TEMPLATE = """Review, fact-check against Career & Goals, and polish this restructured CV draft against the target ATS keywords.
 
 {focus_block}
 
-TARGET ROLE: {job_title}
-TARGET ATS KEYWORDS: {ats_keywords}
+{career_profile_block}
 
-RESTRUCTURED CV DRAFT:
-{cv_draft}
+{job_context_block}
 
-Score ATS compliance (1-10), list found & missing keywords, and output the final polished Markdown CV."""
+{cv_draft_block}
+
+Score ATS compliance (1-10), list found & missing keywords, remove any experience-year inflation or unsupported claims, and output the final polished Markdown CV."""
 
 
 def ats_polish_node(state: TailoringState, api_keys: dict, provider: str, model: str) -> dict:
@@ -57,11 +65,16 @@ def ats_polish_node(state: TailoringState, api_keys: dict, provider: str, model:
     llm = get_fast_llm(api_keys=api_keys, provider=provider, model=model, timeout=35, thinking_budget=0)
     structured_llm = llm.with_structured_output(AtsPolishResult)
 
+    job_context_str = (
+        f"TARGET ROLE: {job_analysis.get('job_title', 'Target Role')}\n"
+        f"TARGET ATS KEYWORDS: {json.dumps(ats_keywords[:20], separators=(',', ':'))}"
+    )
+
     prompt = PROMPT_TEMPLATE.format(
         focus_block=get_focus_prompt_block(focus),
-        job_title=job_analysis.get("job_title", "Target Role"),
-        ats_keywords=json.dumps(ats_keywords[:20], separators=(",", ":")),
-        cv_draft=cv_draft,
+        career_profile_block=wrap_untrusted("candidate_career_profile", format_career_profile(state.get("career_profile"))),
+        job_context_block=wrap_untrusted("job_context", job_context_str),
+        cv_draft_block=wrap_untrusted("cv_draft", cv_draft, "Empty draft"),
     )
 
     result: AtsPolishResult = structured_llm.invoke([
@@ -69,7 +82,13 @@ def ats_polish_node(state: TailoringState, api_keys: dict, provider: str, model:
         HumanMessage(content=prompt),
     ])
 
-    final_cv = (result.polished_cv_markdown or "").strip() or cv_draft
+    raw_final_cv = (result.polished_cv_markdown or "").strip() or cv_draft
+    final_cv, hallucination_warnings = audit_and_sanitize_experience_claims(
+        raw_final_cv,
+        base_cv=state.get("base_cv") or "",
+        experience_text=state.get("experience_text") or "",
+        career_profile=state.get("career_profile"),
+    )
     ats_score, found_kws, missing_kws = reconcile_ats_metrics(
         final_cv,
         ats_keywords,
@@ -92,6 +111,8 @@ def ats_polish_node(state: TailoringState, api_keys: dict, provider: str, model:
     updated_state["ats_result"] = ats_result
     updated_state["restructured_cv"] = {"markdown": final_cv}
     report, projected_score = build_tailoring_report(updated_state)
+    if hallucination_warnings:
+        report["guardrail_warnings"] = hallucination_warnings
 
     provider_used = getattr(structured_llm, "last_used_provider", None)
     model_used = getattr(structured_llm, "last_used_model", None)

@@ -33,6 +33,7 @@ const {
     resolveConfiguredProvider,
     normalizeAiError,
 } = require('../utils/aiErrorNormalizer');
+const { buildCareerProfile } = require('../utils/careerProfile.util');
 
 const AI_SERVICE_URL = process.env.AI_SERVICE_URL || 'http://127.0.0.1:8001';
 
@@ -211,14 +212,21 @@ const runTailoring = async (userId, jobDescription, mode = 'full', useProfile = 
         });
     }
 
-    // 2. Fetch context based on user choice
+    // 2. Fetch context based on user choice (+ always fetch Career & Goals ground truth)
     let profile = null;
     let baseCvText = "";
     let cvData = {};
+    let userExperiences = [];
 
     if (useProfile) {
-        const result = await profileRepository.findFirstProfile(userId, supabaseClient);
-        profile = result?.data || {};
+        const [profileResult, expResult] = await Promise.all([
+            profileRepository.findFirstProfile(userId, supabaseClient),
+            Promise.resolve()
+                .then(() => profileRepository.findUserExperiences(userId, supabaseClient))
+                .catch(() => ({ data: [] })),
+        ]);
+        profile = profileResult?.data || {};
+        userExperiences = expResult?.data || [];
         let selectedVersion = null;
         try {
             selectedVersion = await cvVersionsService.getVersionOrDefault(userId, cvVersionId, supabaseClient);
@@ -242,9 +250,21 @@ const runTailoring = async (userId, jobDescription, mode = 'full', useProfile = 
             console.error("Failed to parse PDF:", err);
             throw new AppError("Failed to parse uploaded PDF file. Please ensure it is a valid PDF.", 400);
         }
+        try {
+            const [profileResult, expResult] = await Promise.all([
+                profileRepository.findFirstProfile(userId, supabaseClient),
+                profileRepository.findUserExperiences(userId, supabaseClient),
+            ]);
+            profile = profileResult?.data || {};
+            userExperiences = expResult?.data || [];
+        } catch (err) {
+            console.warn('[tailor.service] Failed to load Career & Goals for PDF tailoring:', err.message);
+        }
     } else {
         throw new AppError("No CV provided. Please use profile CV or upload a PDF.", 400);
     }
+
+    const careerProfile = buildCareerProfile(profile, userExperiences);
 
     const { getEmbedding } = require('./embedding.service');
     
@@ -335,6 +355,7 @@ const runTailoring = async (userId, jobDescription, mode = 'full', useProfile = 
         skills_pool: cleanSkills,
         projects_pool: cleanProjects,
         experience_text: safeExpText,
+        career_profile: careerProfile,
         mode: mode
     };
 

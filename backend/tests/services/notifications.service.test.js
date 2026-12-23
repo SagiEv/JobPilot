@@ -113,6 +113,56 @@ describe('notifications.service', () => {
             expect(applicationHistoryService.logChange).not.toHaveBeenCalled();
         });
 
+        it('should preserve full ISO timestamps (never UTC-truncate across midnight) when reverting from history', async () => {
+            const notif = {
+                id: 3,
+                user_id: 'user-1',
+                application_id: 624,
+                type: 'email_sync',
+                title: 'Interview Scheduled: SafeBreach',
+                body: 'Status updated to "Interviewing" based on email',
+                reverted: false,
+            };
+            const app = { id: 624, user_id: 'user-1', status: 'Interviewing', date: '2026-12-22T23:00:41.998Z' };
+            const history = [
+                {
+                    id: 201,
+                    application_id: 624,
+                    old_status: 'Applied',
+                    new_status: 'Interviewing',
+                    event_date: '2026-12-22T23:04:00.000Z',
+                    notes: 'Status auto-updated based on email from no-reply@us.greenhouse-mail.io.',
+                },
+                {
+                    id: 200,
+                    application_id: 624,
+                    old_status: null,
+                    new_status: 'Applied',
+                    event_date: '2026-12-22T23:00:41.998Z',
+                    notes: 'Application created',
+                },
+            ];
+
+            notificationsRepo.findById.mockResolvedValue({ data: notif, error: null });
+            applicationRepo.findById.mockResolvedValue({ data: app, error: null });
+            applicationHistoryService.getHistoryByApplicationId.mockResolvedValue(history);
+            applicationHistoryRepo.remove.mockResolvedValue({ error: null });
+            applicationRepo.update.mockResolvedValue({ data: { ...app, status: 'Applied' }, error: null });
+            notificationsRepo.update.mockResolvedValue({ data: { ...notif, reverted: true }, error: null });
+
+            await notificationsService.revertNotification('user-1', 3, {});
+
+            expect(applicationRepo.update).toHaveBeenCalledWith(
+                'user-1',
+                624,
+                expect.objectContaining({
+                    status: 'Applied',
+                    date: '2026-12-22T23:00:41.998Z',
+                }),
+                expect.anything()
+            );
+        });
+
         it('should throw 404 when notification does not exist', async () => {
             notificationsRepo.findById.mockResolvedValue({ data: null, error: null });
             await expect(notificationsService.revertNotification('user-1', 999, {}))

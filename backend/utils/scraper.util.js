@@ -150,6 +150,12 @@ const ISO_COUNTRY_NAMES = {
 const NON_LOCATION_PATTERN =
     /^(?:(?:careers?|jobs?|open\s+positions?|openings?|hiring|join\s+us|apply|home|search|JR[-]?\d+.*)$|(?:job\s*id|req\s*id|requisition|ref|id)\b.*|(?:משרה|מס['׳"]?\s*משרה|מספר\s*משרה)(?:[\s:#-]|$).*)/i;
 
+const NON_LOCATION_INDUSTRY_PATTERN =
+    /\b(?:technology,\s*information|information\s+and\s+internet|information\s+technology|software\s+development|financial\s+services|business\s+consulting|marketing\s+and\s+advertising|computer\s+software|human\s+resources)\b/i;
+
+const TRAILING_JOB_BOARD_SUFFIX =
+    /\s*[|–—\-]\s*(?:LinkedIn|Glassdoor|Indeed|Greenhouse|Lever|Workday|Comeet|Ashby|ZipRecruiter|Monster|Wellfound|AngelList|Drushim|AllJobs|Careers?|Jobs?|Open\s+Positions?|Hiring)(?:\s+(?:Jobs?|Careers?|Hiring|Portal|Site))?\s*$/i;
+
 const NON_COMPANY_TITLE_SEGMENT =
     /^(?:(?:careers?|jobs?|open\s+positions?|openings?|hiring|join\s+us|apply|junior|senior|mid[- ]?level|staff|lead|intern|student|full[- ]?time|part[- ]?time|hybrid|remote|on[- ]?site)$|(?:job\s*id|req\s*id)\b.*|רמה\s*[א-ת]['׳]?$|(?:משרה|מס['׳"]?\s*משרה|מספר\s*משרה)(?:[\s:#-]|$).*)/i;
 
@@ -399,10 +405,10 @@ const cleanMalformedBoldHeadings = (text = '') => {
 };
 
 const COOKIE_BANNER_HEADING =
-    /^(?:#{1,4}\s*)?(?:your\s+privacy\s+choices|your\s+privacy\.\s*your\s+choice\.|cookie\s+(?:preferences|consent|settings|policy|notice)|this\s+website\s+uses\s+cookies|notice\s+of\s+right\s+to\s+opt[- ]out|customize\s+consent\s+preferences|manage\s+consent\s+preferences|כל\s+העוגיות\s+על\s+השולחן)\b/i;
+    /^(?:#{1,4}\s*)?(?:we\s+value\s+your\s+privacy|your\s+privacy\s+choices|your\s+privacy\.\s*your\s+choice\.|cookie\s+(?:preferences|consent|settings|policy|notice|banner)|this\s+website\s+uses\s+(?:cookies|information-collection\s+technologies)|notice\s+of\s+right\s+to\s+opt[- ]out|customi[sz]e\s+consent\s+preferences|manage\s+consent\s+preferences|privacy\s+preference\s+center|כל\s+העוגיות\s+על\s+השולחן)\b/i;
 
 const COOKIE_LINE_NOISE =
-    /^(?:we\s+use\s+cookies\b|.*uses\s+cookies\s+and\s+similar\s+tools|by\s+clicking\s+["']?accept\b|(?:customize|reject\s+all|accept\s+all|decline\s+all|confirm\s+my\s+choices|allow\s+all|manage\s+preferences|cookies?\s+settings|save\s+preferences)(?:\s+(?:reject\s+all|accept\s+all|decline\s+all|cancel|apply))*$|-\s*\[[x ]\]\s*(?:necessary|essential|functional|performance|analytics|marketing|advertising|checkbox\s+label)\b|אנחנו\s+משתמשים\s+בעוגיות|המשך\s+גלישה\s+באתר\s+יסמן\s+לנו|אישור$|סגירה$)/i;
+    /^(?:we\s+use\s+cookies\b|.*uses\s+(?:cookies|information-collection\s+technologies)\b|by\s+clicking\s+["']?accept\b|by\s+continuing\s+to\s+browse\s+the\s+site,\s+you\s+consent\b|(?:customi[sz]e|reject\s+all|accept\s+all|decline\s+all|confirm\s+my\s+choices|allow\s+all|manage\s+preferences|cookies?\s+settings|save\s+(?:my\s+)?preferences|ok)(?:\s+(?:reject\s+all|accept\s+all|decline\s+all|cancel|apply|ok))*$|-\s*\[[x ]\]\s*(?:(?:necessary|essential|functional|performance|analytics|marketing|advertising|uncategori[sz]ed|checkbox\s+label)\b.*)?$|powered\s+by\s*$|אנחנו\s+משתמשים\s+בעוגיות|המשך\s+גלישה\s+באתר\s+יסמן\s+לנו|אישור$|סגירה$)/i;
 
 const stripInlineCookieBanners = (lines = []) => {
     const out = [];
@@ -424,13 +430,17 @@ const stripInlineCookieBanners = (lines = []) => {
 
         if (inCookieBlock) {
             cookieBlockLines += 1;
+            if (/^top\s+of\s+page$/i.test(t)) {
+                inCookieBlock = false;
+                continue;
+            }
             // Exit cookie block once a real job H1/H2 heading or job prose starts
             const isRealJobHeading =
                 /^#{1,3}\s+\S/.test(t) &&
                 !COOKIE_BANNER_HEADING.test(t) &&
-                !/^#{1,4}\s*(?:essential|necessary|performance|analytics|marketing|advertising|cookie|privacy|consent|details|about)\b/i.test(t);
+                !/^#{1,4}\s*(?:essential|necessary|functional|performance|analytics|marketing|advertising|advertisement|uncategori[sz]ed|cookie|privacy|consent|details|about)\b/i.test(t);
 
-            if (isRealJobHeading || JOB_PROSE_SIGNAL_REGEX.test(t) || cookieBlockLines > 40) {
+            if (isRealJobHeading || JOB_PROSE_SIGNAL_REGEX.test(t) || cookieBlockLines > 70) {
                 inCookieBlock = false;
                 out.push(lines[i]);
             }
@@ -469,7 +479,7 @@ const cleanJinaMarkdown = (markdown = '') => {
         .filter((line) => {
             const t = line.trim();
             if (/^[-*•]\s*$/.test(t)) return false;
-            if (/^(?:<\s*back|back|skip\s+to\s+main\s+content\.?|sign\s+in|log\s+in|search\s+for\s+jobs|apply|apply\s+now|save|share\s+(?:this\s+)?(?:position|job)|accessibility\s+mode|all\s+jobs|terms\s*&\s*policies(?:·cookies)?)$/i.test(t)) return false;
+            if (/^(?:<\s*back|back|skip\s+to\s+main\s+content\.?|top\s+of\s+page|bottom\s+of\s+page|use\s+tab\s+to\s+navigate\s+through\s+the\s+menu\s+items\.?|sign\s+in|log\s+in|search\s+for\s+jobs|apply|apply\s+now|save|share\s+(?:this\s+)?(?:position|job)|accessibility\s+mode|all\s+jobs|terms\s*&\s*policies(?:·cookies)?)$/i.test(t)) return false;
             if (/^.{1,80}\s+page\s+is\s+loaded$/i.test(t)) return false;
             if (/^(?:"?(?:facebook|twitter|linkedin|email|whatsapp)"?\s*\)?\s*){2,}$/i.test(t)) return false;
             return true;
@@ -490,13 +500,18 @@ const cleanJinaMarkdown = (markdown = '') => {
     // Trim trailing application forms, chatbots, accessibility widgets & site footers once sufficient job content has been collected
     const FOOTER_OR_FORM_PATTERNS = [
         /^#{0,4}\s*apply\s+(?:here|now|this\s+role|for\s+this\s+(?:job|position|role))\b/i,
+        /^#{0,4}\s*submit\s+your\s+application\b/i,
+        /^#{0,4}\s*thanks\s+for\s+submitting!?$/i,
+        /^(?:first\s+name|cv\s+upload|upload\s+supported\s+file|tell\s+us\s+about\s+yourself)\s*$/i,
         /^#{1,4}\s*(?:cheers!|oops\.\.\.|similar\s+jobs|related\s+jobs|follow\s+us|sitemap)\b/i,
-        /^(?:©|copyright)\s*20\d{2}\b/i,
+        /^(?:©|copyright(?:\s*©)?)\s*(?:20\d{2}\b|\S)/i,
         /^privacy\s+(?:notice|policy)\s*(?:terms\s+of\s+use|.*cookie)/i,
+        /^terms\s+of\s+use\s*\|\s*privacy\s+policy/i,
         /^applicant\s+privacy\s+policy/i,
         /^terms\s*&\s*policies/i,
         /^powered\s+by\s+/i,
         /^follow\s+us\s*$/i,
+        /^bottom\s+of\s+page\s*$/i,
         /^join\s+our\s+talents?\s+network\b/i,
         /^(?:bot\s+message|chatbot\s+user\s+input\s+box)\b/i,
         /^(?:\*\s*)?[❓︎⚠︎►︎➕︎➖︎✔︎\uFE0E\uFE0F]*\s*(?:ניווט\s+מהיר|הגדלת\s+זום|הקראה\s+קולית|סמן\s+עכבר|ניווט\s+מקלדת|הסתרת\s+הטקסט\s+בדף|סימון\s+כל\s+הקישורים|תפריט\s+נגישות)/,
@@ -508,6 +523,13 @@ const cleanJinaMarkdown = (markdown = '') => {
     for (const line of lines) {
         const t = line.trim();
         if (keptChars >= 300 && FOOTER_OR_FORM_PATTERNS.some((re) => re.test(t))) {
+            // Also drop an immediately preceding orphan "Join Us" form intro line
+            while (trimmedLines.length > 0 && !trimmedLines[trimmedLines.length - 1].trim()) {
+                trimmedLines.pop();
+            }
+            if (trimmedLines.length > 0 && /^#{0,4}\s*join\s+us\s*$/i.test(trimmedLines[trimmedLines.length - 1].trim())) {
+                trimmedLines.pop();
+            }
             break;
         }
         trimmedLines.push(line);
@@ -667,6 +689,33 @@ const isJobDirectoryListing = (text = '', title = '') => {
     return signals >= 3;
 };
 
+const isNonJobLinkedInUrl = (cleanUrl = '') => {
+    try {
+        const parsed = new URL(cleanUrl);
+        if (!/(?:^|\.)linkedin\.com$/i.test(parsed.hostname)) return false;
+        return /^\/(?:company|in|school|showcase|posts|feed|pulse|events|groups)(?:\/|$)/i.test(parsed.pathname);
+    } catch {
+        return false;
+    }
+};
+
+const isLinkedInCompanyPage = (text = '') => {
+    const raw = String(text || '');
+    if (!raw) return false;
+    const lower = raw.toLowerCase();
+    const hasSingleJobSections =
+        /\b(?:responsibilities|requirements|qualifications|what you(?:'|’)ll do|what you bring|about the role|who you are)\b/i.test(lower);
+    if (hasSingleJobSections) return false;
+
+    let signals = 0;
+    if (/\breport this company\b/i.test(raw)) signals += 2;
+    if (/\bview all [\d,]+ employees\b/i.test(raw)) signals += 2;
+    if (/\bemployees at\b/i.test(raw)) signals += 1;
+    if (/\bsimilar pages\b/i.test(raw)) signals += 1;
+    if (/\bbrowse jobs\b/i.test(raw) && /\bopen jobs\b/i.test(raw)) signals += 2;
+    return signals >= 3;
+};
+
 const normalizeLocation = (rawLocation = '') => {
     let loc = String(rawLocation || '')
         .replace(/\u00a0/g, ' ')
@@ -677,7 +726,20 @@ const normalizeLocation = (rawLocation = '') => {
     // Strip UI prefixes like Workday "locations Tel Aviv, Israel" or "Location: ..."
     loc = loc.replace(/^(?:locations?|מיקום|אזור)\s*[:\-–—]?\s+/i, '').trim();
 
-    if (!loc || NON_LOCATION_PATTERN.test(loc) || isBlockedTitle(loc) || isDomainOnlyLabel(loc)) {
+    // Strip trailing job-board / site branding suffixes (e.g. "| LinkedIn Jobs", "| LinkedIn", "- Glassdoor")
+    for (let i = 0; i < 2; i++) {
+        const stripped = loc.replace(TRAILING_JOB_BOARD_SUFFIX, '').trim();
+        if (stripped === loc) break;
+        loc = stripped;
+    }
+
+    if (
+        !loc ||
+        NON_LOCATION_PATTERN.test(loc) ||
+        NON_LOCATION_INDUSTRY_PATTERN.test(loc) ||
+        isBlockedTitle(loc) ||
+        isDomainOnlyLabel(loc)
+    ) {
         return '';
     }
 
@@ -717,11 +779,13 @@ const extractLocationFromHeaderLines = (markdown = '') => {
         // Collapse redundant country + 2-letter code like "Ramat Gan, Israel, IL" -> "Ramat Gan, Israel"
         candidate = candidate.replace(/,\s*(Israel|United States|United Kingdom|Germany|France|Canada|Australia),\s*[A-Z]{2}$/i, ', $1').trim();
 
-        // Must look like "City, Country/Region" (at least one comma, letters only + basic punctuation, no sentences)
+        // Must look like "City, Country/Region" (at least one comma, letters only + basic punctuation, no sentences or industry phrases)
         if (
             candidate.includes(',') &&
             candidate.length <= 65 &&
             !/[.!?]/.test(candidate) &&
+            !/\band\b/i.test(candidate) &&
+            !NON_LOCATION_INDUSTRY_PATTERN.test(candidate) &&
             /^[A-Za-z\u0590-\u05FF][A-Za-z\u0590-\u05FF\s/'-]+,\s*[A-Za-z\u0590-\u05FF][A-Za-z\u0590-\u05FF\s,'-]+$/.test(candidate)
         ) {
             const normalized = normalizeLocation(candidate);
@@ -805,7 +869,8 @@ const validateExtractedJob = (job, { structured = false } = {}) => {
         isExpiredOrErrorJobPage(description, rawTitle) ||
         isCookieConsentDump(description) ||
         isCodeOrConfigDump(description) ||
-        isJobDirectoryListing(description, rawTitle)
+        isJobDirectoryListing(description, rawTitle) ||
+        isLinkedInCompanyPage(description)
     ) {
         return null;
     }
@@ -973,10 +1038,12 @@ const splitCompanyAndLocation = (rawCompany = '') => {
 
 const parseRoleAndCompanyFromTitle = (pageTitle = '', cleanUrl = '', knownCompany = '') => {
     if (!pageTitle || isBlockedTitle(pageTitle)) return { roleTitle: '', company: '', location: '' };
-    let cleaned = String(pageTitle)
-        .replace(/\u00a0/g, ' ')
-        .replace(/\s*[|–—\-]\s*(?:LinkedIn|Glassdoor|Indeed|Greenhouse|Lever|Workday|Comeet|Ashby|Careers?|Jobs?|Open\s+Positions?|Hiring)(?:\s+Portal|\s+Site)?\s*$/i, '')
-        .trim();
+    let cleaned = String(pageTitle).replace(/\u00a0/g, ' ').trim();
+    for (let i = 0; i < 2; i++) {
+        const stripped = cleaned.replace(TRAILING_JOB_BOARD_SUFFIX, '').trim();
+        if (stripped === cleaned) break;
+        cleaned = stripped;
+    }
 
     // Strip trailing job-ID suffixes like "| מס' משרה: 132910" or "- משרה 4821, מספר משרה: 4821" or "| Job ID: 12345"
     cleaned = cleaned
@@ -1670,6 +1737,14 @@ const scrapeJobPage = async (rawUrl) => {
 
     const MAX_DESC_LEN = 15000;
     const EXPIRED_MESSAGE = 'This job posting appears to be closed or no longer available.';
+    const NON_JOB_PROFILE_MESSAGE =
+        'This link points to a LinkedIn company or profile page rather than a specific job posting. Open a specific role and paste its direct link.';
+
+    // ── Early reject: LinkedIn company/profile/feed URLs (not a job posting) ──
+    if (isNonJobLinkedInUrl(cleanUrl)) {
+        recordBothCaches(NON_JOB_PROFILE_MESSAGE, 'NOT_A_JOB_POSTING');
+        throw new AppError(NON_JOB_PROFILE_MESSAGE, 422, 'NOT_A_JOB_POSTING');
+    }
 
     // ── Stage 1: Official Public ATS & LinkedIn Guest Fast-Path ──
     const atsResult = await tryFetchPublicAtsJob(cleanUrl, MAX_DESC_LEN);
@@ -1689,6 +1764,7 @@ const scrapeJobPage = async (rawUrl) => {
     let htmlBlocked = false;
     let htmlExpired = false;
     let isDirectoryPage = false;
+    let isCompanyProfilePage = false;
 
     const isLinkedInUrl = /(?:^|\.)linkedin\.com\/jobs/i.test(cleanUrl);
     if (!isLinkedInUrl) {
@@ -1743,6 +1819,8 @@ const scrapeJobPage = async (rawUrl) => {
                 htmlText = cleanJinaMarkdown(htmlToReadableText(rawHtml));
                 if (isExpiredOrErrorJobPage(htmlText, htmlTitle)) {
                     htmlExpired = true;
+                } else if (isLinkedInCompanyPage(htmlText)) {
+                    isCompanyProfilePage = true;
                 } else if (isJobDirectoryListing(htmlText, htmlTitle)) {
                     isDirectoryPage = true;
                 } else {
@@ -1810,6 +1888,9 @@ const scrapeJobPage = async (rawUrl) => {
             } else if (isCookieConsentDump(rawMarkdown) || isCodeOrConfigDump(rawMarkdown)) {
                 jinaContent = '';
                 jinaBlocked = true;
+            } else if (isLinkedInCompanyPage(rawMarkdown)) {
+                jinaContent = '';
+                isCompanyProfilePage = true;
             } else if (isJobDirectoryListing(rawMarkdown, jinaTitle)) {
                 jinaContent = '';
                 isDirectoryPage = true;
@@ -1836,7 +1917,7 @@ const scrapeJobPage = async (rawUrl) => {
         // Jina failed -> fall back to Stage 2 static HTML text if available
     }
 
-    const jinaCandidate = !jinaBlocked && !jinaExpired && !isDirectoryPage
+    const jinaCandidate = !jinaBlocked && !jinaExpired && !isDirectoryPage && !isCompanyProfilePage
         ? validateExtractedJob(
               {
                   roleTitle: jinaMeta.roleTitle,
@@ -1853,7 +1934,7 @@ const scrapeJobPage = async (rawUrl) => {
         return { source: 'jina', job: jinaCandidate, warning: null };
     }
 
-    if (htmlText && !htmlBlocked && !htmlExpired && !isDirectoryPage && !isNonJobMarketingHomepage(htmlText, htmlTitle, cleanUrl)) {
+    if (htmlText && !htmlBlocked && !htmlExpired && !isDirectoryPage && !isCompanyProfilePage && !isNonJobMarketingHomepage(htmlText, htmlTitle, cleanUrl)) {
         const fallbackCompany = inferCompanyFallback(cleanUrl, htmlText, htmlSiteName);
         const parsedTitle = parseRoleAndCompanyFromTitle(htmlTitle, cleanUrl, fallbackCompany);
         const htmlCandidate = validateExtractedJob(
@@ -1872,14 +1953,20 @@ const scrapeJobPage = async (rawUrl) => {
     }
 
     const isExpired = jinaExpired || htmlExpired;
-    const errorCode = isExpired ? 'JOB_EXPIRED' : 'SITE_NOT_FETCHABLE';
-    const errorMessage = isDirectoryPage
-        ? 'This link appears to be a careers listing page rather than a specific job posting. Open a specific role and paste its direct link.'
+    const errorCode = isCompanyProfilePage
+        ? 'NOT_A_JOB_POSTING'
         : isExpired
-            ? EXPIRED_MESSAGE
-            : jinaBlocked || htmlBlocked
-                ? 'This job page requires login or blocked automated scraping (bot/security check). Please paste or fill in the job details manually.'
-                : 'Could not extract job details from this URL. Please paste or fill in the job details manually.';
+            ? 'JOB_EXPIRED'
+            : 'SITE_NOT_FETCHABLE';
+    const errorMessage = isCompanyProfilePage
+        ? NON_JOB_PROFILE_MESSAGE
+        : isDirectoryPage
+            ? 'This link appears to be a careers listing page rather than a specific job posting. Open a specific role and paste its direct link.'
+            : isExpired
+                ? EXPIRED_MESSAGE
+                : jinaBlocked || htmlBlocked
+                    ? 'This job page requires login or blocked automated scraping (bot/security check). Please paste or fill in the job details manually.'
+                    : 'Could not extract job details from this URL. Please paste or fill in the job details manually.';
 
     recordBothCaches(errorMessage, errorCode);
     throw new AppError(errorMessage, 422, errorCode);

@@ -66,24 +66,24 @@ const revertNotification = async (userId, notificationId, supabaseClient) => {
         previousStatus = 'Applied';
     }
 
-    // Determine target previous date
+    // Determine target previous date (preserving full ISO timestamp precision)
     let previousDate = notif.metadata?.previous_date;
     if (!previousDate && history && history.length > 0) {
         const remaining = history.filter(h => h.id !== autoEvent?.id);
         if (remaining.length > 0) {
             const sortedRemaining = [...remaining].sort((a, b) => {
-                const dateA = new Date(a.event_date || a.created_at || 0).toISOString().split('T')[0];
-                const dateB = new Date(b.event_date || b.created_at || 0).toISOString().split('T')[0];
-                if (dateB !== dateA) return dateB.localeCompare(dateA);
+                const tsA = new Date(a.event_date || a.created_at || 0).getTime();
+                const tsB = new Date(b.event_date || b.created_at || 0).getTime();
+                if (tsB !== tsA) return tsB - tsA;
                 return b.id - a.id;
             });
             if (sortedRemaining[0]?.event_date) {
-                previousDate = new Date(sortedRemaining[0].event_date).toISOString().split('T')[0];
+                previousDate = sortedRemaining[0].event_date;
             }
         }
     }
     if (!previousDate) {
-        previousDate = app.date ? new Date(app.date).toISOString().split('T')[0] : new Date().toISOString().split('T')[0];
+        previousDate = app.date || new Date().toISOString();
     }
 
     const currentStatus = app.status;
@@ -165,7 +165,7 @@ const unrevertNotification = async (userId, notificationId, supabaseClient) => {
         (notif.body?.match(/Status updated to "([^"]+)"/)?.[1]) ||
         'Rejected';
 
-    const restoreDate = notif.metadata?.event_date || new Date().toISOString().split('T')[0];
+    const restoreDate = notif.metadata?.event_date || new Date().toISOString();
 
     await applicationsService.updateApplication(userId, appId, {
         status: restoreStatus,

@@ -60,6 +60,7 @@ const NOISE_SENDER_DOMAINS = new Set([
 
 const ACCOUNT_SETUP_NOISE_SUBJECT_PATTERNS = [
     /^(?:reset your password|verify your (?:candidate )?account|confirm your email|activate your (?:candidate )?account|welcome to .+?'s career site)/i,
+    /^(?:your )?(?:one-time[- ]passcode|one-time password|verification code|security code|login code|otp\b)/i,
 ];
 
 const PERSONAL_EMAIL_DOMAINS = new Set([
@@ -117,9 +118,28 @@ const STRONG_REJECTION_KEYWORDS = [
     'will not be able to move forward',
     'unable to move you forward',
     'unable to move forward',
+    'cannot move forward',
+    "can't move forward",
+    'chosen not to move forward',
     'will not be advancing',
+    "won't be advancing",
+    'not advancing',
     'decided not to proceed',
     'not to proceed',
+    'unable to proceed',
+    'will not be proceeding',
+    "won't be proceeding",
+    'will not be pursuing',
+    'not be pursuing',
+    'not progressing',
+    "won't be progressing",
+    'will not be progressing',
+    'unable to progress',
+    'no longer under consideration',
+    'no longer being considered',
+    'not under consideration',
+    'have not met the requirements',
+    "haven't met the requirements",
     'other candidates',
     'another candidate',
     'pursue other candidates',
@@ -129,6 +149,9 @@ const STRONG_REJECTION_KEYWORDS = [
     'another applicant',
     'regret to inform',
     'not selected',
+    'not been selected',
+    'have not been selected',
+    'not been chosen',
     'position has been filled',
     'role has been filled',
     'role was recently closed',
@@ -277,7 +300,30 @@ const SOFT_INTERVIEW_NEGATIVE_GUARDS = [
     'if your experience is a match',
     'if there is a good match',
     'if your background matches',
+    'if selected',
+    'if you are selected',
+    'should you be selected',
+    'interview process will begin',
+    'our interview process',
+    'the interview process',
+    'if your qualifications match',
+    'if your skills match',
+    'if your profile matches',
+    'if we decide to move forward',
+    'if we move forward',
+    'if we find a match',
+    'if there is a match',
+    'regardless of the outcome',
+    "you'll hear from us soon",
+    'you will hear from us soon',
+    'reach out if',
+    'contact you if',
+    'be in touch if',
 ];
+
+// Fresh automated acknowledgment subjects (excluding Re:/Fwd: replies) where bare
+// "interview" mentions in the body explain future steps rather than scheduling an interview.
+const ACKNOWLEDGMENT_SUBJECT_PATTERN = /^(?:thank you|thanks)\s+for\s+(?:applying|your application)\b/i;
 
 const OFFER_REFERRAL_SUPPRESSORS = [
     'been referred to',
@@ -564,13 +610,19 @@ function extractCompanyFromSubject(subject, bodySnippet) {
         // Generic subject "Acme Corp – Application Received" or "Application Update | Acme Corp"
         /^application update\s*[|\-–]\s*([^.!?\n,]+)/i,
         /^([A-Z][\w\s&.-]+?)\s*[–|\-]\s*(?:application|your application|job application)/i,
+        // Generic subject "ScaleOps Application Update for Sagi Evroni" (no dash/pipe separator)
+        /^([A-Z][\w&.-]+(?:\s+[\w&.-]+){0,3})\s+application\s+(?:update|received|confirmation|status)\b/i,
     ];
+
+    const INVALID_EXTRACTED_COMPANY_PREFIX = /^(?:your|my|the|job|new|important|thank|thanks|re|fwd)\b/i;
 
     for (const re of PATTERNS) {
         let m = src.match(re);
         if (!m) m = body.match(re);
         if (m && m[1]) {
-            const candidate = normalizeCompany(m[1].trim());
+            const rawCandidate = m[1].trim();
+            if (INVALID_EXTRACTED_COMPANY_PREFIX.test(rawCandidate)) continue;
+            const candidate = normalizeCompany(rawCandidate);
             if (candidate && candidate.length >= 2) {
                 return candidate;
             }
@@ -580,32 +632,74 @@ function extractCompanyFromSubject(subject, bodySnippet) {
     return '';
 }
 
+const EXPLICIT_JOB_ID_PATTERNS = [
+    /\bjob\s*(?:id|#|no\.?|number|ref(?:erence)?)\s*[:#]?\s*([A-Z0-9][A-Z0-9_\-]{1,30})/gi,
+    /\breq(?:uisition)?\s*(?:id|#|no\.?)?\s*[:#]?\s*([A-Z0-9][A-Z0-9_\-]{1,30})/gi,
+    /\bposition\s*(?:id|#|no\.?|code)\s*[:#]?\s*([A-Z0-9][A-Z0-9_\-]{1,30})/gi,
+    /\bref(?:erence)?\s*(?:id|#|no\.?)?\s*[:#]?\s*([A-Z0-9][A-Z0-9_\-]{1,30})/gi,
+    /\bopening\s*(?:id|#)?\s*[:#]?\s*([A-Z0-9][A-Z0-9_\-]{1,30})/gi,
+    // Workday / enterprise requisition IDs like JR2028826, R287349
+    /\b((?:JR|REQ|JB|R)\-?\d{3,10})\b/gi,
+    // Standalone hash-prefixed IDs at word boundary (e.g. "#R123456", "#1360")
+    /(?:^|\s)#([A-Z0-9][A-Z0-9_\-]{2,30})(?:\s|$)/gi,
+];
+
+// Numeric requisition IDs of 5-10 digits (e.g. Microsoft 200042256, HPE 1198937, MalamTeam 533850)
+const BARE_NUMERIC_JOB_ID_PATTERN = /\b(\d{5,10})\b/g;
+
+function _stripUrls(str) {
+    return String(str || '').replace(/https?:\/\/\S+/gi, ' ');
+}
+
 /**
- * Extract a job/requisition ID from email subject, body text, or an application's role_id.
+ * Extract all job/requisition IDs from email subject and body (with URLs stripped
+ * so CDN image timestamps or tracking numbers are never mistaken for requisition IDs).
+ *
+ * `explicitIds` contains labeled IDs (Job ID, Req #, JR...) and bare numeric IDs in the subject;
+ * `allIds` additionally includes bare 5-10 digit numeric IDs in the body for matching.
  */
-function extractJobId(subject, bodySnippet) {
-    const JOB_ID_PATTERNS = [
-        /\bjob\s*(?:id|#|no\.?|number|ref(?:erence)?)\s*[:#]?\s*([A-Z0-9][A-Z0-9_\-]{1,30})/i,
-        /\breq(?:uisition)?\s*(?:id|#|no\.?)?\s*[:#]?\s*([A-Z0-9][A-Z0-9_\-]{1,30})/i,
-        /\bposition\s*(?:id|#|no\.?|code)\s*[:#]?\s*([A-Z0-9][A-Z0-9_\-]{1,30})/i,
-        /\bref(?:erence)?\s*(?:id|#|no\.?)?\s*[:#]?\s*([A-Z0-9][A-Z0-9_\-]{1,30})/i,
-        /\bopening\s*(?:id|#)?\s*[:#]?\s*([A-Z0-9][A-Z0-9_\-]{1,30})/i,
-        // Workday / enterprise requisition IDs like JR2028826, R287349
-        /\b((?:JR|REQ|JB|R)\-?\d{3,10})\b/i,
-        // Standalone hash-prefixed IDs at word boundary (e.g. "#R123456", "#1360")
-        /(?:^|\s)#([A-Z0-9][A-Z0-9_\-]{2,30})(?:\s|$)/i,
-        // Numeric requisition IDs of 5-10 digits (e.g. Microsoft 200042256, HPE 1198937, MalamTeam 533850)
-        /\b(\d{5,10})\b/,
+function extractJobIds(subject, bodySnippet) {
+    const explicitIds = new Set();
+    const allIds = new Set();
+    let primaryId = '';
+
+    const record = (val, isExplicit) => {
+        const clean = String(val || '').toLowerCase().trim();
+        if (!clean) return;
+        if (!primaryId) primaryId = clean;
+        allIds.add(clean);
+        if (isExplicit) explicitIds.add(clean);
+    };
+
+    const sources = [
+        [_stripUrls(subject), true],
+        [_stripUrls(bodySnippet), false],
     ];
 
-    const sources = [subject || '', bodySnippet || ''];
-    for (const src of sources) {
-        for (const re of JOB_ID_PATTERNS) {
-            const m = src.match(re);
-            if (m && m[1]) return m[1].toLowerCase().trim();
+    for (const [src, isSubject] of sources) {
+        if (!src) continue;
+        for (const re of EXPLICIT_JOB_ID_PATTERNS) {
+            re.lastIndex = 0;
+            let m;
+            while ((m = re.exec(src)) !== null) {
+                if (m[1]) record(m[1], true);
+            }
+        }
+        BARE_NUMERIC_JOB_ID_PATTERN.lastIndex = 0;
+        let m;
+        while ((m = BARE_NUMERIC_JOB_ID_PATTERN.exec(src)) !== null) {
+            if (m[1]) record(m[1], isSubject);
         }
     }
-    return '';
+
+    return { primaryId, explicitIds, allIds };
+}
+
+/**
+ * Extract the primary job/requisition ID from email subject, body text, or an application's role_id.
+ */
+function extractJobId(subject, bodySnippet) {
+    return extractJobIds(subject, bodySnippet).primaryId;
 }
 
 function _extractAppRoleAndId(app) {
@@ -642,8 +736,9 @@ function _normalizeRoleTokens(str) {
 }
 
 const GENERIC_ROLE_WORDS = new Set([
-    'engineer', 'developer', 'software', 'junior', 'senior', 'position', 'role', 'level', 'entry',
+    'engineer', 'engineering', 'developer', 'software', 'junior', 'senior', 'position', 'role', 'level', 'entry',
 ]);
+const INTERN_TRACK_RE = /\b(?:intern|internship|student)\b/i;
 function _parseAppDateMs(app) {
     const raw = app.date || app.last_status_date;
     if (!raw) return 0;
@@ -679,12 +774,6 @@ function classifyEmail(email, applications) {
     const linkedInTemplate = isLinkedIn ? extractLinkedInTemplate(bodySnippet) : '';
 
     const normSubject = normalizeText(subject);
-    const normBody = normalizeText(bodySnippet);
-
-    // Account verification / password reset emails from ATS portals
-    if (ACCOUNT_SETUP_NOISE_SUBJECT_PATTERNS.some((re) => re.test(normSubject))) {
-        return true;
-    }
     const normDisplayName = normalizeCompany(_extractDisplayName(from));
     const text = normalizeText(`${from || ''} ${subject || ''} ${bodySnippet || ''}`);
     const roleMatchText = _normalizeRoleTokens(`${subject || ''} ${bodySnippet || ''}`);
@@ -696,7 +785,8 @@ function classifyEmail(email, applications) {
         ? extractCompanyFromSubject(subject, bodySnippet)
         : '';
 
-    const emailJobId = extractJobId(subject, bodySnippet);
+    const emailJobIds = extractJobIds(subject, bodySnippet);
+    const emailIsIntern = INTERN_TRACK_RE.test(roleMatchText);
 
     // Detect status once (independent of which app matches)
     let detectedStatus;
@@ -708,7 +798,7 @@ function classifyEmail(email, applications) {
     ) {
         detectedStatus = 'Applied';
     } else {
-        detectedStatus = detectStatus(text);
+        detectedStatus = detectStatus(text, subject);
     }
 
     const candidates = [];
@@ -832,11 +922,33 @@ function classifyEmail(email, applications) {
         // ── Role / Job-ID disambiguation ──────────────────────────────────────
         const { roleTitle, normRole, jobId: appJobId } = _extractAppRoleAndId(app);
         const cleanRole = _normalizeRoleTokens(roleTitle);
+        const appIsIntern = INTERN_TRACK_RE.test(roleTitle);
         let hasDisambiguator = false;
 
-        if (appJobId && emailJobId && appJobId === emailJobId) {
+        // Disqualify when BOTH the app and email carry explicit requisition IDs that disagree
+        if (appJobId && emailJobIds.explicitIds.size > 0 && !emailJobIds.allIds.has(appJobId)) {
+            continue;
+        }
+
+        // Disqualify an Intern/Student app when the email carries an explicit non-intern requisition ID
+        // or explicitly names a senior/lead/staff role in the subject
+        if (
+            appIsIntern &&
+            !emailIsIntern &&
+            (emailJobIds.explicitIds.size > 0 || /\b(?:senior|staff|principal|lead)\b/i.test(normSubject))
+        ) {
+            continue;
+        }
+
+        if (appJobId && emailJobIds.allIds.has(appJobId)) {
             score += 0.50;
             hasDisambiguator = true;
+        }
+
+        // Penalize cross-track mismatch when email explicitly mentions an intern/student role
+        // and this application is a non-intern role
+        if (emailIsIntern && !appIsIntern && !hasDisambiguator) {
+            score -= 0.35;
         }
 
         if ((normRole && text.includes(normRole)) || (cleanRole && cleanRole.length >= 6 && roleMatchText.includes(cleanRole))) {
@@ -921,9 +1033,12 @@ function classifyEmail(email, applications) {
  *
  * Priority order: Offer > Rejected > Interviewing > Assessment > Screening > Applied
  */
-function detectStatus(rawText) {
+function detectStatus(rawText, rawSubject = '') {
     const text = normalizeText(rawText);
     if (!text) return 'unknown';
+
+    const normSubj = normalizeText(rawSubject);
+    const isAcknowledgmentSubject = Boolean(normSubj) && ACKNOWLEDGMENT_SUBJECT_PATTERN.test(normSubj);
 
     const STATUS_PRIORITY = {
         Offer: 100,
@@ -945,7 +1060,7 @@ function detectStatus(rawText) {
     const hasHardInterviewBlock = HARD_INTERVIEW_NEGATIVE_GUARDS.some((p) => text.includes(p));
 
     // Calendar invite + video-meeting link fallback (catches typoed invites like "הזמנה: Inetrview @Co")
-    if (hitCounts.Interviewing === 0 && !hasHardInterviewBlock && !hasConfirmationSignal) {
+    if (hitCounts.Interviewing === 0 && !hasHardInterviewBlock && !hasConfirmationSignal && !isAcknowledgmentSubject) {
         const hasCalendarMarker = CALENDAR_INVITE_MARKERS.some((m) => text.includes(m));
         const hasVideoLink = VIDEO_MEETING_LINKS.some((l) => text.includes(l));
         if (hasCalendarMarker && hasVideoLink) {
@@ -963,7 +1078,10 @@ function detectStatus(rawText) {
     if (hitCounts.Interviewing > 0) {
         if (hasHardInterviewBlock) {
             hitCounts.Interviewing = 0;
-        } else if (!hasExplicitInvite && SOFT_INTERVIEW_NEGATIVE_GUARDS.some((p) => text.includes(p))) {
+        } else if (
+            !hasExplicitInvite &&
+            (isAcknowledgmentSubject || SOFT_INTERVIEW_NEGATIVE_GUARDS.some((p) => text.includes(p)))
+        ) {
             hitCounts.Interviewing = 0;
         }
     }
@@ -985,7 +1103,7 @@ function detectStatus(rawText) {
     // Softer rejection phrases ("after careful consideration", "we have decided") without a strong
     // rejection phrase yield to Applied so confirmations are never misclassified as rejections.
     if (hitCounts.Applied > 0 && hitCounts.Rejected > 0) {
-        if (hasStrongRejection && !hasConfirmationSignal) {
+        if (hasStrongRejection) {
             hitCounts.Applied = 0;
         } else {
             hitCounts.Rejected = 0;
@@ -1015,6 +1133,7 @@ module.exports = {
     extractDomain,
     extractCompanyFromSubject,
     extractJobId,
+    extractJobIds,
     extractLinkedInTemplate,
     isNoiseEmail,
     detectStatus,

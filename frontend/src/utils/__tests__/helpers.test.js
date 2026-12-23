@@ -7,6 +7,7 @@ import {
     getTodayInTimezone,
     zonedDateTimeToIso,
     parseLocalizedDateInput,
+    calculateCalendarDaysDiff,
 } from '../helpers';
 
 describe('getTextDirection', () => {
@@ -67,5 +68,21 @@ describe('timezone date helpers', () => {
         expect(sanitizeTimezone('Invalid/Not_A_Zone', 'UTC')).toBe('UTC');
         expect(dtfSpy.mock.calls.length).toBe(callsAfterInvalid);
         dtfSpy.mockRestore();
+    });
+
+    it('calculates exact calendar-day differences in the user timezone without Math.ceil off-by-one errors', () => {
+        // Same calendar day in Asia/Jerusalem (01:00 vs 01:04 local) -> 0 days
+        expect(
+            calculateCalendarDaysDiff('2026-12-22T23:04:00.000Z', '2026-12-22T23:00:41.998Z', 'Asia/Jerusalem')
+        ).toBe(0);
+
+        // 25 hours apart across 1 calendar day boundary (22/12 00:00 -> 23/12 01:00 Israel) -> 1 day (NOT 2!)
+        expect(
+            calculateCalendarDaysDiff('2026-12-22T23:00:41.998Z', '2026-12-21T22:00:00.000Z', 'Asia/Jerusalem')
+        ).toBe(1);
+
+        // Future date is positive; past date is negative
+        expect(calculateCalendarDaysDiff('2026-12-25', '2026-12-23', 'Asia/Jerusalem')).toBe(2);
+        expect(calculateCalendarDaysDiff('2026-12-21', '2026-12-23', 'Asia/Jerusalem')).toBe(-2);
     });
 });

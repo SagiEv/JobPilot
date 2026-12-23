@@ -208,6 +208,7 @@ describe('LoginPage non-blocking navigation', () => {
                     client_id: 'test-google-client-id.apps.googleusercontent.com',
                     nonce: 'hashed-nonce-1',
                     ux_mode: 'popup',
+                    use_fedcm_for_button: true,
                 })
             );
             expect(mockGoogleId.renderButton).toHaveBeenCalledTimes(1);
@@ -325,5 +326,21 @@ describe('LoginPage non-blocking navigation', () => {
                 expect.objectContaining({ width: 316 })
             );
         });
+    });
+
+    it('offers a redirect fallback link below the GIS button when popups are blocked', async () => {
+        vi.stubEnv('VITE_GOOGLE_CLIENT_ID', 'test-google-client-id.apps.googleusercontent.com');
+        const mockGoogleId = {
+            initialize: vi.fn(),
+            renderButton: vi.fn(),
+        };
+        loadGoogleIdentityScript.mockResolvedValue(mockGoogleId);
+        generateNoncePair.mockResolvedValue({ rawNonce: 'raw-1', hashedNonce: 'hash-1' });
+
+        renderLogin();
+
+        const redirectLink = await screen.findByRole('button', { name: /Popup blocked\? Use Google redirect instead/i });
+        fireEvent.click(redirectLink);
+        expect(authService.loginWithGoogle).toHaveBeenCalledTimes(1);
     });
 });

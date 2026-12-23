@@ -3,6 +3,7 @@
 const {
     extractDomain,
     extractCompanyFromSubject,
+    extractJobId,
     extractLinkedInTemplate,
     isNoiseEmail,
     detectStatus,
@@ -1178,6 +1179,133 @@ Noa Maman`;
         test('[White-label ATS Subdomains] joinus.* and recruitment.* resolve clean company domain', () => {
             expect(extractDomain('LogStream <no-reply@joinus.logstream.com>')).toBe('logstream');
             expect(extractDomain('SiteBuilder <notification@recruitment.sitebuilder.io>')).toBe('sitebuilder');
+        });
+    });
+
+    describe('Conditional interview framing, ScaleOps subject extraction, & Job-ID/track mismatch guards', () => {
+        test('[SafeBreach False Alarm] "Thank you for applying" + "If selected, your interview process will begin" → Applied, NOT Interviewing', () => {
+            const apps = [
+                { id: 624, company: 'SafeBreach', role_id: 'Backend Software Engineer - Cloud & AI Agent Team', status: 'Applied' },
+            ];
+            const result = classifyEmail({
+                from: 'no-reply@us.greenhouse-mail.io',
+                subject: 'Thank you for applying to SafeBreach',
+                bodySnippet: 'Sagi, Thanks for applying to the Backend Software Engineer - Cloud & AI Agent Team @ SafeBreach. You’ll hear from us soon. If selected, your interview process will begin with an introductory conversation with a member of our Talent team. Regardless of the outcome, we’ll make sure you receive a response from us.',
+            }, apps);
+
+            expect(result.applicationId).toBe(624);
+            expect(result.matchedCompany).toBe('SafeBreach');
+            expect(result.classifiedStatus).toBe('Applied');
+        });
+
+        test('[Conditional Process Mention] non-thank-you subject with "if selected, our interview process" → NOT Interviewing', () => {
+            const apps = [
+                { id: 625, company: 'SafeBreach', role_id: 'Backend Software Engineer', status: 'Applied' },
+            ];
+            const result = classifyEmail({
+                from: 'no-reply@us.greenhouse-mail.io',
+                subject: 'SafeBreach Application Received',
+                bodySnippet: 'We received your application. If selected, your interview process will begin next week.',
+            }, apps);
+
+            expect(result.classifiedStatus).toBe('Applied');
+        });
+
+        test('[ScaleOps vs POSIT] extracts ScaleOps from "<Company> Application Update..." and never matches POSIT', () => {
+            expect(extractCompanyFromSubject('ScaleOps Application Update for Sagi Evroni', '')).toBe('scaleops');
+
+            const onlyPosit = [
+                { id: 364, company: 'POSIT', role_id: 'Full Stack Engineer', status: 'Applied' },
+            ];
+            const noMatch = classifyEmail({
+                from: 'no-reply@eu.greenhouse-mail.io',
+                subject: 'ScaleOps Application Update for Sagi Evroni',
+                bodySnippet: 'Thank you for applying for this position. Unfortunately we decided not to move forward.',
+            }, onlyPosit);
+            expect(noMatch.applicationId).toBeNull();
+
+            const withScaleOps = [
+                ...onlyPosit,
+                { id: 392, company: 'ScaleOps', role_id: 'AI Engineer', status: 'Applied' },
+            ];
+            const match = classifyEmail({
+                from: 'no-reply@eu.greenhouse-mail.io',
+                subject: 'ScaleOps Application Update for Sagi Evroni',
+                bodySnippet: 'Thank you for applying for the AI Engineer position. Unfortunately we decided not to move forward.',
+            }, withScaleOps);
+            expect(match.applicationId).toBe(392);
+            expect(match.matchedCompany).toBe('ScaleOps');
+            expect(match.classifiedStatus).toBe('Rejected');
+        });
+
+        test('[Microsoft Thank You + Intern Track] classifies as Applied and matches Intern role, not numbered SWE req', () => {
+            const apps = [
+                { id: 28, company: 'Microsoft', role_id: 'Software Engineer 200019052', status: 'Applied', date: '2026-08-18' },
+                { id: 404, company: 'Microsoft', role_id: 'Software Engineering INTERN', status: 'Applied', date: '2026-08-31' },
+            ];
+            const result = classifyEmail({
+                from: 'Microsoft Careers <donotreply@email.careers.microsoft.com>',
+                subject: 'Thank you for your application!',
+                bodySnippet: 'Thank you for applying for Software Engineering Intern at Microsoft. If your qualifications match, a recruiter will contact you to schedule an interview.',
+            }, apps);
+
+            expect(result.applicationId).toBe(404);
+            expect(result.matchedRole).toBe('Software Engineering INTERN');
+            expect(result.classifiedStatus).toBe('Applied');
+        });
+
+        test('[Microsoft Job-ID Mismatch] rejection for req 200043481 must NOT match app with req 200042256 or Intern app', () => {
+            const apps = [
+                { id: 360, company: 'Microsoft', role_id: 'Software Quality Engineering IC1 | 200042256', status: 'Applied', date: '2026-07-13' },
+                { id: 28, company: 'Microsoft', role_id: 'Software Engineer 200019052', status: 'Applied', date: '2026-08-18' },
+                { id: 404, company: 'Microsoft', role_id: 'Software Engineering INTERN', status: 'Applied', date: '2026-08-31' },
+            ];
+            const result = classifyEmail({
+                from: 'Microsoft Careers <DoNotReply@email.careers.microsoft.com>',
+                subject: 'Application Update: Full stack Software Engineer and Senior Full stack Software Engineer- Microsoft Security, 200043481',
+                bodySnippet: 'Microsoft Logo [https://static.vscdn.net/images/1714657312::msft_logo.png] Hi Sagi, Unfortunately, you haven’t met the requirements for this position.',
+            }, apps);
+
+            expect(result.applicationId).toBeNull();
+            expect(result.classifiedStatus).toBe('Rejected');
+        });
+
+        test('[URL Timestamp Guard] extractJobId ignores 10-digit timestamps inside CDN image URLs', () => {
+            expect(
+                extractJobId('Application Update', 'Logo https://static.vscdn.net/images/1714657312/logo.png Thanks!')
+            ).toBe('');
+        });
+
+        test('[Workday & Comeet Rejection Phrasings + Confirmation Opening] detects standard Workday rejections & OTP noise', () => {
+            const apps = [
+                { id: 701, company: 'Adtran', role_id: 'Software Engineer I', status: 'Applied' },
+                { id: 702, company: 'DraftKings', role_id: 'Software Engineer, Fullstack', status: 'Applied' },
+                { id: 703, company: 'Check Point Software', role_id: 'Full Stack Developer', status: 'Applied' },
+            ];
+
+            const adtranRes = classifyEmail({
+                from: 'adtran@myworkday.com',
+                subject: 'Your Application for the position of Software Engineer I',
+                bodySnippet: 'We received your application for Software Engineer I. Your application is no longer under consideration at this time.',
+            }, apps);
+            expect(adtranRes.applicationId).toBe(701);
+            expect(adtranRes.classifiedStatus).toBe('Rejected');
+
+            const dkRes = classifyEmail({
+                from: 'draftkings@myworkday.com',
+                subject: 'Update on your Software Engineer, Fullstack Application at DraftKings',
+                bodySnippet: 'Thank you for applying. At this time, you have not been selected for this position and we will not be pursuing your candidacy.',
+            }, apps);
+            expect(dkRes.applicationId).toBe(702);
+            expect(dkRes.classifiedStatus).toBe('Rejected');
+
+            const otpRes = classifyEmail({
+                from: 'notifications@smartrecruiters.com',
+                subject: 'Your one-time-passcode',
+                bodySnippet: 'Your one-time-passcode 572899 Best regards, Hiring Team at Check Point Software Technologies',
+            }, apps);
+            expect(otpRes.isNoise).toBe(true);
+            expect(otpRes.applicationId).toBeNull();
         });
     });
 });

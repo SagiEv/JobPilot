@@ -52,6 +52,7 @@ const {
     runWithConcurrency,
     stripHtmlToText,
     extractBodyText,
+    resolveEmailEventTimestamp,
     MAX_MESSAGE_BYTES,
 } = require('../../services/mailPoller.service');
 const jobService = require('../../services/job.service');
@@ -190,5 +191,68 @@ describe('Phase 2 Hardening — IMAP Poller & Retention Cleanup', () => {
         expect(adminSupabase._chain.update).toHaveBeenCalledWith(
             expect.objectContaining({ smtp_last_uid: '601' })
         );
+    });
+
+    it('resolveEmailEventTimestamp preserves full ISO precision across UTC midnight and clamps short pre-save skew', () => {
+        // Late-night UTC (23:00Z = 01:00 next day in Asia/Jerusalem) is NOT truncated to YYYY-MM-DD
+        const lateNightEmail = new Date('2026-12-22T23:05:00.000Z');
+        expect(
+            resolveEmailEventTimestamp(lateNightEmail, { date: '2026-12-22T23:00:41.998Z' })
+        ).toBe('2026-12-22T23:05:00.000Z');
+
+        // Instant ATS email arrived 28s before the user clicked Save in JobPilot -> clamped +1s after app.date
+        const preSaveEmail = new Date('2026-12-22T23:00:13.000Z');
+        expect(
+            resolveEmailEventTimestamp(preSaveEmail, { date: '2026-12-22T23:00:41.998Z' })
+        ).toBe('2026-12-22T23:00:42.998Z');
+
+        // Older historical email (>24h before app.date) keeps its real timestamp
+        const olderEmail = new Date('2026-12-10T12:00:00.000Z');
+        expect(
+            resolveEmailEventTimestamp(olderEmail, { date: '2026-12-22T23:00:41.998Z' })
+        ).toBe('2026-12-10T12:00:00.000Z');
+    });
+
+    it('pollUserInbox does not overwrite legacy lowercase terminal status (e.g. "rejected")', async () => {
+        const applicationsService = require('../../services/applications.service');
+        const updateSpy = jest.spyOn(applicationsService, 'updateApplication').mockResolvedValue({});
+
+        const fakeClient = {
+            connect: jest.fn().mockResolvedValue(undefined),
+            getMailboxLock: jest.fn().mockResolvedValue({ release: jest.fn() }),
+            fetch: jest.fn(async function* () {
+                yield {
+                    uid: 701,
+                    size: 1024,
+                    source: Buffer.from('raw-invite'),
+                    envelope: {},
+                };
+            }),
+            logout: jest.fn().mockResolvedValue(undefined),
+        };
+        ImapFlow.mockImplementation(() => fakeClient);
+        emailLogsRepo.findByMessageId.mockResolvedValue({ data: null });
+        simpleParser.mockResolvedValue({
+            messageId: 'legacy-terminal-701',
+            from: { value: [{ address: 'recruiter@acme.com', name: 'Acme Recruiting' }] },
+            subject: 'Interview invitation at Acme',
+            text: 'We would like to schedule an interview. Calendar invite attached: https://zoom.us/j/123',
+            date: new Date('2026-12-23T10:00:00Z'),
+        });
+        applicationRepo.findAll.mockResolvedValue({
+            data: [{ id: 88, company: 'Acme', role_id: 'Software Engineer', status: 'rejected' }],
+        });
+
+        await pollUserInbox({
+            user_id: 'user-1',
+            smtp_email: 'u@example.com',
+            smtp_host: 'imap.example.com',
+            smtp_port: 993,
+            smtp_password_encrypted: 'enc',
+            smtp_last_uid: '700',
+        });
+
+        expect(updateSpy).not.toHaveBeenCalled();
+        updateSpy.mockRestore();
     });
 });

@@ -14,6 +14,7 @@ from cv_tailor.agents.cv_restructurer import cv_restructurer_node
 from cv_tailor.agents.ats_polish import ats_polish_node
 from cv_tailor.agents.final_polish import build_tailoring_report
 from router.progress_events import emit_progress
+from router.prompt_security import audit_and_sanitize_experience_claims
 
 logger = logging.getLogger(__name__)
 
@@ -73,6 +74,12 @@ def build_graph(api_keys: dict, provider: str, model: str):
                 raise
             logger.warning(
                 f"ATS polish failed after retries ({e}); returning restructured CV draft with report."
+            )
+            cv_draft, _ = audit_and_sanitize_experience_claims(
+                cv_draft,
+                base_cv=state.get("base_cv") or "",
+                experience_text=state.get("experience_text") or "",
+                career_profile=state.get("career_profile"),
             )
             report, projected_score = build_tailoring_report(state)
             return {
