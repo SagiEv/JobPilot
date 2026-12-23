@@ -76,6 +76,17 @@ export const toDateStringInTimezone = (dateVal, timezone = DEFAULT_TIMEZONE) => 
     return parsed.tz(sanitizeTimezone(timezone)).format('YYYY-MM-DD');
 };
 
+/**
+ * Signed integer difference in calendar days (dateA - dateB) evaluated in the
+ * user's configured timezone, avoiding off-by-one errors from Math.ceil on raw ms.
+ */
+export const calculateCalendarDaysDiff = (dateA, dateB, timezone = DEFAULT_TIMEZONE) => {
+    const dayA = toDateStringInTimezone(dateA, timezone);
+    const dayB = toDateStringInTimezone(dateB, timezone);
+    if (!dayA || !dayB) return 0;
+    return dayjs.utc(dayA).diff(dayjs.utc(dayB), 'day');
+};
+
 export const parseLocalizedDateInput = (inputStr, timezone = DEFAULT_TIMEZONE) => {
     if (!inputStr || typeof inputStr !== 'string') return null;
     const trimmed = inputStr.trim();

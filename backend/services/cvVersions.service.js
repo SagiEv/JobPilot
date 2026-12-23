@@ -37,6 +37,42 @@ const sanitizeVersionName = (name, fallback = 'Main_CV.pdf') => {
     return cleaned || fallback;
 };
 
+const splitNameExtension = (filename = '') => {
+    const match = String(filename).match(/^(.*?)(\.(?:pdf|docx?))$/i);
+    if (match && match[1]) {
+        return { stem: match[1], ext: match[2] };
+    }
+    return { stem: String(filename), ext: '' };
+};
+
+const resolveUniqueVersionName = (desiredName, existingVersions = [], excludeId = null) => {
+    const cleaned = sanitizeVersionName(desiredName, 'Main_CV.pdf');
+    const used = new Set(
+        (existingVersions || [])
+            .filter((v) => v && v.id !== excludeId)
+            .map((v) => sanitizeVersionName(v.name, '').toLowerCase())
+            .filter(Boolean)
+    );
+
+    if (!used.has(cleaned.toLowerCase())) {
+        return cleaned;
+    }
+
+    const { stem, ext } = splitNameExtension(cleaned);
+    const baseStem = stem.replace(/\s+\(\d+\)$/, '').trim() || stem;
+
+    for (let counter = 1; counter <= 1000; counter++) {
+        const suffix = ` (${counter})`;
+        const maxStemLen = Math.max(1, MAX_VERSION_NAME_LEN - suffix.length - ext.length);
+        const candidate = `${baseStem.slice(0, maxStemLen).trimEnd()}${suffix}${ext}`;
+        if (!used.has(candidate.toLowerCase())) {
+            return candidate;
+        }
+    }
+
+    return cleaned;
+};
+
 const isTableMissingError = (error) => {
     if (!error) return false;
     const code = String(error.code || '');
@@ -197,7 +233,8 @@ const createVersion = async (userId, payload = {}, client) => {
     if (replaceVersionId) {
         const target = existing.find((v) => v.id === replaceVersionId);
         if (!target) throw new AppError('Target CV version to replace not found.', 404);
-        const nextName = name ? sanitizeVersionName(name, target.name) : target.name;
+        const rawNextName = name ? sanitizeVersionName(name, target.name) : target.name;
+        const nextName = resolveUniqueVersionName(rawNextName, existing, replaceVersionId);
         return await updateVersion(
             userId,
             replaceVersionId,
@@ -220,7 +257,8 @@ const createVersion = async (userId, payload = {}, client) => {
         );
     }
 
-    const versionName = sanitizeVersionName(name, `CV_Version_${existing.length + 1}.pdf`);
+    const baseName = sanitizeVersionName(name, `CV_Version_${existing.length + 1}.pdf`);
+    const versionName = resolveUniqueVersionName(baseName, existing);
     const makeDefault = Boolean(setAsDefault) || existing.length === 0;
 
     if (makeDefault) {
@@ -424,6 +462,7 @@ const deleteVersion = async (userId, versionId, client) => {
 
 module.exports = {
     MAX_CV_VERSIONS,
+    resolveUniqueVersionName,
     listVersions,
     getDefaultVersion,
     getVersionOrDefault,

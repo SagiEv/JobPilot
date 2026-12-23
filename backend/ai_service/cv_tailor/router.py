@@ -32,6 +32,7 @@ def _execute_tailor(payload: TailorRequest) -> dict:
         "skills_pool": payload.skills_pool,
         "projects_pool": payload.projects_pool,
         "experience_text": payload.experience_text,
+        "career_profile": payload.career_profile,
         "tailor_focus": normalize_focus(payload.mode),
         "ats_retry_count": 0,
     }

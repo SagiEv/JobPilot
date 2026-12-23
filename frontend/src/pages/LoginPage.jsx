@@ -99,6 +99,7 @@ const LoginPage = ({ isPasswordRecovery = false, onRecoveryComplete }) => {
                     client_id: googleClientId,
                     nonce: hashedNonce,
                     ux_mode: 'popup',
+                    use_fedcm_for_button: true,
                     callback: async (response) => {
                         if (!isActive) return;
                         if (!response?.credential) {
@@ -395,6 +396,16 @@ const LoginPage = ({ isPasswordRecovery = false, onRecoveryComplete }) => {
                                     />
                                 </div>
                                 {googleLoading && <p style={styles.googleStatus}>Signing in with Google...</p>}
+                                {gisReady && (
+                                    <button
+                                        type="button"
+                                        onClick={handleGoogleFallback}
+                                        disabled={loading || googleLoading}
+                                        style={styles.googleRedirectLink}
+                                    >
+                                        Popup blocked? Use Google redirect instead
+                                    </button>
+                                )}
                             </div>
                         )}
 
@@ -501,6 +512,16 @@ const LoginPage = ({ isPasswordRecovery = false, onRecoveryComplete }) => {
             googleSlot: {position: 'relative', width: '100%', height: '44px', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'visible' },
             googlePlaceholder: {position: 'absolute', width: '100%', maxWidth: '320px', height: '40px', borderRadius: '4px', border: '1px solid #e5e7eb', backgroundColor: '#f9fafb', pointerEvents: 'none' },
             googleStatus: {fontSize: '0.85rem', color: '#555', marginTop: '8px', marginBottom: 0 },
+            googleRedirectLink: {
+                background: 'none',
+                border: 'none',
+                padding: 0,
+                marginTop: '8px',
+                color: '#6b7280',
+                fontSize: '0.78rem',
+                cursor: 'pointer',
+                textDecoration: 'underline',
+            },
             error: {
                 color: '#b91c1c',
             backgroundColor: '#fef2f2',

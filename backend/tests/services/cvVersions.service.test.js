@@ -129,4 +129,34 @@ describe('cvVersions.service', () => {
         expect(created.name).toBe('Imported.pdf');
         expect(created.cvData.summary).toContain('Experienced Dev');
     });
+
+    it('auto-increments duplicate CV version names with (1), (2) while preserving file extensions', async () => {
+        const existing = [
+            makeRow('v1', 'Main_CV.pdf', true),
+            makeRow('v2', 'Main_CV (1).pdf', false),
+            makeRow('v3', 'Backend Resume', false),
+        ];
+        expect(service.resolveUniqueVersionName('Main_CV.pdf', existing)).toBe('Main_CV (2).pdf');
+        expect(service.resolveUniqueVersionName('main_cv.pdf', existing)).toBe('main_cv (2).pdf');
+        expect(service.resolveUniqueVersionName('Main_CV (1).pdf', existing)).toBe('Main_CV (2).pdf');
+        expect(service.resolveUniqueVersionName('Backend Resume', existing)).toBe('Backend Resume (1)');
+        expect(service.resolveUniqueVersionName('Unique_CV.pdf', existing)).toBe('Unique_CV.pdf');
+
+        cvVersionsRepo.findAllByUser.mockResolvedValue({ data: existing, error: null });
+        cvVersionsRepo.create.mockImplementation((_uid, payload) =>
+            Promise.resolve({ data: makeRow('v4', payload.name, false, payload.cv_data), error: null })
+        );
+
+        const created = await service.createVersion(
+            'u1',
+            { name: 'Main_CV.pdf', mode: 'blank' },
+            {}
+        );
+        expect(created.name).toBe('Main_CV (2).pdf');
+        expect(cvVersionsRepo.create).toHaveBeenCalledWith(
+            'u1',
+            expect.objectContaining({ name: 'Main_CV (2).pdf' }),
+            {}
+        );
+    });
 });

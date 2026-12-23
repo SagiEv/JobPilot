@@ -2,7 +2,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import RejectModal from '../components/RejectModal';
 import LocalizedDateInput from '../components/LocalizedDateInput';
 import { useToast } from '../components/ToastProvider';
-import { statusBadgeClass, formatDate, getTodayInTimezone, isActiveStatus, isArchivedStatus, getTextDirection } from '../utils/helpers';
+import { statusBadgeClass, formatDate, getTodayInTimezone, calculateCalendarDaysDiff, isActiveStatus, isArchivedStatus, getTextDirection } from '../utils/helpers';
 import { normalizeMultilineText } from '../utils/textNormalizer';
 import { useSettings } from '../hooks/useSettings';
 import { useApplicationHistory } from '../hooks/useApplicationHistory';
@@ -27,37 +27,37 @@ const ALL_STATUSES = [
     ...STATUS_PIPELINE,
     { label: 'Rejected', icon: '✕' },
     { label: 'Withdrawn', icon: '↩️' },
-    { label: 'Ignored', icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="14" height="14"><path d="M9 10h.01M15 10h.01M12 2a8 8 0 0 0-8 8v12l3-3 2.5 2.5L12 19l2.5 2.5L17 19l3 3V10a8 8 0 0 0-8-8z"/></svg> }
+    { label: 'Ignored', icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="14" height="14"><path d="M9 10h.01M15 10h.01M12 2a8 8 0 0 0-8 8v12l3-3 2.5 2.5L12 19l2.5 2.5L17 19l3 3V10a8 8 0 0 0-8-8z" /></svg> }
 ];
 
 // ── Tiny icon helpers ─────────────────────────────────────────────────────────
-const IconCal  = () => (
+const IconCal = () => (
     <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" width="15" height="15">
-        <rect x="2" y="4" width="16" height="14" rx="2"/>
-        <path d="M2 8h16M7 2v4M13 2v4"/>
+        <rect x="2" y="4" width="16" height="14" rx="2" />
+        <path d="M2 8h16M7 2v4M13 2v4" />
     </svg>
 );
-const IconPin  = () => (
+const IconPin = () => (
     <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" width="15" height="15">
-        <path d="M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/>
-        <path d="M10 11v7M7 18h6"/>
+        <path d="M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z" />
+        <path d="M10 11v7M7 18h6" />
     </svg>
 );
 const IconUser = () => (
     <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" width="15" height="15">
-        <circle cx="10" cy="6" r="4"/>
-        <path d="M2 18c0-4 3.6-7 8-7s8 3 8 7"/>
+        <circle cx="10" cy="6" r="4" />
+        <path d="M2 18c0-4 3.6-7 8-7s8 3 8 7" />
     </svg>
 );
 const IconFile = () => (
     <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" width="15" height="15">
-        <path d="M6 2h6l4 4v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z"/>
-        <path d="M12 2v4h4M8 13h4M8 10h4M8 7h2"/>
+        <path d="M6 2h6l4 4v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z" />
+        <path d="M12 2v4h4M8 13h4M8 10h4M8 7h2" />
     </svg>
 );
 const IconLink = () => (
     <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" width="15" height="15">
-        <path d="M11 5h4v4M15 5l-6 6M9 6H5a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h7a2 2 0 0 0 2-2v-4"/>
+        <path d="M11 5h4v4M15 5l-6 6M9 6H5a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h7a2 2 0 0 0 2-2v-4" />
     </svg>
 );
 
@@ -94,7 +94,7 @@ function StatusStepper({ current }) {
             icon = '↩️';
         } else if (isIgnored) {
             label = 'Ignored';
-            icon = <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="16" height="16"><path d="M9 10h.01M15 10h.01M12 2a8 8 0 0 0-8 8v12l3-3 2.5 2.5L12 19l2.5 2.5L17 19l3 3V10a8 8 0 0 0-8-8z"/></svg>;
+            icon = <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="16" height="16"><path d="M9 10h.01M15 10h.01M12 2a8 8 0 0 0-8 8v12l3-3 2.5 2.5L12 19l2.5 2.5L17 19l3 3V10a8 8 0 0 0-8-8z" /></svg>;
         }
 
         return (
@@ -120,9 +120,9 @@ function StatusStepper({ current }) {
     return (
         <div className="adp-stepper">
             {STATUS_PIPELINE.map((s, i) => {
-                const done    = i < currentIdx;
-                const active  = i === currentIdx;
-                const future  = i > currentIdx;
+                const done = i < currentIdx;
+                const active = i === currentIdx;
+                const future = i > currentIdx;
                 return (
                     <React.Fragment key={s.label}>
                         <div className={`adp-step ${done ? 'adp-step--done' : ''} ${active ? 'adp-step--active' : ''} ${future ? 'adp-step--future' : ''}`}>
@@ -141,14 +141,8 @@ function StatusStepper({ current }) {
     );
 }
 
-function calculateDaysDifference(date1, date2) {
-    const diffTime = Math.abs(new Date(date1) - new Date(date2));
-    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)); 
-    return diffDays;
-}
-
 // ── Main component ────────────────────────────────────────────────────────────
-const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {}, dismissGhosting = () => {}, backLabel = 'Back to Tracker', onHydrateInfo }) => {
+const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {}, dismissGhosting = () => { }, backLabel = 'Back to Tracker', onHydrateInfo }) => {
     const { addToast } = useToast();
     const { settings } = useSettings();
     const [isActivityLogOpen, setIsActivityLogOpen] = useState(false);
@@ -213,13 +207,13 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
         setIsRejectionReasonModalOpen(false);
     };
 
-    
+
     const [tempStatus, setTempStatus] = useState(app.STATUS);
     const [tempStage, setTempStage] = useState(app.STAGE);
     const [tempDate, setTempDate] = useState(() => getTodayInTimezone(settings?.timezone));
     const [tempNotes, setTempNotes] = useState('');
     const [tempWithWho, setTempWithWho] = useState('');
-    
+
     const [newNote, setNewNote] = useState('');
     const [withWho, setWithWho] = useState('');
     const [expandedEvents, setExpandedEvents] = useState({});
@@ -260,7 +254,7 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
         setTempNotes('');
         setTempWithWho('');
     };
-    
+
     const handleCancel = () => {
         setTempStatus(app.STATUS);
         setTempStage(app.STAGE);
@@ -284,7 +278,9 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
         : null;
 
     const isAppActive = isActiveStatus(app.STATUS);
-    const daysSinceActivity = app.LAST_ACTIVITY_DATE ? Math.floor((new Date() - new Date(app.LAST_ACTIVITY_DATE)) / (1000 * 60 * 60 * 24)) : 0;
+    const daysSinceActivity = app.LAST_ACTIVITY_DATE
+        ? Math.max(0, calculateCalendarDaysDiff(new Date(), app.LAST_ACTIVITY_DATE, settings?.timezone))
+        : 0;
     const isGhosting = isAppActive && daysSinceActivity >= GHOSTING_THRESHOLD_DAYS && !dismissedGhostings[app.id];
     const isNonAutoRejected = app.STATUS?.toLowerCase() === 'rejected' && !app.AUTOMATIC_REJECTION;
     const needsRejectionReason = isNonAutoRejected && !(app.REJECTION_REASON || '').trim() && !dismissedRejectionPrompts[app.id];
@@ -295,7 +291,7 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
             <div className="adp-nav">
                 <button className="adp-btn-back" onClick={onBack}>
                     <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" width="14" height="14">
-                        <path d="M13 4l-6 6 6 6"/>
+                        <path d="M13 4l-6 6 6 6" />
                     </svg>
                     {backLabel}
                 </button>
@@ -349,15 +345,15 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
                                     </span>
                                 )}
                                 {!isArchivedStatus(app.STATUS) && (
-                                    <button 
+                                    <button
                                         title="Quick Reject"
                                         onClick={() => setIsRejectModalOpen(true)}
-                                        style={{ 
-                                            background: 'var(--danger-c)', 
-                                            border: 'none', 
-                                            color: '#fff', 
-                                            cursor: 'pointer', 
-                                            fontSize: '12px', 
+                                        style={{
+                                            background: 'var(--danger-c)',
+                                            border: 'none',
+                                            color: '#fff',
+                                            cursor: 'pointer',
+                                            fontSize: '12px',
                                             width: '24px',
                                             height: '24px',
                                             borderRadius: '4px',
@@ -419,7 +415,7 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
                                     ariaLabel="Status Update Date"
                                     style={{ width: '150px', margin: 0 }}
                                 />
-                                </div>
+                            </div>
                             <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
                                 <button className="btn btn-primary btn-sm" onClick={handleConfirm}>Confirm</button>
                                 <button className="btn btn-sm" onClick={handleCancel}>Cancel</button>
@@ -434,17 +430,17 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
                 <div style={{ padding: '16px', background: 'var(--bg)', borderRadius: 'var(--r-lg)', border: '1px solid var(--border)', marginBottom: '14px', boxShadow: '0 1px 6px rgba(0,0,0,.05)' }}>
                     <h4 style={{ margin: '0 0 10px 0', fontSize: '13px', color: 'var(--text-main)' }}>HR Screen Notes (Optional)</h4>
                     <div style={{ display: 'flex', gap: '10px' }}>
-                        <input 
-                            type="text" 
-                            className="field-input" 
-                            placeholder="Recruiter Name" 
+                        <input
+                            type="text"
+                            className="field-input"
+                            placeholder="Recruiter Name"
                             value={tempWithWho}
                             onChange={e => setTempWithWho(e.target.value)}
                             style={{ margin: 0, fontSize: '12px', padding: '8px', flex: '0 0 200px' }}
                         />
-                        <textarea 
-                            className="textarea" 
-                            placeholder="Topics discussed, salary expectations, next steps..." 
+                        <textarea
+                            className="textarea"
+                            placeholder="Topics discussed, salary expectations, next steps..."
                             value={tempNotes}
                             onChange={e => setTempNotes(e.target.value)}
                             dir={getTextDirection(tempNotes)}
@@ -527,7 +523,7 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
             <div style={{ marginTop: '20px' }}>
                 {/* ── Activity Log ── */}
                 <div className="card" style={{ display: 'flex', flexDirection: 'column', marginBottom: isActivityLogOpen ? '20px' : '0', transition: 'margin 0.2s' }}>
-                    <div 
+                    <div
                         style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer', paddingBottom: isActivityLogOpen ? '10px' : '0', borderBottom: isActivityLogOpen ? '1px solid var(--border-color)' : 'none' }}
                         onClick={() => setIsActivityLogOpen(!isActivityLogOpen)}
                     >
@@ -556,7 +552,7 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
                                     }));
                                     const rawHistoryList = history;
                                     const combinedHistory = [...rawHistoryList, ...appEvents].sort((a, b) => new Date(b.event_date) - new Date(a.event_date));
-                                    
+
                                     if (combinedHistory.length === 0) {
                                         return <p style={{ opacity: 0.5, fontSize: '12px' }}>No activity logged yet.</p>;
                                     }
@@ -565,8 +561,10 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
                                         <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                                             {combinedHistory.map((evt, idx) => {
                                                 const prevEvt = combinedHistory[idx + 1];
-                                                const diffDays = prevEvt ? calculateDaysDifference(evt.event_date, prevEvt.event_date) : 0;
-                                                
+                                                const diffDays = prevEvt
+                                                    ? Math.abs(calculateCalendarDaysDiff(evt.event_date, prevEvt.event_date, settings?.timezone))
+                                                    : 0;
+
                                                 // Handling interview details state
                                                 const isLinkedInsightEvt = evt.interview_id != null;
                                                 const isMostRecentInterview = evt.event_type === 'Interview Scheduled' && idx === combinedHistory.findIndex(e => e.event_type === 'Interview Scheduled');
@@ -583,14 +581,10 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
                                                     : null;
                                                 const hasDetails = Boolean(displayNotes || displayWithWho);
                                                 const isExpanded = expandedEvents[evt.id] !== undefined ? expandedEvents[evt.id] : (isMostRecentInterview || evt.event_type === 'Note');
-                                                
-                                                const today = new Date();
-                                                today.setHours(0,0,0,0);
-                                                const evDate = new Date(evt.event_date);
-                                                evDate.setHours(0,0,0,0);
-                                                const isFuture = evDate > today;
-                                                const diffDaysFromToday = Math.round((evDate - today) / (1000 * 60 * 60 * 24));
-                                                
+
+                                                const diffDaysFromToday = calculateCalendarDaysDiff(evt.event_date, new Date(), settings?.timezone);
+                                                const isFuture = diffDaysFromToday > 0;
+
                                                 return (
                                                     <div key={evt.id} style={{ display: 'flex', gap: '10px' }}>
                                                         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
@@ -600,7 +594,7 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
                                                         <div style={{ flex: 1, paddingBottom: '12px' }}>
                                                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                                                                 <div style={{ flex: 1 }}>
-                                                                    <div 
+                                                                    <div
                                                                         style={{ fontWeight: '600', fontSize: '12px', color: 'var(--text-main)', cursor: hasDetails ? 'pointer' : 'default', display: 'flex', alignItems: 'center', gap: '4px' }}
                                                                         onClick={() => hasDetails && toggleEvent(evt.id)}
                                                                     >
@@ -694,10 +688,10 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
                                         }}
                                         required
                                     />
-                                    <input 
-                                        type="text" 
-                                        className="field-input" 
-                                        placeholder="With who? (optional)" 
+                                    <input
+                                        type="text"
+                                        className="field-input"
+                                        placeholder="With who? (optional)"
                                         value={withWho}
                                         onChange={e => setWithWho(e.target.value)}
                                         dir={getTextDirection(withWho)}
@@ -724,7 +718,7 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
                             <h2 className="adp-notes-title">Description</h2>
                         </div>
                         {resolvedInfo && (
-                            <button 
+                            <button
                                 className="btn btn-sm"
                                 style={{ padding: '4px 8px', fontSize: '0.8rem', display: 'flex', alignItems: 'center', gap: '4px' }}
                                 onClick={() => {
@@ -768,7 +762,7 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
                     <div className="adp-ghosting-bar__content">
                         <span className="adp-ghosting-bar__icon" aria-hidden="true">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="18" height="18">
-                                <path d="M9 10h.01M15 10h.01M12 2a8 8 0 0 0-8 8v12l3-3 2.5 2.5L12 19l2.5 2.5L17 19l3 3V10a8 8 0 0 0-8-8z"/>
+                                <path d="M9 10h.01M15 10h.01M12 2a8 8 0 0 0-8 8v12l3-3 2.5 2.5L12 19l2.5 2.5L17 19l3 3V10a8 8 0 0 0-8-8z" />
                             </svg>
                         </span>
                         <div className="adp-ghosting-bar__text">

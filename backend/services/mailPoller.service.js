@@ -93,6 +93,29 @@ const STATUS_TRANSITIONS = {
     // 'Offer', 'Rejected', 'Hired', 'Withdrawn', 'Ignored' are terminal — no transitions allowed.
 };
 
+const LOGGING_SKEW_CLAMP_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Resolve the canonical UTC ISO timestamp for an email-triggered status update.
+ * Preserves full time precision (avoiding UTC .split('T')[0] day shifts in non-UTC timezones)
+ * and clamps small logging skew when an instant ATS email arrives shortly before the user
+ * saves the application in JobPilot.
+ */
+function resolveEmailEventTimestamp(receivedAt, currentApp) {
+    const parsedReceived = receivedAt instanceof Date ? receivedAt : new Date(receivedAt);
+    const receivedMs = Number.isNaN(parsedReceived.getTime()) ? Date.now() : parsedReceived.getTime();
+
+    const appDateRaw = currentApp?.date || currentApp?.created_at;
+    if (appDateRaw) {
+        const appMs = Date.parse(appDateRaw);
+        if (Number.isFinite(appMs) && receivedMs < appMs && (appMs - receivedMs) <= LOGGING_SKEW_CLAMP_WINDOW_MS) {
+            return new Date(appMs + 1000).toISOString();
+        }
+    }
+
+    return new Date(receivedMs).toISOString();
+}
+
 /**
  * Poll all users that have SMTP enabled and are due for polling.
  */
@@ -311,9 +334,10 @@ async function pollUserInbox(settings) {
                         } else if (STATUS_TRANSITIONS[currentStatus] && !STATUS_TRANSITIONS[currentStatus].has(result.classifiedStatus)) {
                             console.log(`[MAIL POLLER] Skipping auto-update for app ${result.applicationId}: transition "${currentStatus}" → "${result.classifiedStatus}" is not allowed`);
                         } else {
+                            const eventDateIso = resolveEmailEventTimestamp(receivedAt, currentApp);
                             await applicationsService.updateApplication(userId, result.applicationId, {
                                 status: result.classifiedStatus,
-                                event_date: receivedAt.toISOString().split('T')[0],
+                                event_date: eventDateIso,
                                 notes: `Status auto-updated based on email from ${from}.`
                             }, supabase);
                             console.log(`[MAIL POLLER] Auto-updated application ${result.applicationId} → ${result.classifiedStatus} (confidence: ${result.confidence.toFixed(2)})`);
@@ -345,7 +369,7 @@ async function pollUserInbox(settings) {
                                     classified_status: result.classifiedStatus,
                                     from_address: from,
                                     subject: subject.substring(0, 100),
-                                    event_date: receivedAt.toISOString().split('T')[0],
+                                    event_date: eventDateIso,
                                     reverted: false
                                 }
                             }, supabase);
@@ -457,6 +481,7 @@ module.exports = {
     runWithConcurrency,
     stripHtmlToText,
     extractBodyText,
+    resolveEmailEventTimestamp,
     MAX_MESSAGE_BYTES,
     MAX_FIRST_SYNC_MESSAGES,
 };

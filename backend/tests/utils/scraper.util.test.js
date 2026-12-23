@@ -733,4 +733,155 @@ Select all Clear
             scrapeJobPage('https://paypal.eightfold.ai/careers/job/274923178347?source=JobBoardIndeed-Organic')
         ).rejects.toMatchObject({ status: 422, code: 'SITE_NOT_FETCHABLE' });
     });
+
+    it('strips "| LinkedIn Jobs" suffix from parsed titles and locations', () => {
+        expect(
+            parseRoleAndCompanyFromTitle(
+                'Acme hiring Backend Software Engineer in Tel Aviv-Yafo, Tel Aviv District, Israel | LinkedIn Jobs'
+            )
+        ).toEqual({
+            company: 'Acme',
+            roleTitle: 'Backend Software Engineer',
+            location: 'Tel Aviv-Yafo, Tel Aviv District, Israel',
+        });
+
+        expect(normalizeLocation('Tel Aviv-Yafo, Tel Aviv District, Israel | LinkedIn Jobs')).toBe(
+            'Tel Aviv-Yafo, Tel Aviv District, Israel'
+        );
+        expect(normalizeLocation('Technology, Information and Internet')).toBe('');
+    });
+
+    it('rejects LinkedIn company/profile pages with 422 NOT_A_JOB_POSTING', async () => {
+        await expect(
+            scrapeJobPage(
+                'https://www.linkedin.com/company/ifor-fintech/life?lipi=urn%3Ali%3Apage%3Ad_flagship3_nlsearch_srp_jobs'
+            )
+        ).rejects.toMatchObject({ status: 422, code: 'NOT_A_JOB_POSTING' });
+        expect(axios.get).not.toHaveBeenCalled();
+    });
+
+    it('strips CookieYes ("We value your privacy" / "Customise Consent Preferences"), Wix nav, and trailing application form/footer', async () => {
+        const wixCookieYesMd = `We value your privacy
+
+This website uses information-collection technologies such as cookies, including by third parties, to ensure its proper operation.
+
+OK
+
+Powered by
+
+Customise Consent Preferences
+
+Necessary Always Active
+
+Necessary cookies are required to enable the basic features of this site.
+
+Functional
+
+Functional cookies help perform certain functionalities.
+
+Analytics
+
+Analytical cookies are used to understand how visitors interact with the website.
+
+Performance
+
+Performance cookies are used to understand and analyse the key performance indexes.
+
+Advertisement
+
+Advertisement cookies are used to provide visitors with customised advertisements.
+
+Uncategorised
+
+- [x]
+
+Save My Preferences OK
+
+Powered by
+
+top of page
+
+* Home
+* Office life
+* Our products
+* Social values
+* Industry updates
+* Open positions
+
+Use tab to navigate through the menu items.
+
+Contact us
+
+# Automation Solution Engineer
+
+# JB-960
+
+We are looking for a hands-on, curious, and product-minded engineer who is passionate about AI and automation and enjoys turning business challenges into practical technology solutions.
+
+## Responsibilities
+
+• Identify business needs and proactively propose AI-powered solutions.
+• Design, build, deploy, and maintain AI agents and automated workflows using LLMs and automation platforms.
+
+## Requirements
+
+• At least 1 year of experience in software development, QA Automation, SDET, or Technical Support.
+• Hands-on experience in building AI agents or automated workflows.
+
+Join Us
+
+Submit your application
+
+First Name
+
+Last Name
+
+Email
+
+Phone
+
+CV Upload
+
+Upload File
+
+# Thanks for submitting!
+
+Copyright © iFOR Fintech. All rights reserved.
+
+Terms of Use|Privacy Policy
+
+bottom of page`;
+
+        axios.get.mockResolvedValueOnce({
+            status: 200,
+            data: '<html><head><title>Automation Solution Engineer, JB-960 | iFORFintech</title></head><body><div id="root"></div></body></html>',
+        });
+        axios.get.mockResolvedValueOnce({
+            status: 200,
+            data: {
+                data: {
+                    title: 'Automation Solution Engineer, JB-960 | iFORFintech',
+                    content: wixCookieYesMd,
+                },
+            },
+        });
+
+        const result = await scrapeJobPage(
+            'https://www.iforfintech.com/open-positions/automation-solution-engineer/jb-960'
+        );
+        expect(result.source).toBe('jina');
+        expect(result.job.company).toBe('iFORFintech');
+        expect(result.job.roleTitle).toBe('Automation Solution Engineer, JB-960');
+        expect(result.job.location).toBe('');
+        expect(result.job.description).toMatch(/^# Automation Solution Engineer/);
+        expect(result.job.description).toContain('## Responsibilities');
+        expect(result.job.description).toContain('## Requirements');
+        expect(result.job.description).not.toContain('We value your privacy');
+        expect(result.job.description).not.toContain('Customise Consent Preferences');
+        expect(result.job.description).not.toContain('Use tab to navigate');
+        expect(result.job.description).not.toContain('Submit your application');
+        expect(result.job.description).not.toContain('First Name');
+        expect(result.job.description).not.toContain('Copyright © iFOR Fintech');
+        expect(result.job.description).not.toContain('bottom of page');
+    });
 });

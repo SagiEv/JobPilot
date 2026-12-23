@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useToast } from './ToastProvider';
+import { hasDuplicateVersionName, resolveUniqueVersionName } from '../utils/cvVersionName';
 
 const suggestTailoredVersionName = (personalInfo, jobMetadata, report) => {
     const parts = [
@@ -51,6 +52,11 @@ const SaveTailoredVersionModal = ({
 
     const effectiveMode = canCreateMore ? saveMode : 'replace';
     const effectiveReplaceId = replaceId || versions[0]?.id || '';
+    const excludeId = effectiveMode === 'replace' ? effectiveReplaceId : null;
+    const isDuplicateName = hasDuplicateVersionName(versionName, versions, excludeId);
+    const autoIncrementedName = isDuplicateName
+        ? resolveUniqueVersionName(versionName, versions, excludeId)
+        : '';
 
     const handleSubmit = async (e) => {
         e.preventDefault();
@@ -174,6 +180,25 @@ const SaveTailoredVersionModal = ({
                                 placeholder="e.g. Sagi_JFrog_Support_CV.pdf"
                                 onChange={(e) => setVersionName(e.target.value)}
                             />
+                            {isDuplicateName && (
+                                <div
+                                    role="status"
+                                    data-testid="duplicate-cv-name-warning"
+                                    style={{
+                                        marginTop: '6px',
+                                        fontSize: '12px',
+                                        lineHeight: 1.4,
+                                        color: '#92400e',
+                                        backgroundColor: '#fffbeb',
+                                        border: '1px solid #fde68a',
+                                        borderRadius: '6px',
+                                        padding: '6px 10px',
+                                    }}
+                                >
+                                    This name is already used. You can rename it above, or continue to save automatically as{' '}
+                                    <strong>{autoIncrementedName}</strong>.
+                                </div>
+                            )}
                         </div>
 
                         <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12.5px', cursor: 'pointer' }}>

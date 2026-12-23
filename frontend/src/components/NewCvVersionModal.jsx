@@ -1,5 +1,6 @@
 import React, { useState, useRef } from 'react';
 import { useToast } from './ToastProvider';
+import { hasDuplicateVersionName, resolveUniqueVersionName } from '../utils/cvVersionName';
 
 const NewCvVersionModal = ({
     isOpen,
@@ -25,6 +26,11 @@ const NewCvVersionModal = ({
 
     const effectiveSourceId = sourceVersionId || versions[0]?.id || '';
     const effectiveReplaceId = !canCreateMore ? (replaceVersionId || versions[0]?.id || '') : '';
+    const effectiveInputName = name.trim() || (creationMode === 'import' && pdfFile ? pdfFile.name : '');
+    const isDuplicateName = hasDuplicateVersionName(effectiveInputName, versions, effectiveReplaceId || null);
+    const autoIncrementedName = isDuplicateName
+        ? resolveUniqueVersionName(effectiveInputName, versions, effectiveReplaceId || null)
+        : '';
 
     const handleFileSelect = (e) => {
         const file = e.target.files?.[0];
@@ -200,6 +206,25 @@ const NewCvVersionModal = ({
                                 value={name}
                                 onChange={(e) => setName(e.target.value)}
                             />
+                            {isDuplicateName && (
+                                <div
+                                    role="status"
+                                    data-testid="duplicate-cv-name-warning"
+                                    style={{
+                                        marginTop: '6px',
+                                        fontSize: '12px',
+                                        lineHeight: 1.4,
+                                        color: '#92400e',
+                                        backgroundColor: '#fffbeb',
+                                        border: '1px solid #fde68a',
+                                        borderRadius: '6px',
+                                        padding: '6px 10px',
+                                    }}
+                                >
+                                    This name is already used. You can rename it above, or continue to save automatically as{' '}
+                                    <strong>{autoIncrementedName}</strong>.
+                                </div>
+                            )}
                         </div>
 
                         <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12.5px', cursor: 'pointer' }}>

@@ -97,7 +97,11 @@ const getAllApplications = async (userId, supabaseClient, { slimArchived = false
 
     const appIds = data.map(a => a.id);
     if (appIds.length > 0) {
-        const { data: history, error: histError } = await applicationHistoryRepo.findLatestDatesByAppIds(appIds, supabaseClient);
+        const [historyRes, userTimezone] = await Promise.all([
+            applicationHistoryRepo.findLatestDatesByAppIds(appIds, supabaseClient),
+            resolveUserTimezone(userId, supabaseClient),
+        ]);
+        const { data: history, error: histError } = historyRes;
             
         if (!histError && history) {
             const nowMs = Date.now();
@@ -137,7 +141,7 @@ const getAllApplications = async (userId, supabaseClient, { slimArchived = false
                         .sort((a, b) => a.ts - b.ts);
                     rawApplied = candidates[0]?.raw || app.date || app.created_at;
                 }
-                app.applied_date = normalizeDateToDay(rawApplied) || app.date || null;
+                app.applied_date = normalizeDateToDay(rawApplied, userTimezone) || app.date || null;
             });
         } else {
             if (histError) {
@@ -146,7 +150,7 @@ const getAllApplications = async (userId, supabaseClient, { slimArchived = false
             data.forEach(app => {
                 app.last_activity_date = app.last_status_date || app.date || app.created_at;
                 app.last_status_date = app.last_status_date || app.date || app.created_at;
-                app.applied_date = normalizeDateToDay(app.date || app.created_at) || app.date || null;
+                app.applied_date = normalizeDateToDay(app.date || app.created_at, userTimezone) || app.date || null;
             });
         }
     }

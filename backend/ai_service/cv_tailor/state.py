@@ -9,6 +9,7 @@ class TailoringState(TypedDict):
     skills_pool: List[Dict]          # skills table rows
     projects_pool: List[Dict]        # projects table rows
     experience_text: str             # experience_text.text
+    career_profile: Optional[Dict[str, Any]]  # Career & Goals (target roles, current/past positions)
     tailor_focus: str                # full | skills | reorder | summary
 
     # ── Agent outputs (built up incrementally) ────────────────────────

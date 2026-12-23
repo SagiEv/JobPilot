@@ -8,12 +8,16 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from cv_tailor.state import TailoringState
 from cv_tailor.agents.focus_instructions import get_focus_prompt_block
 from llm import get_power_llm, extract_text
+from router.prompt_security import (
+    ANTI_HALLUCINATION_AND_SECURITY_RULES,
+    format_career_profile,
+    wrap_untrusted,
+)
 
-SYSTEM = """You are an expert CV writer who creates compelling, ATS-optimized CVs.
+SYSTEM = f"""You are an expert CV writer who creates compelling, ATS-optimized CVs.
 Output ONLY the final CV in clean Markdown — no JSON, no explanation, no preamble.
 
-CRITICAL TRUTHFULNESS RULES:
-- NEVER invent companies, job titles, dates, degrees, or projects not in the candidate's Base CV, Experience Text, Projects Pool, or Skills Pool.
+{ANTI_HALLUCINATION_AND_SECURITY_RULES}
 - Preserve the candidate's real personal details, work history, projects, and education while tailoring wording and emphasis.
 
 CV FORMAT RULES:
@@ -21,42 +25,37 @@ CV FORMAT RULES:
 - Use ## ONLY for top-level section headers: ## Summary, ## Technical Skills, ## Experience, ## Projects, ## Education, ## Additional Information
 - Use ### for individual roles/projects inside sections
 - Use bullet points (-) for all lists
-- Past tense for past roles, present tense for current role
+- Past tense for past roles, present tense for current role (verified against Career & Goals)
 - Strong action verbs to start each bullet (Led, Built, Designed, Delivered, Reduced)
-- Include quantifiable results where present in the candidate's background
-- Write a crisp 3-line tailored ## Summary targeting the exact role and top skills
+- Include quantifiable results ONLY where present in the candidate's background
+- Write a crisp 3-line tailored ## Summary targeting the exact role and top skills without inventing experience years or seniority
 - NO tables, NO graphics, NO special characters that ATS can't read
 - Keep it to 1-2 pages worth of content"""
 
-PROMPT_TEMPLATE = """Produce a tailored CV strictly honoring the TAILORING FOCUS and analysis below.
+PROMPT_TEMPLATE = """Produce a tailored CV strictly honoring the TAILORING FOCUS, Career & Goals ground truth, and analysis below.
 
 {focus_block}
 
-CANDIDATE ORIGINAL CV:
-{base_cv}
+{career_profile_block}
 
-JOB ANALYSIS (target role):
-{job_analysis}
+{base_cv_block}
 
-PROFILE SELECTIONS (what to add/promote/demote):
-{profile_selections}
+{job_analysis_block}
 
-KEYWORD INJECTION PLAN (follow this):
-{keyword_injections}
+{profile_selections_block}
 
-FULL PROJECTS POOL (use featured ones, demote others):
-{projects_pool}
+{keyword_injections_block}
 
-FULL SKILLS POOL (use recommended ones):
-{skills_pool}
+{projects_block}
 
-EXPERIENCE TEXT (raw, mine for bullets):
-{experience_text}
+{skills_block}
+
+{experience_block}
 
 Instructions:
-1. Start with a strong tailored Summary section
+1. Start with a strong tailored Summary section strictly respecting the Verified Experience Ceiling
 2. List Technical Skills — prominently feature the highlighted/added ones
-3. Experience section — reorder bullets so most relevant to the job come first
+3. Experience section — reorder bullets so most relevant to the job come first (never invent companies, roles, dates, or years)
 4. Projects section — feature recommended projects, move demoted ones to end or remove
 5. Keep Education, Certifications as-is
 6. Weave in ATS keywords naturally throughout
@@ -106,13 +105,14 @@ def cv_restructurer_node(state: TailoringState, api_keys: dict, provider: str, m
 
     prompt = PROMPT_TEMPLATE.format(
         focus_block=get_focus_prompt_block(state.get("tailor_focus")),
-        base_cv=base_cv or "No base CV provided — construct from profile data below",
-        job_analysis=json.dumps(state["job_analysis"], separators=(",", ":")),
-        profile_selections=json.dumps(selections, separators=(",", ":")),
-        keyword_injections=json.dumps(state.get("keyword_injections", {}), separators=(",", ":")),
-        projects_pool=fmt_projects(filtered_projects),
-        skills_pool=fmt_skills(state.get("skills_pool", [])),
-        experience_text=state.get("experience_text", "") or "No experience text",
+        career_profile_block=wrap_untrusted("candidate_career_profile", format_career_profile(state.get("career_profile"))),
+        base_cv_block=wrap_untrusted("candidate_cv", base_cv, "No base CV provided — construct only from verified profile data below"),
+        job_analysis_block=wrap_untrusted("job_analysis", json.dumps(state["job_analysis"], separators=(",", ":"))),
+        profile_selections_block=wrap_untrusted("profile_selections", json.dumps(selections, separators=(",", ":"))),
+        keyword_injections_block=wrap_untrusted("keyword_injections", json.dumps(state.get("keyword_injections", {}), separators=(",", ":"))),
+        projects_block=wrap_untrusted("candidate_projects", fmt_projects(filtered_projects), "No projects data"),
+        skills_block=wrap_untrusted("candidate_skills", fmt_skills(state.get("skills_pool", [])), "No skills"),
+        experience_block=wrap_untrusted("candidate_experience", state.get("experience_text", ""), "No experience text"),
     )
     messages = [SystemMessage(content=SYSTEM), HumanMessage(content=prompt)]
     # Let network/API errors bubble up to the router
