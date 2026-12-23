@@ -62,6 +62,7 @@ const NewCvVersionModal = ({
                     name: trimmedName || pdfFile.name,
                     setAsDefault,
                     replaceVersionId: effectiveReplaceId || null,
+                    fillEmptyProfile: true,
                 });
             } else {
                 created = await onCreateVersion({
@@ -72,10 +73,13 @@ const NewCvVersionModal = ({
                     replaceVersionId: effectiveReplaceId || null,
                 });
             }
+            const filledSuffix = Array.isArray(created?.filledProfileFields) && created.filledProfileFields.length > 0
+                ? ` · Auto-filled ${created.filledProfileFields.join(', ')}`
+                : '';
             addToast(
                 effectiveReplaceId
-                    ? `Replaced CV version "${created.name}"`
-                    : `Created CV version "${created.name}"`,
+                    ? `Replaced CV version "${created.name}"${filledSuffix}`
+                    : `Created CV version "${created.name}"${filledSuffix}`,
                 'success'
             );
             setName('');

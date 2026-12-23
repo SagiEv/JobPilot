@@ -30,7 +30,8 @@ const remove = async (userId, id, client) => {
         .from('interviews')
         .delete()
         .eq('id', id)
-        .eq('user_id', userId);
+        .eq('user_id', userId)
+        .select('id');
 };
 
 const getAnalysisReports = async (userId, client) => {

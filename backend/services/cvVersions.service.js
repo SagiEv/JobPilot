@@ -288,20 +288,47 @@ const createVersion = async (userId, payload = {}, client) => {
 };
 
 const fillEmptyProfileFields = async (userId, hints = {}, client) => {
-    if (!hints || Object.keys(hints).length === 0) return;
+    if (!hints || Object.keys(hints).length === 0) return [];
     try {
         const { data: existing } = await profileRepo.findFirstProfile(userId, client);
-        if (!existing) return;
         const patch = {};
-        if (hints.email && !existing.email) patch.email = hints.email;
-        if (hints.phone && !existing.phone) patch.phone = hints.phone;
-        if (hints.linkedin && !existing.linkedin) patch.linkedin = hints.linkedin;
-        if (hints.github && !existing.github) patch.github = hints.github;
-        if (Object.keys(patch).length > 0) {
-            await profileRepo.updateProfile(userId, patch, client);
+        const filledLabels = [];
+
+        if (hints.name && !String(existing?.name || '').trim()) {
+            patch.name = hints.name;
+            filledLabels.push('Full Name');
         }
+        if (hints.email && !String(existing?.email || '').trim()) {
+            patch.email = hints.email;
+            filledLabels.push('Email');
+        }
+        if (hints.phone && !String(existing?.phone || '').trim()) {
+            patch.phone = hints.phone;
+            filledLabels.push('Phone');
+        }
+        if (hints.linkedin && !String(existing?.linkedin || '').trim()) {
+            patch.linkedin = hints.linkedin;
+            filledLabels.push('LinkedIn');
+        }
+        // Note: `profile` DB column for GitHub URL is `website` (mapped to `github` by profile.service)
+        if (hints.github && !String(existing?.website || '').trim()) {
+            patch.website = hints.github;
+            filledLabels.push('GitHub');
+        }
+
+        if (Object.keys(patch).length > 0) {
+            const res = existing
+                ? await profileRepo.updateProfile(userId, patch, client)
+                : await profileRepo.createProfile(userId, patch, client);
+            if (res?.error) {
+                console.warn('[cvVersions] Failed to prefill empty profile fields:', res.error.message);
+                return [];
+            }
+        }
+        return filledLabels;
     } catch (err) {
         console.warn('[cvVersions] Failed to prefill empty profile fields:', err.message);
+        return [];
     }
 };
 
@@ -338,13 +365,15 @@ const importCvFileVersion = async (userId, file, options = {}, client) => {
         client
     );
 
-    if (options.fillEmptyProfile === true || options.fillEmptyProfile === 'true') {
-        await fillEmptyProfileFields(userId, personalInfoHints, client);
-    }
+    const shouldFillProfile = options.fillEmptyProfile !== false && options.fillEmptyProfile !== 'false';
+    const filledProfileFields = shouldFillProfile
+        ? await fillEmptyProfileFields(userId, personalInfoHints, client)
+        : [];
 
     return {
         ...created,
         personalInfoHints,
+        filledProfileFields,
     };
 };
 
@@ -361,9 +390,10 @@ const importPdfVersion = async (userId, file, options = {}, client) => {
 
     validateExtractedCvText(parsedText);
     const cvData = parsePdfTextToCvData(parsedText);
+    const personalInfoHints = extractPersonalInfoHints(parsedText);
     const defaultName = sanitizeVersionName(options.name || file.originalname, 'Imported_CV.pdf');
 
-    return await createVersion(
+    const created = await createVersion(
         userId,
         {
             name: defaultName,
@@ -375,6 +405,17 @@ const importPdfVersion = async (userId, file, options = {}, client) => {
         },
         client
     );
+
+    const shouldFillProfile = options.fillEmptyProfile !== false && options.fillEmptyProfile !== 'false';
+    const filledProfileFields = shouldFillProfile
+        ? await fillEmptyProfileFields(userId, personalInfoHints, client)
+        : [];
+
+    return {
+        ...created,
+        personalInfoHints,
+        filledProfileFields,
+    };
 };
 
 const updateVersion = async (userId, versionId, patch = {}, client) => {

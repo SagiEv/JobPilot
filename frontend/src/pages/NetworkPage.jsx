@@ -593,7 +593,7 @@ const NetworkPage = () => {
             {/* Add / Edit Contact Modal */}
             {showModal && (
                 <div className="modal-overlay" onClick={() => !isSavingContact && setShowModal(false)}>
-                    <div className="modal" onClick={(e) => e.stopPropagation()}>
+                    <div className="modal modal--wide" onClick={(e) => e.stopPropagation()}>
                         <div className="modal-header">
                             <h2>{editingId ? 'Edit Contact' : 'Add Contact'}</h2>
                             <button type="button" className="modal-close" onClick={() => setShowModal(false)} disabled={isSavingContact}>✕</button>
@@ -605,119 +605,130 @@ const NetworkPage = () => {
                                         {contactErrors.form}
                                     </div>
                                 )}
-                                <div className="modal-section">
-                                    <label>Name *</label>
-                                    <input
-                                        className="field-input"
-                                        value={newContact.name}
-                                        onChange={(e) => {
-                                            setNewContact({ ...newContact, name: e.target.value });
-                                            if (contactErrors.name) setContactErrors(prev => ({ ...prev, name: null }));
-                                        }}
-                                        placeholder="Full name"
-                                        dir="auto"
-                                        required
-                                    />
-                                    {contactErrors.name && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{contactErrors.name}</div>}
-                                </div>
-                                <div className="modal-section">
-                                    <label>Company <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></label>
-                                    <input
-                                        className="field-input"
-                                        value={newContact.company}
-                                        onChange={(e) => {
-                                            setNewContact({ ...newContact, company: e.target.value });
-                                            if (contactErrors.company) setContactErrors(prev => ({ ...prev, company: null }));
-                                        }}
-                                        placeholder="Company"
-                                        dir="auto"
-                                    />
-                                    {contactErrors.company && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{contactErrors.company}</div>}
-                                </div>
-                                <div className="modal-section">
-                                    <label>Phone <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></label>
-                                    <input
-                                        className="field-input"
-                                        value={newContact.phone}
-                                        onChange={(e) => {
-                                            setNewContact({ ...newContact, phone: e.target.value });
-                                            if (contactErrors.phone) setContactErrors(prev => ({ ...prev, phone: null }));
-                                        }}
-                                        placeholder="Phone number"
-                                    />
-                                    {contactErrors.phone && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{contactErrors.phone}</div>}
-                                </div>
-                                <div className="modal-section">
-                                    <label>Email <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></label>
-                                    <input
-                                        className="field-input"
-                                        value={newContact.email}
-                                        onChange={(e) => {
-                                            setNewContact({ ...newContact, email: e.target.value });
-                                            if (contactErrors.email) setContactErrors(prev => ({ ...prev, email: null }));
-                                        }}
-                                        placeholder="Email address"
-                                    />
-                                    {contactErrors.email && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{contactErrors.email}</div>}
-                                </div>
-                                <div className="modal-section">
-                                    <label>LinkedIn <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></label>
-                                    <input
-                                        className="field-input"
-                                        value={newContact.linkedin}
-                                        onChange={(e) => {
-                                            setNewContact({ ...newContact, linkedin: e.target.value });
-                                            if (contactErrors.linkedin) setContactErrors(prev => ({ ...prev, linkedin: null }));
-                                        }}
-                                        placeholder="LinkedIn Profile URL"
-                                    />
-                                    {contactErrors.linkedin && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{contactErrors.linkedin}</div>}
-                                </div>
-                                <div className="modal-section">
-                                    <label>Careers Link <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></label>
-                                    <input
-                                        className="field-input"
-                                        value={newContact.link}
-                                        onChange={(e) => {
-                                            setNewContact({ ...newContact, link: e.target.value });
-                                            if (contactErrors.link) setContactErrors(prev => ({ ...prev, link: null }));
-                                        }}
-                                        placeholder="Company Careers URL"
-                                    />
-                                    {contactErrors.link && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{contactErrors.link}</div>}
-                                </div>
-                                <div className="modal-section">
-                                    <label>Relation *</label>
-                                    <select
-                                        className="field-input"
-                                        value={newContact.relation}
-                                        onChange={(e) => {
-                                            setNewContact({ ...newContact, relation: e.target.value });
-                                            if (contactErrors.relation) setContactErrors(prev => ({ ...prev, relation: null }));
-                                        }}
-                                    >
-                                        {relationOptions.map(rel => (
-                                            <option key={rel} value={rel}>{rel}</option>
-                                        ))}
-                                    </select>
-                                    {contactErrors.relation && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{contactErrors.relation}</div>}
-                                </div>
-                                {(newContact.relation === 'Friend of a friend' || newContact.relation === 'Friend of family') && (
-                                    <div className="modal-section">
-                                        <label>Connected By <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></label>
-                                        <input
-                                            className="field-input"
-                                            value={newContact.connected_by || ''}
-                                            onChange={(e) => {
-                                                setNewContact({ ...newContact, connected_by: e.target.value });
-                                                if (contactErrors.connected_by) setContactErrors(prev => ({ ...prev, connected_by: null }));
-                                            }}
-                                            placeholder="Name of the person who connected you"
-                                            dir="auto"
-                                        />
-                                        {contactErrors.connected_by && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{contactErrors.connected_by}</div>}
+                                <div className="modal-grid-2">
+                                    {/* Left column: Contact Details */}
+                                    <div className="modal-col modal-col--divider">
+                                        <div className="modal-col-title">Contact Details</div>
+                                        <div className="modal-section">
+                                            <label>Phone <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></label>
+                                            <input
+                                                className="field-input"
+                                                value={newContact.phone}
+                                                onChange={(e) => {
+                                                    setNewContact({ ...newContact, phone: e.target.value });
+                                                    if (contactErrors.phone) setContactErrors(prev => ({ ...prev, phone: null }));
+                                                }}
+                                                placeholder="Phone number"
+                                            />
+                                            {contactErrors.phone && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{contactErrors.phone}</div>}
+                                        </div>
+                                        <div className="modal-section">
+                                            <label>Email <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></label>
+                                            <input
+                                                className="field-input"
+                                                value={newContact.email}
+                                                onChange={(e) => {
+                                                    setNewContact({ ...newContact, email: e.target.value });
+                                                    if (contactErrors.email) setContactErrors(prev => ({ ...prev, email: null }));
+                                                }}
+                                                placeholder="Email address"
+                                            />
+                                            {contactErrors.email && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{contactErrors.email}</div>}
+                                        </div>
+                                        <div className="modal-section">
+                                            <label>LinkedIn <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></label>
+                                            <input
+                                                className="field-input"
+                                                value={newContact.linkedin}
+                                                onChange={(e) => {
+                                                    setNewContact({ ...newContact, linkedin: e.target.value });
+                                                    if (contactErrors.linkedin) setContactErrors(prev => ({ ...prev, linkedin: null }));
+                                                }}
+                                                placeholder="LinkedIn Profile URL"
+                                            />
+                                            {contactErrors.linkedin && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{contactErrors.linkedin}</div>}
+                                        </div>
                                     </div>
-                                )}
+
+                                    {/* Right column: Identity & Company */}
+                                    <div className="modal-col">
+                                        <div className="modal-col-title">Identity &amp; Company</div>
+                                        <div className="modal-section">
+                                            <label>Name *</label>
+                                            <input
+                                                className="field-input"
+                                                value={newContact.name}
+                                                onChange={(e) => {
+                                                    setNewContact({ ...newContact, name: e.target.value });
+                                                    if (contactErrors.name) setContactErrors(prev => ({ ...prev, name: null }));
+                                                }}
+                                                placeholder="Full name"
+                                                dir="auto"
+                                                required
+                                            />
+                                            {contactErrors.name && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{contactErrors.name}</div>}
+                                        </div>
+                                        <div className="modal-section">
+                                            <label>Relation *</label>
+                                            <select
+                                                className="field-input"
+                                                value={newContact.relation}
+                                                onChange={(e) => {
+                                                    setNewContact({ ...newContact, relation: e.target.value });
+                                                    if (contactErrors.relation) setContactErrors(prev => ({ ...prev, relation: null }));
+                                                }}
+                                            >
+                                                {relationOptions.map(rel => (
+                                                    <option key={rel} value={rel}>{rel}</option>
+                                                ))}
+                                            </select>
+                                            {contactErrors.relation && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{contactErrors.relation}</div>}
+                                        </div>
+                                        {(newContact.relation === 'Friend of a friend' || newContact.relation === 'Friend of family') && (
+                                            <div className="modal-section">
+                                                <label>Connected By <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></label>
+                                                <input
+                                                    className="field-input"
+                                                    value={newContact.connected_by || ''}
+                                                    onChange={(e) => {
+                                                        setNewContact({ ...newContact, connected_by: e.target.value });
+                                                        if (contactErrors.connected_by) setContactErrors(prev => ({ ...prev, connected_by: null }));
+                                                    }}
+                                                    placeholder="Name of the person who connected you"
+                                                    dir="auto"
+                                                />
+                                                {contactErrors.connected_by && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{contactErrors.connected_by}</div>}
+                                            </div>
+                                        )}
+                                        <div className="modal-section">
+                                            <label>Company <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></label>
+                                            <input
+                                                className="field-input"
+                                                value={newContact.company}
+                                                onChange={(e) => {
+                                                    setNewContact({ ...newContact, company: e.target.value });
+                                                    if (contactErrors.company) setContactErrors(prev => ({ ...prev, company: null }));
+                                                }}
+                                                placeholder="Company"
+                                                dir="auto"
+                                            />
+                                            {contactErrors.company && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{contactErrors.company}</div>}
+                                        </div>
+                                        <div className="modal-section">
+                                            <label>Careers Link <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></label>
+                                            <input
+                                                className="field-input"
+                                                value={newContact.link}
+                                                onChange={(e) => {
+                                                    setNewContact({ ...newContact, link: e.target.value });
+                                                    if (contactErrors.link) setContactErrors(prev => ({ ...prev, link: null }));
+                                                }}
+                                                placeholder="Company Careers URL"
+                                            />
+                                            {contactErrors.link && <div role="alert" style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{contactErrors.link}</div>}
+                                        </div>
+                                    </div>
+                                </div>
                             </div>
                             <div className="modal-footer">
                                 <button type="button" className="btn" onClick={() => setShowModal(false)} disabled={isSavingContact}>Cancel</button>

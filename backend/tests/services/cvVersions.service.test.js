@@ -112,6 +112,15 @@ describe('cvVersions.service', () => {
             summary: '<p>Experienced Dev</p>',
             technicalSkills: '<p>Node.js</p>',
         });
+        cvPdfParser.extractPersonalInfoHints.mockReturnValue({
+            name: 'Alex Morgan',
+            email: 'alex@example.com',
+            github: 'https://github.com/alexm',
+        });
+        profileRepo.findFirstProfile.mockResolvedValue({
+            data: { id: 1, name: '', email: 'existing@example.com', phone: '', linkedin: '', website: '' },
+        });
+        profileRepo.updateProfile.mockResolvedValue({ data: { id: 1 }, error: null });
         cvVersionsRepo.create.mockResolvedValue({
             data: makeRow('v2', 'Imported.pdf', false, {
                 summary: '<p>Experienced Dev</p>',
@@ -128,6 +137,12 @@ describe('cvVersions.service', () => {
         );
         expect(created.name).toBe('Imported.pdf');
         expect(created.cvData.summary).toContain('Experienced Dev');
+        expect(profileRepo.updateProfile).toHaveBeenCalledWith(
+            'u1',
+            { name: 'Alex Morgan', website: 'https://github.com/alexm' },
+            {}
+        );
+        expect(created.filledProfileFields).toEqual(['Full Name', 'GitHub']);
     });
 
     it('auto-increments duplicate CV version names with (1), (2) while preserving file extensions', async () => {

@@ -79,10 +79,19 @@ const updateInterview = async (userId, id, data, supabaseClient) => {
 
 const deleteInterview = async (userId, id, supabaseClient) => {
     if (supabaseClient) {
-        await supabaseClient.from('application_history').delete().eq('interview_id', id);
+        const { error: historyErr } = await supabaseClient
+            .from('application_history')
+            .delete()
+            .eq('interview_id', id);
+        if (historyErr) {
+            console.warn('[interviews.service] Failed to delete linked application_history rows:', historyErr.message);
+        }
     }
-    const { error } = await interviewRepository.remove(userId, id, supabaseClient);
+    const { data, error } = await interviewRepository.remove(userId, id, supabaseClient);
     if (error) throw new AppError(error.message, error.status || 400, error.code);
+    if (!Array.isArray(data) || data.length === 0) {
+        throw new AppError('Interview insight not found or could not be deleted.', 404);
+    }
     analyticsCache.invalidate(userId);
     return { success: true };
 };
