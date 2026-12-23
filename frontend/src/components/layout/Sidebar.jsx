@@ -153,7 +153,18 @@ const Sidebar = ({ activeTab, setActiveTab, backendStatus, isOpen, onClose }) =>
 
             <div className="sidebar-footer sidebar-footer--with-help">
                 <div>
-                    <div>JobPilot v2.0</div>
+                    <button
+                        type="button"
+                        className="sidebar-version-link"
+                        title="About JobPilot, Privacy Policy & Bug Reports"
+                        onClick={() => {
+                            cancelHoverPrefetch();
+                            navigateToSettings('about');
+                            onClose?.();
+                        }}
+                    >
+                        JobPilot v2.0
+                    </button>
                     <div
                         style={{
                             fontSize: '10px',

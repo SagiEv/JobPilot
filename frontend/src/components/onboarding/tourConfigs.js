@@ -139,7 +139,7 @@ export const TOURS = {
             {
                 target: '[data-tour="apps-add-btn"]',
                 title: 'Add a New Application',
-                body: 'Click here to log a role manually, paste a job URL to auto-fill company & description, or press Ctrl+V with job JSON.',
+                body: 'Log a role manually, paste a job URL to auto-fill details, or use the SnapJob Chrome extension (Settings → Extensions): press Alt+Shift+C on any job posting, then Ctrl+V directly here or inside New Application to fill every field in one second.',
                 placement: 'bottom',
             },
             {

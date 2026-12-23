@@ -19,32 +19,43 @@
  * so reordering never ejects sections outside the page wrapper.
  */
 
-const SECTION_PRIORITY = {
-    summary: 0,
-    about: 0,
-    skills: 1,
-    'technical skills': 1,
-    skill: 1,
-    education: 2,
-    projects: 3,
-    'key projects': 3,
-    work: 4,
-    experience: 4,
-    'work experience': 4,
-    'professional experience': 4,
-    interests: 5,
-    'additional information': 5,
-    additional: 5,
-    volunteering: 6,
-    awards: 7,
-    publications: 8,
-    references: 9,
+const { sanitizeSectionOrder } = require('../utils/cvInputGuard.util');
+
+const SECTION_KEY_ALIASES = {
+    technicalSkills: ['skills', 'technical skills', 'skill'],
+    education: ['education'],
+    projects: ['projects', 'key projects'],
+    experience: ['work', 'experience', 'work experience', 'professional experience'],
 };
 
-function sectionPriority(headingText) {
+function buildPriorityMap(customSectionOrder = null) {
+    const order = sanitizeSectionOrder(customSectionOrder);
+    const priorities = {
+        summary: 0,
+        about: 0,
+    };
+
+    order.forEach((sectionKey, idx) => {
+        const rank = idx + 1;
+        for (const alias of SECTION_KEY_ALIASES[sectionKey] || []) {
+            priorities[alias] = rank;
+        }
+    });
+
+    priorities.interests = 5;
+    priorities['additional information'] = 5;
+    priorities.additional = 5;
+    priorities.volunteering = 6;
+    priorities.awards = 7;
+    priorities.publications = 8;
+    priorities.references = 9;
+    return priorities;
+}
+
+function sectionPriority(headingText, priorityMap) {
     if (!headingText) return 50;
     const lower = headingText.toLowerCase().trim();
-    for (const [key, val] of Object.entries(SECTION_PRIORITY)) {
+    for (const [key, val] of Object.entries(priorityMap)) {
         if (lower === key || lower.startsWith(key)) return val;
     }
     return 50;
@@ -92,7 +103,7 @@ function detachTrailingWrapperClose(lastBlob) {
     return { sectionHtml: lastBlob, trailingHtml: '' };
 }
 
-function reorderBySplitting(html, splitPattern, getHeading) {
+function reorderBySplitting(html, splitPattern, getHeading, priorityMap) {
     const headerEnd = html.search(/<\/header>/i);
     if (headerEnd === -1) return html;
 
@@ -130,7 +141,7 @@ function reorderBySplitting(html, splitPattern, getHeading) {
     blobs[blobs.length - 1] = sectionHtml;
     suffix = trailingHtml + suffix;
 
-    blobs.sort((a, b) => sectionPriority(getHeading(a)) - sectionPriority(getHeading(b)));
+    blobs.sort((a, b) => sectionPriority(getHeading(a), priorityMap) - sectionPriority(getHeading(b), priorityMap));
 
     return prefix + intro + blobs.join('') + suffix;
 }
@@ -146,51 +157,56 @@ function getClaudeHeading(blob) {
     return m ? m[1].trim() : '';
 }
 
-function reorderClaude(html) {
+function reorderClaude(html, priorityMap) {
     return reorderBySplitting(
         html,
         /<div class="summary"|<section class="section"/i,
-        getClaudeHeading
+        getClaudeHeading,
+        priorityMap
     );
 }
 
-function reorderResumeSections(html) {
+function reorderResumeSections(html, priorityMap) {
     return reorderBySplitting(
         html,
         /<section[^>]+resume-section[^>]*>/i,
-        getH2
+        getH2,
+        priorityMap
     );
 }
 
-function reorderDataDriven(html) {
+function reorderDataDriven(html, priorityMap) {
     return reorderBySplitting(
         html,
         /<section class="sc-[a-zA-Z]+\s/i,
-        getH2
+        getH2,
+        priorityMap
     );
 }
 
-function reorderDeveloperMono(html) {
+function reorderDeveloperMono(html, priorityMap) {
     return reorderBySplitting(
         html,
         /<section[^>]+resume-section[^>]*>/i,
-        (blob) => getH2(blob) || 'summary'
+        (blob) => getH2(blob) || 'summary',
+        priorityMap
     );
 }
 
-function reorderSections(html, themeId) {
+function reorderSections(html, themeId, customSectionOrder = null) {
+    const priorityMap = buildPriorityMap(customSectionOrder);
     switch (themeId) {
         case 'stackoverflow':
             return html;
         case 'claude':
-            return reorderClaude(html);
+            return reorderClaude(html, priorityMap);
         case 'architects-portfolio':
         case 'sales-hunter':
-            return reorderResumeSections(html);
+            return reorderResumeSections(html, priorityMap);
         case 'data-driven':
-            return reorderDataDriven(html);
+            return reorderDataDriven(html, priorityMap);
         case 'developer-mono':
-            return reorderDeveloperMono(html);
+            return reorderDeveloperMono(html, priorityMap);
         default:
             return html;
     }

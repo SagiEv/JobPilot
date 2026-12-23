@@ -127,9 +127,10 @@ const ExperienceEditor = ({ experiences = [], onChange, status }) => {
 
     return (
         <div className={`experience-editor experience-editor--${status}`} style={{ marginTop: '20px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
                 <div className="field-label experience-editor__title" style={{ margin: 0 }}>
-                    {status === 'current' ? 'Current Position' : 'Past Positions'}
+                    <span className={`experience-status-dot experience-status-dot--${status}`} aria-hidden="true" />
+                    <span>{status === 'current' ? 'Current Position' : 'Past Positions'}</span>
                 </div>
                 <button
                     type="button"
@@ -150,6 +151,12 @@ const ExperienceEditor = ({ experiences = [], onChange, status }) => {
                         i
                     </span>
                 </div>
+            )}
+
+            {localExperiences.length === 0 && status === 'previous' && (
+                <p className="empty-hint" style={{ margin: '6px 0 0', fontSize: '12.5px' }}>
+                    No past positions added yet — optional for juniors or career starters.
+                </p>
             )}
             
             {localExperiences.map((exp, index) => {

@@ -1,15 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import CVDesignPreview from '../CVDesignPreview';
 import { DownloadIcon } from '../Icons';
-
-const PREVIEW_SECTIONS = [
-    { key: 'summary', label: 'Summary' },
-    { key: 'technicalSkills', label: 'Technical Skills' },
-    { key: 'experience', label: 'Experience' },
-    { key: 'projects', label: 'Projects' },
-    { key: 'education', label: 'Education' },
-    { key: 'additionalInformation', label: 'Additional Information' },
-];
+import { buildOrderedCvSections } from '../../utils/cvSectionOrder';
 
 const hasText = (html = '') => String(html || '').replace(/<[^>]+>/g, '').trim().length > 0;
 
@@ -42,6 +34,7 @@ const CvVersionPreviewModal = ({
     if (!version) return null;
 
     const cvData = version.cvData || {};
+    const orderedPreviewSections = buildOrderedCvSections(cvData.sectionOrder);
     const contactItems = [
         profile.email,
         profile.phone,
@@ -140,12 +133,12 @@ const CvVersionPreviewModal = ({
                         )}
 
                         <div className="cv-preview-sections">
-                            {PREVIEW_SECTIONS.map((sec) => {
+                            {orderedPreviewSections.map((sec) => {
                                 const html = cvData[sec.key];
                                 const populated = hasText(html);
                                 return (
                                     <div key={sec.key} className="cv-preview-section">
-                                        <div className="cv-preview-section__label">{sec.label}</div>
+                                        <div className="cv-preview-section__label">{sec.title}</div>
                                         {populated ? (
                                             <div
                                                 className="experience-display-text cv-preview-section__content"

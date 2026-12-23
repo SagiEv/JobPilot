@@ -162,6 +162,11 @@ const STATUS_COLORS = {
     unknown:     { bg: '#f4f4f5', color: '#71717a' },
 };
 
+const SNAPJOB_EXTENSION_URL = 'https://chromewebstore.google.com/detail/snapjob-%E2%80%94-job-description/denapoknnomfomnehagmhninkdhblaeh';
+const GITHUB_REPO_URL = 'https://github.com/SagiEv/JobPilot';
+const GITHUB_NEW_ISSUE_URL = 'https://github.com/SagiEv/JobPilot/issues/new';
+const VALID_SETTINGS_TABS = ['general', 'ai', 'mail', 'extensions', 'about'];
+
 // ── Main Component ────────────────────────────────────────────────────────────
 const SettingsPage = ({
     initialMainTab = null,
@@ -186,7 +191,7 @@ const SettingsPage = ({
 
     // UI Navigation state
     const [activeMainTab, setActiveMainTab] = useState(
-        initialMainTab && ['general', 'ai', 'mail'].includes(initialMainTab) ? initialMainTab : 'general'
+        initialMainTab && VALID_SETTINGS_TABS.includes(initialMainTab) ? initialMainTab : 'general'
     );
     const [activeProviderTab, setActiveProviderTab] = useState(
         initialProviderTab && PROVIDER_CONFIGS[initialProviderTab] ? initialProviderTab : 'groq'
@@ -198,7 +203,7 @@ const SettingsPage = ({
 
     if (initNavKey && initNavKey !== consumedInitNavKey) {
         setConsumedInitNavKey(initNavKey);
-        if (initialMainTab && ['general', 'ai', 'mail'].includes(initialMainTab)) {
+        if (initialMainTab && VALID_SETTINGS_TABS.includes(initialMainTab)) {
             setActiveMainTab(initialMainTab);
         }
         if (initialProviderTab && PROVIDER_CONFIGS[initialProviderTab]) {
@@ -427,6 +432,8 @@ const SettingsPage = ({
                         <button className={`settings-tab ${activeMainTab === 'general' ? 'active' : ''}`} onClick={() => setActiveMainTab('general')}>General</button>
                         <button className={`settings-tab ${activeMainTab === 'ai' ? 'active' : ''}`} onClick={() => setActiveMainTab('ai')}>AI Integration</button>
                         <button className={`settings-tab ${activeMainTab === 'mail' ? 'active' : ''}`} onClick={() => setActiveMainTab('mail')}>Mail SMTP Integration</button>
+                        <button className={`settings-tab ${activeMainTab === 'extensions' ? 'active' : ''}`} onClick={() => setActiveMainTab('extensions')}>Extensions</button>
+                        <button className={`settings-tab ${activeMainTab === 'about' ? 'active' : ''}`} onClick={() => setActiveMainTab('about')}>About</button>
                     </div>
                 </div>
 
@@ -584,11 +591,11 @@ const SettingsPage = ({
                                     <div className="settings-service-status settings-export-btns">
                                         <button
                                             type="button"
-                                            className="btn btn-sm btn-export-excel"
+                                            className="btn btn-sm btn-export-excel-solid"
                                             disabled={Boolean(exportingKey)}
                                             onClick={() => handleExportDownload('apps-xlsx', '/api/export/applications', 'JobPilot_Applications.xlsx', 'Applications Excel')}
                                         >
-                                            {exportingKey === 'apps-xlsx' && <InlineSpinner size="xs" tone="inherit" label="Exporting applications" />}
+                                            {exportingKey === 'apps-xlsx' && <InlineSpinner size="xs" tone="light" label="Exporting applications" />}
                                             Excel (.xlsx)
                                         </button>
                                     </div>
@@ -611,11 +618,11 @@ const SettingsPage = ({
                                         </button>
                                         <button
                                             type="button"
-                                            className="btn btn-sm btn-export-excel"
+                                            className="btn btn-sm btn-export-excel-solid"
                                             disabled={Boolean(exportingKey)}
                                             onClick={() => handleExportDownload('interviews-xlsx', '/api/export/interviews?format=xlsx', 'JobPilot_Interview_Insights.xlsx', 'Interview Insights Excel')}
                                         >
-                                            {exportingKey === 'interviews-xlsx' && <InlineSpinner size="xs" tone="inherit" label="Exporting interview insights Excel" />}
+                                            {exportingKey === 'interviews-xlsx' && <InlineSpinner size="xs" tone="light" label="Exporting interview insights Excel" />}
                                             Excel (.xlsx)
                                         </button>
                                     </div>
@@ -629,11 +636,11 @@ const SettingsPage = ({
                                     <div className="settings-service-status settings-export-btns">
                                         <button
                                             type="button"
-                                            className="btn btn-sm btn-export-excel"
+                                            className="btn btn-sm btn-export-excel-solid"
                                             disabled={Boolean(exportingKey)}
                                             onClick={() => handleExportDownload('contacts-xlsx', '/api/export/contacts?format=xlsx', 'JobPilot_Network_Contacts.xlsx', 'Network Contacts Excel')}
                                         >
-                                            {exportingKey === 'contacts-xlsx' && <InlineSpinner size="xs" tone="inherit" label="Exporting contacts Excel" />}
+                                            {exportingKey === 'contacts-xlsx' && <InlineSpinner size="xs" tone="light" label="Exporting contacts Excel" />}
                                             Excel (.xlsx)
                                         </button>
                                         <button
@@ -642,7 +649,7 @@ const SettingsPage = ({
                                             disabled={Boolean(exportingKey)}
                                             onClick={() => handleExportDownload('contacts-vcf', '/api/export/contacts?format=vcf', 'JobPilot_Network_Contacts.vcf', 'Network Contacts vCard')}
                                         >
-                                            {exportingKey === 'contacts-vcf' && <InlineSpinner size="xs" tone="inherit" label="Exporting contacts vCard" />}
+                                            {exportingKey === 'contacts-vcf' && <InlineSpinner size="xs" tone="light" label="Exporting contacts vCard" />}
                                             vCard (.vcf)
                                         </button>
                                     </div>
@@ -1051,11 +1058,6 @@ const SettingsPage = ({
                                             <div className="ai-routing-row__inner">
                                                 <div className="ai-routing-label">
                                                     <div className="settings-service-name">{featureDisplayNames[feature] || feature.replace(/([A-Z])/g, ' $1').trim()}</div>
-                                                    {feature === 'jobFitAnalysis' && (
-                                                        <div style={{ fontSize: '11.5px', color: 'var(--t3, #64748b)', marginTop: '2px' }}>
-                                                            Deterministic fit score always runs; AI breakdown runs automatically when a key is set.
-                                                        </div>
-                                                    )}
                                                 </div>
                                                 <div className="ai-routing-controls">
                                                     <div className="ai-routing-select">
@@ -1358,6 +1360,162 @@ const SettingsPage = ({
                         </aside>
                         </div>
                     </>
+                )}
+
+                {/* =========================================================================
+                    TAB: EXTENSIONS (Companion Browser Tools)
+                   ========================================================================= */}
+                {activeMainTab === 'extensions' && (
+                    <div className="settings-general-stack">
+                        <div className="card settings-card settings-compact-card">
+                            <div className="settings-card-eyebrow">Companion Browser Extension</div>
+
+                            <div className="settings-extension-hero">
+                                <div className="settings-extension-hero__info">
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                                        <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 700, color: 'var(--t1)' }}>
+                                            SnapJob for Chrome
+                                        </h3>
+                                        <span className="token-badge token-badge-active">Recommended</span>
+                                    </div>
+                                    <p style={{ margin: '6px 0 0', fontSize: '13px', color: 'var(--t2)', lineHeight: 1.55, maxWidth: '640px' }}>
+                                        Built specifically for JobPilot to eliminate manual copy-pasting. Whenever you&apos;re viewing a job posting on LinkedIn, Greenhouse, Lever, or any company careers page, capture the company, role, location, job link, and full description in a single shortcut — then paste it straight into JobPilot.
+                                    </p>
+                                </div>
+                                <a
+                                    href={SNAPJOB_EXTENSION_URL}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="btn btn-primary"
+                                    style={{ whiteSpace: 'nowrap', textDecoration: 'none' }}
+                                >
+                                    Get SnapJob for Chrome ↗
+                                </a>
+                            </div>
+
+                            <div className="settings-extension-steps">
+                                <div className="settings-extension-step">
+                                    <span className="settings-extension-step__num">1</span>
+                                    <div>
+                                        <div className="settings-service-name">Open any job posting</div>
+                                        <div className="settings-service-desc">Works on LinkedIn, Greenhouse, Lever, Comeet, Workday, and company career sites.</div>
+                                    </div>
+                                </div>
+                                <div className="settings-extension-step">
+                                    <span className="settings-extension-step__num">2</span>
+                                    <div>
+                                        <div className="settings-service-name">
+                                            Press <kbd className="jp-kbd">Alt</kbd> + <kbd className="jp-kbd">Shift</kbd> + <kbd className="jp-kbd">C</kbd>
+                                        </div>
+                                        <div className="settings-service-desc">SnapJob extracts the structured company, role title, location, URL, and description to your clipboard.</div>
+                                    </div>
+                                </div>
+                                <div className="settings-extension-step">
+                                    <span className="settings-extension-step__num">3</span>
+                                    <div>
+                                        <div className="settings-service-name">
+                                            Press <kbd className="jp-kbd">Ctrl</kbd> + <kbd className="jp-kbd">V</kbd> in JobPilot
+                                        </div>
+                                        <div className="settings-service-desc">Paste directly on the Applications page (or inside New Application) and every field auto-fills instantly.</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                )}
+
+                {/* =========================================================================
+                    TAB: ABOUT (Version, Open Source, Bug Reports, Terms & Privacy)
+                   ========================================================================= */}
+                {activeMainTab === 'about' && (
+                    <div className="settings-general-grid">
+                        <div className="card settings-card settings-compact-card">
+                            <div className="settings-card-eyebrow">About JobPilot</div>
+
+                            <div className="settings-service-row settings-compact-row">
+                                <div className="settings-service-info">
+                                    <div className="settings-service-name">JobPilot v2.0</div>
+                                    <div className="settings-service-desc">Career command center for tracking applications, tailoring CVs, and organizing interview insights.</div>
+                                </div>
+                            </div>
+
+                            <div className="settings-service-row settings-compact-row">
+                                <div className="settings-service-info">
+                                    <div className="settings-service-name">Open Source on GitHub</div>
+                                    <div className="settings-service-desc">Browse the source code, release notes, and documentation.</div>
+                                </div>
+                                <div className="settings-service-status">
+                                    <a
+                                        href={GITHUB_REPO_URL}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="btn btn-sm"
+                                        style={{ textDecoration: 'none' }}
+                                    >
+                                        GitHub Repo ↗
+                                    </a>
+                                </div>
+                            </div>
+
+                            <div className="settings-service-row settings-compact-row settings-compact-row--last">
+                                <div className="settings-service-info">
+                                    <div className="settings-service-name">Found a Bug or Have an Idea?</div>
+                                    <div className="settings-service-desc">Report issues or request improvements directly on GitHub Issues.</div>
+                                </div>
+                                <div className="settings-service-status">
+                                    <a
+                                        href={GITHUB_NEW_ISSUE_URL}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="btn btn-primary btn-sm"
+                                        style={{ textDecoration: 'none' }}
+                                    >
+                                        Report a Bug ↗
+                                    </a>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="card settings-card settings-compact-card">
+                            <div className="settings-card-eyebrow">Legal &amp; Privacy</div>
+
+                            <div className="settings-service-row settings-compact-row">
+                                <div className="settings-service-info">
+                                    <div className="settings-service-name">Privacy Policy</div>
+                                    <div className="settings-service-desc">How JobPilot handles your account data, CV files, API keys, and optional email sync.</div>
+                                </div>
+                                <div className="settings-service-status">
+                                    <a
+                                        href="/privacy.html"
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="btn btn-sm"
+                                        style={{ textDecoration: 'none' }}
+                                    >
+                                        Read Policy ↗
+                                    </a>
+                                </div>
+                            </div>
+
+                            <div className="settings-service-row settings-compact-row settings-compact-row--last">
+                                <div className="settings-service-info">
+                                    <div className="settings-service-name">Terms of Service</div>
+                                    <div className="settings-service-desc">Usage terms, BYOK API responsibility, and service disclaimers.</div>
+                                </div>
+                                <div className="settings-service-status">
+                                    <a
+                                        href="/terms.html"
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="btn btn-sm"
+                                        style={{ textDecoration: 'none' }}
+                                    >
+                                        Read Terms ↗
+                                    </a>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
                 )}
 
             </div>

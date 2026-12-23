@@ -214,6 +214,55 @@ describe('CVEditorPage', () => {
         expect(screen.getByDisplayValue('Alex Morgan')).toBeInTheDocument();
         expect(screen.getByText('Backend engineer')).toBeInTheDocument();
     });
+
+    it('allows dragging middle CV sections in both Horizontal and Vertical views while keeping Personal Info, Summary, and Additional Info pinned', () => {
+        const { container } = render(<CVEditorPage />);
+
+        // Vertical view: Summary & Additional Information are non-draggable; middle 4 are draggable
+        expect(container.querySelector('[data-section-key="summary"]')).toHaveAttribute('data-reorderable', 'false');
+        expect(container.querySelector('[data-section-key="additionalInformation"]')).toHaveAttribute('data-reorderable', 'false');
+
+        const expCard = container.querySelector('[data-section-key="experience"]');
+        const skillsCard = container.querySelector('[data-section-key="technicalSkills"]');
+        expect(expCard).toHaveAttribute('data-reorderable', 'true');
+        expect(skillsCard).toHaveAttribute('data-reorderable', 'true');
+
+        // Drag Experience onto Technical Skills in Vertical view
+        fireEvent.dragStart(expCard);
+        fireEvent.dragOver(skillsCard);
+        fireEvent.drop(skillsCard);
+
+        expect(mockHandleProfileChange).toHaveBeenCalledWith(
+            'cvData',
+            expect.objectContaining({
+                sectionOrder: ['experience', 'technicalSkills', 'education', 'projects'],
+            })
+        );
+
+        // Switch to Horizontal view and drag Projects pill before Technical Skills
+        mockHandleProfileChange.mockClear();
+        fireEvent.click(screen.getByRole('button', { name: /Horizontal/i }));
+
+        const personalTab = screen.getByRole('tab', { name: /Personal Info/i });
+        const summaryTab = screen.getByRole('tab', { name: /Summary/i });
+        const additionalTab = screen.getByRole('tab', { name: /Additional Information/i });
+        expect(personalTab).toHaveAttribute('data-reorderable', 'false');
+        expect(summaryTab).toHaveAttribute('data-reorderable', 'false');
+        expect(additionalTab).toHaveAttribute('data-reorderable', 'false');
+
+        const projectsTab = screen.getByRole('tab', { name: /Projects/i });
+        const skillsTab = screen.getByRole('tab', { name: /Technical Skills/i });
+        fireEvent.dragStart(projectsTab);
+        fireEvent.dragOver(skillsTab);
+        fireEvent.drop(skillsTab);
+
+        expect(mockHandleProfileChange).toHaveBeenCalledWith(
+            'cvData',
+            expect.objectContaining({
+                sectionOrder: ['experience', 'projects', 'technicalSkills', 'education'],
+            })
+        );
+    });
 });
 
 describe('resolveCvFilename', () => {

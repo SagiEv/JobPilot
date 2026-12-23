@@ -122,13 +122,24 @@ function renderBlocks(doc, blocks, fontSize) {
 
 // ── Build section list ──────────────────────────────────────────────────────
 
+const { sanitizeSectionOrder } = require('../utils/cvInputGuard.util');
+
+const MIDDLE_SECTION_META = {
+    technicalSkills: { title: 'Technical Skills', key: 'technicalSkills' },
+    education: { title: 'Education', key: 'education' },
+    projects: { title: 'Projects', key: 'projects' },
+    experience: { title: 'Experience', key: 'experience' },
+};
+
 function buildSections(cvData) {
+    const orderedMiddle = sanitizeSectionOrder(cvData?.sectionOrder).map((key) => ({
+        title: MIDDLE_SECTION_META[key].title,
+        html: cvData?.[key],
+    }));
+
     return [
         { title: 'Summary', html: cvData?.summary },
-        { title: 'Technical Skills', html: cvData?.technicalSkills },
-        { title: 'Education', html: cvData?.education },
-        { title: 'Projects', html: cvData?.projects },
-        { title: 'Experience', html: cvData?.experience },
+        ...orderedMiddle,
         { title: 'Additional Information', html: cvData?.additionalInformation },
     ].map(s => ({ ...s, blocks: parseHtml(s.html) })).filter(s => s.blocks.length);
 }

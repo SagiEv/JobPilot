@@ -273,7 +273,7 @@ const previewCvJsonResume = async (personalInfo, cvData, themeId) => {
     const renderFn = await getThemeRenderFn(themeId);
 
     const rawHtml = await renderFn(resumeJson);
-    const orderedHtml = reorderSections(rawHtml, themeId);
+    const orderedHtml = reorderSections(rawHtml, themeId, cvData?.sectionOrder);
     const patchedHtml = applyThemePatches(orderedHtml, themeId, resumeJson);
     return patchedHtml;
 };
