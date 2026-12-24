@@ -11,6 +11,7 @@ import InlineSpinner from '../components/InlineSpinner';
 import TailoredCvModal from '../components/TailoredCvModal';
 import SaveTailoredVersionModal from '../components/SaveTailoredVersionModal';
 import AiCandidateNudge from '../components/onboarding/AiCandidateNudge';
+import SnapJobFallbackCallout from '../components/SnapJobFallbackCallout';
 import { FileTextIcon, ZapIcon, EditIcon, AlertTriangleIcon } from '../components/Icons';
 import '../styles/tailor-page.css';
 
@@ -261,9 +262,15 @@ const TailorPage = () => {
                         </div>
                     )}
                     {failedFetchReason && (
-                        <div className="app-link-fetch-error" role="alert" style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-                            <AlertTriangleIcon size={13} /> {failedFetchReason}
-                        </div>
+                        <>
+                            <div className="app-link-fetch-error" role="alert" style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                                <AlertTriangleIcon size={13} /> {failedFetchReason}
+                            </div>
+                            <SnapJobFallbackCallout
+                                jobUrl={jobUrl}
+                                pasteTarget="into the job description box"
+                            />
+                        </>
                     )}
 
                     {jobMetadata && (jobMetadata.roleTitle || jobMetadata.company || jobMetadata.location) && (

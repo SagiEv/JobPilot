@@ -5789,6 +5789,136 @@ td:nth-child(3) {
   color: #094a3a;
 }
 
+/* ── Settings Danger Zone & Delete Account Modal ────────────── */
+.settings-danger-row {
+  margin-top: 4px;
+  padding-top: 12px;
+  border-top: 1px dashed rgba(220, 38, 38, 0.25);
+}
+
+.settings-danger-row__title {
+  color: #b91c1c;
+}
+
+.btn-danger-solid {
+  background: #dc2626;
+  border-color: #dc2626;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.btn-danger-solid:hover:not(:disabled) {
+  background: #b91c1c;
+  border-color: #b91c1c;
+  color: #ffffff;
+}
+
+.btn-danger-solid:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.delete-account-modal {
+  max-width: 500px;
+}
+
+.delete-account-warning {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 10px;
+  padding: 12px 14px;
+  font-size: 13px;
+  color: #7f1d1d;
+  line-height: 1.5;
+  margin-bottom: 12px;
+}
+
+.delete-account-warning ul {
+  margin: 8px 0 0;
+  padding-left: 18px;
+}
+
+.delete-account-warning li {
+  margin-bottom: 3px;
+}
+
+.delete-account-export-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  margin-bottom: 14px;
+  border-radius: 8px;
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  font-size: 12.5px;
+  color: var(--t2);
+}
+
+/* ── Desktop-Only SnapJob Fetch Fallback Callout ────────────── */
+.snapjob-fallback-callout {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+  padding: 9px 11px;
+  border-radius: 9px;
+  background: #f0f7ff;
+  border: 1px solid #bfdbfe;
+  font-size: 12px;
+  color: #1e3a8a;
+}
+
+.snapjob-fallback-callout__icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  flex-shrink: 0;
+  object-fit: cover;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
+}
+
+.snapjob-fallback-callout__body {
+  flex: 1;
+  min-width: 190px;
+  line-height: 1.4;
+}
+
+.snapjob-fallback-callout__title {
+  font-weight: 700;
+  color: #1e3a8a;
+  margin-bottom: 2px;
+}
+
+.snapjob-fallback-callout__desc {
+  color: #334155;
+  font-size: 11.5px;
+}
+
+.snapjob-fallback-callout__actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.snapjob-fallback-callout__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+@media (max-width: 768px) {
+  .snapjob-fallback-callout {
+    display: none;
+  }
+}
+
 .settings-extension-steps {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

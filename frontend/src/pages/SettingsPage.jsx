@@ -3,7 +3,9 @@ import { useSettings } from '../hooks/useSettings';
 import { authService } from '../services/authService';
 import { downloadExportFile } from '../services/dataService';
 import InlineSpinner from '../components/InlineSpinner';
+import ModalPortal from '../components/ModalPortal';
 import { AlertTriangleIcon, ChromeWebStoreIcon, ClockIcon, LockIcon } from '../components/Icons';
+import { SNAPJOB_EXTENSION_URL } from '../utils/constants';
 import { useToast } from '../components/ToastProvider';
 import { useConfirm } from '../components/ConfirmProvider';
 import { useAiHealth } from '../components/AiHealthProvider';
@@ -162,7 +164,6 @@ const STATUS_COLORS = {
     unknown:     { bg: '#f4f4f5', color: '#71717a' },
 };
 
-const SNAPJOB_EXTENSION_URL = 'https://chromewebstore.google.com/detail/snapjob-%E2%80%94-job-description/denapoknnomfomnehagmhninkdhblaeh';
 const GITHUB_REPO_URL = 'https://github.com/SagiEv/JobPilot';
 const GITHUB_NEW_ISSUE_URL = 'https://github.com/SagiEv/JobPilot/issues/new';
 const VALID_SETTINGS_TABS = ['general', 'ai', 'mail', 'extensions', 'about'];
@@ -312,6 +313,10 @@ const SettingsPage = ({
     };
 
     const [loggingOut, setLoggingOut] = useState(false);
+    const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+    const [deleteConfirmText, setDeleteConfirmText] = useState('');
+    const [deletingAccount, setDeletingAccount] = useState(false);
+    const [deleteAccountError, setDeleteAccountError] = useState('');
 
     const handleLogout = async () => {
         if (loggingOut) return;
@@ -322,6 +327,35 @@ const SettingsPage = ({
         } catch {
             flash('error', 'Failed to log out.');
             setLoggingOut(false);
+        }
+    };
+
+    const openDeleteAccountModal = () => {
+        setDeleteConfirmText('');
+        setDeleteAccountError('');
+        setDeleteModalOpen(true);
+    };
+
+    const closeDeleteAccountModal = () => {
+        if (deletingAccount) return;
+        setDeleteModalOpen(false);
+        setDeleteConfirmText('');
+        setDeleteAccountError('');
+    };
+
+    const handleDeleteAccountSubmit = async (e) => {
+        e.preventDefault();
+        if (deletingAccount || deleteConfirmText !== 'DELETE') return;
+        setDeletingAccount(true);
+        setDeleteAccountError('');
+        try {
+            await authService.deleteAccount('DELETE');
+            setDeleteModalOpen(false);
+            flash('success', 'Your account and all associated data have been permanently deleted.');
+        } catch (err) {
+            const msg = err?.response?.data?.error || err?.response?.data?.message || err?.message || 'Failed to delete account. Please try again.';
+            setDeleteAccountError(msg);
+            setDeletingAccount(false);
         }
     };
 
@@ -571,7 +605,7 @@ const SettingsPage = ({
                                     </div>
                                 </div>
 
-                                <div className="settings-service-row settings-compact-row settings-compact-row--last">
+                                <div className="settings-service-row settings-compact-row">
                                     <div className="settings-service-info">
                                         <div className="settings-service-name">Log Out</div>
                                         <div className="settings-service-desc">Sign out on this device.</div>
@@ -579,6 +613,23 @@ const SettingsPage = ({
                                     <div className="settings-service-status">
                                         <button className="btn btn-sm btn-danger-ghost" onClick={handleLogout} disabled={loggingOut} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                                             <TrashIcon /> {loggingOut ? 'Logging out…' : 'Log Out'}
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div className="settings-service-row settings-compact-row settings-compact-row--last settings-danger-row">
+                                    <div className="settings-service-info">
+                                        <div className="settings-service-name settings-danger-row__title">Delete Account</div>
+                                        <div className="settings-service-desc">Permanently erase your account and all stored data.</div>
+                                    </div>
+                                    <div className="settings-service-status">
+                                        <button
+                                            type="button"
+                                            className="btn btn-sm btn-danger-solid"
+                                            onClick={openDeleteAccountModal}
+                                            disabled={deletingAccount}
+                                        >
+                                            Delete Account
                                         </button>
                                     </div>
                                 </div>
@@ -1554,6 +1605,105 @@ const SettingsPage = ({
                 )}
 
             </div>
+
+            {deleteModalOpen && (
+                <ModalPortal>
+                    <div className="modal-overlay" onClick={closeDeleteAccountModal}>
+                        <div
+                            className="modal delete-account-modal"
+                            role="dialog"
+                            aria-modal="true"
+                            aria-labelledby="delete-account-modal-title"
+                            onClick={(e) => e.stopPropagation()}
+                        >
+                            <div className="modal-header">
+                                <h2 id="delete-account-modal-title" style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', color: '#b91c1c' }}>
+                                    <AlertTriangleIcon size={18} />
+                                    Delete Account Permanently
+                                </h2>
+                                <button
+                                    type="button"
+                                    className="modal-close"
+                                    onClick={closeDeleteAccountModal}
+                                    disabled={deletingAccount}
+                                    aria-label="Close delete account dialog"
+                                >
+                                    ✕
+                                </button>
+                            </div>
+                            <form onSubmit={handleDeleteAccountSubmit}>
+                                <div className="modal-body">
+                                    <div className="delete-account-warning">
+                                        <strong>This action cannot be undone.</strong> Deleting your account permanently erases all of your JobPilot data in a single atomic operation:
+                                        <ul>
+                                            <li>All job applications, status history, and calendar events</li>
+                                            <li>All saved CV versions, skills, career goals, and portfolio projects</li>
+                                            <li>All interview insights, AI reports, and networking contacts</li>
+                                            <li>All encrypted AI API keys, IMAP credentials, RSS/search settings, and email logs</li>
+                                            <li>Your JobPilot login account and local cache on this device</li>
+                                        </ul>
+                                    </div>
+
+                                    <div className="delete-account-export-bar">
+                                        <span>Want a backup first?</span>
+                                        <button
+                                            type="button"
+                                            className="btn btn-sm"
+                                            disabled={Boolean(exportingKey) || deletingAccount}
+                                            onClick={() => handleExportDownload('all-xlsx', '/api/export/all', 'JobPilot_Workspace.xlsx', 'Full Workspace Excel')}
+                                        >
+                                            {exportingKey === 'all-xlsx' ? 'Exporting…' : 'Export Workspace (.xlsx)'}
+                                        </button>
+                                    </div>
+
+                                    <div className="modal-section" style={{ marginBottom: 0 }}>
+                                        <label htmlFor="delete-account-confirm-input">
+                                            Type <strong>DELETE</strong> to confirm permanent deletion:
+                                        </label>
+                                        <input
+                                            id="delete-account-confirm-input"
+                                            type="text"
+                                            className={`field-input${deleteAccountError ? ' field-input--error' : ''}`}
+                                            value={deleteConfirmText}
+                                            onChange={(e) => {
+                                                setDeleteConfirmText(e.target.value);
+                                                if (deleteAccountError) setDeleteAccountError('');
+                                            }}
+                                            placeholder="DELETE"
+                                            autoComplete="off"
+                                            spellCheck={false}
+                                            disabled={deletingAccount}
+                                            autoFocus
+                                        />
+                                        {deleteAccountError && (
+                                            <div role="alert" className="field-error-msg">
+                                                {deleteAccountError}
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+                                <div className="modal-footer">
+                                    <button
+                                        type="button"
+                                        className="btn"
+                                        onClick={closeDeleteAccountModal}
+                                        disabled={deletingAccount}
+                                    >
+                                        Cancel
+                                    </button>
+                                    <button
+                                        type="submit"
+                                        className="btn btn-danger-solid"
+                                        disabled={deleteConfirmText !== 'DELETE' || deletingAccount}
+                                    >
+                                        {deletingAccount ? 'Deleting account…' : 'Permanently Delete Account'}
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </ModalPortal>
+            )}
         </div>
     );
 };

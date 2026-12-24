@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { setAccessToken } from '../../services/apiClient';
-import { getCurrentUserId, getUserScopedKey } from '../userScopedStorage';
+import { getCurrentUserId, getUserScopedKey, clearCurrentUserScopedStorage } from '../userScopedStorage';
 import {
     readMessageHistory,
     writeMessageHistory,
@@ -56,5 +56,13 @@ describe('userScopedStorage', () => {
         setAccessToken(makeJwt('user-aaa'));
         expect(readMessageHistory()).toHaveLength(1);
         expect(readMessageHistory()[0].message).toBe('Hello from User A');
+
+        // Deleting User A's account clears ONLY User A's keys and preserves User B's keys
+        clearCurrentUserScopedStorage();
+        expect(readMessageHistory()).toEqual([]);
+
+        setAccessToken(makeJwt('user-bbb'));
+        expect(readMessageHistory()).toHaveLength(1);
+        expect(readMessageHistory()[0].message).toBe('Hello from User B');
     });
 });

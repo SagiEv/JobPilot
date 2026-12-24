@@ -80,11 +80,57 @@ const resetPasswordForEmail = async (email, redirectTo) => {
     return await supabase.auth.resetPasswordForEmail(email, { redirectTo });
 };
 
+const NON_CASCADE_FALLBACK_TABLES = [
+    'app_settings',
+    'ai_analysis_reports',
+    'notifications',
+    'scraped_jobs',
+    'email_logs',
+    'cv_versions',
+];
+
+const deleteAuthUser = async (userId) => {
+    if (!adminSupabase?.auth?.admin?.deleteUser) {
+        throw new Error('Supabase admin client is unavailable');
+    }
+    return await adminSupabase.auth.admin.deleteUser(userId);
+};
+
+/**
+ * Idempotent post-deletion safety sweep for tables that lacked ON DELETE CASCADE
+ * prior to migration 20261224000000_account_deletion_cascades.sql.
+ */
+const purgeUserDataSweep = async (userId) => {
+    const { error: rpcError } = await adminSupabase.rpc('purge_user_data', {
+        p_user_id: userId,
+    });
+
+    if (!rpcError) return { error: null };
+
+    // Fallback when RPC migration has not been applied yet in this environment
+    if (rpcError.code === 'PGRST202') {
+        for (const table of NON_CASCADE_FALLBACK_TABLES) {
+            const { error } = await adminSupabase
+                .from(table)
+                .delete()
+                .eq('user_id', userId);
+            if (error && error.code !== '42P01' && error.code !== 'PGRST205') {
+                return { error };
+            }
+        }
+        return { error: null };
+    }
+
+    return { error: rpcError };
+};
+
 module.exports = {
     signUp,
     signIn,
     refresh,
     getProfile,
     getAuthProvidersByEmail,
-    resetPasswordForEmail
+    resetPasswordForEmail,
+    deleteAuthUser,
+    purgeUserDataSweep,
 };

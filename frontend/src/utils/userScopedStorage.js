@@ -26,6 +26,14 @@ export const getCurrentUserId = () => {
     }
 };
 
+export const USER_SCOPED_STORAGE_BASE_KEYS = [
+    'jobpilot_message_history_v1',
+    'jobpilot_tailor_history_v1',
+    'dismissedGhostings',
+    'dismissedRejectionReasonPrompts',
+    'jobpilot_onboarding_state_v1',
+];
+
 /**
  * Returns a localStorage key isolated to the currently authenticated user (`<baseKey>:<userId>`).
  * Falls back to `<baseKey>` when no JWT user is present (e.g., isolated unit tests).
@@ -33,4 +41,18 @@ export const getCurrentUserId = () => {
 export const getUserScopedKey = (baseKey) => {
     const userId = getCurrentUserId();
     return userId ? `${baseKey}:${userId}` : baseKey;
+};
+
+/**
+ * Permanently removes localStorage caches belonging ONLY to the currently authenticated user
+ * (used after permanent account deletion; never touches another user's keys on the same browser).
+ */
+export const clearCurrentUserScopedStorage = () => {
+    try {
+        USER_SCOPED_STORAGE_BASE_KEYS.forEach((baseKey) => {
+            window.localStorage.removeItem(getUserScopedKey(baseKey));
+        });
+    } catch {
+        // Ignore storage errors (e.g., restricted/private browsing)
+    }
 };

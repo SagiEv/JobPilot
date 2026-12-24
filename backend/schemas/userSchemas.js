@@ -18,4 +18,11 @@ const forgotPasswordSchema = z.object({
     email: z.string().trim().email("Please enter a valid email address")
 });
 
-module.exports = { signupSchema, loginSchema, forgotPasswordSchema };
+// Rule 4: Permanent self-service account deletion (strict — rejects any extra/IDOR fields)
+const deleteAccountSchema = z.object({
+    confirmation: z.literal('DELETE', {
+        error: 'Type DELETE to confirm permanent account deletion',
+    }),
+}).strict();
+
+module.exports = { signupSchema, loginSchema, forgotPasswordSchema, deleteAccountSchema };
