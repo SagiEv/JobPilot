@@ -1,6 +1,7 @@
 // this service simply uses the apiClient and doesn't worry about interceptors.
 import apiClient, { setAccessToken } from './apiClient';
 import { supabase } from '../supabaseClient';
+import { clearCurrentUserScopedStorage } from '../utils/userScopedStorage';
 
 export const authService = {
     async signup(email, password) {
@@ -97,6 +98,24 @@ export const authService = {
 
     async requestPasswordReset(email) {
         const res = await apiClient.post('/auth/forgot-password', { email });
+        return res.data;
+    },
+
+    async deleteAccount(confirmation) {
+        const res = await apiClient.delete('/auth/account', {
+            data: { confirmation },
+        });
+        // Purge ONLY the deleted user's localStorage entries before clearing the JWT
+        clearCurrentUserScopedStorage();
+        setAccessToken(null);
+        localStorage.removeItem('refresh_token');
+        if (typeof window !== 'undefined' && window.google?.accounts?.id?.disableAutoSelect) {
+            window.google.accounts.id.disableAutoSelect();
+        }
+        await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+        if (typeof window !== 'undefined' && window.history?.replaceState && (window.location.pathname !== '/' || window.location.search)) {
+            window.history.replaceState({}, document.title, '/');
+        }
         return res.data;
     }
 };

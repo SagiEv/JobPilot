@@ -1,7 +1,12 @@
 'use strict';
 
 jest.mock('../../repositories/user.repository.js');
+jest.mock('../../middleware/auth', () => ({
+    verifyLiveSession: jest.fn(),
+    evictTokenFromAuthCache: jest.fn(),
+}));
 const userRepository = require('../../repositories/user.repository.js');
+const { verifyLiveSession, evictTokenFromAuthCache } = require('../../middleware/auth');
 const userService = require('../../services/user.service');
 
 describe('user.service', () => {
@@ -145,6 +150,64 @@ describe('user.service', () => {
                 ok: true,
                 message: userService.PASSWORD_RESET_RESPONSE_MESSAGE,
             });
+        });
+    });
+
+    describe('deleteUserAccount', () => {
+        it('verifies live session, deletes auth user atomically, runs sweep, and evicts token cache', async () => {
+            verifyLiveSession.mockResolvedValue({ id: 'user-uuid-123', email: 'u@example.com' });
+            userRepository.deleteAuthUser.mockResolvedValue({ data: {}, error: null });
+            userRepository.purgeUserDataSweep.mockResolvedValue({ error: null });
+
+            const res = await userService.deleteUserAccount('user-uuid-123', 'live-token-abc');
+
+            expect(res.ok).toBe(true);
+            expect(verifyLiveSession).toHaveBeenCalledWith('live-token-abc');
+            expect(userRepository.deleteAuthUser).toHaveBeenCalledWith('user-uuid-123');
+            expect(userRepository.purgeUserDataSweep).toHaveBeenCalledWith('user-uuid-123');
+            expect(evictTokenFromAuthCache).toHaveBeenCalledWith('live-token-abc');
+        });
+
+        it('rejects revoked or expired session without calling deleteAuthUser', async () => {
+            verifyLiveSession.mockRejectedValue(new Error('Token revoked'));
+
+            await expect(userService.deleteUserAccount('user-uuid-123', 'revoked-token'))
+                .rejects.toMatchObject({ status: 401, code: 'SESSION_REVOKED' });
+            expect(userRepository.deleteAuthUser).not.toHaveBeenCalled();
+            expect(evictTokenFromAuthCache).not.toHaveBeenCalled();
+        });
+
+        it('rejects identity mismatch between req.user.id and live Supabase session', async () => {
+            verifyLiveSession.mockResolvedValue({ id: 'different-user-999', email: 'other@example.com' });
+
+            await expect(userService.deleteUserAccount('user-uuid-123', 'mismatched-token'))
+                .rejects.toMatchObject({ status: 401, code: 'USER_MISMATCH' });
+            expect(userRepository.deleteAuthUser).not.toHaveBeenCalled();
+        });
+
+        it('rejects concurrent duplicate deletion attempts with 409 Conflict', async () => {
+            let resolveLive;
+            verifyLiveSession.mockImplementationOnce(() => new Promise((resolve) => { resolveLive = resolve; }));
+            userRepository.deleteAuthUser.mockResolvedValue({ data: {}, error: null });
+            userRepository.purgeUserDataSweep.mockResolvedValue({ error: null });
+
+            const first = userService.deleteUserAccount('user-uuid-123', 'tok-1');
+            try {
+                await expect(userService.deleteUserAccount('user-uuid-123', 'tok-1'))
+                    .rejects.toMatchObject({ status: 409, code: 'ACCOUNT_DELETION_IN_PROGRESS' });
+            } finally {
+                resolveLive({ id: 'user-uuid-123', email: 'u@example.com' });
+                await first;
+            }
+        });
+
+        it('throws 500 when Supabase deleteAuthUser fails and does not evict cache', async () => {
+            verifyLiveSession.mockResolvedValue({ id: 'user-uuid-123', email: 'u@example.com' });
+            userRepository.deleteAuthUser.mockResolvedValue({ data: null, error: { message: 'DB timeout' } });
+
+            await expect(userService.deleteUserAccount('user-uuid-123', 'tok-1'))
+                .rejects.toMatchObject({ status: 500, code: 'ACCOUNT_DELETE_FAILED' });
+            expect(evictTokenFromAuthCache).not.toHaveBeenCalled();
         });
     });
 });

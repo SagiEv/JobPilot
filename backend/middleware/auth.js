@@ -142,6 +142,30 @@ const authenticate = async (req, res, next) => {
     }
 };
 
+/**
+ * Verifies a Bearer token live against Supabase Auth, bypassing both local HS* fast-path
+ * and the 60s verification cache. Required for irreversible operations like account deletion.
+ */
+const verifyLiveSession = async (token) => {
+    if (!token || typeof token !== 'string') {
+        throw new Error('Missing access token');
+    }
+    const { data, error } = await supabase.auth.getUser(token);
+    if (error || !data?.user?.id) {
+        throw new Error(error?.message || 'Session is invalid or revoked');
+    }
+    return {
+        id: data.user.id,
+        email: data.user.email,
+        role: data.user.role || 'authenticated',
+    };
+};
+
+const evictTokenFromAuthCache = (token) => {
+    if (!token || typeof token !== 'string') return;
+    verifiedTokenCache.delete(hashToken(token));
+};
+
 const clearAuthCache = () => {
     verifiedTokenCache.clear();
     inFlightVerifications.clear();
@@ -151,4 +175,10 @@ const setAuthCacheTtlMs = (nextTtlMs) => {
     authCacheTtlMs = Math.max(0, Number(nextTtlMs) || 0);
 };
 
-module.exports = { authenticate, clearAuthCache, setAuthCacheTtlMs };
+module.exports = {
+    authenticate,
+    verifyLiveSession,
+    evictTokenFromAuthCache,
+    clearAuthCache,
+    setAuthCacheTtlMs,
+};

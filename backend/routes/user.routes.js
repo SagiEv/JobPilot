@@ -6,9 +6,10 @@ const { authenticate } = require('../middleware/auth');
 const { validate } = require('../middleware/validate');
 const { createRateLimiter, getClientIp } = require('../middleware/rateLimit');
 const { asyncHandler } = require('../middleware/asyncHandler');
-const { signupSchema, forgotPasswordSchema } = require('../schemas/userSchemas');
+const { signupSchema, forgotPasswordSchema, deleteAccountSchema } = require('../schemas/userSchemas');
 
 const FORGOT_PASSWORD_LIMIT_MESSAGE = 'Too many password reset requests. Please wait a few minutes and try again.';
+const DELETE_ACCOUNT_LIMIT_MESSAGE = 'Too many account deletion attempts. Please wait a few minutes and try again.';
 
 const forgotPasswordEmailLimiter = createRateLimiter({
     windowMs: 15 * 60 * 1000,
@@ -35,9 +36,24 @@ router.post(
     asyncHandler(userController.forgotPassword)
 );
 
+const deleteAccountLimiter = createRateLimiter({
+    windowMs: 15 * 60 * 1000,
+    max: 5,
+    message: DELETE_ACCOUNT_LIMIT_MESSAGE,
+    keyGenerator: (req) => `${req.user?.id || 'anon'}:${getClientIp(req)}`,
+});
+
 // Protected Routes
 router.get('/profile', authenticate, (req, res) => {
     res.json({ user: req.user });
 });
+
+router.delete(
+    '/account',
+    authenticate,
+    deleteAccountLimiter,
+    validate(deleteAccountSchema),
+    asyncHandler(userController.deleteAccount)
+);
 
 module.exports = router;

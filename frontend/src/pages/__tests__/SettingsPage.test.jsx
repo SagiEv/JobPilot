@@ -12,7 +12,7 @@ vi.mock('../../hooks/useSettings', () => ({ useSettings: vi.fn() }));
 vi.mock('../../components/ToastProvider', () => ({ useToast: vi.fn() }));
 vi.mock('../../components/ConfirmProvider', () => ({ useConfirm: vi.fn() }));
 vi.mock('../../services/authService', () => ({
-    authService: { changePassword: vi.fn(), logout: vi.fn(), getAuthProviders: vi.fn() }
+    authService: { changePassword: vi.fn(), logout: vi.fn(), deleteAccount: vi.fn(), getAuthProviders: vi.fn() }
 }));
 vi.mock('../../services/dataService', () => ({
     downloadExportFile: vi.fn(),
@@ -173,5 +173,32 @@ describe('SettingsPage', () => {
         expect(screen.getByRole('link', { name: /Report a Bug/i })).toHaveAttribute('href', 'https://github.com/SagiEv/JobPilot/issues/new');
         expect(screen.getByRole('link', { name: /Read Policy/i })).toHaveAttribute('href', '/privacy.html');
         expect(screen.getByRole('link', { name: /Read Terms/i })).toHaveAttribute('href', '/terms.html');
+    });
+
+    it('requires typing exact DELETE in Delete Account modal before calling authService.deleteAccount', async () => {
+        authService.deleteAccount.mockResolvedValue({ ok: true });
+
+        render(<SettingsPage />);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Delete Account' }));
+        expect(screen.getByRole('dialog', { name: /Delete Account Permanently/i })).toBeInTheDocument();
+
+        const submitBtn = screen.getByRole('button', { name: 'Permanently Delete Account' });
+        const input = screen.getByLabelText(/Type DELETE to confirm/i);
+
+        expect(submitBtn).toBeDisabled();
+
+        // Lowercase does not unlock
+        fireEvent.change(input, { target: { value: 'delete' } });
+        expect(submitBtn).toBeDisabled();
+
+        // Exact DELETE unlocks and submits
+        fireEvent.change(input, { target: { value: 'DELETE' } });
+        expect(submitBtn).toBeEnabled();
+
+        fireEvent.click(submitBtn);
+        await waitFor(() => {
+            expect(authService.deleteAccount).toHaveBeenCalledWith('DELETE');
+        });
     });
 });

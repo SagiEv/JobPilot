@@ -162,6 +162,10 @@ function createSandbox() {
             getUser: jest.fn((token) => Promise.resolve(_authGetUserResult)),
             signUp: jest.fn(() => Promise.resolve({ data: null, error: null })),
             signInWithPassword: jest.fn(() => Promise.resolve({ data: null, error: null })),
+            admin: {
+                deleteUser: jest.fn(() => Promise.resolve({ data: {}, error: null })),
+                listUsers: jest.fn(() => Promise.resolve({ data: { users: [] }, error: null })),
+            },
         },
 
         // ── Sandbox configuration methods ──
@@ -239,6 +243,8 @@ function createSandbox() {
             mock.from.mockClear();
             mock.rpc.mockClear();
             mock.auth.getUser.mockClear();
+            mock.auth.admin.deleteUser.mockReset();
+            mock.auth.admin.deleteUser.mockResolvedValue({ data: {}, error: null });
         },
     };
 

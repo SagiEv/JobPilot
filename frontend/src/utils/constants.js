@@ -1,3 +1,6 @@
+export const SNAPJOB_EXTENSION_URL =
+    'https://chromewebstore.google.com/detail/snapjob-%E2%80%94-job-description/denapoknnomfomnehagmhninkdhblaeh';
+
 // Average response time in days (configurable for maintenance)
 export const AVERAGE_RESPONSE_DAYS = 14;
 

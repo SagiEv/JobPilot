@@ -18,6 +18,7 @@ import ContactAutocompleteInput from '../components/ContactAutocompleteInput';
 import LocalizedDateInput from '../components/LocalizedDateInput';
 import CsvColumnMappingModal from '../components/CsvColumnMappingModal';
 import EmptyStateGuide from '../components/onboarding/EmptyStateGuide';
+import SnapJobFallbackCallout from '../components/SnapJobFallbackCallout';
 import { ClipboardIcon, AlertTriangleIcon } from '../components/Icons';
 import { GHOSTING_THRESHOLD_DAYS, APPLICATION_STATUSES, INTERVIEW_STAGES } from '../utils/constants';
 import { parseApplicationJson, UNSUPPORTED_PASTE_MESSAGE } from '../utils/applicationJsonParser';
@@ -1061,9 +1062,15 @@ const ApplicationsPage = ({
                                     </div>
                                     {appFormErrors.LINK && <div role="alert" className="field-error-msg">{appFormErrors.LINK}</div>}
                                     {currentLinkFailure && (
-                                        <div className="app-link-fetch-error" role="alert" style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-                                            <AlertTriangleIcon size={13} /> {currentLinkFailure}
-                                        </div>
+                                        <>
+                                            <div className="app-link-fetch-error" role="alert" style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                                                <AlertTriangleIcon size={13} /> {currentLinkFailure}
+                                            </div>
+                                            <SnapJobFallbackCallout
+                                                jobUrl={newAppForm.LINK}
+                                                pasteTarget="here to auto-fill all fields"
+                                            />
+                                        </>
                                     )}
                                 </div>
 
