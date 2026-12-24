@@ -3,6 +3,7 @@
 const {
     findMatchingApplication,
     isDuplicateSuggestion,
+    isStaleOrTerminalForFreshConfirmation,
     computeJdShingleSimilarity,
 } = require('../../utils/applicationMatcher.util');
 
@@ -234,6 +235,44 @@ describe('applicationMatcher.util', () => {
                 roleTitle: 'Software Engineer',
                 date: '2026-12-24T10:00:00.000Z',
             }, recent, 14)).toBe(false);
+        });
+    });
+
+    describe('Stale & Terminal Re-Application Guard (Helfy case)', () => {
+        it('marks old/rejected Helfy #319 stale for a fresh Dec 24 re-application and returns null from findMatchingApplication', () => {
+            const oldHelfy = {
+                id: 319,
+                company: 'Helfy',
+                role_id: 'Junior AI Full Stack Developer | R&D | ID: 124',
+                date: '2026-07-11T00:00:00.000Z',
+                last_status_date: '2026-07-11T00:00:00.000Z',
+                status: 'Rejected',
+                link: 'https://www.comeet.com/jobs/helfy/3A.008/junior-ai-full-stack-developer/D4.A50',
+                info: 'We are looking for a motivated Junior Full-Stack Developer to build AI automations and AI-powered workflows '.repeat(6),
+            };
+
+            expect(isStaleOrTerminalForFreshConfirmation(oldHelfy, '2026-12-24T14:36:09.000Z')).toBe(true);
+
+            // Fast re-apply 5 days after rejection is also considered a new re-application
+            const recentlyRejected = {
+                ...oldHelfy,
+                date: '2026-12-10T00:00:00.000Z',
+                last_status_date: '2026-12-15T00:00:00.000Z',
+            };
+            expect(isStaleOrTerminalForFreshConfirmation(recentlyRejected, '2026-12-20T10:00:00.000Z')).toBe(true);
+
+            // Same-day active app is NOT stale
+            const activeToday = { ...oldHelfy, date: '2026-12-24T14:00:00.000Z', status: 'Applied' };
+            expect(isStaleOrTerminalForFreshConfirmation(activeToday, '2026-12-24T14:36:09.000Z')).toBe(false);
+
+            // Even with identical reposted JD text, Layer 3 & Layer 4 do not falsely match old rejected Helfy #319
+            const match = findMatchingApplication({
+                company: 'Helfy',
+                roleTitle: 'Junior AI Full Stack Developer',
+                date: '2026-12-24T14:36:09.000Z',
+                description: oldHelfy.info,
+            }, [oldHelfy]);
+            expect(match).toBeNull();
         });
     });
 });

@@ -563,11 +563,100 @@ function extractGenericApplicationCandidate(email = {}, classification = {}) {
     };
 }
 
+const FRESH_CONFIRMATION_SIGNALS = [
+    'application was sent',
+    'application has been submitted',
+    'we received your application',
+    "we've received your application",
+    'we have received your application',
+    'your application has been received',
+    'successfully received your application',
+    'application received',
+    'application confirmation',
+    'successfully submitted',
+    'we got it',
+    'we got your application',
+    'we received your information',
+    "confirm that we've received",
+    'received your resume',
+    'received your cv',
+    'your application is queued',
+    'thank you for applying',
+    'thanks for applying',
+    'thank you for submitting',
+    'thanks for submitting',
+    'תודה על הגשת מועמדות',
+    'קורות החיים שלך נקלטו',
+    'מועמדותך התקבלה',
+    'פנייתך התקבלה',
+    'קיבלנו את קורות החיים',
+];
+
+const NON_CONFIRMATION_DISQUALIFIERS = [
+    'your application was viewed by',
+    'after careful consideration',
+    'after reviewing',
+    'we have decided',
+    'decided not to',
+    'unfortunately',
+    'other candidates',
+    'another candidate',
+    'not moving forward',
+    'not to move forward',
+    'not selected',
+    'regret to inform',
+    'no longer under consideration',
+    'בחרנו לא להתקדם',
+    'לצערנו',
+    'מועמדים אחרים',
+];
+
+/**
+ * Determine whether an email is a genuine, fresh initial application confirmation
+ * (e.g. LinkedIn "your application was sent to ...", Comeet "We Got It", ATS "Application Received")
+ * as opposed to a lifecycle event (LinkedIn "viewed", soft rejection, interview invite).
+ *
+ * Used to prevent a brand-new re-application confirmation from being silently swallowed
+ * by an old or previously Rejected application at the same company.
+ *
+ * @param {{ from?: string, subject?: string, bodyText?: string, rawHtml?: string, receivedAt?: Date|string }} email
+ * @param {{ classifiedStatus?: string, isNoise?: boolean }} [classification]
+ */
+function isFreshApplicationConfirmation(email = {}, classification = {}) {
+    if (classification?.isNoise) return false;
+
+    if (extractLinkedInConfirmation(email)) {
+        return true;
+    }
+
+    if (String(classification?.classifiedStatus || '').toLowerCase() !== 'applied') {
+        return false;
+    }
+
+    const { subject = '', bodyText = '', rawHtml = '' } = email;
+    const template = extractLinkedInTemplate(`${bodyText}\n${rawHtml}`);
+    if (
+        template.startsWith('email_jobs_job_application_viewed') ||
+        template.startsWith('email_jobs_application_rejected')
+    ) {
+        return false;
+    }
+
+    const combined = cleanWhitespace(`${subject} ${bodyText}`).toLowerCase();
+    if (!combined) return false;
+    if (NON_CONFIRMATION_DISQUALIFIERS.some((phrase) => combined.includes(phrase))) {
+        return false;
+    }
+
+    return FRESH_CONFIRMATION_SIGNALS.some((phrase) => combined.includes(phrase));
+}
+
 module.exports = {
     extractLinkedInJobId,
     extractDirectJobUrl,
     extractLinkedInConfirmation,
     extractGenericApplicationCandidate,
+    isFreshApplicationConfirmation,
     extractCompanyFromText,
     extractRoleFromText,
     cleanCompanyFromDisplayName,

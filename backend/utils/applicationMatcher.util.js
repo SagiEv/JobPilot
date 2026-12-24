@@ -34,6 +34,51 @@ const EXPLICIT_REQ_ID_PATTERNS = [
 ];
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
+const TERMINAL_STATUSES = new Set(['rejected', 'offer', 'hired', 'withdrawn', 'ignored']);
+
+/**
+ * Determine whether an existing application is too old or already terminal relative to a
+ * fresh initial application confirmation email — meaning the confirmation represents a
+ * new re-application rather than a receipt for `app`.
+ *
+ * Never marks an app stale if it shares the exact same LinkedIn Job ID or canonical URL.
+ *
+ * @param {object} app
+ * @param {Date|string} emailDate
+ * @param {{ jobId?: string|null, link?: string, staleWindowDays?: number }} [opts]
+ */
+function isStaleOrTerminalForFreshConfirmation(app, emailDate, opts = {}) {
+    if (!app) return false;
+
+    const candJobId = opts.jobId || extractLinkedInJobId(opts.link || '')?.jobId || null;
+    const candCanonUrl = opts.link ? canonicalizeJobUrl(opts.link) : '';
+
+    if (app.link) {
+        const appJobId = extractLinkedInJobId(app.link)?.jobId || null;
+        if (candJobId && appJobId && candJobId === appJobId) return false;
+        const appCanonUrl = canonicalizeJobUrl(app.link);
+        if (candCanonUrl && appCanonUrl && candCanonUrl === appCanonUrl) return false;
+    }
+
+    const emailMs = emailDate instanceof Date ? emailDate.getTime() : Date.parse(emailDate || '');
+    if (!Number.isFinite(emailMs)) return false;
+
+    const statusLower = String(app.status || '').toLowerCase();
+    if (TERMINAL_STATUSES.has(statusLower)) {
+        const terminalMs = Date.parse(app.last_status_date || app.date || app.created_at || '');
+        if (Number.isFinite(terminalMs) && (emailMs - terminalMs) > MS_PER_DAY) {
+            return true;
+        }
+    }
+
+    const staleWindowDays = opts.staleWindowDays ?? 14;
+    const appMs = Date.parse(app.date || app.created_at || '');
+    if (Number.isFinite(appMs) && (emailMs - appMs) > staleWindowDays * MS_PER_DAY) {
+        return true;
+    }
+
+    return false;
+}
 
 function normalizeCompanyName(name) {
     if (!name) return '';
@@ -294,6 +339,17 @@ function findMatchingApplication(candidate, existingApps = [], options = {}) {
     // ── Layer 3: Fuzzy Company + Role + Date Proximity ────────────────────────
     let bestFuzzy = null;
     for (const app of existingApps) {
+        if (
+            !candidate.isLifecycleRecovery &&
+            isStaleOrTerminalForFreshConfirmation(app, candidate.date, {
+                jobId: candJobId,
+                link: candidate.link,
+                staleWindowDays: fuzzyDateWindowDays,
+            })
+        ) {
+            continue;
+        }
+
         const compSim = computeCompanySimilarity(candidate.company, app.company);
         if (!compSim.matched) continue;
 
@@ -350,14 +406,21 @@ function findMatchingApplication(candidate, existingApps = [], options = {}) {
         for (const app of existingApps) {
             if (!app?.info || app.info.length < 150) continue;
 
-            const appJobId = extractLinkedInJobId(app.link || '')?.jobId || null;
-            const diffDays = computeDateDiffDays(candidate.date, app);
-            if (candJobId && appJobId && candJobId !== appJobId && diffDays > 2) {
+            if (
+                !candidate.isLifecycleRecovery &&
+                isStaleOrTerminalForFreshConfirmation(app, candidate.date, {
+                    jobId: candJobId,
+                    link: candidate.link,
+                    staleWindowDays: fuzzyDateWindowDays,
+                })
+            ) {
                 continue;
             }
 
-            const compSim = computeCompanySimilarity(candidate.company, app.company);
-            if (!compSim.matched && compSim.score < 0.60 && diffDays > 14) {
+            const appJobId = extractLinkedInJobId(app.link || '')?.jobId || null;
+            const diffDays = computeDateDiffDays(candidate.date, app);
+            if (diffDays > fuzzyDateWindowDays) continue;
+            if (candJobId && appJobId && candJobId !== appJobId && diffDays > 2) {
                 continue;
             }
 
@@ -421,6 +484,7 @@ function isDuplicateSuggestion(candidate, recentSuggestions = [], windowDays = 1
 module.exports = {
     findMatchingApplication,
     isDuplicateSuggestion,
+    isStaleOrTerminalForFreshConfirmation,
     computeCompanySimilarity,
     computeRoleSimilarity,
     computeJdShingleSimilarity,

@@ -9,12 +9,16 @@ const applicationsService = require('./applications.service');
 const notificationsRepo = require('../repositories/notifications.repository');
 const scraperUtil = require('../utils/scraper.util');
 const {
+    extractLinkedInJobId,
+    extractDirectJobUrl,
     extractLinkedInConfirmation,
     extractGenericApplicationCandidate,
+    isFreshApplicationConfirmation,
 } = require('../utils/emailApplicationExtractor.util');
 const {
     findMatchingApplication,
     isDuplicateSuggestion,
+    isStaleOrTerminalForFreshConfirmation,
 } = require('../utils/applicationMatcher.util');
 
 const AUTO_UPDATE_THRESHOLD = 0.7;
@@ -361,15 +365,41 @@ async function pollUserInbox(settings) {
                         message_id: messageId,
                     };
 
+                    // Guard against fresh re-application confirmations (e.g. re-applying months later
+                    // to a previously Rejected company) being silently swallowed by a stale match.
+                    const emailPayload = { from, subject, bodyText, rawHtml, receivedAt };
+                    let effectiveApplicationId = result.applicationId;
+                    if (effectiveApplicationId && isFreshApplicationConfirmation(emailPayload, result)) {
+                        const matchedApp = allApplications.find((a) => a.id === effectiveApplicationId);
+                        const liLink = extractLinkedInJobId(bodyText) || extractLinkedInJobId(rawHtml);
+                        const directLink = liLink?.canonicalUrl || extractDirectJobUrl(`${bodyText}\n${rawHtml}`);
+                        if (
+                            matchedApp &&
+                            isStaleOrTerminalForFreshConfirmation(matchedApp, receivedAt, {
+                                jobId: liLink?.jobId || null,
+                                link: directLink,
+                            })
+                        ) {
+                            console.log(
+                                `[MAIL POLLER] Unbinding fresh confirmation from stale/terminal app ${matchedApp.id} (${matchedApp.company}, status: ${matchedApp.status}, date: ${matchedApp.date}) so discovery can run`
+                            );
+                            effectiveApplicationId = null;
+                            logEntry.application_id = null;
+                            logEntry.matched_company = null;
+                            logEntry.matched_role = null;
+                            logEntry.confidence_score = 0;
+                        }
+                    }
+
                     // Auto-update application status if confidence is high enough and match is unambiguous
                     const normalizedClassifiedStatus = String(result.classifiedStatus || '').toLowerCase();
                     if (
-                        result.applicationId &&
+                        effectiveApplicationId &&
                         !result.ambiguous &&
                         result.confidence >= AUTO_UPDATE_THRESHOLD &&
                         !SILENT_STATUSES.has(normalizedClassifiedStatus)
                     ) {
-                        const currentApp = allApplications.find(a => a.id === result.applicationId);
+                        const currentApp = allApplications.find(a => a.id === effectiveApplicationId);
                         const currentStatus = currentApp?.status || 'Applied';
                         const normalizedCurrentStatus = String(currentStatus).toLowerCase();
                         const currentDate = currentApp?.date || null;
@@ -428,12 +458,11 @@ async function pollUserInbox(settings) {
                             }, supabase);
                         }
                     } else if (
-                        !result.applicationId &&
+                        !effectiveApplicationId &&
                         (autoCreateLinkedIn || suggestMissingApps) &&
                         (!isFirstSync || receivedAt.getTime() >= firstSyncDiscoveryCutoffMs)
                     ) {
                         // ── Unmatched Email Discovery: Track A (LinkedIn Auto-Create) & Track B (Suggestions) ──
-                        const emailPayload = { from, subject, bodyText, rawHtml, receivedAt };
                         let handledByTrackA = false;
 
                         const liCandidate = extractLinkedInConfirmation(emailPayload);
