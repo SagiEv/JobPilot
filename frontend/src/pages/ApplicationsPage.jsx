@@ -1,8 +1,8 @@
 import { useToast } from '../components/ToastProvider';
 import React, { useState, useMemo, useEffect, useDeferredValue, useCallback, useRef } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useApplications } from '../hooks/useApplications';
-import { QUERY_KEYS, applicationDetailQuery } from '../queries/queryDefinitions';
+import { QUERY_KEYS, applicationDetailQuery, upsertApplicationInCache } from '../queries/queryDefinitions';
 import { useSettings } from '../hooks/useSettings';
 import { useProfile } from '../hooks/useProfile';
 import { useContacts } from '../hooks/useContacts';
@@ -483,7 +483,34 @@ const ApplicationsPage = ({
     const [sortBy, setSortBy] = useState('date');
     const [sortOrder, setSortOrder] = useState('desc'); // 'desc' (Newest) or 'asc' (Oldest)
 
-    const currentApp = applications.find(a => a.id === viewingAppId);
+    const listApp = applications.find(a => a.id === viewingAppId);
+    const shouldFetchMissingDetail = Boolean(viewingAppId) && !listApp;
+    const {
+        data: fallbackDetailApp,
+        isLoading: isFallbackDetailLoading,
+        isError: isFallbackDetailError,
+    } = useQuery({
+        ...applicationDetailQuery(viewingAppId),
+        enabled: shouldFetchMissingDetail,
+        retry: false,
+    });
+    const toastedMissingAppIdRef = useRef(null);
+
+    useEffect(() => {
+        if (fallbackDetailApp && !listApp) {
+            upsertApplicationInCache(queryClient, fallbackDetailApp);
+        }
+    }, [fallbackDetailApp, listApp, queryClient]);
+
+    useEffect(() => {
+        if (shouldFetchMissingDetail && isFallbackDetailError && toastedMissingAppIdRef.current !== viewingAppId) {
+            toastedMissingAppIdRef.current = viewingAppId;
+            addToast('Application could not be found.', 'error');
+        }
+    }, [shouldFetchMissingDetail, isFallbackDetailError, viewingAppId, addToast]);
+
+    const effectiveViewingAppId = shouldFetchMissingDetail && isFallbackDetailError ? null : viewingAppId;
+    const currentApp = listApp || fallbackDetailApp;
 
     const getFitScore = (app) => app.fit_analysis_ai?.ai_score ?? app.fit_score_deterministic ?? null;
     const deferredSearchTerm = useDeferredValue(searchTerm);
@@ -547,7 +574,15 @@ const ApplicationsPage = ({
         });
     }, [sortedApplications, deferredSearchTerm, filterType]);
 
-    if (viewingAppId && currentApp) {
+    if (effectiveViewingAppId && !currentApp && isFallbackDetailLoading) {
+        return (
+            <div className="section apps-section" style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '260px' }}>
+                <InlineSpinner size="md" label="Loading application..." />
+            </div>
+        );
+    }
+
+    if (effectiveViewingAppId && currentApp) {
         return (
             <>
                 <ApplicationDetailPage
