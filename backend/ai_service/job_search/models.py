@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import Optional, List, Dict
 
 class AnalyzeSiteRequest(BaseModel):
@@ -25,13 +25,15 @@ class SearchRequest(BaseModel):
 class JobClassificationRequest(BaseModel):
     title: str
     company: str
-    location: str
+    location: Optional[str] = ""
     url: str
     description: str
     groq_api_key: Optional[str] = None
     api_keys: Optional[Dict[str, Optional[str]]] = None
     provider: Optional[str] = None
     model: Optional[str] = None
+    target_keywords: List[str] = Field(default_factory=list)
+    exclude_keywords: List[str] = Field(default_factory=list)
 
 class JobClassificationResponse(BaseModel):
     is_relevant: bool

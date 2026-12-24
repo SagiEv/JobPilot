@@ -71,6 +71,21 @@ const ProviderIcon = ({ provider }) => {
     return PROVIDER_CONFIGS[provider]?.icon || null;
 };
 
+const DisabledNoAiIcon = () => (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ opacity: 0.65, flexShrink: 0 }}>
+        <circle cx="12" cy="12" r="9" />
+        <line x1="5.6" y1="5.6" x2="18.4" y2="18.4" />
+    </svg>
+);
+
+const InfoCircleIcon = () => (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="12" cy="12" r="10" />
+        <line x1="12" y1="16" x2="12" y2="12" />
+        <line x1="12" y1="8" x2="12.01" y2="8" />
+    </svg>
+);
+
 const CustomSelect = ({ value, options, onChange, disabled, placeholder }) => {
     const [open, setOpen] = useState(false);
     
@@ -1093,8 +1108,19 @@ const SettingsPage = ({
                                         <InlineSpinner size="md" label="Loading AI feature routing" />
                                     </div>
                                 ) : ['cvTailoring', 'mailCreator', 'interviewInsights', 'jobFitAnalysis', 'rssClassification'].map(feature => {
-                                    const routing = settings.ai_routing?.[feature] || { provider: 'groq', model: '', enabled: true };
+                                    const isRssFeature = feature === 'rssClassification';
                                     const availableProviders = Object.keys(PROVIDER_CONFIGS).filter(p => settings[`${p}_token_set`]);
+                                    const rawRouting = settings.ai_routing?.[feature];
+                                    const routing = isRssFeature
+                                        ? (rawRouting || { provider: 'disabled', model: '', enabled: false })
+                                        : (rawRouting || { provider: 'groq', model: '', enabled: true });
+
+                                    const isRssAiDisabled = isRssFeature && (
+                                        routing.enabled !== true ||
+                                        routing.provider === 'disabled' ||
+                                        !availableProviders.includes(routing.provider)
+                                    );
+
                                     const featureDisplayNames = {
                                         cvTailoring: 'CV Tailoring',
                                         mailCreator: 'Mail Creator',
@@ -1103,28 +1129,77 @@ const SettingsPage = ({
                                         rssClassification: 'RSS Classification',
                                     };
 
-                                    const customOptions = availableProviders.map(p => ({
+                                    const providerOptions = availableProviders.map(p => ({
                                         value: p,
                                         label: PROVIDER_CONFIGS[p].name,
                                         icon: PROVIDER_CONFIGS[p].icon
                                     }));
 
+                                    const customOptions = isRssFeature
+                                        ? [
+                                            { value: 'disabled', label: 'Disabled (No AI)', icon: <DisabledNoAiIcon /> },
+                                            ...providerOptions,
+                                        ]
+                                        : providerOptions;
+
+                                    const selectValue = isRssFeature
+                                        ? (isRssAiDisabled ? 'disabled' : routing.provider)
+                                        : routing.provider;
+
+                                    const rssInfoText = isRssAiDisabled
+                                        ? 'RSS feeds still run automatically without AI — new items are matched using your Search & Exclude keywords. Pick a provider here to optionally filter out non-job articles and enrich role tags.'
+                                        : 'AI runs after your Search & Exclude keywords to filter out non-job articles (news/blogs) and enrich category & seniority. If AI is unavailable, matching jobs are still saved.';
+
                                     return (
                                         <div key={feature} className="ai-routing-row">
                                             <div className="ai-routing-row__inner">
                                                 <div className="ai-routing-label">
-                                                    <div className="settings-service-name">{featureDisplayNames[feature] || feature.replace(/([A-Z])/g, ' $1').trim()}</div>
+                                                    <div className="settings-service-name ai-routing-label__title">
+                                                        <span>{featureDisplayNames[feature] || feature.replace(/([A-Z])/g, ' $1').trim()}</span>
+                                                        {isRssAiDisabled && (
+                                                            <span className="ai-routing-disabled-pill">No AI</span>
+                                                        )}
+                                                        {isRssFeature && (
+                                                            <span className="ai-routing-info-wrap">
+                                                                <button
+                                                                    type="button"
+                                                                    className="ai-routing-info-btn"
+                                                                    aria-label="How RSS classification works"
+                                                                    title={rssInfoText}
+                                                                >
+                                                                    <InfoCircleIcon />
+                                                                </button>
+                                                                <span className="ai-routing-info-popover" role="tooltip">
+                                                                    {rssInfoText}
+                                                                </span>
+                                                            </span>
+                                                        )}
+                                                    </div>
                                                 </div>
                                                 <div className="ai-routing-controls">
                                                     <div className="ai-routing-select">
-                                                        {availableProviders.length > 0 ? (
+                                                        {customOptions.length > 0 ? (
                                                             <CustomSelect
-                                                                value={routing.provider}
+                                                                value={selectValue}
                                                                 options={customOptions}
                                                                 onChange={async (newVal) => {
-                                                                    const newRouting = { ...settings.ai_routing, [feature]: { ...routing, provider: newVal } };
-                                                                    try { await saveAiRouting(newRouting); flash('success', 'Routing updated.'); }
-                                                                    catch { flash('error', 'Failed to update routing.'); }
+                                                                    const nextEntry = isRssFeature
+                                                                        ? (newVal === 'disabled'
+                                                                            ? { ...routing, provider: 'disabled', enabled: false }
+                                                                            : { ...routing, provider: newVal, enabled: true })
+                                                                        : { ...routing, provider: newVal };
+                                                                    const newRouting = { ...settings.ai_routing, [feature]: nextEntry };
+                                                                    try {
+                                                                        await saveAiRouting(newRouting);
+                                                                        flash(
+                                                                            'success',
+                                                                            isRssFeature && newVal === 'disabled'
+                                                                                ? 'RSS AI classification disabled — feeds will use keyword filtering.'
+                                                                                : 'Routing updated.'
+                                                                        );
+                                                                    } catch {
+                                                                        flash('error', 'Failed to update routing.');
+                                                                    }
                                                                 }}
                                                                 disabled={saving}
                                                             />

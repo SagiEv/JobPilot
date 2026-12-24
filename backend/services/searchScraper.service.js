@@ -1,92 +1,14 @@
-const axios = require('axios');
 const scrapedJobsRepo = require('../repositories/scrapedJobs.repository');
 const searchSettingsRepo = require('../repositories/searchSettings.repository');
 const { scrapeCareerLinks, normalizeUrlCacheKey, canonicalizeJobUrl } = require('../utils/scraper.util');
+const {
+    normalizeForMatch,
+    extractUrlSlugText,
+    matchesKeyword,
+    filterByKeywords,
+} = require('../utils/jobFilter.util');
+const { evaluateSourceHealth } = require('../utils/sourceHealth.util');
 const AppError = require('../utils/AppError');
-
-const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
-/**
- * Normalizes text for flexible role/tech matching (hyphen/underscore/slash -> space).
- */
-const normalizeForMatch = (text = '') =>
-    String(text)
-        .toLowerCase()
-        .replace(/[-_/]+/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
-
-const extractUrlSlugText = (url = '') => {
-    try {
-        const { pathname } = new URL(url);
-        return decodeURIComponent(pathname).replace(/\//g, ' ');
-    } catch {
-        return '';
-    }
-};
-
-/**
- * Boundary-aware keyword matcher that handles punctuation/hyphenation variants
- * ("Full Stack" <-> "Full-Stack" <-> "Fullstack", "Node.js" <-> "NodeJS", "C++")
- * while avoiding false positives ("Java" vs "JavaScript", "AI" vs "Maintain", "Intern" vs "Internal").
- */
-const matchesKeyword = (haystackRaw, keywordRaw) => {
-    const kw = normalizeForMatch(keywordRaw);
-    if (!kw) return false;
-    const haystack = normalizeForMatch(haystackRaw);
-    if (!haystack) return false;
-
-    const startsAlnum = /^[a-z0-9]/.test(kw);
-    const endsAlnum = /[a-z0-9]$/.test(kw);
-    const pattern = `${startsAlnum ? '(?<![a-z0-9])' : ''}${escapeRegex(kw)}${endsAlnum ? '(?![a-z0-9])' : ''}`;
-    if (new RegExp(pattern, 'i').test(haystack)) {
-        return true;
-    }
-
-    // Multi-word or dotted keyword (e.g. "Full Stack" -> "fullstack", "Node.js" -> "nodejs")
-    if (/[\s.]/.test(kw)) {
-        const compactKw = kw.replace(/[\s.]+/g, '');
-        if (compactKw.length >= 4) {
-            const compactPattern = `(?<![a-z0-9])${escapeRegex(compactKw)}(?![a-z0-9])`;
-            if (new RegExp(compactPattern, 'i').test(haystack)) {
-                return true;
-            }
-        }
-    }
-
-    // Single-word keyword matching hyphenated/underscored/dotted title ("Fullstack" -> "Full-Stack", "NodeJS" -> "Node.js")
-    const sepCollapsed = String(haystackRaw).toLowerCase().replace(/[-_.]+/g, '');
-    if (new RegExp(pattern, 'i').test(sepCollapsed)) {
-        return true;
-    }
-
-    return false;
-};
-
-/**
- * Filter jobs based on search keywords and exclude keywords.
- */
-const filterByKeywords = (jobs, keywords = [], excludeKeywords = []) => {
-    const cleanKeywords = (keywords || []).map(k => String(k || '').trim()).filter(Boolean);
-    const cleanExcludes = (excludeKeywords || []).map(k => String(k || '').trim()).filter(Boolean);
-
-    return (jobs || []).filter(job => {
-        const searchable = [job.title || '', extractUrlSlugText(job.url)].join(' ');
-
-        // Reject if any exclude keyword matches
-        if (cleanExcludes.length > 0 && cleanExcludes.some(kw => matchesKeyword(searchable, kw))) {
-            return false;
-        }
-
-        // Require at least one search keyword match when keywords are configured
-        if (cleanKeywords.length > 0) {
-            return cleanKeywords.some(kw => matchesKeyword(searchable, kw));
-        }
-
-        // No keywords = include everything
-        return true;
-    });
-};
 
 
 /**
@@ -114,32 +36,73 @@ const loadUserKnownUrlSet = async (userId) => {
     return knownSet;
 };
 
+const persistSiteHealth = async (siteId, healthPatch) => {
+    if (typeof scrapedJobsRepo.updateSiteHealth === 'function') {
+        await scrapedJobsRepo.updateSiteHealth(siteId, healthPatch);
+    } else if (typeof scrapedJobsRepo.markSiteScraped === 'function') {
+        await scrapedJobsRepo.markSiteScraped(siteId);
+    }
+};
+
 /**
  * Scrape a specific site for a user, filter, and save to DB.
- * When `cycleCache` (Map<normalizedUrl, links[]>) is provided by the cron job,
+ * When `cycleCache` (Map<normalizedUrl, { links, error, jinaRateLimited }>) is provided by the cron job,
  * shared career URLs tracked by multiple users are scraped once per cycle and
  * filtered per user's keywords in memory.
  */
-const scrapeAndSaveForUser = async (userId, site, settings = {}, { cycleCache = null, knownUrls = null } = {}) => {
+const scrapeAndSaveForUser = async (
+    userId,
+    site,
+    settings = {},
+    { cycleCache = null, knownUrls = null, cycleHealth = null, onSiteResult = null } = {}
+) => {
     const cacheKey = normalizeUrlCacheKey(site.url);
-    let allLinks;
+    let scrapedResult;
     let fromCache = false;
 
     if (cycleCache && cycleCache.has(cacheKey)) {
-        allLinks = cycleCache.get(cacheKey);
+        const cached = cycleCache.get(cacheKey);
+        scrapedResult = Array.isArray(cached) ? { links: cached, error: null, jinaRateLimited: false } : cached;
         fromCache = true;
         console.log(`[Scraper] Reusing cached links for ${site.name} (user ${userId})`);
     } else {
         console.log(`[Scraper] Scraping site ${site.name} for user ${userId}`);
-        const scraped = await scrapeCareerLinks(site.url);
-        allLinks = scraped?.links || [];
+        const skipJina = Boolean(cycleHealth && cycleHealth.jinaOutageCount >= 2);
+        const raw = await scrapeCareerLinks(site.url, { skipJina });
+        scrapedResult = {
+            links: raw?.links || [],
+            error: raw?.error || null,
+            jinaRateLimited: Boolean(raw?.jinaRateLimited),
+        };
+        if (cycleHealth) {
+            if (scrapedResult.jinaRateLimited) {
+                cycleHealth.jinaOutageCount = (cycleHealth.jinaOutageCount || 0) + 1;
+            } else if (!skipJina && scrapedResult.links.length > 0) {
+                cycleHealth.jinaOutageCount = 0;
+            }
+        }
         if (cycleCache) {
-            cycleCache.set(cacheKey, allLinks);
+            cycleCache.set(cacheKey, scrapedResult);
         }
     }
 
-    if (!allLinks || allLinks.length === 0) {
-        console.log(`[Scraper] No links found for ${site.name}`);
+    const allLinks = scrapedResult.links || [];
+
+    if (allLinks.length === 0) {
+        const outcome = scrapedResult.error
+            ? { kind: 'error', ...scrapedResult.error }
+            : { kind: 'unsupported' };
+        const health = evaluateSourceHealth(site, outcome, { sourceType: 'site' });
+        await persistSiteHealth(site.id, health.patch);
+        onSiteResult?.({
+            siteId: site.id,
+            siteName: site.name,
+            insertedCount: 0,
+            status: health.patch.last_status,
+            autoPaused: health.autoPaused,
+            error: health.patch.last_error,
+        });
+        console.log(`[Scraper] No links found for ${site.name} (status=${health.patch.last_status}${health.autoPaused ? ', auto-paused' : ''})`);
         return 0;
     }
 
@@ -186,12 +149,24 @@ const scrapeAndSaveForUser = async (userId, site, settings = {}, { cycleCache = 
         insertedCount = Array.isArray(res?.data) ? res.data.length : jobsToInsert.length;
     }
 
-    await scrapedJobsRepo.markSiteScraped(site.id);
+    // Healthy scrape (allLinks.length > 0): never penalize even if 0 links matched user keywords
+    const health = evaluateSourceHealth(site, { kind: 'ok', itemCount: allLinks.length }, { sourceType: 'site' });
+    await persistSiteHealth(site.id, health.patch);
+    onSiteResult?.({
+        siteId: site.id,
+        siteName: site.name,
+        insertedCount,
+        status: 'ok',
+        autoPaused: false,
+        error: null,
+    });
     return insertedCount;
 };
 
 /**
  * Run a manual search for all enabled sites of a user.
+ * Manual search bypasses temporary `next_retry_at` backoff on still-enabled sites
+ * while skipping already auto-paused (`enabled = false`) sites.
  * Supports an optional `onProgress` callback for async job polling updates.
  */
 const runSearchForUser = async (userId, supabaseClient, { onProgress = null } = {}) => {
@@ -209,12 +184,16 @@ const runSearchForUser = async (userId, supabaseClient, { onProgress = null } = 
 
     const enabledSites = (sites || []).filter(s => s.enabled);
     if (enabledSites.length === 0) {
-        return { message: 'No enabled sites found.', totalFound: 0, sitesScraped: 0 };
+        return { message: 'No enabled sites found.', totalFound: 0, sitesScraped: 0, failedSites: 0, autoPausedSites: 0 };
     }
 
     const cycleCache = new Map();
+    const cycleHealth = { jinaOutageCount: 0 };
     const knownUrls = await loadUserKnownUrlSet(userId);
     let totalFound = 0;
+    let failedSites = 0;
+    let autoPausedSites = 0;
+
     for (let i = 0; i < enabledSites.length; i++) {
         const site = enabledSites[i];
         onProgress?.({
@@ -222,7 +201,15 @@ const runSearchForUser = async (userId, supabaseClient, { onProgress = null } = 
             totalSteps: enabledSites.length,
             label: `Scraping ${site.name} (${i + 1}/${enabledSites.length})…`,
         });
-        const found = await scrapeAndSaveForUser(userId, site, userSettings, { cycleCache, knownUrls });
+        const found = await scrapeAndSaveForUser(userId, site, userSettings, {
+            cycleCache,
+            knownUrls,
+            cycleHealth,
+            onSiteResult: (r) => {
+                if (r.status !== 'ok') failedSites++;
+                if (r.autoPaused) autoPausedSites++;
+            },
+        });
         totalFound += found;
     }
     
@@ -232,7 +219,9 @@ const runSearchForUser = async (userId, supabaseClient, { onProgress = null } = 
     const runSummary = {
         date: new Date().toISOString(),
         totalFound,
-        sitesScraped: enabledSites.length
+        sitesScraped: enabledSites.length,
+        failedSites,
+        autoPausedSites,
     };
     
     const lastResults = Array.isArray(userSettings.last_results) ? userSettings.last_results : [];
@@ -244,6 +233,8 @@ const runSearchForUser = async (userId, supabaseClient, { onProgress = null } = 
         message: 'Search completed successfully.',
         totalFound,
         sitesScraped: enabledSites.length,
+        failedSites,
+        autoPausedSites,
         summary: runSummary
     };
 };
@@ -276,5 +267,6 @@ module.exports = {
     loadUserKnownUrlSet,
     filterByKeywords,
     normalizeForMatch,
+    extractUrlSlugText,
     matchesKeyword
 };

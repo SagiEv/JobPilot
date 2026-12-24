@@ -4,6 +4,8 @@ import { formatDate } from '../../utils/helpers';
 import InlineSpinner from '../InlineSpinner';
 import { UserIcon, MapPinIcon } from '../Icons';
 
+const getItemKey = (job) => job.queueKey ?? job.id;
+
 const ScrapedJobsQueue = ({
     scrapedJobs = [],
     loading = false,
@@ -22,11 +24,17 @@ const ScrapedJobsQueue = ({
     // Filter, sort & selection state
     const [searchText, setSearchText] = useState('');
     const [selectedCompany, setSelectedCompany] = useState('all');
+    const [sourceFilter, setSourceFilter] = useState('all'); // 'all' | 'scraper' | 'rss'
     const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'unseen' | 'bookmarked'
     const [sortBy, setSortBy] = useState('date'); // 'date' | 'company' | 'title' | 'bookmarked'
     const [sortOrder, setSortOrder] = useState('desc'); // 'desc' | 'asc'
     const [selectedIds, setSelectedIds] = useState([]);
     const selectAllRef = useRef(null);
+
+    const hasRssItems = useMemo(
+        () => (scrapedJobs || []).some((j) => j.source === 'rss'),
+        [scrapedJobs]
+    );
 
     // Distinct companies with job counts
     const companyOptions = useMemo(() => {
@@ -48,20 +56,24 @@ const ScrapedJobsQueue = ({
 
         return [...(scrapedJobs || [])]
             .filter(job => {
+                const jobSource = job.source || 'scraper';
+                if (sourceFilter !== 'all' && jobSource !== sourceFilter) {
+                    return false;
+                }
                 if (selectedCompany !== 'all' && (job.company || 'Unknown').trim() !== selectedCompany) {
                     return false;
                 }
                 if (statusFilter === 'unseen' && job.seen) return false;
                 if (statusFilter === 'bookmarked' && !job.bookmarked) return false;
                 if (q) {
-                    const hay = `${job.title || ''} ${job.company || ''} ${job.location || ''}`.toLowerCase();
+                    const hay = `${job.title || ''} ${job.company || ''} ${job.location || ''} ${job.category || ''}`.toLowerCase();
                     if (!hay.includes(q)) return false;
                 }
                 return true;
             })
             .sort((a, b) => {
-                const dateA = new Date(a.scraped_at || a.created_at || 0).getTime();
-                const dateB = new Date(b.scraped_at || b.created_at || 0).getTime();
+                const dateA = new Date(a.scraped_at || a.published_at || a.created_at || 0).getTime();
+                const dateB = new Date(b.scraped_at || b.published_at || b.created_at || 0).getTime();
 
                 if (sortBy === 'bookmarked') {
                     const bmDiff = Number(Boolean(b.bookmarked)) - Number(Boolean(a.bookmarked));
@@ -83,11 +95,11 @@ const ScrapedJobsQueue = ({
                 comparison = dateB - dateA;
                 return sortOrder === 'desc' ? comparison : -comparison;
             });
-    }, [scrapedJobs, selectedCompany, statusFilter, searchText, sortBy, sortOrder]);
+    }, [scrapedJobs, sourceFilter, selectedCompany, statusFilter, searchText, sortBy, sortOrder]);
 
-    // Derive visible selected IDs without cascading effect setState
+    // Derive visible selected keys without cascading effect setState
     const visibleSelectedIds = useMemo(() => {
-        const visibleSet = new Set(displayedJobs.map(j => j.id));
+        const visibleSet = new Set(displayedJobs.map(getItemKey));
         return selectedIds.filter(id => visibleSet.has(id));
     }, [displayedJobs, selectedIds]);
 
@@ -100,13 +112,13 @@ const ScrapedJobsQueue = ({
         }
     }, [someVisibleSelected]);
 
-    const toggleSelect = (id) => {
-        setSelectedIds(prev => (prev.includes(id) ? prev.filter(item => item !== id) : [...prev, id]));
+    const toggleSelect = (key) => {
+        setSelectedIds(prev => (prev.includes(key) ? prev.filter(item => item !== key) : [...prev, key]));
     };
 
     const handleToggleSelectAll = (e) => {
         if (e.target.checked) {
-            setSelectedIds(displayedJobs.map(j => j.id));
+            setSelectedIds(displayedJobs.map(getItemKey));
         } else {
             setSelectedIds([]);
         }
@@ -123,8 +135,8 @@ const ScrapedJobsQueue = ({
 
     const handleBulkMarkSeen = async () => {
         if (visibleSelectedIds.length === 0) return;
-        const unseenSelected = visibleSelectedIds.filter(id => {
-            const job = displayedJobs.find(j => j.id === id);
+        const unseenSelected = visibleSelectedIds.filter(key => {
+            const job = displayedJobs.find(j => getItemKey(j) === key);
             return job && !job.seen;
         });
         if (unseenSelected.length > 0) {
@@ -200,6 +212,19 @@ const ScrapedJobsQueue = ({
                 </div>
 
                 <div className="sp-queue-sort-group">
+                    {hasRssItems && (
+                        <select
+                            className="field-input sp-queue-select"
+                            aria-label="Filter by source"
+                            value={sourceFilter}
+                            onChange={(e) => setSourceFilter(e.target.value)}
+                        >
+                            <option value="all">All Sources</option>
+                            <option value="scraper">Career Sites</option>
+                            <option value="rss">RSS Feeds</option>
+                        </select>
+                    )}
+
                     <select
                         className="field-input sp-queue-select"
                         aria-label="Filter by company"
@@ -290,11 +315,11 @@ const ScrapedJobsQueue = ({
             {loading ? (
                 <div className="sp-queue-empty" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
                     <InlineSpinner size="sm" label="Loading scraped jobs" />
-                    <span>Loading scraped jobs…</span>
+                    <span>Loading job matches…</span>
                 </div>
             ) : scrapedJobs.length === 0 ? (
                 <div className="sp-queue-empty">
-                    No scraped job matches yet. Configure your keywords & target sites, then click <strong>Run Search Now</strong>.
+                    No job matches yet. Configure your keywords, target sites, or RSS feeds, then click <strong>Run Search Now</strong> or <strong>Poll Now</strong>.
                 </div>
             ) : displayedJobs.length === 0 ? (
                 <div className="sp-queue-empty">
@@ -306,6 +331,7 @@ const ScrapedJobsQueue = ({
                             onClick={() => {
                                 setSearchText('');
                                 setSelectedCompany('all');
+                                setSourceFilter('all');
                                 setStatusFilter('all');
                             }}
                         >
@@ -316,13 +342,15 @@ const ScrapedJobsQueue = ({
             ) : (
                 <div className="sp-jobs-grid">
                     {displayedJobs.map((job) => {
-                        const isSelected = visibleSelectedIds.includes(job.id);
+                        const itemKey = getItemKey(job);
+                        const isSelected = visibleSelectedIds.includes(itemKey);
                         const referralContacts = contactsByCompany.get((job.company || '').trim().toLowerCase()) || [];
-                        const jobDate = job.scraped_at || job.created_at;
+                        const jobDate = job.scraped_at || job.published_at || job.created_at;
+                        const isRss = job.source === 'rss';
 
                         return (
                             <div
-                                key={job.id}
+                                key={itemKey}
                                 className={`sp-job-card ${!job.seen ? 'sp-job-card--unseen' : ''} ${isSelected ? 'sp-job-card--selected' : ''}`}
                             >
                                 <div className="sp-job-card__top">
@@ -330,7 +358,7 @@ const ScrapedJobsQueue = ({
                                         <input
                                             type="checkbox"
                                             checked={isSelected}
-                                            onChange={() => toggleSelect(job.id)}
+                                            onChange={() => toggleSelect(itemKey)}
                                             aria-label={`Select ${job.title}`}
                                         />
                                     </label>
@@ -341,6 +369,18 @@ const ScrapedJobsQueue = ({
                                         </h4>
                                         <div className="sp-job-card__company-row">
                                             <span className="sp-job-card__company">{job.company}</span>
+                                            <span
+                                                className={`sp-source-badge ${isRss ? 'sp-source-badge--rss' : 'sp-source-badge--scraper'}`}
+                                                title={isRss ? 'Discovered via RSS feed' : 'Discovered via Career Site scraper'}
+                                            >
+                                                {isRss ? 'RSS' : 'Scraper'}
+                                            </span>
+                                            {isRss && job.category && job.category !== 'General' && (
+                                                <span className="sp-meta-tag">{job.category}</span>
+                                            )}
+                                            {isRss && job.seniority && (
+                                                <span className="sp-meta-tag">{job.seniority}</span>
+                                            )}
                                             {referralContacts.length > 0 && (
                                                 <span
                                                     className="sp-referral-badge"
@@ -354,7 +394,7 @@ const ScrapedJobsQueue = ({
                                     <button
                                         type="button"
                                         className={`sp-bookmark-btn ${job.bookmarked ? 'sp-bookmark-btn--active' : ''}`}
-                                        onClick={() => onToggleBookmark?.(job.id, job.bookmarked)}
+                                        onClick={() => onToggleBookmark?.(itemKey, job.bookmarked, job)}
                                         title={job.bookmarked ? 'Remove Bookmark' : 'Bookmark Job'}
                                         aria-label={job.bookmarked ? 'Remove Bookmark' : 'Bookmark Job'}
                                     >
@@ -375,7 +415,7 @@ const ScrapedJobsQueue = ({
                                             <button
                                                 type="button"
                                                 className="btn btn-sm"
-                                                onClick={() => onMarkAsSeen?.(job.id)}
+                                                onClick={() => onMarkAsSeen?.(itemKey, job)}
                                                 title="Mark as seen"
                                             >
                                                 ✓ Seen
@@ -384,7 +424,7 @@ const ScrapedJobsQueue = ({
                                         <button
                                             type="button"
                                             className="btn btn-sm sp-btn-danger"
-                                            onClick={() => onRemoveJob?.(job.id)}
+                                            onClick={() => onRemoveJob?.(itemKey, job)}
                                         >
                                             Delete
                                         </button>
@@ -394,7 +434,7 @@ const ScrapedJobsQueue = ({
                                             rel="noreferrer"
                                             className="btn btn-sm btn-primary"
                                             onClick={() => {
-                                                if (!job.seen) onMarkAsSeen?.(job.id);
+                                                if (!job.seen) onMarkAsSeen?.(itemKey, job);
                                             }}
                                         >
                                             Apply / View

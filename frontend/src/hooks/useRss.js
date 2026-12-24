@@ -23,7 +23,14 @@ export function useRss() {
             const { data } = await apiClient.post('/api/rss-feeds/feeds', { url, category, enabled: true });
             return data;
         },
-        onSuccess: () => queryClient.invalidateQueries({ queryKey: QUERY_KEYS.RSS_FEEDS })
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.RSS_FEEDS });
+            // Initial non-blocking poll on server populates telemetry/jobs shortly after creation
+            setTimeout(() => {
+                queryClient.invalidateQueries({ queryKey: QUERY_KEYS.RSS_FEEDS });
+                queryClient.invalidateQueries({ queryKey: QUERY_KEYS.RSS_JOBS });
+            }, 3000);
+        },
     });
 
     // Update Feed
@@ -32,7 +39,7 @@ export function useRss() {
             const { data } = await apiClient.put(`/api/rss-feeds/feeds/${id}`, payload);
             return data;
         },
-        onSuccess: () => queryClient.invalidateQueries({ queryKey: QUERY_KEYS.RSS_FEEDS })
+        onSuccess: () => queryClient.invalidateQueries({ queryKey: QUERY_KEYS.RSS_FEEDS }),
     });
 
     // Delete Feed
@@ -40,7 +47,19 @@ export function useRss() {
         mutationFn: async (id) => {
             await apiClient.delete(`/api/rss-feeds/feeds/${id}`);
         },
-        onSuccess: () => queryClient.invalidateQueries({ queryKey: QUERY_KEYS.RSS_FEEDS })
+        onSuccess: () => queryClient.invalidateQueries({ queryKey: QUERY_KEYS.RSS_FEEDS }),
+    });
+
+    // Manual Poll Now
+    const pollFeedsMutation = useMutation({
+        mutationFn: async () => {
+            const { data } = await apiClient.post('/api/rss-feeds/poll');
+            return data;
+        },
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.RSS_FEEDS });
+            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.RSS_JOBS });
+        },
     });
 
     const markRssJobSeenMutation = useMutation({
@@ -57,6 +76,25 @@ export function useRss() {
             return { previousJobs };
         },
         onError: (_err, _id, ctx) => {
+            if (ctx?.previousJobs) queryClient.setQueryData(QUERY_KEYS.RSS_JOBS, ctx.previousJobs);
+        },
+        onSettled: () => queryClient.invalidateQueries({ queryKey: QUERY_KEYS.RSS_JOBS }),
+    });
+
+    const toggleRssJobBookmarkMutation = useMutation({
+        mutationFn: async ({ id, bookmarked }) => {
+            const { data } = await apiClient.patch(`/api/rss-feeds/jobs/${id}`, { bookmarked });
+            return data;
+        },
+        onMutate: async ({ id, bookmarked }) => {
+            await queryClient.cancelQueries({ queryKey: QUERY_KEYS.RSS_JOBS });
+            const previousJobs = queryClient.getQueryData(QUERY_KEYS.RSS_JOBS);
+            queryClient.setQueryData(QUERY_KEYS.RSS_JOBS, (old) =>
+                old ? old.map((job) => (job.id === id ? { ...job, bookmarked } : job)) : old
+            );
+            return { previousJobs };
+        },
+        onError: (_err, _vars, ctx) => {
             if (ctx?.previousJobs) queryClient.setQueryData(QUERY_KEYS.RSS_JOBS, ctx.previousJobs);
         },
         onSettled: () => queryClient.invalidateQueries({ queryKey: QUERY_KEYS.RSS_JOBS }),
@@ -82,7 +120,7 @@ export function useRss() {
 
     const addFeed = async (url, category = 'General') => {
         if (!url) return;
-        addFeedMutation.mutate({ url, category });
+        return addFeedMutation.mutateAsync({ url, category });
     };
 
     const toggleFeed = async (id, currentStatus) => {
@@ -97,8 +135,16 @@ export function useRss() {
         updateFeedMutation.mutate({ id, payload: { url, category } });
     };
 
+    const pollFeeds = async () => {
+        return pollFeedsMutation.mutateAsync();
+    };
+
     const markRssJobSeen = (id) => {
         markRssJobSeenMutation.mutate(id);
+    };
+
+    const toggleRssJobBookmark = (id, currentBookmarked) => {
+        toggleRssJobBookmarkMutation.mutate({ id, bookmarked: !currentBookmarked });
     };
 
     const dismissRssJob = (id) => {
@@ -110,11 +156,14 @@ export function useRss() {
         jobs,
         feedsLoading,
         jobsLoading,
+        isPolling: pollFeedsMutation.isPending,
         addFeed,
         toggleFeed,
         deleteFeed,
         updateFeed,
+        pollFeeds,
         markRssJobSeen,
+        toggleRssJobBookmark,
         dismissRssJob,
     };
 }

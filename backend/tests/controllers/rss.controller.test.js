@@ -25,7 +25,7 @@ describe('rss.controller', () => {
 
     describe('postFeed', () => {
         it('should return data', async () => {
-            const { req, res } = buildReqRes({ body: { url: 'rss.com' } });
+            const { req, res } = buildReqRes({ body: { url: 'https://example.com/feed.xml' } });
             rssService.addFeed.mockResolvedValue({ id: 1 });
             await controller.postFeed(req, res);
             expect(res.json).toHaveBeenCalledWith({ id: 1 });
@@ -50,12 +50,31 @@ describe('rss.controller', () => {
         });
     });
 
+    describe('pollFeeds', () => {
+        it('should return poll summary', async () => {
+            const { req, res } = buildReqRes();
+            rssService.pollUserFeeds.mockResolvedValue({ polled: 1, newJobs: 2 });
+            await controller.pollFeeds(req, res);
+            expect(res.json).toHaveBeenCalledWith({ polled: 1, newJobs: 2 });
+        });
+    });
+
     describe('getJobs', () => {
         it('should return data', async () => {
             const { req, res } = buildReqRes();
             rssService.getJobs.mockResolvedValue([{ id: 1 }]);
             await controller.getJobs(req, res);
             expect(res.json).toHaveBeenCalledWith([{ id: 1 }]);
+        });
+    });
+
+    describe('patchJob', () => {
+        it('routes explicit bookmark/seen updates to updateJob', async () => {
+            const { req, res } = buildReqRes({ params: { id: 5 }, body: { bookmarked: true } });
+            rssService.updateJob.mockResolvedValue({ id: 5, bookmarked: true });
+            await controller.patchJob(req, res);
+            expect(rssService.updateJob).toHaveBeenCalledWith(req.user.id, 5, { bookmarked: true }, req.supabase);
+            expect(res.json).toHaveBeenCalledWith({ id: 5, bookmarked: true });
         });
     });
 });

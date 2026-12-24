@@ -201,4 +201,47 @@ describe('SettingsPage', () => {
             expect(authService.deleteAccount).toHaveBeenCalledWith('DELETE');
         });
     });
+
+    it('defaults RSS Classification to Disabled (No AI) with badge & info tooltip and saves provider toggle', async () => {
+        const mockSaveAiRouting = vi.fn().mockResolvedValue({});
+        useSettings.mockReturnValue({
+            settings: {
+                timezone: 'UTC',
+                groq_token_set: true,
+                ai_routing: { cvTailoring: { provider: 'groq' } },
+            },
+            loading: false,
+            saving: false,
+            saveAiToken: vi.fn(),
+            saveAiRouting: mockSaveAiRouting,
+            saveTimezone: vi.fn(),
+            saveSmtpSettings: vi.fn(),
+        });
+
+        render(<SettingsPage />);
+        fireEvent.click(screen.getByText('AI Integration'));
+
+        // Shows Disabled (No AI) option, muted No AI badge, and accessible (i) info button
+        expect(screen.getByText('Disabled (No AI)')).toBeInTheDocument();
+        expect(screen.getByText('No AI')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'How RSS classification works' })).toBeInTheDocument();
+
+        // Selecting Groq enables optional AI for RSS classification
+        fireEvent.click(screen.getByText('Disabled (No AI)'));
+        const dropdownOptions = document.querySelectorAll('.custom-select-option');
+        const groqOpt = Array.from(dropdownOptions).find((el) => el.textContent.includes('Groq'));
+        expect(groqOpt).toBeTruthy();
+        fireEvent.click(groqOpt);
+
+        await waitFor(() => {
+            expect(mockSaveAiRouting).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    rssClassification: expect.objectContaining({
+                        provider: 'groq',
+                        enabled: true,
+                    }),
+                })
+            );
+        });
+    });
 });

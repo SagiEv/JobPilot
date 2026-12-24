@@ -1,19 +1,11 @@
 'use strict';
 
 // ─────────────────────────────────────────────────────────────────────────────
-// RSS AI Pipeline Integration Tests
-//
-// Tests the RSS poller → AI classification → DB save chain.
-// Both rss-parser and axios (AI service) are mocked by default.
-//
-// Optional live mode: set LIVE_AI_SERVICE=true to hit the real FastAPI server.
+// RSS Deterministic-First + Optional Fail-Open AI Pipeline Integration Tests
 // ─────────────────────────────────────────────────────────────────────────────
 
 const { sandbox } = require('./setup.integration');
 
-const IS_LIVE = process.env.LIVE_AI_SERVICE === 'true';
-
-// Mock rss-parser
 const mockFeedItems = [];
 jest.mock('rss-parser', () => {
     return jest.fn().mockImplementation(() => ({
@@ -21,296 +13,335 @@ jest.mock('rss-parser', () => {
             title: 'Test Feed',
             items: mockFeedItems,
         }),
+        parseString: jest.fn().mockResolvedValue({
+            title: 'Test Feed',
+            items: mockFeedItems,
+        }),
     }));
 });
 
-// Mock axios (AI classification endpoint) unless live
-jest.mock('axios', () => {
-    if (process.env.LIVE_AI_SERVICE === 'true') {
-        return jest.requireActual('axios');
-    }
-    return {
-        post: jest.fn(),
-        get: jest.fn(),
-    };
-});
+jest.mock('axios', () => ({
+    post: jest.fn(),
+    get: jest.fn(),
+}));
 const mockAxios = require('axios');
 
-const { pollRssFeeds, clearSeenUrlCache } = require('../../services/rssPoller');
+const { pollRssFeeds, pollFeedsForUser, clearSeenUrlCache } = require('../../services/rssPoller');
 
-describe('Integration: RSS → AI Classification Pipeline', () => {
+const VALID_XML_RESPONSE = {
+    status: 200,
+    headers: { 'content-type': 'application/atom+xml' },
+    data: '<feed xmlns="http://www.w3.org/2005/Atom"><title>Test</title></feed>',
+};
+
+describe('Integration: Deterministic-First RSS + Optional AI + Circuit Breaker', () => {
     beforeEach(() => {
         sandbox.reset();
         clearSeenUrlCache();
         mockFeedItems.length = 0;
         jest.clearAllMocks();
-        if (mockAxios) {
-            mockAxios.post.mockReset();
-        }
+        mockAxios.post.mockReset();
+        mockAxios.get.mockReset();
+        mockAxios.get.mockResolvedValue(VALID_XML_RESPONSE);
     });
 
-    // ── Test 1: Relevant job saved ────────────────────────────────────────
-
-    it('should save job when AI classifies it as relevant', async () => {
-        // Setup enabled feed
+    it('Stage 1 deterministic-only: ingests matching jobs with 0 AI calls when AI is disabled/unset', async () => {
         sandbox.onTable('rss_feeds').forSelect({
-            data: [{ id: 1, url: 'https://test.rss/feed', enabled: true }],
+            data: [{ id: 1, user_id: 'user-a', url: 'https://test.rss/feed', category: 'Backend', enabled: true }],
             error: null,
         });
+        sandbox.onTable('rss_feeds').forUpdate({ data: null, error: null });
 
-        // Feed items
-        mockFeedItems.push({
-            title: 'Software Engineer - Google',
-            link: 'https://jobs.google.com/123',
-            contentSnippet: 'Join our engineering team...',
-            pubDate: new Date().toISOString(),
+        mockFeedItems.push(
+            {
+                title: '<b>Junior Backend Developer</b> - Acme',
+                link: 'https://www.google.com/url?rct=j&sa=t&url=https://boards.greenhouse.io/acme/jobs/101?utm_source=ga',
+                contentSnippet: 'Node.js &amp; Postgres 0-2 years',
+                isoDate: '2026-12-20T10:00:00Z',
+            },
+            {
+                title: 'Senior Staff Architect - BigCorp',
+                link: 'https://bigcorp.com/jobs/202',
+                contentSnippet: '10+ years experience',
+                isoDate: '2026-12-20T10:00:00Z',
+            }
+        );
+
+        sandbox.onTable('search_settings').forSelect({
+            data: { keywords: ['backend'], exclude_keywords: ['senior', 'staff'] },
+            error: null,
         });
-
-        // Dedup check: no existing job
-        sandbox.onTable('rss_jobs').forSelect({ data: null, error: null });
-
-        // App settings for groq_token
+        sandbox.onTable('rss_jobs').forSelect({ data: [], error: null });
+        sandbox.onTable('applications').forSelect({ data: [], error: null });
         sandbox.onTable('app_settings').forSelect({
-            data: { groq_token_encrypted: 'test-groq-key' },
+            data: { groq_token_encrypted: 'enc-key', ai_routing: {} }, // rssClassification not opted-in
             error: null,
         });
+        sandbox.onTable('rss_jobs').forUpsert({ data: { id: 10 }, error: null });
 
-        if (mockAxios) {
-            mockAxios.post.mockResolvedValue({
-                data: { is_relevant: true, category: 'Software Engineering', seniority: 'Mid' },
-            });
-        }
+        const summary = await pollRssFeeds();
 
-        // Save job
-        sandbox.onTable('rss_jobs').forInsert({ data: { id: 1 }, error: null });
+        expect(mockAxios.post).not.toHaveBeenCalled();
+        expect(summary.newJobs).toBe(1);
+        expect(summary.filteredOut).toBe(1);
 
-        await pollRssFeeds();
-
-        const jobInserts = sandbox.getCallsTo('rss_jobs', 'insert');
-        expect(jobInserts.length).toBe(1);
+        const upsertCalls = sandbox.getCallsTo('rss_jobs', 'upsert');
+        expect(upsertCalls.length).toBe(1);
+        const insertedRow = upsertCalls[0].args[0];
+        expect(insertedRow).toMatchObject({
+            user_id: 'user-a',
+            title: 'Junior Backend Developer',
+            company: 'Acme',
+            url: 'https://boards.greenhouse.io/acme/jobs/101',
+            category: 'Backend',
+            seniority: 'Junior',
+            ai_classified: false,
+            ai_reason: null,
+        });
     });
 
-    // ── Test 2: Irrelevant job rejected ───────────────────────────────────
-
-    it('should NOT save job when AI classifies it as irrelevant', async () => {
+    it('Stage 2 optional AI (opt-in): runs after keyword filter, rejects noise, enriches valid jobs', async () => {
         sandbox.onTable('rss_feeds').forSelect({
-            data: [{ id: 1, url: 'https://test.rss/feed', enabled: true }],
+            data: [{ id: 2, user_id: 'user-ai', url: 'https://test.rss/ai-feed', category: 'General', enabled: true }],
             error: null,
         });
+        sandbox.onTable('rss_feeds').forUpdate({ data: null, error: null });
 
-        mockFeedItems.push({
-            title: 'Marketing Manager - SomeCorp',
-            link: 'https://somecorp.com/marketing-job',
-            contentSnippet: 'Lead our marketing efforts...',
-            pubDate: new Date().toISOString(),
-        });
+        mockFeedItems.push(
+            {
+                title: 'Top 10 Backend Tips Blog Post',
+                link: 'https://blog.example.com/backend-tips',
+                contentSnippet: 'How to write backend code',
+                isoDate: '2026-12-20T10:00:00Z',
+            },
+            {
+                title: 'Backend Engineer - Wiz',
+                link: 'https://wiz.io/careers/backend-1',
+                contentSnippet: 'Join our backend team',
+                isoDate: '2026-12-20T10:00:00Z',
+            }
+        );
 
-        sandbox.onTable('rss_jobs').forSelect({ data: null, error: null });
-        sandbox.onTable('app_settings').forSelect({
-            data: { groq_token_encrypted: 'test-key' },
+        sandbox.onTable('search_settings').forSelect({
+            data: { keywords: ['backend'], exclude_keywords: ['senior'] },
             error: null,
         });
-
-        if (mockAxios) {
-            mockAxios.post.mockResolvedValue({
-                data: { is_relevant: false },
-            });
-        }
-
-        await pollRssFeeds();
-
-        const jobInserts = sandbox.getCallsTo('rss_jobs', 'insert');
-        expect(jobInserts.length).toBe(0);
-    });
-
-    // ── Test 3: Duplicate URL skipped ─────────────────────────────────────
-
-    it('should skip jobs whose URL already exists in rss_jobs', async () => {
-        sandbox.onTable('rss_feeds').forSelect({
-            data: [{ id: 1, url: 'https://test.rss/feed', enabled: true }],
-            error: null,
-        });
-
-        mockFeedItems.push({
-            title: 'Duplicate Job',
-            link: 'https://already-exists.com/job',
-            contentSnippet: 'Old job posting',
-        });
-
-        // Dedup: existing record found
-        sandbox.onTable('rss_jobs').forSelect({ data: { id: 99 }, error: null });
-
-        await pollRssFeeds();
-
-        // No AI classification call should have been made
-        if (mockAxios) {
-            expect(mockAxios.post).not.toHaveBeenCalled();
-        }
-
-        // No insert
-        const jobInserts = sandbox.getCallsTo('rss_jobs', 'insert');
-        expect(jobInserts.length).toBe(0);
-    });
-
-    // ── Test 4: AI service failure skips gracefully ───────────────────────
-
-    it('should skip job when AI classification fails without crashing', async () => {
-        sandbox.onTable('rss_feeds').forSelect({
-            data: [{ id: 1, url: 'https://test.rss/feed', enabled: true }],
-            error: null,
-        });
-
-        mockFeedItems.push({
-            title: 'Backend Developer - FaultyCorp',
-            link: 'https://faultycorp.com/job',
-            contentSnippet: 'Build APIs...',
-            pubDate: new Date().toISOString(),
-        });
-
-        sandbox.onTable('rss_jobs').forSelect({ data: null, error: null });
-        sandbox.onTable('app_settings').forSelect({
-            data: { groq_token_encrypted: 'test-key' },
-            error: null,
-        });
-
-        if (mockAxios) {
-            mockAxios.post.mockRejectedValue(new Error('AI Service unavailable'));
-        }
-
-        // Should NOT throw
-        await expect(pollRssFeeds()).resolves.not.toThrow();
-
-        // No job saved
-        const jobInserts = sandbox.getCallsTo('rss_jobs', 'insert');
-        expect(jobInserts.length).toBe(0);
-    });
-
-    // ── Test 5: Company extracted from title ──────────────────────────────
-
-    it('should extract company from RSS title format "Role - Company"', async () => {
-        sandbox.onTable('rss_feeds').forSelect({
-            data: [{ id: 1, url: 'https://test.rss/feed', enabled: true }],
-            error: null,
-        });
-
-        mockFeedItems.push({
-            title: 'Senior Developer - Microsoft',
-            link: 'https://microsoft.com/job/42',
-            contentSnippet: 'Build cloud services...',
-            pubDate: new Date().toISOString(),
-        });
-
-        sandbox.onTable('rss_jobs').forSelect({ data: null, error: null });
-        sandbox.onTable('app_settings').forSelect({
-            data: { groq_token_encrypted: 'test-key' },
-            error: null,
-        });
-
-        let capturedPayload = null;
-        if (mockAxios) {
-            mockAxios.post.mockImplementation(async (url, data) => {
-                capturedPayload = data;
-                return { data: { is_relevant: true, category: 'Engineering', seniority: 'Senior' } };
-            });
-        }
-
-        sandbox.onTable('rss_jobs').forInsert({ data: { id: 1 }, error: null });
-
-        await pollRssFeeds();
-
-        if (capturedPayload) {
-            expect(capturedPayload.company).toBe('Microsoft');
-            expect(capturedPayload.title).toBe('Senior Developer');
-        }
-
-        const jobInserts = sandbox.getCallsTo('rss_jobs', 'insert');
-        expect(jobInserts.length).toBe(1);
-    });
-
-    // ── Test 6: Rejected / failed URLs are cached and not re-classified ──
-
-    it('should not re-send AI-rejected or failed URLs to AI on subsequent cycles', async () => {
-        sandbox.onTable('rss_feeds').forSelect({
-            data: [{ id: 1, url: 'https://test.rss/feed', enabled: true }],
-            error: null,
-        });
-
-        mockFeedItems.push({
-            title: 'Broken News Article',
-            link: 'https://news.example.com/failing-item',
-            contentSnippet: 'Not a job...',
-            pubDate: new Date().toISOString(),
-        });
-
-        sandbox.onTable('rss_jobs').forSelect({ data: null, error: null });
-        sandbox.onTable('app_settings').forSelect({
-            data: { groq_token_encrypted: 'test-key' },
-            error: null,
-        });
-
-        if (mockAxios) {
-            mockAxios.post.mockRejectedValue(new Error('429 rate limit'));
-        }
-
-        await pollRssFeeds();
-        await pollRssFeeds();
-
-        if (mockAxios) {
-            expect(mockAxios.post).toHaveBeenCalledTimes(1);
-        }
-    });
-
-    // ── Test 7: Shared feed URL across 2 users triggers 1 AI call and saves per-user ──
-
-    it('should group shared feed URL across multiple users, classify once, and save per-user rows', async () => {
-        sandbox.onTable('rss_feeds').forSelect({
-            data: [
-                { id: 10, user_id: 'user-a', url: 'https://shared.rss/feed', enabled: true },
-                { id: 11, user_id: 'user-b', url: 'https://shared.rss/feed', enabled: true },
-            ],
-            error: null,
-        });
-
-        mockFeedItems.push({
-            title: 'Junior Backend Developer - SharedCorp',
-            link: 'https://sharedcorp.com/jobs/77',
-            contentSnippet: 'Node.js role',
-            pubDate: new Date().toISOString(),
-        });
-
-        // Both users have no existing job for this URL
-        sandbox.onTable('rss_jobs')
-            .forSelect({ data: null, error: null })
-            .forSelect({ data: null, error: null });
-
-        // First subscriber's app_settings with Gemini key & rssClassification routing
+        sandbox.onTable('rss_jobs').forSelect({ data: [], error: null });
+        sandbox.onTable('applications').forSelect({ data: [], error: null });
         sandbox.onTable('app_settings').forSelect({
             data: {
                 gemini_token_encrypted: 'gem-key-enc',
-                ai_routing: { rssClassification: { provider: 'gemini', model: '' } },
+                ai_routing: { rssClassification: { enabled: true, provider: 'gemini', model: '' } },
             },
             error: null,
         });
 
-        if (mockAxios) {
-            mockAxios.post.mockResolvedValue({
-                data: { is_relevant: true, category: 'Backend', seniority: 'Junior' },
+        mockAxios.post
+            .mockResolvedValueOnce({ data: { is_relevant: false, reason: 'Blog article, not a job posting' } })
+            .mockResolvedValueOnce({
+                data: { is_relevant: true, category: 'Backend', seniority: 'Mid', reason: 'Open backend role' },
             });
-        }
+        sandbox.onTable('rss_jobs').forUpsert({ data: { id: 11 }, error: null });
 
+        const summary = await pollRssFeeds();
+
+        expect(mockAxios.post).toHaveBeenCalledTimes(2);
+        expect(mockAxios.post.mock.calls[0][1]).toMatchObject({
+            provider: 'gemini',
+            target_keywords: ['backend'],
+            exclude_keywords: ['senior'],
+        });
+        expect(mockAxios.post.mock.calls[0][2]).toEqual({ timeout: 30000 });
+        expect(summary.aiRejected).toBe(1);
+        expect(summary.newJobs).toBe(1);
+
+        const upsertCalls = sandbox.getCallsTo('rss_jobs', 'upsert');
+        expect(upsertCalls).toHaveLength(1);
+        expect(upsertCalls[0].args[0]).toMatchObject({
+            title: 'Backend Engineer',
+            company: 'Wiz',
+            category: 'Backend',
+            seniority: 'Mid',
+            ai_classified: true,
+            ai_reason: 'Open backend role',
+        });
+    });
+
+    it('Stage 2 fail-open: persists Stage 1 deterministic job when AI service errors or times out', async () => {
+        sandbox.onTable('rss_feeds').forSelect({
+            data: [{ id: 3, user_id: 'user-fo', url: 'https://test.rss/fo', category: 'Full Stack', enabled: true }],
+            error: null,
+        });
+        sandbox.onTable('rss_feeds').forUpdate({ data: null, error: null });
+
+        mockFeedItems.push({
+            title: 'Full Stack Developer - Stripe',
+            link: 'https://stripe.com/jobs/fs-1',
+            contentSnippet: 'React and Node.js',
+            isoDate: '2026-12-20T10:00:00Z',
+        });
+
+        sandbox.onTable('search_settings').forSelect({
+            data: { keywords: ['full stack'], exclude_keywords: [] },
+            error: null,
+        });
+        sandbox.onTable('rss_jobs').forSelect({ data: [], error: null });
+        sandbox.onTable('applications').forSelect({ data: [], error: null });
+        sandbox.onTable('app_settings').forSelect({
+            data: {
+                groq_token_encrypted: 'groq-enc',
+                ai_routing: { rssClassification: { enabled: true, provider: 'groq' } },
+            },
+            error: null,
+        });
+
+        mockAxios.post.mockRejectedValue(new Error('timeout of 30000ms exceeded'));
+        sandbox.onTable('rss_jobs').forUpsert({ data: { id: 12 }, error: null });
+
+        const summary = await pollRssFeeds();
+
+        expect(summary.newJobs).toBe(1);
+        const upsertCalls = sandbox.getCallsTo('rss_jobs', 'upsert');
+        expect(upsertCalls).toHaveLength(1);
+        expect(upsertCalls[0].args[0]).toMatchObject({
+            title: 'Full Stack Developer',
+            company: 'Stripe',
+            category: 'Full Stack',
+            ai_classified: false,
+        });
+    });
+
+    it('skips jobs already tracked in applications.link or rss_jobs tombstones', async () => {
+        sandbox.onTable('rss_feeds').forSelect({
+            data: [{ id: 4, user_id: 'user-dup', url: 'https://test.rss/dup', category: 'General', enabled: true }],
+            error: null,
+        });
+        sandbox.onTable('rss_feeds').forUpdate({ data: null, error: null });
+
+        mockFeedItems.push(
+            {
+                title: 'Backend Engineer - AlreadyApplied',
+                link: 'https://acme.com/jobs/applied?utm_medium=rss',
+                contentSnippet: 'Backend role',
+            },
+            {
+                title: 'Backend Engineer - Dismissed',
+                link: 'https://acme.com/jobs/dismissed',
+                contentSnippet: 'Backend role',
+            }
+        );
+
+        sandbox.onTable('search_settings').forSelect({
+            data: { keywords: ['backend'], exclude_keywords: [] },
+            error: null,
+        });
+        sandbox.onTable('rss_jobs').forSelect({
+            data: [{ url: 'https://acme.com/jobs/dismissed' }],
+            error: null,
+        });
+        sandbox.onTable('applications').forSelect({
+            data: [{ link: 'https://acme.com/jobs/applied' }],
+            error: null,
+        });
+        sandbox.onTable('app_settings').forSelect({ data: { ai_routing: {} }, error: null });
+
+        const summary = await pollRssFeeds();
+
+        expect(summary.newJobs).toBe(0);
+        expect(summary.duplicates).toBe(2);
+        expect(sandbox.getCallsTo('rss_jobs', 'upsert')).toHaveLength(0);
+    });
+
+    it('auto-pauses invalid/404 feed after 2nd failure and skips backed-off feeds on cron', async () => {
+        mockAxios.get.mockResolvedValue({
+            status: 404,
+            headers: { 'content-type': 'text/html' },
+            data: '<html>Not Found</html>',
+        });
+
+        const futureRetry = new Date(Date.now() + 3600_000).toISOString();
+        sandbox.onTable('rss_feeds').forSelect({
+            data: [
+                { id: 20, user_id: 'user-a', url: 'https://dead.example.com/rss', enabled: true, consecutive_failures: 1 },
+                { id: 21, user_id: 'user-a', url: 'https://backedoff.example.com/rss', enabled: true, next_retry_at: futureRetry },
+            ],
+            error: null,
+        });
+        sandbox.onTable('rss_feeds').forUpdate({ data: null, error: null });
+
+        const summary = await pollRssFeeds();
+
+        // Only feed 20 was due; feed 21 was skipped by next_retry_at
+        expect(summary.polled).toBe(1);
+        expect(summary.errors).toBe(1);
+        expect(summary.autoPaused).toBe(1);
+
+        const updateCalls = sandbox.getCallsTo('rss_feeds', 'update');
+        expect(updateCalls).toHaveLength(1);
+        expect(updateCalls[0].args).toMatchObject({
+            enabled: false,
+            last_status: 'error',
+            consecutive_failures: 2,
+            next_retry_at: null,
+        });
+    });
+
+    it('pollFeedsForUser bypasses temporary backoff for enabled feeds and skips auto-paused feeds', async () => {
+        const futureRetry = new Date(Date.now() + 3600_000).toISOString();
+        sandbox.onTable('rss_feeds').forSelect({
+            data: [
+                { id: 30, user_id: 'user-m', url: 'https://good.example.com/rss', enabled: true, next_retry_at: futureRetry },
+                { id: 31, user_id: 'user-m', url: 'https://paused.example.com/rss', enabled: false, last_status: 'blocked' },
+            ],
+            error: null,
+        });
+        sandbox.onTable('rss_feeds').forUpdate({ data: null, error: null });
+
+        const summary = await pollFeedsForUser('user-m');
+        expect(summary.polled).toBe(1);
+        expect(summary.errors).toBe(0);
+    });
+
+    it('groups shared feed URL across 2 users (1 fetch) while isolating each user keywords', async () => {
+        sandbox.onTable('rss_feeds').forSelect({
+            data: [
+                { id: 10, user_id: 'user-a', url: 'https://shared.rss/feed', category: 'Backend', enabled: true },
+                { id: 11, user_id: 'user-b', url: 'https://shared.rss/feed', category: 'Frontend', enabled: true },
+            ],
+            error: null,
+        });
+        sandbox.onTable('rss_feeds').forUpdate({ data: null, error: null });
+
+        mockFeedItems.push({
+            title: 'Backend Developer - SharedCorp',
+            link: 'https://sharedcorp.com/jobs/77',
+            contentSnippet: 'Node.js backend role',
+            isoDate: '2026-12-20T10:00:00Z',
+        });
+
+        // user-a wants backend, user-b wants frontend only
+        sandbox.onTable('search_settings')
+            .forSelect({ data: { keywords: ['backend'], exclude_keywords: [] }, error: null })
+            .forSelect({ data: { keywords: ['frontend'], exclude_keywords: [] }, error: null });
         sandbox.onTable('rss_jobs')
-            .forInsert({ data: { id: 100 }, error: null })
-            .forInsert({ data: { id: 101 }, error: null });
+            .forSelect({ data: [], error: null })
+            .forSelect({ data: [], error: null });
+        sandbox.onTable('applications')
+            .forSelect({ data: [], error: null })
+            .forSelect({ data: [], error: null });
+        sandbox.onTable('app_settings')
+            .forSelect({ data: { ai_routing: {} }, error: null })
+            .forSelect({ data: { ai_routing: {} }, error: null });
+        sandbox.onTable('rss_jobs').forUpsert({ data: { id: 100 }, error: null });
 
-        await pollRssFeeds();
+        const summary = await pollRssFeeds();
 
-        // Only 1 AI classification call despite 2 subscribers to the same feed URL
-        if (mockAxios) {
-            expect(mockAxios.post).toHaveBeenCalledTimes(1);
-        }
-
-        // Saved once per subscribing user
-        const jobInserts = sandbox.getCallsTo('rss_jobs', 'insert');
-        expect(jobInserts.length).toBe(2);
+        // Fetched only ONCE for both subscribers
+        expect(mockAxios.get).toHaveBeenCalledTimes(1);
+        expect(summary.newJobs).toBe(1);
+        expect(summary.filteredOut).toBe(1);
+        const upsertCalls = sandbox.getCallsTo('rss_jobs', 'upsert');
+        expect(upsertCalls).toHaveLength(1);
+        expect(upsertCalls[0].args[0].user_id).toBe('user-a');
     });
 });
