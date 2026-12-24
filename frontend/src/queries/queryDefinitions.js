@@ -66,6 +66,62 @@ export const applicationDetailQuery = (id) => ({
     staleTime: Infinity,
 });
 
+/**
+ * Surgically insert or update a single application in React Query cache
+ * without re-fetching the entire `/api/applications` list.
+ */
+export const upsertApplicationInCache = (queryClient, app) => {
+    if (!queryClient || !app?.id) return;
+    queryClient.setQueryData(QUERY_KEYS.APPLICATION_DETAIL(app.id), app);
+    queryClient.setQueryData(QUERY_KEYS.APPLICATIONS, (old) => {
+        if (!Array.isArray(old)) return old;
+        const idx = old.findIndex((item) => item.id === app.id);
+        if (idx === -1) return [app, ...old];
+        const existing = old[idx];
+        const next = [...old];
+        next[idx] = {
+            ...existing,
+            ...app,
+            APPLIED_DATE: existing.APPLIED_DATE || app.APPLIED_DATE,
+        };
+        return next;
+    });
+};
+
+/**
+ * Surgically remove a deleted application from React Query cache
+ * without re-fetching the entire `/api/applications` list.
+ */
+export const removeApplicationFromCache = (queryClient, appId) => {
+    if (!queryClient || appId == null) return;
+    queryClient.removeQueries({ queryKey: QUERY_KEYS.APPLICATION_DETAIL(appId), exact: true });
+    queryClient.setQueryData(QUERY_KEYS.APPLICATIONS, (old) => {
+        if (!Array.isArray(old)) return old;
+        return old.filter((item) => item.id !== appId);
+    });
+};
+
+/**
+ * Fetch ONLY a single application (`GET /api/applications/:id`) and patch it
+ * directly into React Query caches (list + detail + history).
+ */
+export const refreshSingleApplicationInCache = async (queryClient, appId) => {
+    if (!queryClient || appId == null) return null;
+    try {
+        const app = await queryClient.fetchQuery({
+            ...applicationDetailQuery(appId),
+            staleTime: 0,
+        });
+        if (app) {
+            upsertApplicationInCache(queryClient, app);
+        }
+        queryClient.invalidateQueries({ queryKey: QUERY_KEYS.APPLICATION_HISTORY(appId) });
+        return app;
+    } catch {
+        return null;
+    }
+};
+
 export const analyticsMetricsQuery = {
     queryKey: QUERY_KEYS.ANALYTICS_METRICS,
     queryFn: async () => {

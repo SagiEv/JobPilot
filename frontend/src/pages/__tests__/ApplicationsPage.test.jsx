@@ -756,4 +756,49 @@ describe('ApplicationsPage Integration Test', () => {
             expect(linkInput).toHaveValue('https://boards.greenhouse.io/wiz/jobs/999');
         });
     });
+
+    it('fetches only GET /api/applications/:id when deep-linked to an uncached initialAppId and upserts it into cache', async () => {
+        let fullListFetches = 0;
+        let detailFetches = 0;
+
+        server.use(
+            http.get(`${API_URL}/api/applications`, () => {
+                fullListFetches++;
+                return HttpResponse.json([
+                    { id: 1, company: 'Google', role_id: 'Frontend', status: 'Applied', date: '2026-12-20' },
+                ]);
+            }),
+            http.get(`${API_URL}/api/applications/635`, () => {
+                detailFetches++;
+                return HttpResponse.json({
+                    id: 635,
+                    company: 'New Finance',
+                    role_id: 'Junior Software Engineer',
+                    status: 'Applied',
+                    date: '2026-12-24T16:59:25.000Z',
+                    location: 'Tel Aviv District, Israel',
+                    info: 'Fintech backend and full-stack role.',
+                });
+            }),
+            http.get(`${API_URL}/api/application-history/635`, () => HttpResponse.json([]))
+        );
+
+        renderWithProviders(<ApplicationsPage initialAppId={635} />);
+
+        // Should open ApplicationDetailPage for New Finance directly via single-row detail fetch
+        await waitFor(() => {
+            expect(screen.getByText('New Finance')).toBeInTheDocument();
+            expect(screen.getByText('Junior Software Engineer')).toBeInTheDocument();
+        });
+        expect(detailFetches).toBe(1);
+        const listFetchesBeforeBack = fullListFetches;
+
+        // Going back to tracker should immediately show New Finance in the table without re-fetching all apps
+        fireEvent.click(screen.getByRole('button', { name: /Back to Tracker/i }));
+        await waitFor(() => {
+            expect(screen.getByText('New Finance')).toBeInTheDocument();
+            expect(screen.getByText('Google')).toBeInTheDocument();
+        });
+        expect(fullListFetches).toBe(listFetchesBeforeBack);
+    });
 });

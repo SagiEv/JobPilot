@@ -143,7 +143,7 @@ const DashboardPage = () => {
 
     // Quick Application View state
     const [viewingAppId, setViewingAppId] = useState(null);
-    const { notifications, isLoading: notifLoading, markAllRead, markRead, revertNotification, unrevertNotification, dismissSuggestion } = useNotifications();
+    const { notifications, isLoading: notifLoading, markAllRead, markRead, revertNotification, unrevertNotification, dismissSuggestion, ensureApplicationCached } = useNotifications();
     const [revertedEphemeral, setRevertedEphemeral] = useState({});
     const revertTimersRef = useRef({});
     const [now, setNow] = useState(() => new Date());
@@ -408,6 +408,7 @@ const DashboardPage = () => {
 
     const handleViewAutoAddedApp = (appId) => {
         if (!appId) return;
+        ensureApplicationCached?.(appId);
         window.dispatchEvent(
             new CustomEvent('jobpilot:navigate', {
                 detail: { tab: 'applications', appId },
