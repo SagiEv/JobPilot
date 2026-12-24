@@ -43,6 +43,43 @@ export function useRss() {
         onSuccess: () => queryClient.invalidateQueries({ queryKey: QUERY_KEYS.RSS_FEEDS })
     });
 
+    const markRssJobSeenMutation = useMutation({
+        mutationFn: async (id) => {
+            const { data } = await apiClient.patch(`/api/rss-feeds/jobs/${id}`, { seen: true });
+            return data;
+        },
+        onMutate: async (id) => {
+            await queryClient.cancelQueries({ queryKey: QUERY_KEYS.RSS_JOBS });
+            const previousJobs = queryClient.getQueryData(QUERY_KEYS.RSS_JOBS);
+            queryClient.setQueryData(QUERY_KEYS.RSS_JOBS, (old) =>
+                old ? old.map((job) => (job.id === id ? { ...job, seen: true } : job)) : old
+            );
+            return { previousJobs };
+        },
+        onError: (_err, _id, ctx) => {
+            if (ctx?.previousJobs) queryClient.setQueryData(QUERY_KEYS.RSS_JOBS, ctx.previousJobs);
+        },
+        onSettled: () => queryClient.invalidateQueries({ queryKey: QUERY_KEYS.RSS_JOBS }),
+    });
+
+    const dismissRssJobMutation = useMutation({
+        mutationFn: async (id) => {
+            await apiClient.delete(`/api/rss-feeds/jobs/${id}`);
+        },
+        onMutate: async (id) => {
+            await queryClient.cancelQueries({ queryKey: QUERY_KEYS.RSS_JOBS });
+            const previousJobs = queryClient.getQueryData(QUERY_KEYS.RSS_JOBS);
+            queryClient.setQueryData(QUERY_KEYS.RSS_JOBS, (old) =>
+                old ? old.filter((job) => job.id !== id) : old
+            );
+            return { previousJobs };
+        },
+        onError: (_err, _id, ctx) => {
+            if (ctx?.previousJobs) queryClient.setQueryData(QUERY_KEYS.RSS_JOBS, ctx.previousJobs);
+        },
+        onSettled: () => queryClient.invalidateQueries({ queryKey: QUERY_KEYS.RSS_JOBS }),
+    });
+
     const addFeed = async (url, category = 'General') => {
         if (!url) return;
         addFeedMutation.mutate({ url, category });
@@ -60,6 +97,14 @@ export function useRss() {
         updateFeedMutation.mutate({ id, payload: { url, category } });
     };
 
+    const markRssJobSeen = (id) => {
+        markRssJobSeenMutation.mutate(id);
+    };
+
+    const dismissRssJob = (id) => {
+        dismissRssJobMutation.mutate(id);
+    };
+
     return {
         feeds,
         jobs,
@@ -68,6 +113,8 @@ export function useRss() {
         addFeed,
         toggleFeed,
         deleteFeed,
-        updateFeed
+        updateFeed,
+        markRssJobSeen,
+        dismissRssJob,
     };
 }

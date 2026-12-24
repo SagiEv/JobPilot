@@ -46,7 +46,36 @@ const findJobsByUser = async (userId, client) => {
         .from('rss_jobs')
         .select('*')
         .eq('user_id', userId)
+        .eq('dismissed', false)
         .order('created_at', { ascending: false });
+};
+
+const updateJob = async (userId, id, updateData, client) => {
+    const db = client || adminSupabase;
+    return await db
+        .from('rss_jobs')
+        .update(updateData)
+        .eq('id', id)
+        .eq('user_id', userId)
+        .select()
+        .single();
+};
+
+/**
+ * Soft-dismisses an RSS job as a lightweight URL tombstone (clears description
+ * to save ~85% storage while preventing the same URL from being re-classified or re-shown).
+ */
+const dismissJob = async (userId, id, client) => {
+    const db = client || adminSupabase;
+    return await db
+        .from('rss_jobs')
+        .update({
+            dismissed: true,
+            seen: true,
+            description: null,
+        })
+        .eq('id', id)
+        .eq('user_id', userId);
 };
 
 // ── Background Cron Methods (adminSupabase) ──────────────────────────────────
@@ -95,6 +124,8 @@ module.exports = {
     findJobsByUser,
     findAllJobs,
     createJob,
+    updateJob,
+    dismissJob,
     findJobByUrl,
     findFirstAppSettings,
     deleteJobsOlderThan,

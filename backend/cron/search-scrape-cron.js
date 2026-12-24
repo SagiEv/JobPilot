@@ -6,6 +6,8 @@ const jobService = require('../services/job.service');
 
 const CRON_SCHEDULE = '*/30 * * * *'; // Every 30 minutes
 const RETENTION_INTERVAL_MS = 24 * 60 * 60 * 1000; // Run DB retention cleanup once per day
+const SCRAPED_JOBS_RETENTION_DAYS = Number(process.env.SCRAPED_JOBS_RETENTION_DAYS ?? 30);
+const SCRAPED_JOBS_TOMBSTONE_MAX_DAYS = Number(process.env.SCRAPED_JOBS_TOMBSTONE_MAX_DAYS ?? 45);
 const EMAIL_LOGS_RETENTION_DAYS = Number(process.env.EMAIL_LOGS_RETENTION_DAYS ?? 90);
 const AI_JOBS_RETENTION_DAYS = Number(process.env.AI_JOBS_RETENTION_DAYS ?? 30);
 
@@ -43,9 +45,9 @@ const startSearchScrapeCron = () => {
         isRunning = true;
         
         try {
-            // 1. Cleanup old data
-            await scrapedJobsRepo.deleteOlderThan(30);
-            await scrapedJobsRepo.deleteSeenOlderThan(1);
+            // 1. Bounded DB retention (Option B: 30d unseen cap, 45d tombstone hard cap; bookmarked never pruned)
+            await scrapedJobsRepo.deleteStaleUnseenOlderThan(SCRAPED_JOBS_RETENTION_DAYS);
+            await scrapedJobsRepo.deleteTombstonesOlderThan(SCRAPED_JOBS_TOMBSTONE_MAX_DAYS);
             await runDailyRetentionCleanup();
             
             // 2. Find users who need scraping
@@ -84,14 +86,15 @@ const startSearchScrapeCron = () => {
                     
                     // Cap at 10 sites per cycle to avoid blowing rate limits
                     const sitesToScrape = sites.slice(0, 10);
+                    const knownUrls = await searchScraperService.loadUserKnownUrlSet(user.user_id);
                     let totalFound = 0;
-                    
+
                     for (const site of sitesToScrape) {
                         const found = await searchScraperService.scrapeAndSaveForUser(
                             user.user_id,
                             site,
                             user,
-                            { cycleCache }
+                            { cycleCache, knownUrls }
                         );
                         totalFound += found;
                     }

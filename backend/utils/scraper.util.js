@@ -268,6 +268,31 @@ const normalizeUrlCacheKey = (rawUrl) => {
     }
 };
 
+/**
+ * Canonicalizes a job posting URL for reliable cross-search and cross-source deduplication:
+ * - Unwraps Google Alerts redirect URLs (`google.com/url?...&url=<target>`)
+ * - Strips tracking query params (`utm_*`, `gh_src`, `ref`, etc.) and URL fragments
+ * - Normalizes host casing and trailing slashes
+ */
+const canonicalizeJobUrl = (rawUrl) => {
+    const trimmed = String(rawUrl || '').trim();
+    if (!trimmed) return '';
+    try {
+        let candidate = trimmed;
+        const parsed = new URL(candidate);
+        const host = parsed.hostname.toLowerCase();
+        if ((host === 'www.google.com' || host === 'google.com') && parsed.pathname === '/url') {
+            const unwrapped = parsed.searchParams.get('url') || parsed.searchParams.get('q');
+            if (unwrapped && /^https?:\/\//i.test(unwrapped.trim())) {
+                candidate = unwrapped.trim();
+            }
+        }
+        return normalizeUrlCacheKey(candidate);
+    } catch {
+        return trimmed.toLowerCase();
+    }
+};
+
 const getCachedFailure = (cacheKey) => {
     const entry = failedUrlCache.get(cacheKey);
     if (!entry) return null;
@@ -2136,6 +2161,7 @@ module.exports = {
     normalizeLocation,
     clearFailedUrlCache,
     normalizeUrlCacheKey,
+    canonicalizeJobUrl,
     scheduleJinaRequest,
     configureJinaPacer,
 };

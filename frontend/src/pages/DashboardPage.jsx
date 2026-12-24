@@ -76,7 +76,14 @@ const DashboardPage = () => {
     } = useApplications();
     const { data: dailyStats, isLoading: dailyStatsLoading } = useDailyStats();
     const { events, loading: eventsLoading, addEvent } = useEvents();
-    const { feeds: rssFeeds, jobs: rssJobs, feedsLoading: rssFeedsLoading, jobsLoading: rssLoading } = useRss();
+    const {
+        feeds: rssFeeds,
+        jobs: rssJobs,
+        feedsLoading: rssFeedsLoading,
+        jobsLoading: rssLoading,
+        markRssJobSeen,
+        dismissRssJob,
+    } = useRss();
     const { scrapedJobs, loading: scrapedJobsLoading, toggleBookmark, markAsSeen, removeJob } = useScrapedJobs();
     const { searchSettings, loading: searchSettingsLoading } = useSearch();
 
@@ -90,11 +97,27 @@ const DashboardPage = () => {
     }, []);
 
     const mergedJobs = useMemo(() => {
-        const rss = (rssJobs || []).map(job => ({ ...job, source: 'rss' }));
-        const scraped = (scrapedJobs || []).filter(job => !job.seen).map(job => ({ ...job, source: 'scraper' }));
+        const normalizeSuggestionUrl = (raw = '') => {
+            try {
+                const parsed = new URL(raw);
+                const pathname = parsed.pathname.length > 1 ? parsed.pathname.replace(/\/+$/, '') : parsed.pathname;
+                return `${parsed.hostname.toLowerCase()}${pathname}`;
+            } catch {
+                return String(raw || '').trim().toLowerCase();
+            }
+        };
+
+        const scraped = (scrapedJobs || [])
+            .filter(job => !job.seen && !job.dismissed)
+            .map(job => ({ ...job, source: 'scraper' }));
+        const scrapedUrlSet = new Set(scraped.map(j => normalizeSuggestionUrl(j.url)).filter(Boolean));
+        const rss = (rssJobs || [])
+            .filter(job => !job.seen && !job.dismissed && !scrapedUrlSet.has(normalizeSuggestionUrl(job.url)))
+            .map(job => ({ ...job, source: 'rss' }));
+
         return [...rss, ...scraped].sort((a, b) => {
-            const dateA = new Date(a.published_at || a.created_at).getTime();
-            const dateB = new Date(b.published_at || b.created_at).getTime();
+            const dateA = new Date(a.published_at || a.created_at || a.scraped_at).getTime();
+            const dateB = new Date(b.published_at || b.created_at || b.scraped_at).getTime();
             return dateB - dateA;
         });
     }, [rssJobs, scrapedJobs]);
@@ -1081,10 +1104,10 @@ const DashboardPage = () => {
                                             {timeAgo(job.published_at || job.created_at)}
                                         </div>
                                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                                            {job.source === 'scraper' && (
+                                            {job.source === 'scraper' ? (
                                                 <>
-                                                    <button 
-                                                        onClick={(e) => { e.stopPropagation(); toggleBookmark(job.id, job.bookmarked); }} 
+                                                    <button
+                                                        onClick={(e) => { e.stopPropagation(); toggleBookmark(job.id, job.bookmarked); }}
                                                         style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '0 4px', display: 'flex', alignItems: 'center' }}
                                                         title="Bookmark"
                                                     >
@@ -1092,18 +1115,38 @@ const DashboardPage = () => {
                                                             <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
                                                         </svg>
                                                     </button>
-                                                    <button 
-                                                        onClick={(e) => { e.stopPropagation(); markAsSeen(job.id); }} 
+                                                    <button
+                                                        onClick={(e) => { e.stopPropagation(); markAsSeen(job.id); }}
                                                         style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '0 4px', display: 'inline-flex', alignItems: 'center', color: '#64748b' }}
                                                         title="Mark as Seen"
                                                         aria-label="Mark as Seen"
                                                     >
                                                         <EyeIcon size={16} />
                                                     </button>
-                                                    <button 
-                                                        onClick={(e) => { e.stopPropagation(); removeJob(job.id); }} 
+                                                    <button
+                                                        onClick={(e) => { e.stopPropagation(); removeJob(job.id); }}
                                                         style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '0 4px', fontSize: '1rem', opacity: 0.6, color: 'var(--danger-c)' }}
-                                                        title="Dismiss"
+                                                        title="Dismiss (don't show again)"
+                                                        aria-label="Dismiss suggestion"
+                                                    >
+                                                        ✕
+                                                    </button>
+                                                </>
+                                            ) : (
+                                                <>
+                                                    <button
+                                                        onClick={(e) => { e.stopPropagation(); markRssJobSeen?.(job.id); }}
+                                                        style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '0 4px', display: 'inline-flex', alignItems: 'center', color: '#64748b' }}
+                                                        title="Mark as Seen"
+                                                        aria-label="Mark as Seen"
+                                                    >
+                                                        <EyeIcon size={16} />
+                                                    </button>
+                                                    <button
+                                                        onClick={(e) => { e.stopPropagation(); dismissRssJob?.(job.id); }}
+                                                        style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '0 4px', fontSize: '1rem', opacity: 0.6, color: 'var(--danger-c)' }}
+                                                        title="Dismiss (don't show again)"
+                                                        aria-label="Dismiss suggestion"
                                                     >
                                                         ✕
                                                     </button>

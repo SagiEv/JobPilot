@@ -472,4 +472,49 @@ describe('DashboardPage quick application search', () => {
             window.removeEventListener('jobpilot:navigate', onNav);
         }
     });
+
+    it('deduplicates identical RSS and scraped URLs and supports dismissing RSS role suggestions', () => {
+        const dismissRssMock = vi.fn();
+        const markRssSeenMock = vi.fn();
+        useSearch.mockReturnValue({
+            searchSettings: { targetSites: [{ id: 1, name: 'Acme', url: 'https://acme.com/jobs', enabled: true }], keywords: [] },
+            loading: false,
+        });
+        useScrapedJobs.mockReturnValue({
+            scrapedJobs: [
+                { id: 10, title: 'Backend Engineer', company: 'Acme', url: 'https://acme.com/jobs/42', seen: false, dismissed: false, created_at: '2026-06-10T10:00:00Z' },
+            ],
+            loading: false,
+            toggleBookmark: vi.fn(),
+            markAsSeen: vi.fn(),
+            removeJob: vi.fn(),
+        });
+        useRss.mockReturnValue({
+            feeds: [{ id: 1, url: 'https://alerts.google.com/rss', enabled: true }],
+            jobs: [
+                // Duplicate URL of scraped job -> should be deduped out
+                { id: 100, title: 'Backend Engineer (RSS dup)', company: 'Acme', url: 'https://acme.com/jobs/42/', seen: false, dismissed: false, published_at: '2026-06-10T09:00:00Z' },
+                // Already seen RSS job -> should not show
+                { id: 101, title: 'Old Seen RSS Role', company: 'Beta', url: 'https://beta.com/jobs/1', seen: true, dismissed: false, published_at: '2026-06-10T08:00:00Z' },
+                // Active unique RSS job -> should show with Dismiss & Mark as Seen controls
+                { id: 102, title: 'Frontend Architect', company: 'Gamma', url: 'https://gamma.com/jobs/99', seen: false, dismissed: false, published_at: '2026-06-10T11:00:00Z' },
+            ],
+            feedsLoading: false,
+            jobsLoading: false,
+            markRssJobSeen: markRssSeenMock,
+            dismissRssJob: dismissRssMock,
+        });
+
+        render(<DashboardPage />);
+
+        expect(screen.getByText('Backend Engineer')).toBeInTheDocument();
+        expect(screen.queryByText('Backend Engineer (RSS dup)')).not.toBeInTheDocument();
+        expect(screen.queryByText('Old Seen RSS Role')).not.toBeInTheDocument();
+        expect(screen.getByText('Frontend Architect')).toBeInTheDocument();
+
+        const dismissButtons = screen.getAllByRole('button', { name: 'Dismiss suggestion' });
+        // Frontend Architect is newest (11:00) so it's first
+        fireEvent.click(dismissButtons[0]);
+        expect(dismissRssMock).toHaveBeenCalledWith(102);
+    });
 });

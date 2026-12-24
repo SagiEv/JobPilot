@@ -94,4 +94,20 @@ describe('rss.service (per-user multi-tenant)', () => {
             await expect(rssService.getJobs(userId, mockClient)).rejects.toThrow('fail');
         });
     });
+
+    describe('markJobSeen & dismissJob', () => {
+        it('marks an RSS job as seen scoped to userId', async () => {
+            rssRepo.updateJob.mockResolvedValue({ data: { id: 9, seen: true }, error: null });
+            const res = await rssService.markJobSeen(userId, 9, mockClient);
+            expect(res).toEqual({ id: 9, seen: true });
+            expect(rssRepo.updateJob).toHaveBeenCalledWith(userId, 9, { seen: true }, mockClient);
+        });
+
+        it('soft-dismisses an RSS job scoped to userId', async () => {
+            rssRepo.dismissJob.mockResolvedValue({ error: null });
+            const res = await rssService.dismissJob(userId, 9, mockClient);
+            expect(res).toEqual({ success: true });
+            expect(rssRepo.dismissJob).toHaveBeenCalledWith(userId, 9, mockClient);
+        });
+    });
 });

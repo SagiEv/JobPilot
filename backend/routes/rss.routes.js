@@ -13,5 +13,7 @@ router.put('/feeds/:id', asyncHandler(rssController.putFeed));
 router.delete('/feeds/:id', asyncHandler(rssController.deleteFeed));
 
 router.get('/jobs', asyncHandler(rssController.getJobs));
+router.patch('/jobs/:id', asyncHandler(rssController.patchJob));
+router.delete('/jobs/:id', asyncHandler(rssController.deleteJob));
 
 module.exports = router;

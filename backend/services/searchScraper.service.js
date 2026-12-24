@@ -1,7 +1,7 @@
 const axios = require('axios');
 const scrapedJobsRepo = require('../repositories/scrapedJobs.repository');
 const searchSettingsRepo = require('../repositories/searchSettings.repository');
-const { scrapeCareerLinks, normalizeUrlCacheKey } = require('../utils/scraper.util');
+const { scrapeCareerLinks, normalizeUrlCacheKey, canonicalizeJobUrl } = require('../utils/scraper.util');
 const AppError = require('../utils/AppError');
 
 const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -90,12 +90,37 @@ const filterByKeywords = (jobs, keywords = [], excludeKeywords = []) => {
 
 
 /**
+ * Loads the set of canonical URLs already known for a user (seen, dismissed,
+ * active scraped jobs, and already-tracked application links).
+ */
+const loadUserKnownUrlSet = async (userId) => {
+    const knownSet = new Set();
+    try {
+        const [scrapedRes, appliedRes] = await Promise.all([
+            scrapedJobsRepo.findKnownUrlsByUser?.(userId) || Promise.resolve({ data: [] }),
+            scrapedJobsRepo.findAppliedUrlsByUser?.(userId) || Promise.resolve({ data: [] }),
+        ]);
+        for (const u of scrapedRes?.data || []) {
+            const c = canonicalizeJobUrl(u);
+            if (c) knownSet.add(c);
+        }
+        for (const u of appliedRes?.data || []) {
+            const c = canonicalizeJobUrl(u);
+            if (c) knownSet.add(c);
+        }
+    } catch (err) {
+        console.warn(`[Scraper] Could not preload known URLs for user ${userId}:`, err.message);
+    }
+    return knownSet;
+};
+
+/**
  * Scrape a specific site for a user, filter, and save to DB.
  * When `cycleCache` (Map<normalizedUrl, links[]>) is provided by the cron job,
  * shared career URLs tracked by multiple users are scraped once per cycle and
  * filtered per user's keywords in memory.
  */
-const scrapeAndSaveForUser = async (userId, site, settings = {}, { cycleCache = null } = {}) => {
+const scrapeAndSaveForUser = async (userId, site, settings = {}, { cycleCache = null, knownUrls = null } = {}) => {
     const cacheKey = normalizeUrlCacheKey(site.url);
     let allLinks;
     let fromCache = false;
@@ -114,30 +139,55 @@ const scrapeAndSaveForUser = async (userId, site, settings = {}, { cycleCache = 
     }
 
     if (!allLinks || allLinks.length === 0) {
-         console.log(`[Scraper] No links found for ${site.name}`);
-         return 0;
+        console.log(`[Scraper] No links found for ${site.name}`);
+        return 0;
+    }
+
+    // Option B: Prune unbookmarked seen/dismissed tombstones for jobs that are no longer
+    // on the live career page (only runs when allLinks.length > 0 so failed scrapes never wipe tombstones).
+    const allLiveCanonicalUrls = [...new Set(allLinks.map((l) => canonicalizeJobUrl(l.url)).filter(Boolean))];
+    if (allLiveCanonicalUrls.length > 0 && typeof scrapedJobsRepo.pruneClosedTombstones === 'function') {
+        try {
+            await scrapedJobsRepo.pruneClosedTombstones(userId, site.id, allLiveCanonicalUrls);
+        } catch (pruneErr) {
+            console.warn(`[Scraper] Closed tombstone prune warning for ${site.name}:`, pruneErr.message);
+        }
     }
 
     const keywords = settings.keywords || [];
     const excludeKeywords = settings.exclude_keywords || settings.excludeKeywords || [];
-    
+
     const filteredLinks = filterByKeywords(allLinks, keywords, excludeKeywords);
     console.log(`[Scraper] Site ${site.name}: found ${allLinks.length}${fromCache ? ' (cached)' : ''}, filtered to ${filteredLinks.length}`);
 
-    if (filteredLinks.length > 0) {
-        const jobsToInsert = filteredLinks.map(link => ({
+    const userKnownSet = knownUrls || await loadUserKnownUrlSet(userId);
+    const seenInBatch = new Set();
+    const jobsToInsert = [];
+
+    for (const link of filteredLinks) {
+        const canonicalUrl = canonicalizeJobUrl(link.url);
+        if (!canonicalUrl || userKnownSet.has(canonicalUrl) || seenInBatch.has(canonicalUrl)) {
+            continue;
+        }
+        seenInBatch.add(canonicalUrl);
+        userKnownSet.add(canonicalUrl);
+        jobsToInsert.push({
             user_id: userId,
             site_id: site.id,
             title: link.title,
-            url: link.url,
-            company: site.name
-        }));
-        
-        await scrapedJobsRepo.createJobsBatch(jobsToInsert);
+            url: canonicalUrl,
+            company: site.name,
+        });
     }
-    
+
+    let insertedCount = 0;
+    if (jobsToInsert.length > 0) {
+        const res = await scrapedJobsRepo.createJobsBatch(jobsToInsert);
+        insertedCount = Array.isArray(res?.data) ? res.data.length : jobsToInsert.length;
+    }
+
     await scrapedJobsRepo.markSiteScraped(site.id);
-    return filteredLinks.length;
+    return insertedCount;
 };
 
 /**
@@ -163,6 +213,7 @@ const runSearchForUser = async (userId, supabaseClient, { onProgress = null } = 
     }
 
     const cycleCache = new Map();
+    const knownUrls = await loadUserKnownUrlSet(userId);
     let totalFound = 0;
     for (let i = 0; i < enabledSites.length; i++) {
         const site = enabledSites[i];
@@ -171,7 +222,7 @@ const runSearchForUser = async (userId, supabaseClient, { onProgress = null } = 
             totalSteps: enabledSites.length,
             label: `Scraping ${site.name} (${i + 1}/${enabledSites.length})…`,
         });
-        const found = await scrapeAndSaveForUser(userId, site, userSettings, { cycleCache });
+        const found = await scrapeAndSaveForUser(userId, site, userSettings, { cycleCache, knownUrls });
         totalFound += found;
     }
     
@@ -222,6 +273,7 @@ module.exports = {
     runSearchForUser,
     runSearchForUserAsync,
     scrapeAndSaveForUser,
+    loadUserKnownUrlSet,
     filterByKeywords,
     normalizeForMatch,
     matchesKeyword

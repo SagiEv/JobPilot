@@ -5,6 +5,7 @@ const rssRepo = require('../repositories/rss.repository');
 const settingsService = require('./settings.service');
 const { adminSupabase } = require('../supabaseClient');
 const { decrypt } = require('../utils/encryption');
+const { canonicalizeJobUrl } = require('../utils/scraper.util');
 
 const parser = new Parser();
 const AI_SERVICE_URL = process.env.AI_SERVICE_URL || 'http://127.0.0.1:8001';
@@ -184,7 +185,8 @@ const pollRssFeeds = async () => {
                 console.log(`   └─ Found ${parsedFeed.items.length} items.`);
 
                 for (const item of parsedFeed.items) {
-                    const jobUrl = item.link || item.guid;
+                    const rawJobUrl = item.link || item.guid;
+                    const jobUrl = canonicalizeJobUrl(rawJobUrl);
                     if (!jobUrl) continue;
 
                     // Skip URLs already rejected or failed within the TTL window
