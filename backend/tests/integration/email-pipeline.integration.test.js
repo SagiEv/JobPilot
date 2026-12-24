@@ -753,4 +753,107 @@ describe('Integration: Email Processing Pipeline', () => {
             scrapeSpy.mockRestore();
         }
     });
+
+    // ── Test 17: LinkedIn "New Finance" auto-creates instead of false-matching NBA footer company ─
+
+    it('should auto-create LinkedIn application for "New Finance" even when an existing active app appears in the NBA footer', async () => {
+        const scraperUtil = require('../../utils/scraper.util');
+        const scrapeSpy = jest.spyOn(scraperUtil, 'scrapeJobPage').mockResolvedValueOnce({
+            source: 'linkedin_guest',
+            job: {
+                company: 'New Finance',
+                roleTitle: 'Junior Software Engineer',
+                location: 'Tel Aviv District, Israel',
+                description: 'Build fintech backend and web services with TypeScript and Node.js.',
+                jobLink: 'https://www.linkedin.com/jobs/view/4504210931/',
+            },
+            warning: null,
+        });
+
+        try {
+            sandbox.reset();
+            sandbox.onTable('applications').forSelect({
+                data: [
+                    {
+                        id: 626,
+                        company: 'Elbit',
+                        role_id: 'Product Manager / System Engineer',
+                        status: 'Applied',
+                        date: '2026-12-23T15:18:56.040Z',
+                        last_status_date: '2026-12-23T15:18:56.040Z',
+                        link: 'https://elbit-fr.hunterhrms.com/job?jid=20080',
+                    },
+                ],
+                error: null,
+            });
+
+            const appliedAt = new Date('2026-12-24T16:59:25.000Z');
+            mockMessages.push(createImapMessage(207));
+            registerParsedEmail(207, {
+                from: 'jobs-noreply@linkedin.com',
+                fromName: 'LinkedIn',
+                subject: 'Sagi, your application was sent to New Finance',
+                bodyText: [
+                    'Your application was sent to New Finance',
+                    '',
+                    'Junior Software Engineer',
+                    'New Finance',
+                    'Tel Aviv District, Israel',
+                    'View job: https://www.linkedin.com/comm/jobs/view/4504210931/?trk=eml-email_application_confirmation_with_nba_01',
+                    '',
+                    'Similar jobs for you:',
+                    'Software Engineer Intern at Elbit',
+                ].join('\n'),
+                date: appliedAt,
+            });
+
+            sandbox.onTable('email_logs').forSelect({ data: null, error: null });
+            sandbox.onTable('app_settings').forSelect({ data: { timezone: 'Asia/Jerusalem' }, error: null });
+            sandbox.onTable('applications').forSelect({ data: null, error: null }); // findDuplicate
+            sandbox.onTable('applications').forInsert({
+                data: {
+                    id: 641,
+                    company: 'New Finance',
+                    role_id: 'Junior Software Engineer',
+                    location: 'Tel Aviv District, Israel',
+                    link: 'https://www.linkedin.com/jobs/view/4504210931/',
+                    info: 'Build fintech backend and web services with TypeScript and Node.js.',
+                    date: appliedAt.toISOString(),
+                    status: 'Applied',
+                    stage: '',
+                },
+                error: null,
+            });
+            sandbox.onTable('application_history').forInsert({ data: [{ id: 1 }], error: null });
+            sandbox.onTable('notifications').forInsert({ data: { id: 703 }, error: null });
+            sandbox.onTable('email_logs').forInsert({ data: [], error: null });
+            sandbox.onTable('app_settings').forUpdate({ data: null, error: null });
+
+            await pollUserInbox(baseSettings);
+
+            const appInserts = sandbox.getCallsTo('applications', 'insert');
+            expect(appInserts).toHaveLength(1);
+            expect(appInserts[0].args).toMatchObject({
+                company: 'New Finance',
+                role_id: 'Junior Software Engineer',
+                link: 'https://www.linkedin.com/jobs/view/4504210931/',
+                status: 'Applied',
+            });
+
+            const notifInserts = sandbox.getCallsTo('notifications', 'insert');
+            expect(notifInserts).toHaveLength(1);
+            expect(notifInserts[0].args.type).toBe('email_app_created');
+            expect(notifInserts[0].args.application_id).toBe(641);
+
+            const logInserts = sandbox.getCallsTo('email_logs', 'insert');
+            expect(logInserts[0].args[0]).toMatchObject({
+                application_id: 641,
+                matched_company: 'New Finance',
+                matched_role: 'Junior Software Engineer',
+                confidence_score: 1.0,
+            });
+        } finally {
+            scrapeSpy.mockRestore();
+        }
+    });
 });

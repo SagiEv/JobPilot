@@ -606,8 +606,10 @@ function extractCompanyFromSubject(subject, bodySnippet) {
     const src = subject || '';
     const body = bodySnippet || '';
 
-    const PATTERNS = [
-        // LinkedIn application confirmation: "Sagi, your application was sent to Jones Software"
+    // Trusted structured templates (LinkedIn confirmation/viewed/update) always contain the
+    // verbatim LinkedIn Company Page name (e.g. "New Finance", "The Vault", "Jobgether").
+    const TRUSTED_STRUCTURED_PATTERNS = [
+        // LinkedIn application confirmation: "Sagi, your application was sent to New Finance"
         /your application was sent to ([^.!?\n]+)/i,
         // LinkedIn application viewed: "Your application was viewed by Connecteam"
         /your application was viewed by ([^.!?\n]+)/i,
@@ -617,6 +619,9 @@ function extractCompanyFromSubject(subject, bodySnippet) {
         /you applied to .+\s+at\s+([^.!?\n,]+)/i,
         // LinkedIn update body header: "Your update from Acme Corp"
         /your update from ([^.!?\n-]+)/i,
+    ];
+
+    const GENERIC_PATTERNS = [
         // LinkedIn message forward: "Message from Jane at Acme Corp"
         /(?:message|response) from .+\s+at\s+([^.!?\n,]+)/i,
         // Generic: "Your application to Acme Corp has..." or "Important information about your application to Acme Corp"
@@ -630,14 +635,26 @@ function extractCompanyFromSubject(subject, bodySnippet) {
         /^([A-Z][\w&.-]+(?:\s+[\w&.-]+){0,3})\s+application\s+(?:update|received|confirmation|status)\b/i,
     ];
 
-    const INVALID_EXTRACTED_COMPANY_PREFIX = /^(?:your|my|the|job|new|important|thank|thanks|re|fwd)\b/i;
+    const INVALID_GENERIC_COMPANY_PREFIX =
+        /^(?:your|my|important|thank|thanks|re|fwd)\b|^(?:the|new|job|position|role|opportunity|opening|application|company|team)$|^(?:the\s+(?:team|company|role|position|job|hiring|recruiting|talent)|new\s+(?:role|position|job|opportunity|opening|graduate)|job\s+(?:application|opportunity|opening|alert|offer))\b/i;
 
-    for (const re of PATTERNS) {
+    for (const re of TRUSTED_STRUCTURED_PATTERNS) {
+        let m = src.match(re);
+        if (!m) m = body.match(re);
+        if (m && m[1]) {
+            const candidate = normalizeCompany(m[1].trim());
+            if (candidate && candidate.length >= 2 && candidate !== 'linkedin') {
+                return candidate;
+            }
+        }
+    }
+
+    for (const re of GENERIC_PATTERNS) {
         let m = src.match(re);
         if (!m) m = body.match(re);
         if (m && m[1]) {
             const rawCandidate = m[1].trim();
-            if (INVALID_EXTRACTED_COMPANY_PREFIX.test(rawCandidate)) continue;
+            if (INVALID_GENERIC_COMPANY_PREFIX.test(rawCandidate)) continue;
             const candidate = normalizeCompany(rawCandidate);
             if (candidate && candidate.length >= 2) {
                 return candidate;
@@ -863,6 +880,20 @@ function classifyEmail(email, applications) {
                 } else {
                     continue;
                 }
+            } else if (isLinkedIn) {
+                // LinkedIn emails include a "Recommended / Similar jobs" (NBA) footer that lists
+                // unrelated companies. Never fall back to full-body company regex scanning; only
+                // allow an exact LinkedIn job ID match or an explicit subject/displayName match.
+                const appLinkedInJobId = emailLinkedInJobId && app.link
+                    ? (extractLinkedInJobId(app.link)?.jobId || null)
+                    : null;
+                if (emailLinkedInJobId && appLinkedInJobId === emailLinkedInJobId) {
+                    score += 0.55;
+                } else if (inSubject || inDisplayName) {
+                    score += 0.55;
+                } else {
+                    continue;
+                }
             } else {
                 // Subject extraction failed: require subject/displayName match for short/generic names
                 if (isShortOrGeneric) {
@@ -1041,6 +1072,17 @@ function classifyEmail(email, applications) {
     });
 
     const winner = candidates[0];
+    const MIN_MATCH_CONFIDENCE = 0.45;
+
+    if (winner.score < MIN_MATCH_CONFIDENCE) {
+        return {
+            applicationId: null,
+            matchedCompany: null,
+            matchedRole: null,
+            classifiedStatus: detectedStatus,
+            confidence: 0,
+        };
+    }
 
     // Ambiguity guard: if ≥2 active sibling apps at the same company tied for top score
     // with no role/job-ID disambiguator, mark ambiguous so mailPoller logs but doesn't auto-update.
