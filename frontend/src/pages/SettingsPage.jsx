@@ -3,7 +3,7 @@ import { useSettings } from '../hooks/useSettings';
 import { authService } from '../services/authService';
 import { downloadExportFile } from '../services/dataService';
 import InlineSpinner from '../components/InlineSpinner';
-import { AlertTriangleIcon, ClockIcon, LockIcon } from '../components/Icons';
+import { AlertTriangleIcon, ChromeWebStoreIcon, ClockIcon, LockIcon } from '../components/Icons';
 import { useToast } from '../components/ToastProvider';
 import { useConfirm } from '../components/ConfirmProvider';
 import { useAiHealth } from '../components/AiHealthProvider';
@@ -311,12 +311,17 @@ const SettingsPage = ({
         }
     };
 
+    const [loggingOut, setLoggingOut] = useState(false);
+
     const handleLogout = async () => {
+        if (loggingOut) return;
         if (!(await confirm('Are you sure you want to log out?'))) return;
+        setLoggingOut(true);
         try {
             await authService.logout();
         } catch {
             flash('error', 'Failed to log out.');
+            setLoggingOut(false);
         }
     };
 
@@ -572,8 +577,8 @@ const SettingsPage = ({
                                         <div className="settings-service-desc">Sign out on this device.</div>
                                     </div>
                                     <div className="settings-service-status">
-                                        <button className="btn btn-sm btn-danger-ghost" onClick={handleLogout} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                            <TrashIcon /> Log Out
+                                        <button className="btn btn-sm btn-danger-ghost" onClick={handleLogout} disabled={loggingOut} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                            <TrashIcon /> {loggingOut ? 'Logging out…' : 'Log Out'}
                                         </button>
                                     </div>
                                 </div>
@@ -1099,16 +1104,23 @@ const SettingsPage = ({
                     <>
                         <div className="settings-section-label">Mail SMTP Integration</div>
                         <div className="settings-mail-layout">
-                        <div className="card settings-card" data-tour="settings-mail-config">
+                        <div className="card settings-card settings-mail-card" data-tour="settings-mail-config">
                             {/* Header row */}
-                            <div className="settings-service-row">
+                            <div className="settings-service-row settings-mail-header">
                                 <div className="settings-service-icon" style={{ backgroundColor: '#eefdf8', borderColor: 'rgba(15,110,86,.2)' }}>
                                     <MailIcon />
                                 </div>
                                 <div className="settings-service-info">
-                                    <div className="settings-service-name">Email Auto-Sync</div>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                                        <div className="settings-service-name">Email Auto-Sync</div>
+                                        {settings.smtp_last_polled_at && (
+                                            <span className="settings-mail-polled-meta">
+                                                Last polled: {new Date(settings.smtp_last_polled_at).toLocaleString()}
+                                            </span>
+                                        )}
+                                    </div>
                                     <div className="settings-service-desc">
-                                        Connect your inbox via IMAP. The backend polls for new emails and automatically updates application statuses based on company &amp; role matching.
+                                        Connect your inbox via IMAP to poll recruiter emails and auto-update application statuses.
                                     </div>
                                 </div>
                                 <div className="settings-service-status" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -1126,30 +1138,23 @@ const SettingsPage = ({
                                 </div>
                             </div>
 
-                            {/* Last polled info */}
-                            {settings.smtp_last_polled_at && (
-                                <div className="token-input-hint" style={{ marginTop: 8 }}>
-                                    Last polled: {new Date(settings.smtp_last_polled_at).toLocaleString()}
-                                </div>
-                            )}
-
                             {/* Expanded form */}
-                            <div 
-                                style={{ 
-                                    maxHeight: smtpExpanded ? '800px' : '0',
+                            <div
+                                style={{
+                                    maxHeight: smtpExpanded ? '640px' : '0',
                                     opacity: smtpExpanded ? 1 : 0,
                                     overflow: 'hidden',
-                                    transition: 'max-height 0.3s ease-in-out, opacity 0.3s ease-in-out'
+                                    transition: 'max-height 0.25s ease-in-out, opacity 0.25s ease-in-out'
                                 }}
                             >
-                                <div className="token-input-section" style={{ borderTopColor: smtpExpanded ? 'var(--border)' : 'transparent', transition: 'border-color 0.3s ease-in-out' }}>
-                                    {/* Enable toggle */}
-                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
-                                        <div>
-                                            <div className="field-label">Enable Auto-Polling</div>
-                                            <div className="token-input-hint" style={{ marginTop: 2 }}>
-                                                When enabled, the backend will poll your inbox automatically.
-                                            </div>
+                                <div className="token-input-section smtp-compact-section" style={{ borderTopColor: smtpExpanded ? 'var(--border)' : 'transparent', transition: 'border-color 0.25s ease-in-out' }}>
+                                    {/* Compact Enable Auto-Polling bar */}
+                                    <div className="smtp-polling-bar">
+                                        <div className="smtp-polling-bar__text">
+                                            <span className="field-label" style={{ marginBottom: 0 }}>Enable Auto-Polling</span>
+                                            <span className="token-input-hint" style={{ marginTop: 0 }}>
+                                                Automatically polls your inbox on schedule.
+                                            </span>
                                         </div>
                                         <label className="smtp-toggle" htmlFor="smtp-enabled-toggle">
                                             <input
@@ -1162,185 +1167,205 @@ const SettingsPage = ({
                                         </label>
                                     </div>
 
-                                    {/* Form grid */}
-                                    <div className="smtp-form-grid">
-                                        <div className="smtp-field smtp-field-full">
-                                            <label className="field-label" htmlFor="smtp-email">Email Address</label>
-                                            <input
-                                                id="smtp-email"
-                                                className="field-input"
-                                                type="email"
-                                                placeholder="you@gmail.com"
-                                                value={smtpForm.smtp_email}
-                                                onChange={e => setSmtpField('smtp_email', e.target.value)}
-                                                autoComplete="off"
-                                            />
-                                            <div className="token-input-hint">Host &amp; port are auto-filled for Gmail, Outlook, Yahoo.</div>
-                                        </div>
-
-                                        <div className="smtp-field">
-                                            <label className="field-label" htmlFor="smtp-host">IMAP Host</label>
-                                            <input
-                                                id="smtp-host"
-                                                className="field-input"
-                                                type="text"
-                                                placeholder="imap.gmail.com"
-                                                value={smtpForm.smtp_host}
-                                                onChange={e => setSmtpField('smtp_host', e.target.value)}
-                                                autoComplete="off"
-                                            />
-                                        </div>
-
-                                        <div className="smtp-field smtp-field-sm">
-                                            <label className="field-label" htmlFor="smtp-port">Port</label>
-                                            <input
-                                                id="smtp-port"
-                                                className="field-input"
-                                                type="number"
-                                                placeholder="993"
-                                                value={smtpForm.smtp_port}
-                                                onChange={e => setSmtpField('smtp_port', e.target.value)}
-                                            />
-                                        </div>
-
-                                        <div className="smtp-field smtp-field-full" style={{ position: 'relative' }}>
-                                            <label className="field-label" htmlFor="smtp-password">
-                                                App Password {settings.smtp_password_set && !smtpForm.smtp_password && (
-                                                    <span className="token-badge token-badge-active" style={{ fontSize: 10, marginLeft: 6 }}>
-                                                        <CheckIcon /> Saved
-                                                    </span>
-                                                )}
-                                            </label>
-                                            <div style={{ display: 'flex', gap: 8 }}>
+                                    {/* Compact 2-row Form Grid */}
+                                    <div className="smtp-form-grid smtp-form-grid--compact">
+                                        <div className="smtp-row-connection">
+                                            <div className="smtp-field">
+                                                <label className="field-label" htmlFor="smtp-email">Email Address</label>
                                                 <input
-                                                    id="smtp-password"
+                                                    id="smtp-email"
                                                     className="field-input"
-                                                    type={showPassword ? 'text' : 'password'}
-                                                    placeholder={settings.smtp_password_set ? '••••••••••••••••' : 'Enter app password'}
-                                                    value={smtpForm.smtp_password}
-                                                    onChange={e => setSmtpField('smtp_password', e.target.value)}
-                                                    autoComplete="new-password"
-                                                    style={{ flex: 1 }}
+                                                    type="email"
+                                                    placeholder="you@gmail.com"
+                                                    value={smtpForm.smtp_email}
+                                                    onChange={e => setSmtpField('smtp_email', e.target.value)}
+                                                    autoComplete="off"
                                                 />
-                                                <button type="button" className="btn btn-sm" onClick={() => setShowPassword(v => !v)}>
-                                                    {showPassword ? 'Hide' : 'Show'}
-                                                </button>
                                             </div>
-                                            <div className="token-input-hint">
-                                                Use an <strong>App Password</strong>, not your main password.{' '}
-                                                {smtpForm.smtp_email?.includes('gmail') && (
-                                                    <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener noreferrer">Generate one for Gmail →</a>
-                                                )}
+
+                                            <div className="smtp-field">
+                                                <label className="field-label" htmlFor="smtp-host">IMAP Host</label>
+                                                <input
+                                                    id="smtp-host"
+                                                    className="field-input"
+                                                    type="text"
+                                                    placeholder="imap.gmail.com"
+                                                    value={smtpForm.smtp_host}
+                                                    onChange={e => setSmtpField('smtp_host', e.target.value)}
+                                                    autoComplete="off"
+                                                />
+                                            </div>
+
+                                            <div className="smtp-field">
+                                                <label className="field-label" htmlFor="smtp-port">Port</label>
+                                                <input
+                                                    id="smtp-port"
+                                                    className="field-input"
+                                                    type="number"
+                                                    placeholder="993"
+                                                    value={smtpForm.smtp_port}
+                                                    onChange={e => setSmtpField('smtp_port', e.target.value)}
+                                                />
                                             </div>
                                         </div>
+                                        <div className="token-input-hint smtp-row-hint">
+                                            Host &amp; port auto-fill for Gmail, Outlook, and Yahoo.
+                                        </div>
 
-                                        <div className="smtp-field smtp-field-full">
-                                            <label className="field-label" htmlFor="smtp-interval">Poll Interval</label>
-                                            <select
-                                                id="smtp-interval"
-                                                className="field-input"
-                                                value={smtpForm.smtp_poll_interval_min}
-                                                onChange={e => setSmtpField('smtp_poll_interval_min', Number(e.target.value))}
-                                                style={{ width: 200 }}
-                                            >
-                                                <option value={5}>Every 5 minutes</option>
-                                                <option value={15}>Every 15 minutes</option>
-                                                <option value={30}>Every 30 minutes</option>
-                                                <option value={60}>Every hour</option>
-                                                <option value={360}>Every 6 hours</option>
-                                            </select>
+                                        <div className="smtp-row-auth">
+                                            <div className="smtp-field" style={{ position: 'relative' }}>
+                                                <label className="field-label" htmlFor="smtp-password">
+                                                    App Password {settings.smtp_password_set && !smtpForm.smtp_password && (
+                                                        <span className="token-badge token-badge-active" style={{ fontSize: 10, marginLeft: 6 }}>
+                                                            <CheckIcon /> Saved
+                                                        </span>
+                                                    )}
+                                                </label>
+                                                <div style={{ display: 'flex', gap: 6 }}>
+                                                    <input
+                                                        id="smtp-password"
+                                                        className="field-input"
+                                                        type={showPassword ? 'text' : 'password'}
+                                                        placeholder={settings.smtp_password_set ? '••••••••••••••••' : 'Enter app password'}
+                                                        value={smtpForm.smtp_password}
+                                                        onChange={e => setSmtpField('smtp_password', e.target.value)}
+                                                        autoComplete="new-password"
+                                                        style={{ flex: 1 }}
+                                                    />
+                                                    <button type="button" className="btn btn-sm" onClick={() => setShowPassword(v => !v)}>
+                                                        {showPassword ? 'Hide' : 'Show'}
+                                                    </button>
+                                                </div>
+                                                <div className="token-input-hint">
+                                                    Use an <strong>App Password</strong>, not your main password.{' '}
+                                                    {smtpForm.smtp_email?.includes('gmail') && (
+                                                        <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener noreferrer">Generate for Gmail →</a>
+                                                    )}
+                                                </div>
+                                            </div>
+
+                                            <div className="smtp-field">
+                                                <label className="field-label" htmlFor="smtp-interval">Poll Interval</label>
+                                                <select
+                                                    id="smtp-interval"
+                                                    className="field-input"
+                                                    value={smtpForm.smtp_poll_interval_min}
+                                                    onChange={e => setSmtpField('smtp_poll_interval_min', Number(e.target.value))}
+                                                >
+                                                    <option value={5}>Every 5 minutes</option>
+                                                    <option value={15}>Every 15 minutes</option>
+                                                    <option value={30}>Every 30 minutes</option>
+                                                    <option value={60}>Every hour</option>
+                                                    <option value={360}>Every 6 hours</option>
+                                                </select>
+                                            </div>
                                         </div>
                                     </div>
 
                                     {/* Test result banner */}
                                     {testResult && (
                                         <div className={`settings-toast ${testResult.success ? 'toast-success' : 'toast-error'}`}
-                                            style={{ marginTop: 12 }}>
+                                            style={{ marginTop: 10 }}>
                                             {testResult.success ? <><CheckIcon /> Connection successful!</> : <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}><AlertTriangleIcon size={14} /> {testResult.error}</span>}
                                         </div>
                                     )}
 
-                                    {/* Action buttons */}
-                                    <div style={{ display: 'flex', gap: 8, marginTop: 14, flexWrap: 'wrap' }}>
-                                        <button
-                                            id="test-smtp-btn"
-                                            className="btn"
-                                            onClick={handleTest}
-                                            disabled={testing || !smtpForm.smtp_email || !smtpForm.smtp_host}
-                                        >
-                                            {testing ? 'Testing…' : 'Test Connection'}
-                                        </button>
-                                        <button
-                                            id="save-smtp-btn"
-                                            className="btn btn-primary"
-                                            onClick={handleSmtpSave}
-                                            disabled={saving || (!smtpDirty && !smtpForm.smtp_password)}
-                                        >
-                                            {saving ? 'Saving…' : 'Save Settings'}
-                                        </button>
+                                    {/* Action buttons + Email Logs toggle in one row */}
+                                    <div className="smtp-footer-bar">
+                                        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                                            <button
+                                                id="test-smtp-btn"
+                                                className="btn btn-sm"
+                                                onClick={handleTest}
+                                                disabled={testing || !smtpForm.smtp_email || !smtpForm.smtp_host}
+                                            >
+                                                {testing ? 'Testing…' : 'Test Connection'}
+                                            </button>
+                                            <button
+                                                id="save-smtp-btn"
+                                                className="btn btn-primary btn-sm"
+                                                onClick={handleSmtpSave}
+                                                disabled={saving || (!smtpDirty && !smtpForm.smtp_password)}
+                                            >
+                                                {saving ? 'Saving…' : 'Save Settings'}
+                                            </button>
+                                        </div>
+                                        {smtpConnected && (
+                                            <button
+                                                type="button"
+                                                className="btn btn-sm"
+                                                onClick={handleLoadLogs}
+                                                style={{ display: 'flex', alignItems: 'center', gap: 5 }}
+                                            >
+                                                {logsOpen ? 'Hide' : 'View'} Email Logs <ChevronIcon open={logsOpen} />
+                                            </button>
+                                        )}
                                     </div>
                                 </div>
                             </div>
 
-                            {/* Email Logs viewer */}
-                            {smtpConnected && (
-                                <div style={{ marginTop: 14, borderTop: '1px solid var(--border)', paddingTop: 14 }}>
+                            {/* Email Logs button when collapsed + logs drawer */}
+                            {smtpConnected && !smtpExpanded && (
+                                <div style={{ marginTop: 12, borderTop: '1px solid var(--border)', paddingTop: 12 }}>
                                     <button
+                                        type="button"
                                         className="btn btn-sm"
                                         onClick={handleLoadLogs}
                                         style={{ display: 'flex', alignItems: 'center', gap: 5 }}
                                     >
                                         {logsOpen ? 'Hide' : 'View'} Email Logs <ChevronIcon open={logsOpen} />
                                     </button>
+                                </div>
+                            )}
 
-                                    <div 
-                                        style={{ 
-                                            maxHeight: logsOpen ? '500px' : '0',
-                                            opacity: logsOpen ? 1 : 0,
-                                            overflow: 'hidden',
-                                            transition: 'max-height 0.3s ease-in-out, opacity 0.3s ease-in-out'
-                                        }}
-                                    >
-                                        <div style={{ marginTop: 12 }}>
-                                            {logsLoading ? (
-                                                <div className="section-inline-loader section-inline-loader--compact">
-                                                    <InlineSpinner size="xs" label="Loading email logs" />
-                                                    <span>Loading…</span>
-                                                </div>
-                                            ) : logs.length === 0 ? (
-                                                <div className="token-input-hint" style={{ padding: '16px 0' }}>No emails processed yet.</div>
-                                            ) : (
-                                                <div className="smtp-logs-list">
-                                                    {logs.map(log => {
-                                                        const sc = STATUS_COLORS[log.classified_status] || STATUS_COLORS.unknown;
-                                                        return (
-                                                            <div key={log.id} className="smtp-log-row">
-                                                                <div className="smtp-log-meta">
-                                                                    <span className="smtp-log-from">{log.from_address}</span>
-                                                                    <span className="smtp-log-date">
-                                                                        {log.received_at ? new Date(log.received_at).toLocaleDateString() : '—'}
-                                                                    </span>
-                                                                </div>
-                                                                <div className="smtp-log-subject">{log.subject || '(no subject)'}</div>
-                                                                <div className="smtp-log-footer">
-                                                                    {log.matched_company && (
-                                                                        <span className="smtp-log-match">
-                                                                            {log.matched_company}{log.matched_role ? ` · ${log.matched_role}` : ''}
-                                                                        </span>
-                                                                    )}
-                                                                    <span className="smtp-log-status" style={{ background: sc.bg, color: sc.color }}>
-                                                                        {log.classified_status}
-                                                                    </span>
-                                                                    <span className="smtp-log-confidence">
-                                                                        {Math.round((log.confidence_score || 0) * 100)}%
-                                                                    </span>
-                                                                </div>
+                            {smtpConnected && (
+                                <div
+                                    style={{
+                                        maxHeight: logsOpen ? '420px' : '0',
+                                        opacity: logsOpen ? 1 : 0,
+                                        overflow: 'hidden',
+                                        transition: 'max-height 0.25s ease-in-out, opacity 0.25s ease-in-out'
+                                    }}
+                                >
+                                    <div style={{ marginTop: 10 }}>
+                                        {logsLoading ? (
+                                            <div className="section-inline-loader section-inline-loader--compact">
+                                                <InlineSpinner size="xs" label="Loading email logs" />
+                                                <span>Loading…</span>
+                                            </div>
+                                        ) : logs.length === 0 ? (
+                                            <div className="token-input-hint" style={{ padding: '12px 0' }}>No emails processed yet.</div>
+                                        ) : (
+                                            <div className="smtp-logs-list">
+                                                {logs.map(log => {
+                                                    const sc = STATUS_COLORS[log.classified_status] || STATUS_COLORS.unknown;
+                                                    return (
+                                                        <div key={log.id} className="smtp-log-row">
+                                                            <div className="smtp-log-meta">
+                                                                <span className="smtp-log-from">{log.from_address}</span>
+                                                                <span className="smtp-log-date">
+                                                                    {log.received_at ? new Date(log.received_at).toLocaleDateString() : '—'}
+                                                                </span>
                                                             </div>
-                                                        );
-                                                    })}
-                                                </div>
-                                            )}
-                                        </div>
+                                                            <div className="smtp-log-subject">{log.subject || '(no subject)'}</div>
+                                                            <div className="smtp-log-footer">
+                                                                {log.matched_company && (
+                                                                    <span className="smtp-log-match">
+                                                                        {log.matched_company}{log.matched_role ? ` · ${log.matched_role}` : ''}
+                                                                    </span>
+                                                                )}
+                                                                <span className="smtp-log-status" style={{ background: sc.bg, color: sc.color }}>
+                                                                    {log.classified_status}
+                                                                </span>
+                                                                <span className="smtp-log-confidence">
+                                                                    {Math.round((log.confidence_score || 0) * 100)}%
+                                                                </span>
+                                                            </div>
+                                                        </div>
+                                                    );
+                                                })}
+                                            </div>
+                                        )}
                                     </div>
                                 </div>
                             )}
@@ -1371,25 +1396,35 @@ const SettingsPage = ({
                             <div className="settings-card-eyebrow">Companion Browser Extension</div>
 
                             <div className="settings-extension-hero">
-                                <div className="settings-extension-hero__info">
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                                        <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 700, color: 'var(--t1)' }}>
-                                            SnapJob for Chrome
-                                        </h3>
-                                        <span className="token-badge token-badge-active">Recommended</span>
+                                <div className="settings-extension-hero__brand">
+                                    <img
+                                        src="/snapjob-icon.png"
+                                        alt="SnapJob extension icon"
+                                        className="settings-extension-icon"
+                                        width="52"
+                                        height="52"
+                                    />
+                                    <div className="settings-extension-hero__info">
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                                            <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 700, color: 'var(--t1)' }}>
+                                                SnapJob for Chrome
+                                            </h3>
+                                            <span className="token-badge token-badge-active">Recommended</span>
+                                        </div>
+                                        <p style={{ margin: '6px 0 0', fontSize: '13px', color: 'var(--t2)', lineHeight: 1.55, maxWidth: '600px' }}>
+                                            Built specifically for JobPilot to eliminate manual copy-pasting. Whenever you&apos;re viewing a job posting on LinkedIn, Greenhouse, Lever, or any company careers page, capture the company, role, location, job link, and full description in a single shortcut — then paste it straight into JobPilot.
+                                        </p>
                                     </div>
-                                    <p style={{ margin: '6px 0 0', fontSize: '13px', color: 'var(--t2)', lineHeight: 1.55, maxWidth: '640px' }}>
-                                        Built specifically for JobPilot to eliminate manual copy-pasting. Whenever you&apos;re viewing a job posting on LinkedIn, Greenhouse, Lever, or any company careers page, capture the company, role, location, job link, and full description in a single shortcut — then paste it straight into JobPilot.
-                                    </p>
                                 </div>
                                 <a
                                     href={SNAPJOB_EXTENSION_URL}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="btn btn-primary"
+                                    className="btn btn-primary settings-extension-cta"
                                     style={{ whiteSpace: 'nowrap', textDecoration: 'none' }}
                                 >
-                                    Get SnapJob for Chrome ↗
+                                    <ChromeWebStoreIcon size={18} />
+                                    <span>Get SnapJob for Chrome ↗</span>
                                 </a>
                             </div>
 

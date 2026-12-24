@@ -11,6 +11,8 @@ import {
 
 const EMPTY_FORM = { name: '', tech: '', summary: '', link: '' };
 
+const PROJECT_THEME_COUNT = 8;
+
 const PortfolioSection = ({ projects = [], loading, addProject, updateProject, deleteProject }) => {
     const confirm = useConfirm();
     const { addToast } = useToast() || {};
@@ -121,8 +123,8 @@ const PortfolioSection = ({ projects = [], loading, addProject, updateProject, d
                 </div>
             ) : (
                 <div className="projects-grid">
-                    {projects.map((project) => (
-                        <div key={project.id} className="project-tile">
+                    {projects.map((project, idx) => (
+                        <div key={project.id} className={`project-tile project-tile--c${idx % PROJECT_THEME_COUNT}`}>
                             <div className="tile-actions">
                                 <button
                                     className="action-btn edit"
@@ -141,7 +143,10 @@ const PortfolioSection = ({ projects = [], loading, addProject, updateProject, d
                             </div>
 
                             <div className="project-header">
-                                <h4>{project.name}</h4>
+                                <div className="project-title-row">
+                                    <span className="project-color-dot" aria-hidden="true" />
+                                    <h4>{project.name}</h4>
+                                </div>
                                 <div className="tech-stack-row">
                                     {(project.tech || '')
                                         .split(',')

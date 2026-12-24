@@ -11,10 +11,13 @@ import {
     FAILED_URL_TTL_MS,
     TRANSIENT_FAILED_URL_TTL_MS,
 } from '../utils/jobFetchGuard';
+import { getUserScopedKey } from '../utils/userScopedStorage';
 
 const HISTORY_STORAGE_KEY = 'jobpilot_tailor_history_v1';
 const LEGACY_DRAFT_KEY = 'jobpilot_tailored_draft_v1';
 const MAX_LOCAL_RUNS = 5;
+
+const getTailorStorageKey = () => getUserScopedKey(HISTORY_STORAGE_KEY);
 
 const buildDefaultPersonalInfo = (profile = {}) => ({
     name: profile?.name || '',
@@ -27,7 +30,7 @@ const buildDefaultPersonalInfo = (profile = {}) => ({
 
 const readLocalHistory = () => {
     try {
-        const raw = window.localStorage.getItem(HISTORY_STORAGE_KEY);
+        const raw = window.localStorage.getItem(getTailorStorageKey());
         if (raw) {
             const parsed = JSON.parse(raw);
             if (Array.isArray(parsed)) return parsed.slice(0, MAX_LOCAL_RUNS);
@@ -54,10 +57,11 @@ const readLocalHistory = () => {
 
 const writeLocalHistory = (runs) => {
     try {
+        const key = getTailorStorageKey();
         if (!runs || runs.length === 0) {
-            window.localStorage.removeItem(HISTORY_STORAGE_KEY);
+            window.localStorage.removeItem(key);
         } else {
-            window.localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(runs.slice(0, MAX_LOCAL_RUNS)));
+            window.localStorage.setItem(key, JSON.stringify(runs.slice(0, MAX_LOCAL_RUNS)));
         }
     } catch {
         // Ignore localStorage quota/availability errors

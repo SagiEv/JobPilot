@@ -245,4 +245,11 @@ describe('SearchPage (Auto Search Overhaul)', () => {
         const btn = screen.getByRole('button', { name: /Searching… \(2\/5\)/i });
         expect(btn).toBeDisabled();
     });
+
+    it('opens Sources & Keywords tab when initialView="config" is passed', () => {
+        const onConsumed = vi.fn();
+        render(<SearchPage initialView="config" onInitialViewConsumed={onConsumed} />);
+        expect(screen.getByRole('tab', { name: /Sources & Keywords/i })).toHaveAttribute('aria-selected', 'true');
+        expect(onConsumed).toHaveBeenCalledTimes(1);
+    });
 });

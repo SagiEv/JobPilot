@@ -566,6 +566,46 @@
   margin-bottom: 12px;
 }
 
+/* Uniform horizontal & top gutters for edge-to-edge section pages
+   (where headers, toolbars, and content grids apply 22px horizontal padding individually) */
+#sec-analytics > .onb-empty-guide {
+  margin: 14px 22px 16px;
+}
+
+.apps-section > .onb-empty-guide {
+  margin: 0 22px 14px;
+}
+
+.net-page > .onb-empty-guide {
+  margin: 0 22px 16px;
+}
+
+.net-page > .net-header + .onb-empty-guide {
+  margin-top: 14px;
+}
+
+#sec-tailor > .onb-ai-nudge {
+  margin: 6px 22px 6px;
+}
+
+@media (max-width: 768px) {
+  #sec-analytics > .onb-empty-guide {
+    margin: 10px 12px 12px;
+  }
+
+  .apps-section > .onb-empty-guide {
+    margin: 0 12px 10px;
+  }
+
+  .net-page > .onb-empty-guide {
+    margin: 0 14px 12px;
+  }
+
+  #sec-tailor > .onb-ai-nudge {
+    margin: 6px 14px 4px;
+  }
+}
+
 .onb-ai-nudge__body {
   display: flex;
   align-items: center;

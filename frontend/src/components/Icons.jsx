@@ -279,3 +279,38 @@ export const BarChartIcon = ({ size = 14, className = '', style }) => (
         <line x1="6" y1="20" x2="6" y2="14" />
     </svg>
 );
+
+export const ChromeWebStoreIcon = ({ size = 16, className = '', style }) => (
+    <svg
+        width={size}
+        height={size}
+        viewBox="0 0 24 24"
+        fill="none"
+        aria-hidden="true"
+        className={className ? `jp-icon ${className}` : 'jp-icon'}
+        style={{ flexShrink: 0, display: 'inline-block', verticalAlign: 'middle', ...style }}
+    >
+        {/* Shopping bag body */}
+        <path
+            d="M4.2 5.5A1.7 1.7 0 0 1 5.9 3.8h12.2a1.7 1.7 0 0 1 1.7 1.7v12.8a2.2 2.2 0 0 1-2.2 2.2H6.4a2.2 2.2 0 0 1-2.2-2.2V5.5Z"
+            fill="#ffffff"
+        />
+        {/* Bag handle cutout */}
+        <rect x="9.1" y="5.6" width="5.8" height="1.5" rx="0.75" fill="#1a73e8" opacity="0.28" />
+        {/* Chrome emblem segments */}
+        <clipPath id="cws-bag-clip">
+            <path d="M4.2 5.5A1.7 1.7 0 0 1 5.9 3.8h12.2a1.7 1.7 0 0 1 1.7 1.7v12.8a2.2 2.2 0 0 1-2.2 2.2H6.4a2.2 2.2 0 0 1-2.2-2.2V5.5Z" />
+        </clipPath>
+        <g clipPath="url(#cws-bag-clip)">
+            {/* Red top */}
+            <path d="M12 10.6h6.4a6.4 6.4 0 0 0-11.95-2.1L9.4 13.6A2.9 2.9 0 0 1 12 10.6Z" fill="#ea4335" />
+            {/* Green left/bottom */}
+            <path d="M6.45 8.5a6.4 6.4 0 0 0 4.65 11.4l2.9-5.02a2.9 2.9 0 0 1-4.6-1.28L6.45 8.5Z" fill="#34a853" />
+            {/* Yellow right/bottom */}
+            <path d="M12 10.6a2.9 2.9 0 0 1 2 5l-2.9 4.3a6.4 6.4 0 0 0 7.3-9.3H12Z" fill="#fbbc04" />
+            {/* Center white ring & blue dot */}
+            <circle cx="12" cy="13.5" r="2.8" fill="#ffffff" />
+            <circle cx="12" cy="13.5" r="2.05" fill="#1a73e8" />
+        </g>
+    </svg>
+);

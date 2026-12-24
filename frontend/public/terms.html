@@ -8,70 +8,160 @@
     <style>
       body {
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-        line-height: 1.6;
+        line-height: 1.65;
         color: #1f2937;
         background: #f9fafb;
         margin: 0;
         padding: 2rem 1rem;
       }
       main {
-        max-width: 720px;
+        max-width: 780px;
         margin: 0 auto;
         background: #ffffff;
-        padding: 2rem 2.25rem;
+        padding: 2.25rem 2.5rem;
         border-radius: 12px;
         border: 1px solid #e5e7eb;
         box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
       }
       h1 { margin-top: 0; font-size: 1.75rem; color: #111827; }
-      h2 { margin-top: 1.5rem; font-size: 1.15rem; color: #111827; }
-      p, li { color: #374151; }
+      h2 { margin-top: 1.65rem; font-size: 1.12rem; color: #111827; border-bottom: 1px solid #f3f4f6; padding-bottom: 0.35rem; }
+      p, li { color: #374151; font-size: 0.95rem; }
+      ul { padding-left: 1.35rem; }
+      li { margin-bottom: 0.4rem; }
       a { color: #2563eb; }
       .meta { color: #6b7280; font-size: 0.9rem; margin-bottom: 1.5rem; }
-      .links { display: flex; gap: 1.25rem; margin-top: 1.5rem; flex-wrap: wrap; }
+      .callout {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-left: 4px solid #2563eb;
+        border-radius: 8px;
+        padding: 0.9rem 1.1rem;
+        margin: 1rem 0 1.25rem;
+        font-size: 0.92rem;
+      }
+      .caps { font-size: 0.9rem; letter-spacing: 0.01em; }
+      .links { display: flex; gap: 1.25rem; margin-top: 2rem; padding-top: 1rem; border-top: 1px solid #e5e7eb; flex-wrap: wrap; }
       .back { text-decoration: none; font-weight: 500; }
+      @media (max-width: 640px) {
+        main { padding: 1.5rem 1.25rem; }
+      }
     </style>
   </head>
   <body>
     <main>
       <h1>JobPilot Terms of Service</h1>
-      <p class="meta">JobPilot — Personal Job Application Tracker &amp; CV Workspace</p>
-
-      <h2>1. Acceptance of Terms</h2>
-      <p>
-        By accessing or using JobPilot, you agree to these Terms of Service and our
-        <a href="/privacy.html">Privacy Policy</a>.
+      <p class="meta">
+        <strong>Last Updated:</strong> April 2026 &nbsp;|&nbsp;
+        <strong>Operator:</strong> Sagi Evroni &nbsp;|&nbsp;
+        <strong>Contact:</strong> <a href="mailto:officiallyanimated.contact@gmail.com">officiallyanimated.contact@gmail.com</a>
       </p>
 
-      <h2>2. Service Description</h2>
+      <div class="callout">
+        <strong>Summary:</strong> JobPilot is a free, open-source personal job-search workspace operated by an independent developer (Sagi Evroni). You bring your own third-party AI API keys and optional IMAP email credentials, and you remain solely responsible for reviewing all AI outputs, verifying your inbox, backing up your data, and complying with applicable laws and third-party terms.
+      </div>
+
+      <h2>1. Acceptance of Terms &amp; Eligibility</h2>
       <p>
-        JobPilot is a personal career workspace for tracking job applications, organizing interview notes,
-        managing contacts, and editing or tailoring CVs.
+        By creating an account, accessing, or using JobPilot (the &ldquo;Service&rdquo;), you agree to be legally bound by these Terms of Service (&ldquo;Terms&rdquo;) and our <a href="/privacy.html">Privacy Policy</a>. If you do not agree to these Terms, do not access or use the Service.
+      </p>
+      <p>
+        You must be at least 18 years old (or the age of legal majority in your jurisdiction) to use JobPilot. By using the Service, you represent and warrant that you meet this requirement and have the legal capacity to enter into a binding agreement.
       </p>
 
-      <h2>3. User Accounts &amp; Responsibilities</h2>
+      <h2>2. Service Description (Free Personal Tool)</h2>
+      <p>
+        JobPilot is a free, open-source personal career workspace for tracking job applications, organizing interview notes and calendar events, managing networking contacts, storing skills and portfolio projects, editing and tailoring CVs, fetching public job descriptions, monitoring RSS feeds, and optionally syncing job-application status updates from your email inbox via IMAP.
+      </p>
+      <p>
+        JobPilot does not charge user fees, is not a recruitment agency or employer, and does not provide legal, HR, career-placement, or financial advice.
+      </p>
+
+      <h2>3. User Accounts, Security &amp; Your Content</h2>
       <ul>
-        <li>You are responsible for maintaining the security of your account credentials and any optional third-party API keys or mail integration settings you configure.</li>
-        <li>You retain ownership of the CVs, application records, and notes you store in JobPilot.</li>
-        <li>You agree not to misuse the service, attempt unauthorized access, or disrupt platform availability.</li>
+        <li><strong>Account Responsibility:</strong> You are solely responsible for maintaining the confidentiality of your login credentials, third-party AI API keys, and optional IMAP App Passwords, and for all activity occurring under your account.</li>
+        <li><strong>Ownership:</strong> You retain full ownership of the CVs, application records, contacts, notes, and other content you submit to JobPilot (&ldquo;User Content&rdquo;). You grant the Operator a limited, revocable, non-exclusive license to host, process, transmit, and display your User Content solely as necessary to operate and provide the Service to you.</li>
+        <li><strong>Backups:</strong> JobPilot is not an archival or guaranteed backup service. You are solely responsible for exporting and keeping independent copies of your CVs, application records, and contacts.</li>
       </ul>
 
-      <h2>4. AI-Assisted Features</h2>
+      <h2>4. Bring-Your-Own-Key (BYOK) AI Features &amp; Automated Outputs</h2>
       <p>
-        Optional AI features (such as CV tailoring, role-fit analysis, and message drafts) generate automated
-        suggestions. You are solely responsible for reviewing and verifying all generated content before
-        submitting applications or communicating with employers.
+        Optional AI features&mdash;including CV tailoring, role-fit analysis, interview insight summaries, message drafting, and RSS job classification&mdash;operate using third-party Large Language Model (LLM) providers that you explicitly configure with your own API keys (such as Groq, Google Gemini, OpenAI, or Anthropic).
+      </p>
+      <ul>
+        <li><strong>Accuracy &amp; Hallucinations:</strong> AI-generated outputs may contain factual errors, omissions, fabricated details, formatting issues, or unintended bias. You are solely responsible for reviewing, verifying, and approving all generated CVs, messages, and analyses before submitting them to employers or third parties.</li>
+        <li><strong>Provider Billing &amp; Policies:</strong> You are solely responsible for any usage charges, rate limits, quotas, account restrictions, and compliance with the terms of service and privacy policies of your chosen AI provider(s).</li>
+        <li><strong>No Employment Guarantee:</strong> JobPilot makes no guarantee regarding ATS compatibility, interview invitations, hiring outcomes, or career results.</li>
+      </ul>
+
+      <h2>5. Optional IMAP Email Auto-Sync Disclaimer</h2>
+      <p>
+        If you voluntarily enable Mail IMAP Auto-Sync and supply an IMAP App Password, JobPilot periodically connects to your configured mailbox to scan incoming messages and apply automated keyword/heuristic classification to suggest or update application statuses.
+      </p>
+      <ul>
+        <li><strong>Best-Effort Classification Only:</strong> Automated email classification can misclassify messages, fail to detect replies, skip oversized emails (over 2 MB), or update the wrong application status. Although revert controls (&ldquo;False Alarm&rdquo;) are provided, you remain solely responsible for directly monitoring your actual email inbox so you do not miss interviews, offers, assessments, or deadlines.</li>
+        <li><strong>Dedicated App Password Recommended:</strong> You are solely responsible for following your email provider&rsquo;s security practices, using a revocable App Password rather than your primary account password, and revoking access at any time if desired.</li>
+      </ul>
+
+      <h2>6. User-Initiated Job Fetching, Scraping, RSS &amp; Third-Party Services</h2>
+      <p>
+        JobPilot includes user-initiated tools to fetch job descriptions from URLs you supply, monitor RSS feeds, and run automated searches on public career pages you configure, and may link to optional third-party tools (such as the SnapJob Chrome extension or GitHub).
+      </p>
+      <ul>
+        <li>You represent and warrant that your use of URL fetching, Auto Search, and RSS feeds complies with all applicable laws and the terms of use of the target third-party websites.</li>
+        <li>The Operator does not control, endorse, or assume any liability for the availability, accuracy, legality, or policies of any third-party website, job board, hosting provider (Vercel, Oracle Cloud Infrastructure, Supabase), Google Sign-In, Jina AI Reader, AI provider, or browser extension.</li>
+      </ul>
+
+      <h2>7. Acceptable Use &amp; Prohibited Sensitive Data</h2>
+      <p>You agree not to:</p>
+      <ul>
+        <li>Use the Service for any unlawful, fraudulent, abusive, defamatory, or infringing purpose, or to send unsolicited bulk email/spam.</li>
+        <li>Attempt to bypass authentication, Row Level Security, rate limits, or SSRF/security controls, or probe, overload, or disrupt the Service or its underlying infrastructure.</li>
+        <li>Upload or store highly regulated sensitive personal data unrelated to personal job tracking&mdash;including government identification numbers (e.g., Israeli Teudat Zehut, US SSN), payment card or banking credentials, medical/health records, or third-party confidential/trade-secret material you lack the right to store or send to third-party AI APIs.</li>
+        <li>Upload third-party personal contact information (in Network Edge or notes) without a lawful basis or right to maintain such personal records.</li>
+      </ul>
+
+      <h2>8. Disclaimer of Warranties</h2>
+      <p class="caps">
+        TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW (INCLUDING ISRAELI AND U.S. LAW), THE SERVICE AND ALL CONTENT, FEATURES, AND AUTOMATED OUTPUTS ARE PROVIDED STRICTLY ON AN &ldquo;AS IS&rdquo; AND &ldquo;AS AVAILABLE&rdquo; BASIS, WITH ALL FAULTS AND WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, WHETHER EXPRESS, IMPLIED, OR STATUTORY, INCLUDING IMPLIED WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, TITLE, ACCURACY, QUIET ENJOYMENT, NON-INFRINGEMENT, UNINTERRUPTED AVAILABILITY, OR DATA PRESERVATION. THE OPERATOR DOES NOT WARRANT THAT THE SERVICE WILL BE ERROR-FREE, SECURE, FREE OF VULNERABILITIES, OR CONTINUOUSLY AVAILABLE.
       </p>
 
-      <h2>5. Disclaimer &amp; Limitation of Liability</h2>
+      <h2>9. Limitation of Liability</h2>
+      <p class="caps">
+        TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, IN NO EVENT SHALL SAGI EVRONI OR ANY CONTRIBUTORS BE LIABLE FOR ANY INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL, EXEMPLARY, OR PUNITIVE DAMAGES, OR FOR ANY LOSS OF EMPLOYMENT OPPORTUNITY, LOST INCOME OR PROFITS, LOSS OF DATA, LOSS OF GOODWILL, THIRD-PARTY AI API CHARGES, MISSED INTERVIEWS OR EMAILS, OR BUSINESS INTERRUPTION, ARISING OUT OF OR RELATING TO YOUR ACCESS TO OR USE OF (OR INABILITY TO USE) THE SERVICE, WHETHER BASED ON WARRANTY, CONTRACT, TORT (INCLUDING NEGLIGENCE), STATUTE, OR ANY OTHER LEGAL THEORY, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGES.
+      </p>
+      <p class="caps">
+        TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, THE OPERATOR&rsquo;S TOTAL AGGREGATE LIABILITY FOR ALL CLAIMS RELATING TO THE SERVICE SHALL NOT EXCEED THE GREATER OF ZERO U.S. DOLLARS ($0 / &#8362;0) OR THE TOTAL AMOUNT ACTUALLY PAID BY YOU DIRECTLY TO THE OPERATOR FOR ACCESS TO THE SERVICE DURING THE TWELVE (12) MONTHS PRECEDING THE EVENT GIVING RISE TO LIABILITY.
+      </p>
       <p>
-        JobPilot is provided on an &ldquo;as-is&rdquo; and &ldquo;as-available&rdquo; basis without warranties
-        of any kind, including employment outcomes, uninterrupted availability, or error-free operation.
+        Some jurisdictions (including certain mandatory consumer or statutory protections under Israeli or U.S. state law) do not allow the exclusion of liability for fraud, willful misconduct, gross negligence, or personal injury, or certain implied warranties. To the extent mandatory applicable law prohibits any exclusion or limitation above, that exclusion or limitation shall apply only to the maximum extent legally permissible in that jurisdiction.
+      </p>
+
+      <h2>10. Indemnification</h2>
+      <p>
+        To the fullest extent permitted by applicable law, you agree to indemnify, defend, and hold harmless Sagi Evroni from and against any and all third-party claims, demands, damages, losses, liabilities, fines, and reasonable legal fees arising out of or relating to: (a) your User Content or applications/messages you send to employers or third parties; (b) your use of third-party AI APIs, IMAP accounts, or external websites/scraping targets through the Service; (c) your violation of these Terms or any applicable law; or (d) your infringement of any intellectual property, privacy, or other right of a third party.
+      </p>
+
+      <h2>11. Service Changes, Suspension &amp; Termination</h2>
+      <p>
+        Because JobPilot is a free personal software project, the Operator reserves the right to modify, suspend, or discontinue all or part of the Service (or terminate or restrict any account for breach, abuse, or excessive resource consumption) at any time, with or without prior notice, without liability to you.
+      </p>
+
+      <h2>12. Governing Law, Jurisdiction &amp; Dispute Resolution</h2>
+      <ul>
+        <li><strong>Informal Resolution First:</strong> Before initiating any formal legal proceeding, you agree to send a written description of the dispute to <a href="mailto:officiallyanimated.contact@gmail.com">officiallyanimated.contact@gmail.com</a> and give the Operator at least thirty (30) days to attempt to resolve the matter informally.</li>
+        <li><strong>Governing Law &amp; Exclusive Venue:</strong> These Terms and any dispute arising out of or relating to the Service are governed by and construed in accordance with the laws of the State of Israel, without regard to conflict-of-laws principles. Subject to mandatory consumer-protection rules that cannot legally be waived, the competent courts located in Tel Aviv-Jaffa, Israel shall have exclusive jurisdiction over any dispute relating to these Terms or the Service.</li>
+        <li><strong>Individual Claims Only:</strong> To the maximum extent permitted by applicable law, any claim or dispute shall be brought solely in your individual capacity and not as a plaintiff or class member in any purported class, collective, or representative proceeding.</li>
+      </ul>
+
+      <h2>13. Changes to These Terms &amp; Miscellaneous</h2>
+      <p>
+        We may update these Terms from time to time by updating the &ldquo;Last Updated&rdquo; date above. Continued use of the Service after updated Terms are posted constitutes acceptance of the revised Terms. If any provision of these Terms is held unenforceable by a court of competent jurisdiction, that provision will be enforced to the maximum extent permissible and the remaining provisions will remain in full force and effect. These Terms together with the Privacy Policy constitute the entire agreement between you and the Operator regarding the Service.
       </p>
 
       <div class="links">
         <a class="back" href="/">&larr; Back to JobPilot</a>
         <a class="back" href="/privacy.html">Privacy Policy</a>
+        <a class="back" href="mailto:officiallyanimated.contact@gmail.com">Contact Operator</a>
       </div>
     </main>
   </body>

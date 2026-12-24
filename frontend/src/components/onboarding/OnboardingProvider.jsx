@@ -7,10 +7,12 @@ import { useCvVersions } from '../../hooks/useCvVersions';
 import { useSkills } from '../../hooks/useSkills';
 import { useExperience } from '../../hooks/useExperience';
 import { TOURS } from './tourConfigs';
+import { getUserScopedKey } from '../../utils/userScopedStorage';
 
 const OnboardingContext = createContext(null);
 
 const LOCAL_STORAGE_KEY = 'jobpilot_onboarding_state_v1';
+const getOnboardingStorageKey = () => getUserScopedKey(LOCAL_STORAGE_KEY);
 const SESSION_WIZARD_SNOOZE_KEY = 'jobpilot_wizard_snoozed_session';
 const SESSION_PROMPT_SNOOZE_KEY = 'jobpilot_prompt_snoozed_session';
 
@@ -25,7 +27,7 @@ const DEFAULT_STATE = {
 
 const readLocalState = () => {
     try {
-        const raw = window.localStorage.getItem(LOCAL_STORAGE_KEY);
+        const raw = window.localStorage.getItem(getOnboardingStorageKey());
         if (!raw) return null;
         const parsed = JSON.parse(raw);
         return parsed && typeof parsed === 'object' ? parsed : null;
@@ -36,7 +38,7 @@ const readLocalState = () => {
 
 const writeLocalState = (state) => {
     try {
-        window.localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(state));
+        window.localStorage.setItem(getOnboardingStorageKey(), JSON.stringify(state));
     } catch {
         // Ignore storage quota errors
     }
@@ -121,12 +123,19 @@ export const OnboardingProvider = ({ children, activeTab = 'dashboard', isAuthen
         }
     }
 
-    // Reset transient UI state on logout
+    // Sync per-user local onboarding state on login/logout transitions
     if (prevAuthenticated !== isAuthenticated) {
         setPrevAuthenticated(isAuthenticated);
         if (!isAuthenticated) {
+            setLocalState(DEFAULT_STATE);
             setWizardOverride(null);
             setActiveTour(null);
+            setPrevServerState(null);
+        } else {
+            setLocalState({
+                ...DEFAULT_STATE,
+                ...(readLocalState() || {}),
+            });
             setPrevServerState(null);
         }
     }

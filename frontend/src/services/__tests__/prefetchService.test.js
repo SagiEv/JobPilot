@@ -39,8 +39,11 @@ describe('prefetchInitialData', () => {
             ),
             http.get(`${API_URL}/api/notifications`, () => HttpResponse.json([])),
             http.get(`${API_URL}/api/notifications/unread-count`, () => HttpResponse.json({ count: 0 })),
+            http.get(`${API_URL}/api/rss-feeds/feeds`, () => HttpResponse.json([])),
             http.get(`${API_URL}/api/rss-feeds/jobs`, () => HttpResponse.json([])),
-            http.get(`${API_URL}/api/search-settings/scraped-jobs`, () => HttpResponse.json([]))
+            http.get(`${API_URL}/api/search-settings/scraped-jobs`, () => HttpResponse.json([])),
+            http.get(`${API_URL}/api/search-settings`, () => HttpResponse.json({})),
+            http.get(`${API_URL}/api/search-settings/sites`, () => HttpResponse.json([]))
         );
 
         const prefetchSpy = vi.spyOn(queryClient, 'prefetchQuery');
@@ -94,6 +97,38 @@ describe('prefetchInitialData', () => {
             expect(queryClient.getQueryData(['profile'])).toEqual({ name: 'Ada', cv: 'Ada_CV.pdf' });
             expect(queryClient.getQueryData(['experience'])).toEqual({ projects: [{ id: 1, name: 'Engine' }] });
             expect(queryClient.getQueryData(['skills'])).toEqual([{ id: 1, name: 'Python', category: 'Languages' }]);
+        });
+    });
+
+    it('prefetches searchSettings for search tab and events for analytics tab', async () => {
+        setAccessToken('valid-token');
+        server.use(
+            http.get(`${API_URL}/api/search-settings`, () =>
+                HttpResponse.json({ id: 5, keywords: ['React'], exclude_keywords: [], email: '', schedule_frequency: 'Daily' })
+            ),
+            http.get(`${API_URL}/api/search-settings/sites`, () =>
+                HttpResponse.json([{ id: 1, name: 'Careers', url: 'https://example.com', enabled: true }])
+            ),
+            http.get(`${API_URL}/api/rss-feeds/feeds`, () => HttpResponse.json([])),
+            http.get(`${API_URL}/api/rss-feeds/jobs`, () => HttpResponse.json([])),
+            http.get(`${API_URL}/api/search-settings/scraped-jobs`, () => HttpResponse.json([])),
+            http.get(`${API_URL}/api/contacts`, () => HttpResponse.json([])),
+            http.get(`${API_URL}/api/applications`, () => HttpResponse.json([])),
+            http.get(`${API_URL}/api/interviews`, () => HttpResponse.json([])),
+            http.get(`${API_URL}/api/events`, () => HttpResponse.json([{ id: 7, title: 'Tech', type: 'interview' }])),
+            http.get(`${API_URL}/api/applications/analytics/metrics`, () => HttpResponse.json({ historicalInterviewAppIds: [] }))
+        );
+
+        prefetchTabData(queryClient, 'search');
+        prefetchTabData(queryClient, 'analytics');
+
+        await vi.waitFor(() => {
+            expect(queryClient.getQueryData(['searchSettings'])).toMatchObject({
+                id: 5,
+                keywords: ['React'],
+                scheduleFrequency: 'Daily',
+            });
+            expect(queryClient.getQueryData(['events'])).toEqual([{ id: 7, title: 'Tech', type: 'interview' }]);
         });
     });
 });

@@ -36,6 +36,24 @@ const MailSetupIcon = ({ size = 14 }) => (
     </svg>
 );
 
+const SearchSetupIcon = ({ size = 14 }) => (
+    <svg
+        width={size}
+        height={size}
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+    >
+        <circle cx="11" cy="11" r="7.5" />
+        <line x1="20.5" y1="20.5" x2="16.4" y2="16.4" />
+        <circle cx="19" cy="5.5" r="3" fill="#d97706" stroke="#fff" strokeWidth="1.5" />
+    </svg>
+);
+
 const PausedIcon = ({ size = 13 }) => (
     <svg
         width={size}
@@ -59,7 +77,7 @@ const PausedIcon = ({ size = 13 }) => (
  * (avoids clipping inside overflow-y: auto containers like the sidebar or cards).
  */
 const SetupGateIndicator = ({
-    type = 'ai', // 'ai' | 'invalid' | 'email' | 'paused'
+    type = 'ai', // 'ai' | 'invalid' | 'email' | 'search' | 'paused'
     tooltip,
     label = null,
     placement = 'top', // 'top' | 'bottom' | 'right'
@@ -120,6 +138,8 @@ const SetupGateIndicator = ({
     const icon =
         type === 'email' ? (
             <MailSetupIcon size={size} />
+        ) : type === 'search' ? (
+            <SearchSetupIcon size={size} />
         ) : type === 'paused' ? (
             <PausedIcon size={size} />
         ) : (

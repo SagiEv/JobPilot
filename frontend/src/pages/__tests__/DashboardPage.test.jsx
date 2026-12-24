@@ -8,6 +8,7 @@ import { useEvents } from '../../hooks/useEvents';
 import { useNotifications } from '../../hooks/useNotifications';
 import { useRss } from '../../hooks/useRss';
 import { useScrapedJobs } from '../../hooks/useScrapedJobs';
+import { useSearch } from '../../hooks/useSearch';
 import { useSettings } from '../../hooks/useSettings';
 import { useApplicationHistory } from '../../hooks/useApplicationHistory';
 import { useInterviews } from '../../hooks/useInterviews';
@@ -20,6 +21,7 @@ vi.mock('../../hooks/useEvents', () => ({ useEvents: vi.fn() }));
 vi.mock('../../hooks/useNotifications', () => ({ useNotifications: vi.fn() }));
 vi.mock('../../hooks/useRss', () => ({ useRss: vi.fn() }));
 vi.mock('../../hooks/useScrapedJobs', () => ({ useScrapedJobs: vi.fn() }));
+vi.mock('../../hooks/useSearch', () => ({ useSearch: vi.fn() }));
 vi.mock('../../hooks/useSettings', () => ({ useSettings: vi.fn() }));
 vi.mock('../../hooks/useApplicationHistory', () => ({ useApplicationHistory: vi.fn() }));
 vi.mock('../../hooks/useInterviews', () => ({ useInterviews: vi.fn() }));
@@ -55,13 +57,17 @@ describe('DashboardPage quick application search', () => {
             revertNotification: vi.fn(),
             unrevertNotification: vi.fn()
         });
-        useRss.mockReturnValue({ jobs: [], jobsLoading: false });
+        useRss.mockReturnValue({ feeds: [], jobs: [], feedsLoading: false, jobsLoading: false });
         useScrapedJobs.mockReturnValue({
             scrapedJobs: [],
             loading: false,
             toggleBookmark: vi.fn(),
             markAsSeen: vi.fn(),
             removeJob: vi.fn()
+        });
+        useSearch.mockReturnValue({
+            searchSettings: { targetSites: [], keywords: [] },
+            loading: false,
         });
         useSettings.mockReturnValue({ settings: { timezone: 'UTC' } });
         useApplicationHistory.mockReturnValue({ history: [], isLoading: false, addNote: vi.fn() });
@@ -86,6 +92,19 @@ describe('DashboardPage quick application search', () => {
 
         expect(header.children[2]).toHaveTextContent('Applied Today');
         expect(header.children[2]).toHaveTextContent('Rejected Today');
+
+        // Generate Message clearly references Candidate Data and links to it
+        const navEvents = [];
+        const onNav = (e) => navEvents.push(e.detail);
+        window.addEventListener('jobpilot:navigate', onNav);
+        try {
+            const candidateDataBtn = screen.getByRole('button', { name: 'Candidate Data' });
+            expect(candidateDataBtn).toBeInTheDocument();
+            fireEvent.click(candidateDataBtn);
+            expect(navEvents).toContainEqual({ tab: 'candidate-data' });
+        } finally {
+            window.removeEventListener('jobpilot:navigate', onNav);
+        }
     });
 
     it('dispatches jobpilot:navigate with openNewModal from desktop buttons and mobile speed-dial FAB', () => {
@@ -417,6 +436,40 @@ describe('DashboardPage quick application search', () => {
             expect(screen.queryByText('✓ Reverted')).not.toBeInTheDocument();
         } finally {
             vi.useRealTimers();
+        }
+    });
+
+    it('shows search sources setup callout in Role Suggestions when neither sites nor RSS feeds exist and deep-links to Auto Search config', () => {
+        const navEvents = [];
+        const onNav = (e) => navEvents.push(e.detail);
+        window.addEventListener('jobpilot:navigate', onNav);
+
+        try {
+            const { rerender } = render(<DashboardPage />);
+
+            const callout = screen.getByTestId('search-sources-setup-callout');
+            expect(callout).toHaveTextContent('Job search sources not configured');
+            expect(screen.getByRole('button', { name: /Job search sources not configured/i })).toBeInTheDocument();
+
+            fireEvent.click(within(callout).getByRole('button', { name: /Configure Auto Search/i }));
+            expect(navEvents).toContainEqual({ tab: 'search', subTab: 'config' });
+
+            // Once a career site is added, the setup callout disappears and neutral empty state shows
+            useSearch.mockReturnValue({
+                searchSettings: { targetSites: [{ id: 1, name: 'Stripe', url: 'https://stripe.com/jobs', enabled: true }], keywords: [] },
+                loading: false,
+            });
+            rerender(<DashboardPage />);
+            expect(screen.queryByTestId('search-sources-setup-callout')).not.toBeInTheDocument();
+            expect(screen.getByText('No new jobs found right now.')).toBeInTheDocument();
+
+            // Same when only an RSS feed is configured (0 sites)
+            useSearch.mockReturnValue({ searchSettings: { targetSites: [], keywords: [] }, loading: false });
+            useRss.mockReturnValue({ feeds: [{ id: 1, url: 'https://alerts.google.com/rss', enabled: true }], jobs: [], feedsLoading: false, jobsLoading: false });
+            rerender(<DashboardPage />);
+            expect(screen.queryByTestId('search-sources-setup-callout')).not.toBeInTheDocument();
+        } finally {
+            window.removeEventListener('jobpilot:navigate', onNav);
         }
     });
 });

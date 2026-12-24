@@ -38,6 +38,7 @@ function App() {
     const [pendingInsightId, setPendingInsightId] = useState(null);
     const [pendingInsightDraft, setPendingInsightDraft] = useState(null);
     const [pendingCandidateSubTab, setPendingCandidateSubTab] = useState(null);
+    const [pendingSearchSubTab, setPendingSearchSubTab] = useState(null);
     const [pendingSettingsTab, setPendingSettingsTab] = useState(null);
     const [pendingSettingsProvider, setPendingSettingsProvider] = useState(null);
     const [pendingOpenNewModalTab, setPendingOpenNewModalTab] = useState(null);
@@ -50,6 +51,24 @@ function App() {
         completePasswordRecovery
     } = useAuthSession();
     const showLoginOverlay = !isAuthenticated || isPasswordRecovery;
+
+    // Reset workspace navigation cleanly on logout so the blurred background
+    // and next login always land on Dashboard without a hard page reload.
+    const [prevAuthForReset, setPrevAuthForReset] = useState(isAuthenticated);
+    if (prevAuthForReset !== isAuthenticated) {
+        setPrevAuthForReset(isAuthenticated);
+        if (!isAuthenticated) {
+            setActiveTab('dashboard');
+            setPendingAppId(null);
+            setPendingInsightId(null);
+            setPendingInsightDraft(null);
+            setPendingCandidateSubTab(null);
+            setPendingSearchSubTab(null);
+            setPendingSettingsTab(null);
+            setPendingSettingsProvider(null);
+            setPendingOpenNewModalTab(null);
+        }
+    }
 
     // 1. Check Backend Health
     useEffect(() => {
@@ -75,7 +94,8 @@ function App() {
             setPendingAppId(nextAppId);
             setPendingInsightId(nextInsightId);
             setPendingInsightDraft(nextInsightDraft);
-            setPendingCandidateSubTab(nextSubTab);
+            setPendingCandidateSubTab(nextTab === 'candidate-data' ? nextSubTab : null);
+            setPendingSearchSubTab(nextTab === 'search' ? nextSubTab : null);
             setPendingSettingsTab(nextSettingsTab);
             setPendingSettingsProvider(nextSettingsProvider);
             setPendingOpenNewModalTab(nextOpenNewModalTab);
@@ -123,7 +143,13 @@ function App() {
                     onInitialOpenNewModalConsumed={() => setPendingOpenNewModalTab(null)}
                 />
             );
-            case 'search': return <SearchPage key={contentKey} />;
+            case 'search': return (
+                <SearchPage
+                    key={contentKey}
+                    initialView={pendingSearchSubTab}
+                    onInitialViewConsumed={() => setPendingSearchSubTab(null)}
+                />
+            );
             case 'tailor': return <TailorPage key={contentKey} />;
             case 'interview': return (
                 <InterviewInsightsPage

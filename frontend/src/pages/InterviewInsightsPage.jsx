@@ -775,27 +775,6 @@ const InterviewInsightsPage = ({
                 </div>
             </div>
 
-            {!loading && interviews.length === 0 && (
-                <EmptyStateGuide
-                    guideId="interview"
-                    icon={<TargetIcon size={22} />}
-                    title="Capture insights after every interview round"
-                    description="Log what went well (Keep) and what to improve after each HR, technical, or hiring-manager round. You can review them as flashcards or run AI pattern analysis."
-                    primaryAction={{
-                        label: '+ Add First Insight',
-                        onClick: () => {
-                            setFormData({
-                                ...EMPTY_FORM,
-                                date: getTodayInTimezone(settings?.timezone),
-                            });
-                            setEditingId(null);
-                            setShowModal(true);
-                        },
-                    }}
-                    tourId="interview"
-                />
-            )}
-
             <div className="insights-toolbar">
                 <div className="insights-segmented insights-segmented--view" role="group" aria-label="Filter detail view">
                     <button
@@ -865,6 +844,26 @@ const InterviewInsightsPage = ({
 
             {/* Insight Entries List (Grouped by Application when linked) */}
             <div className="insights-list">
+                {!loading && interviews.length === 0 && (
+                    <EmptyStateGuide
+                        guideId="interview"
+                        icon={<TargetIcon size={22} />}
+                        title="Capture insights after every interview round"
+                        description="Log what went well (Keep) and what to improve after each HR, technical, or hiring-manager round. You can review them as flashcards or run AI pattern analysis."
+                        primaryAction={{
+                            label: '+ Add First Insight',
+                            onClick: () => {
+                                setFormData({
+                                    ...EMPTY_FORM,
+                                    date: getTodayInTimezone(settings?.timezone),
+                                });
+                                setEditingId(null);
+                                setShowModal(true);
+                            },
+                        }}
+                        tourId="interview"
+                    />
+                )}
                 {loading ? (
                     <div className="card section-inline-loader">
                         <InlineSpinner size="md" label="Loading interview insights" />

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import apiClient, { getAccessToken } from '../services/apiClient';
+import { QUERY_KEYS, searchSettingsQuery } from '../queries/queryDefinitions';
 
 export function useSearch() {
     const queryClient = useQueryClient();
@@ -14,33 +15,8 @@ export function useSearch() {
         scheduleFrequency: 'Manual only',
         lastResults: []
     }, isLoading: loading } = useQuery({
+        ...searchSettingsQuery,
         enabled: !!getAccessToken(),
-        queryKey: ['searchSettings'],
-        queryFn: async () => {
-            const [settingsRes, sitesRes] = await Promise.all([
-                apiClient.get('/api/search-settings'),
-                apiClient.get('/api/search-settings/sites')
-            ]);
-
-            return {
-                ...(settingsRes.data && Object.keys(settingsRes.data).length > 0 ? {
-                    id: settingsRes.data.id,
-                    keywords: settingsRes.data.keywords || [],
-                    excludeKeywords: settingsRes.data.exclude_keywords || [],
-                    email: settingsRes.data.email || '',
-                    scheduleFrequency: settingsRes.data.schedule_frequency || 'Manual only',
-                    lastResults: settingsRes.data.last_results || []
-                } : {
-                    id: null,
-                    keywords: [],
-                    excludeKeywords: [],
-                    email: '',
-                    scheduleFrequency: 'Manual only',
-                    lastResults: []
-                }),
-                targetSites: [...(sitesRes.data || [])].sort((a, b) => (a.id || 0) - (b.id || 0))
-            };
-        }
     });
 
     const saveSettingsMutation = useMutation({
@@ -59,7 +35,7 @@ export function useSearch() {
         onSuccess: (data) => {
             // First save (INSERT) -> we get a generated id back. Ensure we cache it.
             if (data && data.id) {
-                queryClient.setQueryData(['searchSettings'], (old) => {
+                queryClient.setQueryData(QUERY_KEYS.SEARCH_SETTINGS, (old) => {
                     if (!old) return old;
                     return { ...old, id: data.id };
                 });
@@ -73,7 +49,7 @@ export function useSearch() {
             return data;
         },
         onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ['searchSettings'] });
+            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.SEARCH_SETTINGS });
         }
     });
 
@@ -82,7 +58,7 @@ export function useSearch() {
             await apiClient.put(`/api/search-settings/sites/${id}`, payload);
         },
         onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ['searchSettings'] });
+            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.SEARCH_SETTINGS });
         }
     });
 
@@ -91,13 +67,13 @@ export function useSearch() {
             await apiClient.delete(`/api/search-settings/sites/${id}`);
         },
         onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ['searchSettings'] });
+            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.SEARCH_SETTINGS });
         }
     });
 
     const updateSettings = async (key, value) => {
         let next;
-        queryClient.setQueryData(['searchSettings'], (prev) => {
+        queryClient.setQueryData(QUERY_KEYS.SEARCH_SETTINGS, (prev) => {
             if (!prev) return prev;
             next = { ...prev, [key]: value };
             return next;
@@ -111,7 +87,7 @@ export function useSearch() {
         if (!tag.trim()) return;
         const key = type === 'keyword' ? 'keywords' : 'excludeKeywords';
         let next;
-        queryClient.setQueryData(['searchSettings'], (prev) => {
+        queryClient.setQueryData(QUERY_KEYS.SEARCH_SETTINGS, (prev) => {
             if (!prev) return prev;
             next = { ...prev, [key]: [...prev[key], tag.trim()] };
             return next;
@@ -124,7 +100,7 @@ export function useSearch() {
     const removeTag = (type, index) => {
         const key = type === 'keyword' ? 'keywords' : 'excludeKeywords';
         let next;
-        queryClient.setQueryData(['searchSettings'], (prev) => {
+        queryClient.setQueryData(QUERY_KEYS.SEARCH_SETTINGS, (prev) => {
             if (!prev) return prev;
             next = { ...prev, [key]: prev[key].filter((_, i) => i !== index) };
             return next;
@@ -140,7 +116,7 @@ export function useSearch() {
 
         const nextEnabled = !site.enabled;
         // Optimistic
-        queryClient.setQueryData(['searchSettings'], (prev) => {
+        queryClient.setQueryData(QUERY_KEYS.SEARCH_SETTINGS, (prev) => {
             if (!prev) return prev;
             return {
                 ...prev,
@@ -158,7 +134,7 @@ export function useSearch() {
 
     const removeSite = async (id) => {
         // Optimistic
-        queryClient.setQueryData(['searchSettings'], (prev) => {
+        queryClient.setQueryData(QUERY_KEYS.SEARCH_SETTINGS, (prev) => {
             if (!prev) return prev;
             return {
                 ...prev,
@@ -170,7 +146,7 @@ export function useSearch() {
 
     const updateSite = async (id, name, url) => {
         // Optimistic
-        queryClient.setQueryData(['searchSettings'], (prev) => {
+        queryClient.setQueryData(QUERY_KEYS.SEARCH_SETTINGS, (prev) => {
             if (!prev) return prev;
             return {
                 ...prev,
@@ -182,7 +158,7 @@ export function useSearch() {
 
     const clearResults = () => {
         let next;
-        queryClient.setQueryData(['searchSettings'], (prev) => {
+        queryClient.setQueryData(QUERY_KEYS.SEARCH_SETTINGS, (prev) => {
             if (!prev) return prev;
             next = { ...prev, lastResults: [] };
             return next;
@@ -228,7 +204,7 @@ export function useSearch() {
             setSearchProgress(null);
         },
         onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ['searchSettings'] });
+            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.SEARCH_SETTINGS });
             queryClient.invalidateQueries({ queryKey: ['scrapedJobs'] });
         }
     });

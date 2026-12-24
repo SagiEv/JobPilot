@@ -15,6 +15,7 @@ const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 1000 * 60 * 5, // Data fresh for 5 mins
+      gcTime: 1000 * 60 * 30, // Keep inactive tab caches warm for 30 mins (prevents spinner reloads on tab return)
       refetchOnWindowFocus: false,
       retry: 1
     },

@@ -1,9 +1,13 @@
+import { getUserScopedKey } from './userScopedStorage';
+
 export const MESSAGE_HISTORY_STORAGE_KEY = 'jobpilot_message_history_v1';
 export const MAX_CACHED_MESSAGES = 5;
 
+const getStorageKey = () => getUserScopedKey(MESSAGE_HISTORY_STORAGE_KEY);
+
 export const readMessageHistory = () => {
     try {
-        const raw = window.localStorage.getItem(MESSAGE_HISTORY_STORAGE_KEY);
+        const raw = window.localStorage.getItem(getStorageKey());
         if (!raw) return [];
         const parsed = JSON.parse(raw);
         if (!Array.isArray(parsed)) return [];
@@ -15,11 +19,12 @@ export const readMessageHistory = () => {
 
 export const writeMessageHistory = (entries) => {
     try {
+        const key = getStorageKey();
         if (!Array.isArray(entries) || entries.length === 0) {
-            window.localStorage.removeItem(MESSAGE_HISTORY_STORAGE_KEY);
+            window.localStorage.removeItem(key);
         } else {
             window.localStorage.setItem(
-                MESSAGE_HISTORY_STORAGE_KEY,
+                key,
                 JSON.stringify(entries.slice(0, MAX_CACHED_MESSAGES))
             );
         }

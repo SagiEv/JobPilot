@@ -51,7 +51,7 @@ export function useNotifications({ includeList = true } = {}) {
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: QUERY_KEYS.NOTIFICATIONS });
             queryClient.invalidateQueries({ queryKey: QUERY_KEYS.APPLICATIONS });
-            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.DAILY_STATS });
+            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.DAILY_STATS, refetchType: 'all' });
         },
     });
 
@@ -63,7 +63,7 @@ export function useNotifications({ includeList = true } = {}) {
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: QUERY_KEYS.NOTIFICATIONS });
             queryClient.invalidateQueries({ queryKey: QUERY_KEYS.APPLICATIONS });
-            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.DAILY_STATS });
+            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.DAILY_STATS, refetchType: 'all' });
         },
     });
 
