@@ -172,7 +172,15 @@ describe('JFrog Career Scraping & Keyword Filtering', () => {
                     company: 'JFrog',
                 },
             ]);
-            expect(scrapedJobsRepo.markSiteScraped).toHaveBeenCalledWith(42);
+            expect(scrapedJobsRepo.updateSiteHealth).toHaveBeenCalledWith(
+                42,
+                expect.objectContaining({
+                    last_status: 'ok',
+                    last_error: null,
+                    consecutive_failures: 0,
+                    next_retry_at: null,
+                })
+            );
         });
 
         it('skips already-dismissed/seen URLs and already-applied links (even with tracking params) and returns 0 new jobs', async () => {
@@ -197,7 +205,42 @@ describe('JFrog Career Scraping & Keyword Filtering', () => {
 
             expect(count).toBe(0);
             expect(scrapedJobsRepo.createJobsBatch).not.toHaveBeenCalled();
-            expect(scrapedJobsRepo.markSiteScraped).toHaveBeenCalledWith(42);
+            expect(scrapedJobsRepo.updateSiteHealth).toHaveBeenCalledWith(
+                42,
+                expect.objectContaining({
+                    last_status: 'ok',
+                    last_error: null,
+                    consecutive_failures: 0,
+                })
+            );
+        });
+
+        it('records blocked error health and auto-pauses site on 3rd consecutive HTTP 403', async () => {
+            axios.get
+                .mockRejectedValueOnce({ response: { status: 403 }, message: 'Forbidden' })
+                .mockRejectedValueOnce({ response: { status: 403 }, message: 'Forbidden' });
+            scrapedJobsRepo.updateSiteHealth.mockResolvedValueOnce({ error: null });
+
+            const site = { id: 99, name: 'BlockedCo', url: 'https://blocked.example.com/careers', enabled: true, consecutive_failures: 2 };
+            const results = [];
+            const count = await scrapeAndSaveForUser(
+                'user-1',
+                site,
+                { keywords: ['Backend'], exclude_keywords: [] },
+                { onSiteResult: (r) => results.push(r) }
+            );
+
+            expect(count).toBe(0);
+            expect(results[0]).toMatchObject({ status: 'blocked', autoPaused: true });
+            expect(scrapedJobsRepo.updateSiteHealth).toHaveBeenCalledWith(
+                99,
+                expect.objectContaining({
+                    enabled: false,
+                    last_status: 'blocked',
+                    consecutive_failures: 3,
+                    next_retry_at: null,
+                })
+            );
         });
 
         it('reuses cached career links across multiple users in the same cron cycle', async () => {

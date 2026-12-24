@@ -1,7 +1,13 @@
 'use strict';
 
 jest.mock('../../repositories/rss.repository');
+jest.mock('../../services/rssPoller', () => ({
+    pollFeedsForUser: jest.fn(),
+    pollSingleFeed: jest.fn(),
+}));
+
 const rssRepo = require('../../repositories/rss.repository');
+const { pollFeedsForUser } = require('../../services/rssPoller');
 const rssService = require('../../services/rss.service');
 
 describe('rss.service (per-user multi-tenant)', () => {
@@ -25,18 +31,25 @@ describe('rss.service (per-user multi-tenant)', () => {
     });
 
     describe('addFeed', () => {
-        it('should create feed scoped to userId', async () => {
+        it('should validate URL and create feed scoped to userId', async () => {
             rssRepo.findFeedsByUser.mockResolvedValue({ data: [], error: null });
             rssRepo.createFeed.mockResolvedValue({ data: { id: 2, user_id: userId }, error: null });
-            const result = await rssService.addFeed(userId, { url: 'rss.com' }, mockClient);
+            const result = await rssService.addFeed(userId, { url: 'https://example.com/feed.xml' }, mockClient);
             expect(result.id).toBe(2);
-            expect(rssRepo.createFeed).toHaveBeenCalledWith(userId, { url: 'rss.com' }, mockClient);
+            expect(rssRepo.createFeed).toHaveBeenCalledWith(userId, { url: 'https://example.com/feed.xml' }, mockClient);
+        });
+
+        it('should reject private/local SSRF URLs', async () => {
+            rssRepo.findFeedsByUser.mockResolvedValue({ data: [], error: null });
+            await expect(rssService.addFeed(userId, { url: 'http://127.0.0.1:8001/secret' }, mockClient))
+                .rejects.toThrow(/Local or private network/);
+            expect(rssRepo.createFeed).not.toHaveBeenCalled();
         });
 
         it('should reject when user hits MAX_RSS_FEEDS_PER_USER cap', async () => {
             const fullList = Array.from({ length: rssService.MAX_RSS_FEEDS_PER_USER }, (_, i) => ({ id: i + 1 }));
             rssRepo.findFeedsByUser.mockResolvedValue({ data: fullList, error: null });
-            await expect(rssService.addFeed(userId, { url: 'rss.com' }, mockClient))
+            await expect(rssService.addFeed(userId, { url: 'https://example.com/feed.xml' }, mockClient))
                 .rejects.toThrow(/Maximum of/);
             expect(rssRepo.createFeed).not.toHaveBeenCalled();
         });
@@ -61,6 +74,24 @@ describe('rss.service (per-user multi-tenant)', () => {
             );
         });
 
+        it('should reset health counters when re-enabling or updating URL', async () => {
+            rssRepo.updateFeed.mockResolvedValue({ data: { id: 1, enabled: true }, error: null });
+            await rssService.updateFeed(userId, 1, { enabled: true }, mockClient);
+            expect(rssRepo.updateFeed).toHaveBeenCalledWith(
+                userId,
+                1,
+                expect.objectContaining({
+                    enabled: true,
+                    consecutive_failures: 0,
+                    consecutive_empty_polls: 0,
+                    last_error: null,
+                    last_status: null,
+                    next_retry_at: null,
+                }),
+                mockClient
+            );
+        });
+
         it('should throw on error', async () => {
             rssRepo.updateFeed.mockResolvedValue({ data: null, error: { message: 'fail' } });
             await expect(rssService.updateFeed(userId, 1, {}, mockClient)).rejects.toThrow('fail');
@@ -81,6 +112,15 @@ describe('rss.service (per-user multi-tenant)', () => {
         });
     });
 
+    describe('pollUserFeeds', () => {
+        it('delegates to pollFeedsForUser', async () => {
+            pollFeedsForUser.mockResolvedValue({ polled: 2, newJobs: 3 });
+            const res = await rssService.pollUserFeeds(userId);
+            expect(res).toEqual({ polled: 2, newJobs: 3 });
+            expect(pollFeedsForUser).toHaveBeenCalledWith(userId);
+        });
+    });
+
     describe('getJobs', () => {
         it('should return jobs scoped to userId', async () => {
             rssRepo.findJobsByUser.mockResolvedValue({ data: [{ id: 1, user_id: userId }], error: null });
@@ -95,12 +135,19 @@ describe('rss.service (per-user multi-tenant)', () => {
         });
     });
 
-    describe('markJobSeen & dismissJob', () => {
+    describe('updateJob, markJobSeen & dismissJob', () => {
         it('marks an RSS job as seen scoped to userId', async () => {
             rssRepo.updateJob.mockResolvedValue({ data: { id: 9, seen: true }, error: null });
             const res = await rssService.markJobSeen(userId, 9, mockClient);
             expect(res).toEqual({ id: 9, seen: true });
             expect(rssRepo.updateJob).toHaveBeenCalledWith(userId, 9, { seen: true }, mockClient);
+        });
+
+        it('supports toggling bookmarked on an RSS job', async () => {
+            rssRepo.updateJob.mockResolvedValue({ data: { id: 9, bookmarked: true }, error: null });
+            const res = await rssService.updateJob(userId, 9, { bookmarked: true }, mockClient);
+            expect(res).toEqual({ id: 9, bookmarked: true });
+            expect(rssRepo.updateJob).toHaveBeenCalledWith(userId, 9, { bookmarked: true }, mockClient);
         });
 
         it('soft-dismisses an RSS job scoped to userId', async () => {

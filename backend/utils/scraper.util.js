@@ -2000,58 +2000,94 @@ const scrapeJobPage = async (rawUrl) => {
 /**
  * Scrape a career/jobs page and extract job listing links.
  * Strategy: Jina AI Reader (markdown mode) as primary, static HTML regex as fallback.
+ * Returns structured diagnostics (`error`, `jinaRateLimited`) so callers can apply
+ * backoff / auto-pause policies without silently swallowing broken or blocked sites.
  */
-const scrapeCareerLinks = async (url) => {
-    // Normalise the URL
-    const parsedUrl = new URL(url);
-    const cleanUrl = parsedUrl.origin + parsedUrl.pathname + parsedUrl.search;
+const scrapeCareerLinks = async (url, { skipJina = false } = {}) => {
+    const { classifyFetchError, looksLikeBotOrLoginWall } = require('./sourceHealth.util');
+
+    // Validate URL & SSRF upfront
+    let cleanUrl;
+    let parsedUrl;
+    try {
+        cleanUrl = validateSafeHttpUrl(url);
+        parsedUrl = new URL(cleanUrl);
+    } catch (urlErr) {
+        const classified = classifyFetchError(urlErr, { sourceType: 'site' });
+        return {
+            links: [],
+            totalFound: 0,
+            filtered: 0,
+            source: '',
+            error: classified,
+            jinaRateLimited: false,
+        };
+    }
 
     let links = [];
     let source = '';
+    let jinaError = null;
+    let staticError = null;
+    let jinaRateLimited = false;
+    let hadCleanHttp200 = false;
 
     // ── Primary: Jina AI Reader (markdown text mode) ─────────────
-    try {
-        const jinaUrl = `https://r.jina.ai/${cleanUrl}`;
-        const jinaRes = await scheduleJinaRequest(
-            () =>
-                axios.get(jinaUrl, {
-                    headers: buildJinaHeaders({ 'X-Gather-All-Links': 'true' }),
-                    timeout: 30000,
-                }),
-            { priority: 'normal' }
-        );
+    if (!skipJina) {
+        try {
+            const jinaUrl = `https://r.jina.ai/${cleanUrl}`;
+            const jinaRes = await scheduleJinaRequest(
+                () =>
+                    axios.get(jinaUrl, {
+                        headers: buildJinaHeaders({ 'X-Gather-All-Links': 'true' }),
+                        timeout: 30000,
+                    }),
+                { priority: 'normal' }
+            );
 
-        if (jinaRes.status === 200) {
-            const markdown = jinaRes.data;
-            const mdLinkRegex = /(!?)\[([^\]]+)\]\(([^)]+)\)/g;
-            let match;
-            while ((match = mdLinkRegex.exec(markdown)) !== null) {
-                // Ignore markdown image embeds ![alt](src)
-                if (match[1] === '!') continue;
+            if (jinaRes.status === 200) {
+                const markdown = typeof jinaRes.data === 'string' ? jinaRes.data : '';
+                if (looksLikeBotOrLoginWall(markdown) && markdown.length < 8000) {
+                    jinaError = classifyFetchError(new Error('Blocked by bot protection or login wall'), {
+                        sourceType: 'site',
+                        bodySnippet: markdown,
+                    });
+                } else {
+                    hadCleanHttp200 = true;
+                    const mdLinkRegex = /(!?)\[([^\]]+)\]\(([^)]+)\)/g;
+                    let match;
+                    while ((match = mdLinkRegex.exec(markdown)) !== null) {
+                        // Ignore markdown image embeds ![alt](src)
+                        if (match[1] === '!') continue;
 
-                const text = match[2]
-                    .replace(/[*_`~#]+/g, ' ')
-                    .replace(/\s*(Read More|Apply Now|Apply|View Details|Learn More|Details)\b/gi, '')
-                    .replace(/\s+/g, ' ')
-                    .trim();
-                const href = match[3].trim();
-                
-                // Construct absolute URL
-                let absoluteUrl = href;
-                if (href.startsWith('/')) {
-                    absoluteUrl = parsedUrl.origin + href;
-                } else if (!href.startsWith('http')) {
-                    absoluteUrl = parsedUrl.origin + '/' + href;
-                }
-                
-                if (text && absoluteUrl.startsWith('http')) {
-                    links.push({ title: text, url: absoluteUrl });
+                        const text = match[2]
+                            .replace(/[*_`~#]+/g, ' ')
+                            .replace(/\s*(Read More|Apply Now|Apply|View Details|Learn More|Details)\b/gi, '')
+                            .replace(/\s+/g, ' ')
+                            .trim();
+                        const href = match[3].trim();
+
+                        // Construct absolute URL
+                        let absoluteUrl = href;
+                        if (href.startsWith('/')) {
+                            absoluteUrl = parsedUrl.origin + href;
+                        } else if (!href.startsWith('http')) {
+                            absoluteUrl = parsedUrl.origin + '/' + href;
+                        }
+
+                        if (text && absoluteUrl.startsWith('http')) {
+                            links.push({ title: text, url: absoluteUrl });
+                        }
+                    }
+                    source = 'jina';
                 }
             }
-            source = 'jina';
+        } catch (err) {
+            const status = Number(err?.response?.status || 0);
+            if (status === 429 || (status >= 500 && status <= 599)) {
+                jinaRateLimited = true;
+            }
+            jinaError = classifyFetchError(err, { sourceType: 'site' });
         }
-    } catch {
-        // Jina failed — fall through to static fallback
     }
 
     // ── Fallback: Static HTML fetch + regex ──────────────────────
@@ -2059,29 +2095,39 @@ const scrapeCareerLinks = async (url) => {
         try {
             const htmlRes = await axios.get(cleanUrl, {
                 headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' },
-                timeout: 20000
+                timeout: 20000,
+                maxRedirects: 5,
+                maxContentLength: 5 * 1024 * 1024,
             });
             if (htmlRes.status === 200) {
-                const html = htmlRes.data;
-                const aTagRegex = /<a\s+[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
-                let m;
-                while ((m = aTagRegex.exec(html)) !== null) {
-                    let href = m[1].trim();
-                    const text = m[2].replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
-                    // Resolve relative URLs
-                    if (href.startsWith('/')) {
-                        href = parsedUrl.origin + href;
-                    } else if (!href.startsWith('http')) {
-                        href = parsedUrl.origin + '/' + href;
+                const html = typeof htmlRes.data === 'string' ? htmlRes.data : '';
+                if (looksLikeBotOrLoginWall(html) && html.length < 15000) {
+                    staticError = classifyFetchError(new Error('Blocked by bot protection or login wall'), {
+                        sourceType: 'site',
+                        bodySnippet: html,
+                    });
+                } else {
+                    hadCleanHttp200 = true;
+                    const aTagRegex = /<a\s+[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+                    let m;
+                    while ((m = aTagRegex.exec(html)) !== null) {
+                        let href = m[1].trim();
+                        const text = m[2].replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+                        // Resolve relative URLs
+                        if (href.startsWith('/')) {
+                            href = parsedUrl.origin + href;
+                        } else if (!href.startsWith('http')) {
+                            href = parsedUrl.origin + '/' + href;
+                        }
+                        if (text && href.startsWith('http')) {
+                            links.push({ title: text, url: href });
+                        }
                     }
-                    if (text && href.startsWith('http')) {
-                        links.push({ title: text, url: href });
-                    }
+                    source = 'static';
                 }
-                source = 'static';
             }
-        } catch {
-            // Both strategies failed
+        } catch (err) {
+            staticError = classifyFetchError(err, { sourceType: 'site' });
         }
     }
 
@@ -2140,11 +2186,19 @@ const scrapeCareerLinks = async (url) => {
         l.title = l.title.replace(/\s+/g, ' ').trim();
     });
 
+    // Surface error only when no clean 200 response succeeded AND no links were extracted
+    const resolvedError =
+        deduplicated.length > 0 || hadCleanHttp200
+            ? null
+            : (staticError || jinaError || null);
+
     return {
         links: deduplicated,
         totalFound,
         filtered: deduplicated.length,
-        source
+        source,
+        error: resolvedError,
+        jinaRateLimited,
     };
 };
 

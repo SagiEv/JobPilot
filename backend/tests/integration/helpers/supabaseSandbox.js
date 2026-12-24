@@ -72,8 +72,10 @@ function createSandbox() {
 
         const chain = {
             select: jest.fn(function (...args) {
-                if (!_operation) _operation = 'select';
-                _operationArgs = args;
+                if (!_operation) {
+                    _operation = 'select';
+                    _operationArgs = args;
+                }
                 return chain;
             }),
             insert: jest.fn(function (data) {
@@ -119,8 +121,16 @@ function createSandbox() {
                 _filters[`gte_${col}`] = val;
                 return chain;
             }),
+            gt: jest.fn(function (col, val) {
+                _filters[`gt_${col}`] = val;
+                return chain;
+            }),
             lte: jest.fn(function (col, val) {
                 _filters[`lte_${col}`] = val;
+                return chain;
+            }),
+            lt: jest.fn(function (col, val) {
+                _filters[`lt_${col}`] = val;
                 return chain;
             }),
             order: jest.fn(function () { return chain; }),

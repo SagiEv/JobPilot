@@ -48,10 +48,17 @@ describe('searchSettings.service', () => {
     });
 
     describe('addSite', () => {
-        it('should return new site', async () => {
+        it('should validate URL and return new site', async () => {
             searchRepo.createSite.mockResolvedValue({ data: { id: 2 }, error: null });
-            const result = await searchService.addSite('user-123', { url: 'linkedin.com' });
+            const result = await searchService.addSite('user-123', { url: 'https://careers.acme.com/jobs' });
             expect(result.id).toBe(2);
+            expect(searchRepo.createSite).toHaveBeenCalledWith('user-123', { url: 'https://careers.acme.com/jobs' }, undefined);
+        });
+
+        it('should reject private/local SSRF URLs', async () => {
+            await expect(searchService.addSite('user-123', { url: 'http://localhost:5000/admin' }))
+                .rejects.toThrow(/Local or private network/);
+            expect(searchRepo.createSite).not.toHaveBeenCalled();
         });
     });
 
@@ -60,6 +67,23 @@ describe('searchSettings.service', () => {
             searchRepo.updateSite.mockResolvedValue({ data: { id: 1 }, error: null });
             const result = await searchService.updateSite('user-123', 1, {});
             expect(result.id).toBe(1);
+        });
+
+        it('should reset health fields when re-enabling a paused site', async () => {
+            searchRepo.updateSite.mockResolvedValue({ data: { id: 1, enabled: true }, error: null });
+            await searchService.updateSite('user-123', 1, { enabled: true });
+            expect(searchRepo.updateSite).toHaveBeenCalledWith(
+                'user-123',
+                1,
+                expect.objectContaining({
+                    enabled: true,
+                    consecutive_failures: 0,
+                    last_error: null,
+                    last_status: null,
+                    next_retry_at: null,
+                }),
+                undefined
+            );
         });
     });
 

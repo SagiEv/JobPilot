@@ -222,6 +222,15 @@ const markSiteScraped = async (siteId, client) => {
         .eq('id', siteId);
 };
 
+/** Persist full source-health patch (status, error, backoff, auto-pause) on a site */
+const updateSiteHealth = async (siteId, patch, client) => {
+    if (!siteId || !patch) return { data: null, error: null };
+    return await (client || adminSupabase)
+        .from('search_sites')
+        .update(patch)
+        .eq('id', siteId);
+};
+
 /** Update last_scraped_at on user settings */
 const markUserScraped = async (userId, client) => {
     return await (client || adminSupabase)
@@ -248,5 +257,6 @@ module.exports = {
     findUsersDueForScrape,
     findEnabledSites,
     markSiteScraped,
+    updateSiteHealth,
     markUserScraped
 };

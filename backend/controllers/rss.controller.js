@@ -20,13 +20,21 @@ exports.deleteFeed = async (req, res) => {
     res.json(result);
 };
 
+exports.pollFeeds = async (req, res) => {
+    const summary = await rssService.pollUserFeeds(req.user.id);
+    res.json(summary);
+};
+
 exports.getJobs = async (req, res) => {
     const data = await rssService.getJobs(req.user.id, req.supabase);
     res.json(data);
 };
 
 exports.patchJob = async (req, res) => {
-    const data = await rssService.markJobSeen(req.user.id, req.params.id, req.supabase);
+    const hasExplicitBody = req.body && (typeof req.body.seen === 'boolean' || typeof req.body.bookmarked === 'boolean');
+    const data = hasExplicitBody
+        ? await rssService.updateJob(req.user.id, req.params.id, req.body, req.supabase)
+        : await rssService.markJobSeen(req.user.id, req.params.id, req.supabase);
     res.json(data);
 };
 

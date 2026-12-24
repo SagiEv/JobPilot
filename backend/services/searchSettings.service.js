@@ -1,5 +1,7 @@
 const searchRepo = require('../repositories/searchSettings.repository');
 const AppError = require('../utils/AppError');
+const { validateSafeHttpUrl } = require('../utils/scraper.util');
+const { buildHealthResetPatch } = require('../utils/sourceHealth.util');
 
 const getSettings = async (userId, supabaseClient) => {
     const { data, error } = await searchRepo.findSettings(userId, supabaseClient);
@@ -21,13 +23,24 @@ const getSites = async (userId, supabaseClient) => {
 };
 
 const addSite = async (userId, siteData, supabaseClient) => {
-    const { data, error } = await searchRepo.createSite(userId, siteData, supabaseClient);
+    const payload = { ...siteData };
+    if (payload.url) {
+        payload.url = validateSafeHttpUrl(payload.url);
+    }
+    const { data, error } = await searchRepo.createSite(userId, payload, supabaseClient);
     if (error) throw new AppError(error.message, error.status || 400, error.code);
     return data;
 };
 
 const updateSite = async (userId, id, updateData, supabaseClient) => {
-    const { data, error } = await searchRepo.updateSite(userId, id, updateData, supabaseClient);
+    const payload = { ...updateData };
+    if (typeof payload.url === 'string' && payload.url.trim()) {
+        payload.url = validateSafeHttpUrl(payload.url);
+    }
+    if (payload.url || payload.enabled === true) {
+        Object.assign(payload, buildHealthResetPatch('site'));
+    }
+    const { data, error } = await searchRepo.updateSite(userId, id, payload, supabaseClient);
     if (error) throw new AppError(error.message, error.status || 400, error.code);
     return data;
 };

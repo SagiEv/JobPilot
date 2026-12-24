@@ -252,4 +252,129 @@ describe('SearchPage (Auto Search Overhaul)', () => {
         expect(screen.getByRole('tab', { name: /Sources & Keywords/i })).toHaveAttribute('aria-selected', 'true');
         expect(onConsumed).toHaveBeenCalledTimes(1);
     });
+
+    it('merges RSS and Scraped jobs in queue with deduplication, source filter, and routes RSS actions cleanly', async () => {
+        const mockMarkRssJobSeen = vi.fn();
+        const mockToggleRssJobBookmark = vi.fn();
+        const mockDismissRssJob = vi.fn();
+
+        useRss.mockReturnValue({
+            feeds: [{ id: 1, url: 'https://feeds.example.com/jobs.xml', category: 'Backend', enabled: true }],
+            jobs: [
+                // Same ID (1) as scraped job 1 — tests composite queueKey isolation
+                { id: 1, title: 'RSS Node Engineer', company: 'Datadog', url: 'https://datadog.com/jobs/99', seen: false, bookmarked: false, category: 'Backend', seniority: 'Junior', published_at: '2026-06-15T10:00:00Z' },
+                // Duplicate URL of scraped job 2 — should be deduplicated out
+                { id: 2, title: 'Backend Engineer Dup', company: 'Stripe', url: 'https://stripe.com/jobs/2/', seen: false, bookmarked: false, published_at: '2026-06-14T10:00:00Z' },
+            ],
+            feedsLoading: false,
+            jobsLoading: false,
+            isPolling: false,
+            addFeed: vi.fn(),
+            toggleFeed: vi.fn(),
+            deleteFeed: vi.fn(),
+            updateFeed: vi.fn(),
+            pollFeeds: vi.fn(),
+            markRssJobSeen: mockMarkRssJobSeen,
+            toggleRssJobBookmark: mockToggleRssJobBookmark,
+            dismissRssJob: mockDismissRssJob,
+        });
+
+        render(<SearchPage />);
+
+        const getTitles = () =>
+            Array.from(document.querySelectorAll('.sp-job-card__title')).map((el) => el.textContent.trim());
+
+        // 3 scraped + 1 unique RSS = 4 total (duplicate Stripe URL removed)
+        expect(getTitles()).toEqual([
+            'RSS Node Engineer',
+            'Backend Engineer',
+            'Junior Full-Stack Developer',
+            'AI Engineer',
+        ]);
+
+        // Filter to RSS Feeds only
+        fireEvent.change(screen.getByLabelText('Filter by source'), { target: { value: 'rss' } });
+        expect(getTitles()).toEqual(['RSS Node Engineer']);
+
+        // Bookmark, Mark Seen, and Delete route to useRss handlers with raw sourceId=1
+        fireEvent.click(screen.getByLabelText('Bookmark Job'));
+        expect(mockToggleRssJobBookmark).toHaveBeenCalledWith(1, false);
+
+        fireEvent.click(screen.getByTitle('Mark as seen'));
+        expect(mockMarkRssJobSeen).toHaveBeenCalledWith(1);
+
+        fireEvent.click(screen.getByText('Delete'));
+        expect(mockDismissRssJob).toHaveBeenCalledWith(1);
+    });
+
+    it('shows auto-paused link banner, tab warning badge, inline error reason, Retry action, and Poll Now button', async () => {
+        const mockPollFeeds = vi.fn().mockResolvedValue({ polled: 1, newJobs: 2, errors: 0, autoPaused: 0 });
+        const mockToggleFeed = vi.fn();
+
+        useSearch.mockReturnValue({
+            loading: false,
+            searchSettings: {
+                id: 1,
+                keywords: ['Backend'],
+                excludeKeywords: [],
+                targetSites: [
+                    { id: 1, name: 'BlockedCorp', url: 'https://blocked.example.com/careers', enabled: false, last_status: 'blocked', last_error: 'Blocked by site security (HTTP 403)', consecutive_failures: 3 },
+                ],
+                scheduleFrequency: 'daily',
+                lastResults: [],
+            },
+            addTag: vi.fn(),
+            removeTag: vi.fn(),
+            addSite: mockAddSite,
+            removeSite: vi.fn(),
+            updateSite: vi.fn(),
+            toggleSite: mockToggleSite,
+            updateSettings: vi.fn(),
+            clearResults: vi.fn(),
+            runSearch: vi.fn(),
+            isSearching: false,
+        });
+
+        useRss.mockReturnValue({
+            feeds: [
+                { id: 10, url: 'https://good.example.com/feed.xml', category: 'Backend', enabled: true, last_status: 'ok', last_item_count: 5, last_polled_at: new Date().toISOString() },
+                { id: 11, url: 'https://notafeed.example.com', category: 'News', enabled: false, last_status: 'invalid', last_error: 'URL returned an HTML webpage instead of an RSS/Atom feed', consecutive_failures: 2 },
+            ],
+            jobs: [],
+            feedsLoading: false,
+            jobsLoading: false,
+            isPolling: false,
+            addFeed: vi.fn(),
+            toggleFeed: mockToggleFeed,
+            deleteFeed: vi.fn(),
+            updateFeed: vi.fn(),
+            pollFeeds: mockPollFeeds,
+        });
+
+        render(<SearchPage />);
+
+        // Visible right away on Queue tab: warning badge on tab + top banner
+        expect(screen.getByText(/⚠ 2 paused/i)).toBeInTheDocument();
+        expect(screen.getByText(/2 sources auto-paused/i)).toBeInTheDocument();
+
+        // Clicking Review → switches to Sources & Keywords tab
+        fireEvent.click(screen.getByRole('button', { name: /Review →/i }));
+        expect(screen.getByText('Auto-paused · Blocked')).toBeInTheDocument();
+        expect(screen.getByText(/Blocked by site security \(HTTP 403\)/i)).toBeInTheDocument();
+        expect(screen.getByText('Auto-paused · Invalid feed')).toBeInTheDocument();
+        expect(screen.getByText(/URL returned an HTML webpage/i)).toBeInTheDocument();
+        expect(screen.getByText('AI: Off (Keywords only)')).toBeInTheDocument();
+
+        // Retry button re-enables paused site / feed
+        fireEvent.click(screen.getByLabelText('Retry BlockedCorp'));
+        expect(mockToggleSite).toHaveBeenCalledWith(1);
+        fireEvent.click(screen.getByLabelText('Retry News'));
+        expect(mockToggleFeed).toHaveBeenCalledWith(11, false);
+
+        // Poll Now triggers manual RSS poll
+        fireEvent.click(screen.getByRole('button', { name: 'Poll Now' }));
+        await waitFor(() => {
+            expect(mockPollFeeds).toHaveBeenCalledTimes(1);
+        });
+    });
 });

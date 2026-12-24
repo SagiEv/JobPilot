@@ -3,6 +3,7 @@ const searchScraperService = require('../services/searchScraper.service');
 const scrapedJobsRepo = require('../repositories/scrapedJobs.repository');
 const emailLogsRepo = require('../repositories/emailLogs.repository');
 const jobService = require('../services/job.service');
+const { isSourceDue } = require('../utils/sourceHealth.util');
 
 const CRON_SCHEDULE = '*/30 * * * *'; // Every 30 minutes
 const RETENTION_INTERVAL_MS = 24 * 60 * 60 * 1000; // Run DB retention cleanup once per day
@@ -72,9 +73,10 @@ const startSearchScrapeCron = () => {
             
             console.log(`[Search Cron] Found ${dueUsers.length} users due for scrape`);
             
-            // Shared per-cycle URL cache so multiple users tracking the same career page
+            // Shared per-cycle URL cache & Jina health state so multiple users tracking the same career page
             // trigger only ONE outbound scrape (Jina pacing is coordinated in scraper.util.js).
             const cycleCache = new Map();
+            const cycleHealth = { jinaOutageCount: 0 };
 
             // 3. Process each due user
             for (const user of dueUsers) {
@@ -82,10 +84,17 @@ const startSearchScrapeCron = () => {
                     console.log(`[Search Cron] Processing user ${user.user_id}`);
                     
                     const sites = await scrapedJobsRepo.findEnabledSites(user.user_id);
-                    if (!sites.length) continue;
+                    const dueSites = (sites || [])
+                        .filter((site) => isSourceDue(site, now))
+                        .sort((a, b) => {
+                            const tsA = a.last_scraped_at ? new Date(a.last_scraped_at).getTime() : 0;
+                            const tsB = b.last_scraped_at ? new Date(b.last_scraped_at).getTime() : 0;
+                            return tsA - tsB;
+                        });
+                    if (!dueSites.length) continue;
                     
-                    // Cap at 10 sites per cycle to avoid blowing rate limits
-                    const sitesToScrape = sites.slice(0, 10);
+                    // Cap at 10 due sites per cycle (backed-off/paused sites never starve healthy ones)
+                    const sitesToScrape = dueSites.slice(0, 10);
                     const knownUrls = await searchScraperService.loadUserKnownUrlSet(user.user_id);
                     let totalFound = 0;
 
@@ -94,7 +103,7 @@ const startSearchScrapeCron = () => {
                             user.user_id,
                             site,
                             user,
-                            { cycleCache, knownUrls }
+                            { cycleCache, knownUrls, cycleHealth }
                         );
                         totalFound += found;
                     }

@@ -481,6 +481,161 @@
   background: var(--bg2);
 }
 
+.sp-site-item--paused {
+  background: #fff7f7;
+  border-color: #f5c2c2 !important;
+  border-left: 3px solid var(--danger-c, #c53030) !important;
+}
+
+.sp-source-health-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.sp-source-health-pill--ok {
+  background: var(--success-bg, #e6f4f1);
+  color: var(--success-c, #0f6e56);
+}
+
+.sp-source-health-pill--empty {
+  background: #fffbeb;
+  color: #b45309;
+  border: 1px solid #fde68a;
+}
+
+.sp-source-health-pill--backoff {
+  background: #fff7ed;
+  color: #c2410c;
+  border: 1px solid #fed7aa;
+}
+
+.sp-source-health-pill--paused {
+  background: #fef2f2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+}
+
+.sp-source-error-line {
+  font-size: 11.5px;
+  color: #b91c1c;
+  margin-top: 3px;
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sp-paused-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 9px 14px;
+  margin-bottom: 12px;
+  border-radius: var(--r);
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #991b1b;
+  font-size: 12.5px;
+}
+
+.sp-paused-banner__text {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.sp-paused-banner__btn {
+  border: 1px solid #fca5a5;
+  background: #fff;
+  color: #991b1b;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: var(--r);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.sp-paused-banner__btn:hover {
+  background: #fee2e2;
+}
+
+.sp-tab-badge--warn {
+  background: #fef2f2 !important;
+  color: #b91c1c !important;
+  border: 1px solid #fecaca;
+}
+
+.sp-rss-ai-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  border: 1px solid var(--border);
+  background: var(--bg2);
+  color: var(--t2);
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.sp-rss-ai-pill--on {
+  background: var(--success-bg, #e6f4f1);
+  color: var(--success-c, #0f6e56);
+  border-color: rgba(15, 110, 86, 0.25);
+}
+
+.sp-rss-ai-pill:hover {
+  border-color: var(--accent, #0f6e56);
+}
+
+.sp-source-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1.4;
+}
+
+.sp-source-badge--rss {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+}
+
+.sp-source-badge--scraper {
+  background: var(--bg2);
+  color: var(--t3);
+  border: 1px solid var(--border);
+}
+
+.sp-meta-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--t2);
+  background: var(--bg2);
+  border: 1px solid var(--border);
+}
+
 /* ── Network Careers Suggestions ──────────────────────────────── */
 .sp-network-suggestions {
   margin-top: 14px;
