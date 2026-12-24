@@ -30,11 +30,28 @@ const unrevertNotification = async (req, res) => {
     res.json(result);
 };
 
+const dismissSuggestion = async (req, res) => {
+    const result = await notificationsService.dismissSuggestion(req.user.id, req.params.id, req.supabase);
+    res.json(result);
+};
+
+const acceptSuggestion = async (req, res) => {
+    const result = await notificationsService.acceptSuggestion(
+        req.user.id,
+        req.params.id,
+        { applicationId: req.body?.applicationId },
+        req.supabase
+    );
+    res.json(result);
+};
+
 module.exports = {
     getAll,
     getUnreadCount,
     markRead,
     markAllRead,
     revertNotification,
-    unrevertNotification
+    unrevertNotification,
+    dismissSuggestion,
+    acceptSuggestion,
 };

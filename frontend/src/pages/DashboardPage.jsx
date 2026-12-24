@@ -143,7 +143,7 @@ const DashboardPage = () => {
 
     // Quick Application View state
     const [viewingAppId, setViewingAppId] = useState(null);
-    const { notifications, isLoading: notifLoading, markAllRead, markRead, revertNotification, unrevertNotification } = useNotifications();
+    const { notifications, isLoading: notifLoading, markAllRead, markRead, revertNotification, unrevertNotification, dismissSuggestion } = useNotifications();
     const [revertedEphemeral, setRevertedEphemeral] = useState({});
     const revertTimersRef = useRef({});
     const [now, setNow] = useState(() => new Date());
@@ -169,7 +169,12 @@ const DashboardPage = () => {
 
     const visibleNotifications = useMemo(() => {
         const isRevertedFlag = (n) => Boolean(n?.reverted || n?.metadata?.reverted || n?.title?.startsWith('[Reverted]'));
-        const activeFromServer = (notifications || []).filter((n) => !isRevertedFlag(n) && !revertedEphemeral[n.id]);
+        const isResolvedSuggestion = (n) =>
+            n?.type === 'email_app_suggestion' &&
+            ['dismissed', 'accepted'].includes(n?.metadata?.suggestion_status);
+        const activeFromServer = (notifications || []).filter(
+            (n) => !isRevertedFlag(n) && !isResolvedSuggestion(n) && !revertedEphemeral[n.id]
+        );
         const ephemeralItems = Object.values(revertedEphemeral).map(({ item, phase }) => ({
             ...item,
             reverted: true,
@@ -282,8 +287,12 @@ const DashboardPage = () => {
         });
         try {
             const res = await unrevertNotification(notifId);
-            const restored = res.restoredStatus || 'previous status';
-            addToast(`Revert undone. Status restored to ${restored}.`, 'success');
+            if (res.action === 'restored') {
+                addToast('Undo cancelled. Auto-added application restored.', 'success');
+            } else {
+                const restored = res.restoredStatus || 'previous status';
+                addToast(`Revert undone. Status restored to ${restored}.`, 'success');
+            }
         } catch (err) {
             console.error(err);
             const errMsg = err.response?.data?.message || err.message || 'Failed to undo revert';
@@ -294,6 +303,7 @@ const DashboardPage = () => {
     const handleFalseAlarm = async (update) => {
         try {
             const res = await revertNotification(update.id);
+            const isAutoCreatedUndo = res.action === 'deleted' || update.type === 'email_app_created';
             const prevStatus = res.previousStatus || 'previous status';
             const toastId = Date.now();
 
@@ -328,7 +338,11 @@ const DashboardPage = () => {
 
             addToast(
                 <span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                    <span>Status reverted to <strong>{prevStatus}</strong>.</span>
+                    {isAutoCreatedUndo ? (
+                        <span>Removed auto-added application <strong>{res.deletedCompany || update.metadata?.company || ''}</strong>.</span>
+                    ) : (
+                        <span>Status reverted to <strong>{prevStatus}</strong>.</span>
+                    )}
                     <button
                         onClick={(e) => {
                             e.stopPropagation();
@@ -358,6 +372,47 @@ const DashboardPage = () => {
             const errMsg = err.response?.data?.message || err.message || 'Failed to revert status';
             addToast(errMsg, 'error');
         }
+    };
+
+    const handleDismissSuggestion = async (update) => {
+        try {
+            await dismissSuggestion(update.id);
+            addToast('Application suggestion dismissed.', 'info');
+        } catch (err) {
+            console.error(err);
+            const errMsg = err.response?.data?.message || err.message || 'Failed to dismiss suggestion';
+            addToast(errMsg, 'error');
+        }
+    };
+
+    const handleAddFromSuggestion = (update) => {
+        const meta = update.metadata || {};
+        window.dispatchEvent(
+            new CustomEvent('jobpilot:navigate', {
+                detail: {
+                    tab: 'applications',
+                    openNewModal: true,
+                    newAppDraft: {
+                        company: meta.company || '',
+                        role_id: meta.role_id || '',
+                        location: meta.location || '',
+                        link: meta.link || '',
+                        date: meta.date || update.created_at || '',
+                        status: meta.status || 'Applied',
+                        sourceNotificationId: update.id,
+                    },
+                },
+            })
+        );
+    };
+
+    const handleViewAutoAddedApp = (appId) => {
+        if (!appId) return;
+        window.dispatchEvent(
+            new CustomEvent('jobpilot:navigate', {
+                detail: { tab: 'applications', appId },
+            })
+        );
     };
 
     const handleOpenAddEventModal = useCallback(() => {
@@ -754,9 +809,27 @@ const DashboardPage = () => {
                                 </div>
                             )
                         ) : visibleNotifications.map(update => {
-                            const isRevertible = update.application_id && (update.type === 'email_sync' || update.body?.includes('Status updated to'));
+                            const isAutoCreated = update.type === 'email_app_created' && Boolean(update.application_id);
+                            const isSuggestion = update.type === 'email_app_suggestion';
+                            const isRevertible = !isSuggestion && update.application_id && (
+                                isAutoCreated ||
+                                update.type === 'email_sync' ||
+                                update.body?.includes('Status updated to')
+                            );
                             const isReverted = Boolean(update.reverted || update.metadata?.reverted || update.title?.startsWith('[Reverted]'));
                             const isFading = update._ephemeralPhase === 'fading';
+                            const accentColor = isReverted
+                                ? '#94a3b8'
+                                : update.read
+                                    ? '#ccc'
+                                    : isSuggestion
+                                        ? '#d97706'
+                                        : '#0f6e56';
+                            const bgColor = update.read
+                                ? '#f8f9fa'
+                                : isSuggestion
+                                    ? '#fffbeb'
+                                    : '#f0fdf4';
 
                             return (
                                 <div
@@ -765,73 +838,174 @@ const DashboardPage = () => {
                                     onClick={() => { if (!update.read && !isReverted) markRead(update.id); }}
                                     style={{
                                     display: 'flex', gap: '0.75rem', padding: '0.65rem 0.85rem',
-                                    backgroundColor: update.read ? '#f8f9fa' : '#f0fdf4',
+                                    backgroundColor: bgColor,
                                     borderRadius: '8px',
-                                    borderLeft: `4px solid ${isReverted ? '#94a3b8' : update.read ? '#ccc' : '#0f6e56'}`,
+                                    borderLeft: `4px solid ${accentColor}`,
                                     cursor: update.read ? 'default' : 'pointer',
                                     alignItems: 'flex-start'
                                 }}>
                                     <div style={{ flex: 1 }}>
                                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.5rem' }}>
-                                            <div style={{ fontSize: '0.95rem', fontWeight: update.read ? 400 : 600, color: '#333', lineHeight: '1.4' }}>
-                                                {update.title}
-                                            </div>
-                                            {isRevertible && (
-                                                isReverted ? (
+                                            <div style={{ fontSize: '0.95rem', fontWeight: update.read ? 400 : 600, color: '#333', lineHeight: '1.4', display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                                                {isAutoCreated && !isReverted && (
                                                     <span style={{
-                                                        fontSize: '0.72rem',
-                                                        padding: '2px 8px',
-                                                        borderRadius: '12px',
-                                                        backgroundColor: '#e2e8f0',
-                                                        color: '#64748b',
-                                                        fontWeight: 500,
+                                                        fontSize: '0.68rem',
+                                                        padding: '1px 6px',
+                                                        borderRadius: '10px',
+                                                        backgroundColor: '#dcfce7',
+                                                        color: '#166534',
+                                                        fontWeight: 600,
                                                         whiteSpace: 'nowrap',
-                                                        flexShrink: 0
                                                     }}>
-                                                        ✓ Reverted
+                                                        Auto-Added
                                                     </span>
-                                                ) : (
+                                                )}
+                                                {isSuggestion && (
+                                                    <span style={{
+                                                        fontSize: '0.68rem',
+                                                        padding: '1px 6px',
+                                                        borderRadius: '10px',
+                                                        backgroundColor: '#fef3c7',
+                                                        color: '#92400e',
+                                                        fontWeight: 600,
+                                                        whiteSpace: 'nowrap',
+                                                    }}>
+                                                        Suggested
+                                                    </span>
+                                                )}
+                                                <span>{update.title}</span>
+                                            </div>
+                                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', flexShrink: 0 }}>
+                                                {isAutoCreated && !isReverted && (
                                                     <button
                                                         type="button"
                                                         className="btn btn-sm"
                                                         onClick={(e) => {
                                                             e.stopPropagation();
-                                                            handleFalseAlarm(update);
+                                                            if (!update.read) markRead(update.id);
+                                                            handleViewAutoAddedApp(update.application_id);
                                                         }}
                                                         style={{
                                                             fontSize: '0.75rem',
                                                             padding: '2px 8px',
                                                             backgroundColor: '#fff',
-                                                            border: '1px solid #fca5a5',
-                                                            color: '#dc2626',
+                                                            border: '1px solid #86efac',
+                                                            color: '#0f6e56',
                                                             borderRadius: '6px',
                                                             cursor: 'pointer',
-                                                            display: 'inline-flex',
-                                                            alignItems: 'center',
-                                                            gap: '4px',
                                                             fontWeight: 500,
                                                             whiteSpace: 'nowrap',
-                                                            flexShrink: 0,
-                                                            transition: 'all 0.2s ease'
                                                         }}
-                                                        onMouseEnter={(e) => {
-                                                            e.currentTarget.style.backgroundColor = '#fef2f2';
-                                                            e.currentTarget.style.borderColor = '#dc2626';
-                                                        }}
-                                                        onMouseLeave={(e) => {
-                                                            e.currentTarget.style.backgroundColor = '#fff';
-                                                            e.currentTarget.style.borderColor = '#fca5a5';
-                                                        }}
-                                                        title="Discard status change and revert to previous status"
+                                                        title="Open this auto-added application"
                                                     >
-                                                        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                                                            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-                                                            <path d="M3 3v5h5" />
-                                                        </svg>
-                                                        False Alarm
+                                                        View
                                                     </button>
-                                                )
-                                            )}
+                                                )}
+                                                {isSuggestion && (
+                                                    <>
+                                                        <button
+                                                            type="button"
+                                                            className="btn btn-sm"
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                handleAddFromSuggestion(update);
+                                                            }}
+                                                            style={{
+                                                                fontSize: '0.75rem',
+                                                                padding: '2px 8px',
+                                                                backgroundColor: '#0f6e56',
+                                                                border: '1px solid #0f6e56',
+                                                                color: '#fff',
+                                                                borderRadius: '6px',
+                                                                cursor: 'pointer',
+                                                                fontWeight: 500,
+                                                                whiteSpace: 'nowrap',
+                                                            }}
+                                                            title="Review prefilled details and add this application"
+                                                        >
+                                                            Add Application
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            className="btn btn-sm"
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                handleDismissSuggestion(update);
+                                                            }}
+                                                            style={{
+                                                                fontSize: '0.75rem',
+                                                                padding: '2px 8px',
+                                                                backgroundColor: '#fff',
+                                                                border: '1px solid #cbd5e1',
+                                                                color: '#64748b',
+                                                                borderRadius: '6px',
+                                                                cursor: 'pointer',
+                                                                fontWeight: 500,
+                                                                whiteSpace: 'nowrap',
+                                                            }}
+                                                            title="Dismiss this suggestion"
+                                                        >
+                                                            Dismiss
+                                                        </button>
+                                                    </>
+                                                )}
+                                                {isRevertible && (
+                                                    isReverted ? (
+                                                        <span style={{
+                                                            fontSize: '0.72rem',
+                                                            padding: '2px 8px',
+                                                            borderRadius: '12px',
+                                                            backgroundColor: '#e2e8f0',
+                                                            color: '#64748b',
+                                                            fontWeight: 500,
+                                                            whiteSpace: 'nowrap',
+                                                            flexShrink: 0
+                                                        }}>
+                                                            ✓ {isAutoCreated ? 'Removed' : 'Reverted'}
+                                                        </span>
+                                                    ) : (
+                                                        <button
+                                                            type="button"
+                                                            className="btn btn-sm"
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                handleFalseAlarm(update);
+                                                            }}
+                                                            style={{
+                                                                fontSize: '0.75rem',
+                                                                padding: '2px 8px',
+                                                                backgroundColor: '#fff',
+                                                                border: '1px solid #fca5a5',
+                                                                color: '#dc2626',
+                                                                borderRadius: '6px',
+                                                                cursor: 'pointer',
+                                                                display: 'inline-flex',
+                                                                alignItems: 'center',
+                                                                gap: '4px',
+                                                                fontWeight: 500,
+                                                                whiteSpace: 'nowrap',
+                                                                flexShrink: 0,
+                                                                transition: 'all 0.2s ease'
+                                                            }}
+                                                            onMouseEnter={(e) => {
+                                                                e.currentTarget.style.backgroundColor = '#fef2f2';
+                                                                e.currentTarget.style.borderColor = '#dc2626';
+                                                            }}
+                                                            onMouseLeave={(e) => {
+                                                                e.currentTarget.style.backgroundColor = '#fff';
+                                                                e.currentTarget.style.borderColor = '#fca5a5';
+                                                            }}
+                                                            title={isAutoCreated ? 'Delete this auto-added application' : 'Discard status change and revert to previous status'}
+                                                        >
+                                                            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                                                                <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                                                                <path d="M3 3v5h5" />
+                                                            </svg>
+                                                            {isAutoCreated ? 'Undo' : 'False Alarm'}
+                                                        </button>
+                                                    )
+                                                )}
+                                            </div>
                                         </div>
                                         {update.body && <div style={{ fontSize: '0.8rem', color: '#666', marginTop: '0.25rem' }}>{update.body}</div>}
                                         <div style={{ fontSize: '0.75rem', color: '#888', marginTop: '0.25rem' }}>{timeAgo(update.created_at)}</div>

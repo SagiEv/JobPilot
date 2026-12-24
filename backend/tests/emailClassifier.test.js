@@ -1307,5 +1307,46 @@ Noa Maman`;
             expect(otpRes.isNoise).toBe(true);
             expect(otpRes.applicationId).toBeNull();
         });
+
+        test('classifies "Thanks for applying" and Hebrew confirmation emails as Applied and disambiguates LinkedIn Job IDs', () => {
+            const apps = [
+                { id: 586, company: 'Yesod', role_id: 'Full Stack & AI Developer', status: 'Applied', date: '2026-12-16', link: 'https://www.linkedin.com/jobs/view/4503064798/' },
+                { id: 615, company: 'Yesod', role_id: 'Full Stack & AI Developer', status: 'Applied', date: '2026-12-22', link: 'https://www.linkedin.com/jobs/view/4503506696/' },
+            ];
+
+            // Exact LinkedIn job ID binds to Dec 22 sibling (#615) instead of Dec 16 (#586)
+            const liDec22 = classifyEmail({
+                from: 'LinkedIn <jobs-noreply@linkedin.com>',
+                subject: 'Sagi, your application was sent to Yesod',
+                bodySnippet: 'Your application was sent to Yesod\nFull Stack & AI Developer\nYesod\nView job: https://www.linkedin.com/comm/jobs/view/4503506696/?trk=eml-email_application_confirmation_with_nba_01',
+            }, apps);
+            expect(liDec22.applicationId).toBe(615);
+            expect(liDec22.classifiedStatus).toBe('Applied');
+
+            // Distinct LinkedIn job ID NOT in DB returns applicationId: null (allows re-apply auto-creation)
+            const liNewPosting = classifyEmail({
+                from: 'LinkedIn <jobs-noreply@linkedin.com>',
+                subject: 'Sagi, your application was sent to Yesod',
+                bodySnippet: 'Your application was sent to Yesod\nFull Stack & AI Developer\nYesod\nView job: https://www.linkedin.com/comm/jobs/view/4599999999/?trk=eml-email_application_confirmation_with_nba_01',
+            }, apps);
+            expect(liNewPosting.applicationId).toBeNull();
+            expect(liNewPosting.classifiedStatus).toBe('Applied');
+
+            // "Thanks for applying" (Comeet / Ashby) → Applied
+            const plus500 = classifyEmail({
+                from: 'Plus500 <no-reply@plus500.comeet-notifications.com>',
+                subject: 'Thanks for applying for Web Software Engineer (TLV)',
+                bodySnippet: "Hi, Thanks for applying for a position at Plus500. We'd like to confirm that we've received the information.",
+            }, []);
+            expect(plus500.classifiedStatus).toBe('Applied');
+
+            // Hebrew confirmation (HunterHRMS / AdamTotal) → Applied
+            const elbit = classifyEmail({
+                from: 'donotreply@hunterhrms.com',
+                subject: 'תודה על הגשת מועמדותך - אלביט מערכות',
+                bodySnippet: 'היי, קורות החיים שלך נקלטו בהצלחה במערכת שלנו.',
+            }, []);
+            expect(elbit.classifiedStatus).toBe('Applied');
+        });
     });
 });

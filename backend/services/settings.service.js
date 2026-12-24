@@ -5,14 +5,16 @@ const { validateAiToken } = require('../utils/ai_validator');
 
 const MASKED = '••••••••••••••••••••••••••••••••••••••••';
 
-const isMissingOnboardingColError = (error) => {
+const isMissingOptionalSettingsColError = (error) => {
     if (!error) return false;
     const code = String(error.code || '');
     const msg = String(error.message || '').toLowerCase();
     return (
         code === '42703' ||
         code === 'PGRST204' ||
-        msg.includes('onboarding_state')
+        msg.includes('onboarding_state') ||
+        msg.includes('smtp_auto_create_linkedin') ||
+        msg.includes('smtp_suggest_missing_apps')
     );
 };
 
@@ -71,6 +73,8 @@ const getSettings = async (userId, supabaseClient) => {
         smtp_port: settings.smtp_port || 993,
         smtp_enabled: settings.smtp_enabled || false,
         smtp_poll_interval_min: settings.smtp_poll_interval_min || 15,
+        smtp_auto_create_linkedin: settings.smtp_auto_create_linkedin !== false,
+        smtp_suggest_missing_apps: settings.smtp_suggest_missing_apps !== false,
         smtp_password_set: !!settings.smtp_password_encrypted,
         smtp_last_polled_at: settings.smtp_last_polled_at || null,
         onboarding_state: settings.onboarding_state && typeof settings.onboarding_state === 'object'
@@ -114,6 +118,8 @@ const saveSettings = async (userId, payload, supabaseClient) => {
     if ('smtp_port' in payload) updateData.smtp_port = payload.smtp_port || 993;
     if ('smtp_enabled' in payload) updateData.smtp_enabled = payload.smtp_enabled;
     if ('smtp_poll_interval_min' in payload) updateData.smtp_poll_interval_min = payload.smtp_poll_interval_min;
+    if ('smtp_auto_create_linkedin' in payload) updateData.smtp_auto_create_linkedin = Boolean(payload.smtp_auto_create_linkedin);
+    if ('smtp_suggest_missing_apps' in payload) updateData.smtp_suggest_missing_apps = Boolean(payload.smtp_suggest_missing_apps);
     if ('smtp_password' in payload) {
         updateData.smtp_password_encrypted = payload.smtp_password
             ? encrypt(payload.smtp_password)
@@ -125,9 +131,19 @@ const saveSettings = async (userId, payload, supabaseClient) => {
     }
 
     let { data, error } = await settingsRepository.upsertSettings(userId, updateData, supabaseClient);
-    // Graceful degradation if DB migration 007_add_onboarding_state.sql has not been applied yet
-    if (error && 'onboarding_state' in updateData && isMissingOnboardingColError(error)) {
-        const { onboarding_state: _dropped, ...fallbackUpdate } = updateData;
+    // Graceful degradation if optional columns (onboarding_state, smtp_auto_create_linkedin,
+    // smtp_suggest_missing_apps) have not been migrated in the DB yet
+    const hasOptionalCol =
+        'onboarding_state' in updateData ||
+        'smtp_auto_create_linkedin' in updateData ||
+        'smtp_suggest_missing_apps' in updateData;
+    if (error && hasOptionalCol && isMissingOptionalSettingsColError(error)) {
+        const {
+            onboarding_state: _droppedOnboarding,
+            smtp_auto_create_linkedin: _droppedAutoCreate,
+            smtp_suggest_missing_apps: _droppedSuggest,
+            ...fallbackUpdate
+        } = updateData;
         if (Object.keys(fallbackUpdate).length > 0) {
             ({ data, error } = await settingsRepository.upsertSettings(userId, fallbackUpdate, supabaseClient));
         } else {
@@ -150,6 +166,14 @@ const saveSettings = async (userId, payload, supabaseClient) => {
         smtp_port: data?.smtp_port || 993,
         smtp_enabled: data?.smtp_enabled || false,
         smtp_poll_interval_min: data?.smtp_poll_interval_min || 15,
+        smtp_auto_create_linkedin:
+            data?.smtp_auto_create_linkedin !== undefined
+                ? Boolean(data.smtp_auto_create_linkedin)
+                : (updateData.smtp_auto_create_linkedin !== undefined ? updateData.smtp_auto_create_linkedin : true),
+        smtp_suggest_missing_apps:
+            data?.smtp_suggest_missing_apps !== undefined
+                ? Boolean(data.smtp_suggest_missing_apps)
+                : (updateData.smtp_suggest_missing_apps !== undefined ? updateData.smtp_suggest_missing_apps : true),
         smtp_password_set: !!data?.smtp_password_encrypted,
         smtp_last_polled_at: data?.smtp_last_polled_at || null,
         onboarding_state: data?.onboarding_state && typeof data.onboarding_state === 'object'

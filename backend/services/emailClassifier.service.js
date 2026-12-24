@@ -1,4 +1,5 @@
 const stringSimilarity = require('string-similarity');
+const { extractLinkedInJobId } = require('../utils/emailApplicationExtractor.util');
 
 // ── Text normalization ───────────────────────────────────────────────────────
 const HTML_ENTITY_MAP = {
@@ -229,13 +230,23 @@ const STATUS_KEYWORDS = {
     Applied: [
         'application was sent', 'application has been submitted',
         'we received your application', 'thank you for applying',
-        'thank you for your application', 'application received',
+        'thanks for applying', 'thank you for your application',
+        'thanks for your application', 'thank you for submitting',
+        'thanks for submitting', 'application received',
         'successfully submitted', 'your application to',
         'we have received your application', 'confirmation of your application',
         'your application has been received', 'application confirmation',
         'we got your application', "we've received your application",
         'successfully received your application', 'we got it',
         'we received your information', 'your application was viewed by',
+        "confirm that we've received", 'received your resume',
+        'received your cv', 'your application is queued',
+        // Hebrew confirmation phrases
+        'תודה על הגשת מועמדות',
+        'קורות החיים שלך נקלטו',
+        'מועמדותך התקבלה',
+        'פנייתך התקבלה',
+        'קיבלנו את קורות החיים',
     ],
 };
 
@@ -255,8 +266,13 @@ const CONFIRMATION_SUPPRESSORS = [
     'we got it',
     'we received your information',
     'confirm that we\'ve received',
+    'received your resume',
+    'received your cv',
+    'your application is queued',
     'will review your application',
     'now reviewing all applications',
+    'קורות החיים שלך נקלטו',
+    'מועמדותך התקבלה',
 ];
 
 // Explicit invite/scheduling markers that override non-interview negative guards
@@ -786,6 +802,9 @@ function classifyEmail(email, applications) {
         : '';
 
     const emailJobIds = extractJobIds(subject, bodySnippet);
+    const emailLinkedInJobId = isLinkedIn
+        ? (extractLinkedInJobId(`${subject || ''} ${bodySnippet || ''}`)?.jobId || null)
+        : null;
     const emailIsIntern = INTERN_TRACK_RE.test(roleMatchText);
 
     // Detect status once (independent of which app matches)
@@ -924,6 +943,20 @@ function classifyEmail(email, applications) {
         const cleanRole = _normalizeRoleTokens(roleTitle);
         const appIsIntern = INTERN_TRACK_RE.test(roleTitle);
         let hasDisambiguator = false;
+
+        // LinkedIn numeric job posting ID check (exact link binding vs distinct sibling posting)
+        if (emailLinkedInJobId && app.link) {
+            const appLinkedInJobId = extractLinkedInJobId(app.link)?.jobId || null;
+            if (appLinkedInJobId) {
+                if (appLinkedInJobId === emailLinkedInJobId) {
+                    score += 0.80;
+                    hasDisambiguator = true;
+                } else {
+                    // Explicit LinkedIn confirmation for a DIFFERENT LinkedIn job ID — do not bind to an older sibling posting
+                    continue;
+                }
+            }
+        }
 
         // Disqualify when BOTH the app and email carry explicit requisition IDs that disagree
         if (appJobId && emailJobIds.explicitIds.size > 0 && !emailJobIds.allIds.has(appJobId)) {

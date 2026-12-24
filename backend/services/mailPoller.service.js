@@ -7,6 +7,15 @@ const emailLogsRepo = require('../repositories/emailLogs.repository');
 const applicationRepo = require('../repositories/applications.repository');
 const applicationsService = require('./applications.service');
 const notificationsRepo = require('../repositories/notifications.repository');
+const scraperUtil = require('../utils/scraper.util');
+const {
+    extractLinkedInConfirmation,
+    extractGenericApplicationCandidate,
+} = require('../utils/emailApplicationExtractor.util');
+const {
+    findMatchingApplication,
+    isDuplicateSuggestion,
+} = require('../utils/applicationMatcher.util');
 
 const AUTO_UPDATE_THRESHOLD = 0.7;
 const MAX_BODY_SNIPPET = 3000;
@@ -14,6 +23,9 @@ const MIN_PLAIN_TEXT_LEN = 80;
 const IMAP_POLL_CONCURRENCY = Math.max(1, Number(process.env.IMAP_POLL_CONCURRENCY) || 4);
 const MAX_MESSAGE_BYTES = Math.max(256 * 1024, Number(process.env.IMAP_MAX_MESSAGE_BYTES) || 2 * 1024 * 1024);
 const MAX_FIRST_SYNC_MESSAGES = Math.max(10, Number(process.env.IMAP_MAX_FIRST_SYNC_MESSAGES) || 150);
+const MAX_AUTO_SCRAPES_PER_POLL = Math.max(1, Number(process.env.IMAP_MAX_AUTO_SCRAPES_PER_POLL) || 10);
+const FIRST_SYNC_DISCOVERY_DAYS = Math.max(1, Number(process.env.IMAP_FIRST_SYNC_DISCOVERY_DAYS) || 14);
+const AUTO_SCRAPE_PACE_MS = process.env.NODE_ENV === 'test' ? 0 : 500;
 const LOG_FLUSH_BATCH_SIZE = 25;
 
 /**
@@ -119,12 +131,22 @@ function resolveEmailEventTimestamp(receivedAt, currentApp) {
  * Poll all users that have SMTP enabled and are due for polling.
  */
 async function pollAllUsers() {
-    const { data: users, error } = await supabase
+    let { data: users, error } = await supabase
         .from('app_settings')
-        .select('user_id, smtp_email, smtp_host, smtp_port, smtp_password_encrypted, smtp_last_uid, smtp_poll_interval_min, smtp_last_polled_at')
+        .select('user_id, smtp_email, smtp_host, smtp_port, smtp_password_encrypted, smtp_last_uid, smtp_poll_interval_min, smtp_last_polled_at, smtp_auto_create_linkedin, smtp_suggest_missing_apps')
         .eq('smtp_enabled', true)
         .not('smtp_email', 'is', null)
         .not('smtp_password_encrypted', 'is', null);
+
+    // Graceful fallback if optional columns have not been migrated yet
+    if (error && (error.code === '42703' || String(error.message || '').includes('smtp_auto_create_linkedin') || String(error.message || '').includes('smtp_suggest_missing_apps'))) {
+        ({ data: users, error } = await supabase
+            .from('app_settings')
+            .select('user_id, smtp_email, smtp_host, smtp_port, smtp_password_encrypted, smtp_last_uid, smtp_poll_interval_min, smtp_last_polled_at')
+            .eq('smtp_enabled', true)
+            .not('smtp_email', 'is', null)
+            .not('smtp_password_encrypted', 'is', null));
+    }
 
     if (error) {
         console.error('[MAIL POLLER] Failed to fetch users:', error.message);
@@ -217,11 +239,16 @@ async function pollUserInbox(settings) {
                 searchCriteria = { since };
             }
 
-            // Fetch user's applications for classification
-            const { data: allApplications } = await applicationRepo.findAll(userId, supabase);
-            if (!allApplications || allApplications.length === 0) {
-                console.log(`[MAIL POLLER] User ${userId} has no applications, skipping classification`);
-                // Still update polled timestamp
+            // Fetch user's applications for classification & duplicate checking
+            const autoCreateLinkedIn = settings.smtp_auto_create_linkedin !== false;
+            const suggestMissingApps = settings.smtp_suggest_missing_apps !== false;
+            const { data: fetchedApplications } = await applicationRepo.findAll(userId, supabase);
+            const allApplications = Array.isArray(fetchedApplications)
+                ? fetchedApplications.map((app) => ({ ...app }))
+                : [];
+
+            if (allApplications.length === 0 && !autoCreateLinkedIn && !suggestMissingApps) {
+                console.log(`[MAIL POLLER] User ${userId} has no applications and discovery is disabled, skipping`);
                 await updatePolledTimestamp(userId, newLastUid);
                 return;
             }
@@ -230,6 +257,24 @@ async function pollUserInbox(settings) {
             // already-rejected company bind to that terminal app and are skipped by Guard 1
             // rather than bleeding onto an unrelated active application.
             const applications = allApplications;
+
+            // Lazy-loaded cache of recent suggestion notifications (last 14 days) to prevent duplicate suggestions
+            let recentSuggestions = null;
+            const getRecentSuggestions = async () => {
+                if (recentSuggestions !== null) return recentSuggestions;
+                if (typeof notificationsRepo.findRecentByType === 'function') {
+                    const res = await notificationsRepo.findRecentByType(userId, 'email_app_suggestion', 14, supabase);
+                    recentSuggestions = Array.isArray(res?.data) ? [...res.data] : [];
+                } else {
+                    recentSuggestions = [];
+                }
+                return recentSuggestions;
+            };
+
+            const firstSyncDiscoveryCutoffMs = isFirstSync
+                ? Date.now() - FIRST_SYNC_DISCOVERY_DAYS * 24 * 60 * 60 * 1000
+                : 0;
+            let autoScrapesUsed = 0;
 
             // Stream messages one-by-one instead of buffering all MIME sources in RAM
             let fetchedCount = 0;
@@ -286,6 +331,7 @@ async function pollUserInbox(settings) {
                     const from = fromName ? `${fromName} <${fromAddress}>` : fromAddress;
                     const subject = parsed.subject || '';
                     const bodyText = extractBodyText(parsed);
+                    const rawHtml = typeof parsed?.html === 'string' ? parsed.html : '';
                     const receivedAt = parsed.date || new Date();
 
                     // Classify against user's applications
@@ -301,7 +347,7 @@ async function pollUserInbox(settings) {
                         return;
                     }
 
-                    logsToInsert.push({
+                    const logEntry = {
                         user_id: userId,
                         application_id: result.applicationId,
                         from_address: from,
@@ -313,7 +359,7 @@ async function pollUserInbox(settings) {
                         classified_status: result.classifiedStatus,
                         confidence_score: result.confidence,
                         message_id: messageId,
-                    });
+                    };
 
                     // Auto-update application status if confidence is high enough and match is unambiguous
                     const normalizedClassifiedStatus = String(result.classifiedStatus || '').toLowerCase();
@@ -344,6 +390,9 @@ async function pollUserInbox(settings) {
                                 event_date: eventDateIso,
                                 notes: `Status auto-updated based on email from ${from}.`
                             }, supabase);
+                            if (currentApp) {
+                                currentApp.status = result.classifiedStatus;
+                            }
                             console.log(`[MAIL POLLER] Auto-updated application ${result.applicationId} → ${result.classifiedStatus} (confidence: ${result.confidence.toFixed(2)})`);
 
                             // Create in-app notification
@@ -378,7 +427,166 @@ async function pollUserInbox(settings) {
                                 }
                             }, supabase);
                         }
+                    } else if (
+                        !result.applicationId &&
+                        (autoCreateLinkedIn || suggestMissingApps) &&
+                        (!isFirstSync || receivedAt.getTime() >= firstSyncDiscoveryCutoffMs)
+                    ) {
+                        // ── Unmatched Email Discovery: Track A (LinkedIn Auto-Create) & Track B (Suggestions) ──
+                        const emailPayload = { from, subject, bodyText, rawHtml, receivedAt };
+                        let handledByTrackA = false;
+
+                        const liCandidate = extractLinkedInConfirmation(emailPayload);
+                        if (liCandidate && liCandidate.jobId) {
+                            const existingMatch = findMatchingApplication(liCandidate, allApplications);
+                            if (existingMatch) {
+                                // Already exists (e.g. manually added with edited fields/date/link) — bind log silently
+                                logEntry.application_id = existingMatch.app.id;
+                                logEntry.matched_company = existingMatch.app.company;
+                                logEntry.matched_role = existingMatch.app.role_id || existingMatch.app.position || null;
+                                logEntry.confidence_score = Math.min(1, existingMatch.score);
+                                handledByTrackA = true;
+                            } else if (autoCreateLinkedIn) {
+                                handledByTrackA = true;
+                                let scrapedJob = null;
+                                if (autoScrapesUsed < MAX_AUTO_SCRAPES_PER_POLL) {
+                                    if (autoScrapesUsed > 0 && AUTO_SCRAPE_PACE_MS > 0) {
+                                        await new Promise((r) => setTimeout(r, AUTO_SCRAPE_PACE_MS));
+                                    }
+                                    autoScrapesUsed++;
+                                    try {
+                                        const scraped = await scraperUtil.scrapeJobPage(liCandidate.link);
+                                        if (scraped?.job) scrapedJob = scraped.job;
+                                    } catch (scrapeErr) {
+                                        console.log(`[MAIL POLLER] LinkedIn scrape fallback for job ${liCandidate.jobId}: ${scrapeErr.message}`);
+                                    }
+                                }
+
+                                const finalCompany = (scrapedJob?.company || liCandidate.company || '').trim();
+                                const finalRole = (scrapedJob?.roleTitle || liCandidate.roleTitle || '').trim();
+                                const finalLocation = (scrapedJob?.location || liCandidate.location || '').trim();
+                                const finalDescription = (scrapedJob?.description || '').trim();
+
+                                // Layer 4 post-scrape duplicate check using scraped JD content
+                                const postScrapeMatch = finalDescription
+                                    ? findMatchingApplication(
+                                        { ...liCandidate, company: finalCompany, roleTitle: finalRole, description: finalDescription },
+                                        allApplications
+                                    )
+                                    : null;
+
+                                if (postScrapeMatch) {
+                                    logEntry.application_id = postScrapeMatch.app.id;
+                                    logEntry.matched_company = postScrapeMatch.app.company;
+                                    logEntry.matched_role = postScrapeMatch.app.role_id || postScrapeMatch.app.position || null;
+                                    logEntry.confidence_score = Math.min(1, postScrapeMatch.score);
+                                } else if (finalCompany && finalRole) {
+                                    try {
+                                        const createdApp = await applicationsService.createApplication(userId, {
+                                            company: finalCompany,
+                                            role_id: finalRole,
+                                            location: finalLocation,
+                                            link: liCandidate.link,
+                                            info: finalDescription,
+                                            date: receivedAt.toISOString(),
+                                            status: 'Applied',
+                                            stage: '',
+                                        }, supabase);
+
+                                        if (createdApp) {
+                                            logEntry.application_id = createdApp.id;
+                                            logEntry.matched_company = createdApp.company;
+                                            logEntry.matched_role = createdApp.role_id || finalRole;
+                                            logEntry.confidence_score = 1.0;
+
+                                            if (!createdApp._wasDeduplicated) {
+                                                // Append to in-memory applications so same-batch ATS/viewed/rejected emails match immediately
+                                                allApplications.push(createdApp);
+                                                console.log(`[MAIL POLLER] Auto-created LinkedIn application ${createdApp.id}: ${finalCompany} — ${finalRole}`);
+
+                                                await notificationsRepo.insert({
+                                                    user_id: userId,
+                                                    type: 'email_app_created',
+                                                    title: `Auto-Added: ${finalCompany} — ${finalRole}`,
+                                                    body: scrapedJob
+                                                        ? `Created automatically from your LinkedIn confirmation email with full job details.`
+                                                        : `Created automatically from your LinkedIn confirmation email (basic details — full job page unavailable).`,
+                                                    read: false,
+                                                    application_id: createdApp.id,
+                                                    reverted: false,
+                                                    metadata: {
+                                                        source: 'linkedin_email',
+                                                        job_id: liCandidate.jobId,
+                                                        company: finalCompany,
+                                                        role_id: finalRole,
+                                                        location: finalLocation,
+                                                        link: liCandidate.link,
+                                                        date: receivedAt.toISOString(),
+                                                        scrape_succeeded: Boolean(scrapedJob),
+                                                        from_address: from,
+                                                        subject: subject.substring(0, 120),
+                                                        message_id: messageId,
+                                                        reverted: false,
+                                                    },
+                                                }, supabase);
+                                            }
+                                        }
+                                    } catch (createErr) {
+                                        console.error(`[MAIL POLLER] Failed to auto-create LinkedIn application (${finalCompany}):`, createErr.message);
+                                    }
+                                }
+                            }
+                        }
+
+                        if (!handledByTrackA && suggestMissingApps) {
+                            const genericCandidate = extractGenericApplicationCandidate(emailPayload, result);
+                            if (genericCandidate) {
+                                const existingMatch = findMatchingApplication(genericCandidate, allApplications);
+                                if (existingMatch) {
+                                    logEntry.application_id = existingMatch.app.id;
+                                    logEntry.matched_company = existingMatch.app.company;
+                                    logEntry.matched_role = existingMatch.app.role_id || existingMatch.app.position || null;
+                                    logEntry.confidence_score = Math.min(1, existingMatch.score);
+                                } else {
+                                    const recent = await getRecentSuggestions();
+                                    if (!isDuplicateSuggestion(genericCandidate, recent, 14)) {
+                                        const roleSuffix = genericCandidate.roleTitle ? ` — ${genericCandidate.roleTitle}` : '';
+                                        const statusPhrase = genericCandidate.detectedStatus === 'Applied'
+                                            ? 'an application confirmation'
+                                            : `a "${genericCandidate.detectedStatus}" email`;
+                                        const suggestionNotif = {
+                                            user_id: userId,
+                                            type: 'email_app_suggestion',
+                                            title: `Missing Application? ${genericCandidate.company}${roleSuffix}`,
+                                            body: `Detected ${statusPhrase} from ${from}, but no matching application was found in JobPilot.`,
+                                            read: false,
+                                            application_id: null,
+                                            reverted: false,
+                                            metadata: {
+                                                suggestion_status: 'pending',
+                                                company: genericCandidate.company,
+                                                role_id: genericCandidate.roleTitle || '',
+                                                location: genericCandidate.location || '',
+                                                link: genericCandidate.link || '',
+                                                job_id: genericCandidate.jobId || null,
+                                                date: receivedAt.toISOString(),
+                                                status: genericCandidate.suggestedStatus || 'Applied',
+                                                detected_status: genericCandidate.detectedStatus || 'Applied',
+                                                from_address: from,
+                                                subject: subject.substring(0, 120),
+                                                message_id: messageId,
+                                            },
+                                        };
+                                        const insertedRes = await notificationsRepo.insert(suggestionNotif, supabase);
+                                        recent.push(insertedRes?.data || suggestionNotif);
+                                        console.log(`[MAIL POLLER] Suggested missing application: ${genericCandidate.company}${roleSuffix} (${genericCandidate.detectedStatus})`);
+                                    }
+                                }
+                            }
+                        }
                     }
+
+                    logsToInsert.push(logEntry);
 
                     trackUid();
 
@@ -488,4 +696,6 @@ module.exports = {
     resolveEmailEventTimestamp,
     MAX_MESSAGE_BYTES,
     MAX_FIRST_SYNC_MESSAGES,
+    MAX_AUTO_SCRAPES_PER_POLL,
+    FIRST_SYNC_DISCOVERY_DAYS,
 };

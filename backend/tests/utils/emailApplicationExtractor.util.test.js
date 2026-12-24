@@ -1,0 +1,212 @@
+'use strict';
+
+const {
+    extractLinkedInJobId,
+    extractDirectJobUrl,
+    extractLinkedInConfirmation,
+    extractGenericApplicationCandidate,
+} = require('../../utils/emailApplicationExtractor.util');
+
+describe('emailApplicationExtractor.util', () => {
+    describe('extractLinkedInJobId', () => {
+        it('extracts numeric job ID from /comm/jobs/view/ tracking URLs and returns canonical URL', () => {
+            const url = 'View job: https://www.linkedin.com/comm/jobs/view/4504485425/?trackingId=5kIQUf&lipi=urn%3Ali%3Apage';
+            expect(extractLinkedInJobId(url)).toEqual({
+                jobId: '4504485425',
+                canonicalUrl: 'https://www.linkedin.com/jobs/view/4504485425/',
+            });
+        });
+
+        it('extracts numeric job ID from slugged LinkedIn URLs and currentJobId query params', () => {
+            expect(extractLinkedInJobId('https://www.linkedin.com/jobs/view/full-stack-engineer-4503181201/')).toEqual({
+                jobId: '4503181201',
+                canonicalUrl: 'https://www.linkedin.com/jobs/view/4503181201/',
+            });
+            expect(extractLinkedInJobId('https://www.linkedin.com/jobs/search/?currentJobId=4498125498')).toEqual({
+                jobId: '4498125498',
+                canonicalUrl: 'https://www.linkedin.com/jobs/view/4498125498/',
+            });
+        });
+
+        it('returns null for non-job LinkedIn URLs', () => {
+            expect(extractLinkedInJobId('https://www.linkedin.com/help/linkedin/answer/4788?lang=en')).toBeNull();
+            expect(extractLinkedInJobId('https://www.linkedin.com/company/4cast/')).toBeNull();
+        });
+    });
+
+    describe('extractLinkedInConfirmation', () => {
+        it('parses standard LinkedIn application confirmation emails cleanly', () => {
+            const receivedAt = new Date('2026-12-23T17:36:47.000Z');
+            const res = extractLinkedInConfirmation({
+                from: 'LinkedIn <jobs-noreply@linkedin.com>',
+                subject: 'Sagi, your application was sent to First Media US',
+                bodyText: [
+                    'Your application was sent to First Media US',
+                    '',
+                    'Mid-Level Full-Stack Developer',
+                    'First Media US',
+                    'Tel Aviv District, Israel',
+                    'View job: https://www.linkedin.com/comm/jobs/view/4504485425/?trackingId=abc&trk=eml-email_application_confirmation_with_nba_01-application',
+                ].join('\n'),
+                receivedAt,
+            });
+
+            expect(res).toEqual({
+                isLinkedInConfirmation: true,
+                company: 'First Media US',
+                roleTitle: 'Mid-Level Full-Stack Developer',
+                location: 'Tel Aviv District, Israel',
+                link: 'https://www.linkedin.com/jobs/view/4504485425/',
+                jobId: '4504485425',
+                date: '2026-12-23T17:36:47.000Z',
+                detectedStatus: 'Applied',
+                suggestedStatus: 'Applied',
+            });
+        });
+
+        it('extracts LinkedIn job link from rawHtml when bodyText is truncated', () => {
+            const res = extractLinkedInConfirmation({
+                from: 'LinkedIn <jobs-noreply@linkedin.com>',
+                subject: 'Sagi, your application was sent to 4Cast',
+                bodyText: 'Your application was sent to 4Cast\nFull Stack Engineer\n4Cast\nPetah Tikva',
+                rawHtml: '<a href="https://www.linkedin.com/comm/jobs/view/4503181201/?trk=eml-email_application_confirmation_with_nba_01">View job</a>',
+                receivedAt: '2026-12-22T22:00:00.000Z',
+            });
+
+            expect(res).not.toBeNull();
+            expect(res.jobId).toBe('4503181201');
+            expect(res.link).toBe('https://www.linkedin.com/jobs/view/4503181201/');
+            expect(res.company).toBe('4Cast');
+            expect(res.roleTitle).toBe('Full Stack Engineer');
+        });
+
+        it('returns null for LinkedIn viewed and rejected emails', () => {
+            expect(extractLinkedInConfirmation({
+                from: 'LinkedIn <jobs-noreply@linkedin.com>',
+                subject: 'Your application was viewed by 4Cast',
+                bodyText: 'trk=eml-email_jobs_job_application_viewed_01',
+            })).toBeNull();
+
+            expect(extractLinkedInConfirmation({
+                from: 'LinkedIn <jobs-noreply@linkedin.com>',
+                subject: 'Your application to Full Stack Engineer at 4Cast',
+                bodyText: 'Your update from 4Cast trk=eml-email_jobs_application_rejected_01',
+            })).toBeNull();
+        });
+    });
+
+    describe('extractDirectJobUrl', () => {
+        it('ignores social, CDN, report-abuse, and ATS homepage links while keeping direct job postings', () => {
+            const noisyBody = `
+                Sent via http://www.comeet.co?referrer=ComeetEmail
+                Watch us: https://www.youtube.com/watch?v=123
+                Report: https://www.ashbyhq.com/resources/report-abuse?organizationId=abc
+                Facebook: https://www.facebook.com/share/123
+            `;
+            expect(extractDirectJobUrl(noisyBody)).toBe('');
+
+            const withGhLink = `${noisyBody}\nView posting: https://boards.greenhouse.io/acme/jobs/7654321?utm_source=email`;
+            expect(extractDirectJobUrl(withGhLink)).toBe('https://boards.greenhouse.io/acme/jobs/7654321');
+        });
+    });
+
+    describe('extractGenericApplicationCandidate', () => {
+        it('extracts company and role from Comeet confirmations (Helfy, VAST Data, Plus500)', () => {
+            const helfy = extractGenericApplicationCandidate({
+                from: 'Helfy <no-reply@helfy.comeet-notifications.com>',
+                subject: 'We Got It: Thanks for applying for Junior AI Full Stack Developer at Helfy',
+                bodyText: 'Hi Sagi, Thank you for applying for the Junior AI Full Stack Developer position at Helfy.',
+                receivedAt: '2026-11-29T14:57:40.000Z',
+            }, { classifiedStatus: 'Applied' });
+
+            expect(helfy).toMatchObject({
+                company: 'Helfy',
+                roleTitle: 'Junior AI Full Stack Developer',
+                detectedStatus: 'Applied',
+                suggestedStatus: 'Applied',
+                link: '',
+            });
+
+            const vast = extractGenericApplicationCandidate({
+                from: 'VAST Data <no-reply@vastdata.comeet-notifications.com>',
+                subject: 'We Got It: Thanks for applying for Software Engineer -New College Grad',
+                bodyText: 'Hi, Thank you for applying for a position at VAST Data.',
+                receivedAt: '2026-11-29T10:58:29.000Z',
+            }, { classifiedStatus: 'Applied' });
+
+            expect(vast).toMatchObject({
+                company: 'VAST Data',
+                roleTitle: 'Software Engineer -New College Grad',
+            });
+        });
+
+        it('extracts company and role from Ashby and SmartRecruiters confirmations', () => {
+            const huskeys = extractGenericApplicationCandidate({
+                from: 'Huskeys Hiring Team <no-reply@ashbyhq.com>',
+                subject: 'Thanks for applying to Huskeys 🐺!',
+                bodyText: 'Hi Sagi, Thank you for sending us your CV and expressing interest in opportunities at Huskeys.',
+                receivedAt: '2026-12-17T12:16:43.000Z',
+            }, { classifiedStatus: 'Applied' });
+            expect(huskeys.company).toBe('Huskeys');
+
+            const snow = extractGenericApplicationCandidate({
+                from: 'ServiceNow <notification@smartrecruiters.com>',
+                subject: 'Thank You for Applying to ServiceNow!',
+                bodyText: 'Hi Sagi, Thanks for your interest in ServiceNow! We received your application for the Applications Dev Engineer position.',
+                receivedAt: '2026-11-17T12:52:26.000Z',
+            }, { classifiedStatus: 'Applied' });
+            expect(snow.company).toBe('ServiceNow');
+            expect(snow.roleTitle).toBe('Applications Dev Engineer');
+        });
+
+        it('extracts Hebrew company from HunterHRMS and returns null for anonymous AdamTotal emails', () => {
+            const elbit = extractGenericApplicationCandidate({
+                from: 'donotreply@hunterhrms.com',
+                subject: 'תודה על הגשת מועמדותך - אלביט מערכות',
+                bodyText: 'היי Sagievroni עשית את הצעד הראשון שלך לקריירה באלביט מערכות.',
+                receivedAt: '2026-12-23T12:36:49.000Z',
+            }, { classifiedStatus: 'Applied' });
+            expect(elbit).not.toBeNull();
+            expect(elbit.company).toBe('אלביט מערכות');
+
+            const adamTotal = extractGenericApplicationCandidate({
+                from: 'mail@adamtotal.com',
+                subject: 'תודה על הגשת מועמדות!',
+                bodyText: 'שלום SAGI, קורות החיים שלך נקלטו בהצלחה במערכת שלנו.',
+                receivedAt: '2026-12-22T16:46:43.000Z',
+            }, { classifiedStatus: 'Applied' });
+            expect(adamTotal).toBeNull();
+        });
+
+        it('recovers missing lifecycle apps like 4Cast viewed and 4Cast LinkedIn rejection', () => {
+            const rejected4cast = extractGenericApplicationCandidate({
+                from: 'LinkedIn <jobs-noreply@linkedin.com>',
+                subject: 'Your application to Full Stack Engineer at 4Cast',
+                bodyText: 'Your update from 4Cast',
+                receivedAt: '2026-12-24T10:46:41.000Z',
+            }, { classifiedStatus: 'Rejected' });
+
+            expect(rejected4cast).toMatchObject({
+                company: '4Cast',
+                roleTitle: 'Full Stack Engineer',
+                detectedStatus: 'Rejected',
+                suggestedStatus: 'Rejected',
+                isLifecycleRecovery: true,
+            });
+        });
+
+        it('returns null for noise or unknown status emails', () => {
+            expect(extractGenericApplicationCandidate({
+                from: 'newsletter@acme.com',
+                subject: 'Weekly newsletter',
+                bodyText: 'Hello',
+            }, { classifiedStatus: 'unknown' })).toBeNull();
+
+            expect(extractGenericApplicationCandidate({
+                from: 'jobalerts-noreply@linkedin.com',
+                subject: 'PlexAI is hiring',
+                bodyText: 'Alert',
+            }, { classifiedStatus: 'Applied', isNoise: true })).toBeNull();
+        });
+    });
+});

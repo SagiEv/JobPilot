@@ -10,5 +10,7 @@ router.put('/:id/read', authenticate, asyncHandler(notificationsController.markR
 router.put('/read-all', authenticate, asyncHandler(notificationsController.markAllRead));
 router.post('/:id/revert', authenticate, asyncHandler(notificationsController.revertNotification));
 router.post('/:id/unrevert', authenticate, asyncHandler(notificationsController.unrevertNotification));
+router.post('/:id/dismiss', authenticate, asyncHandler(notificationsController.dismissSuggestion));
+router.post('/:id/accept', authenticate, asyncHandler(notificationsController.acceptSuggestion));
 
 module.exports = router;

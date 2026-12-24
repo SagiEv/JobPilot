@@ -42,6 +42,7 @@ function App() {
     const [pendingSettingsTab, setPendingSettingsTab] = useState(null);
     const [pendingSettingsProvider, setPendingSettingsProvider] = useState(null);
     const [pendingOpenNewModalTab, setPendingOpenNewModalTab] = useState(null);
+    const [pendingNewAppDraft, setPendingNewAppDraft] = useState(null);
     const [backendStatus, setBackendStatus] = useState('checking');
     const {
         isAuthenticated,
@@ -67,6 +68,7 @@ function App() {
             setPendingSettingsTab(null);
             setPendingSettingsProvider(null);
             setPendingOpenNewModalTab(null);
+            setPendingNewAppDraft(null);
         }
     }
 
@@ -89,6 +91,7 @@ function App() {
             const nextSettingsTab = typeof detail === 'object' ? (detail?.settingsTab ?? null) : null;
             const nextSettingsProvider = typeof detail === 'object' ? (detail?.settingsProvider ?? null) : null;
             const nextOpenNewModalTab = typeof detail === 'object' && detail?.openNewModal ? nextTab : null;
+            const nextNewAppDraft = typeof detail === 'object' ? (detail?.newAppDraft ?? null) : null;
             if (!nextTab) return;
             setActiveTab(nextTab);
             setPendingAppId(nextAppId);
@@ -99,6 +102,7 @@ function App() {
             setPendingSettingsTab(nextSettingsTab);
             setPendingSettingsProvider(nextSettingsProvider);
             setPendingOpenNewModalTab(nextOpenNewModalTab);
+            setPendingNewAppDraft(nextTab === 'applications' ? nextNewAppDraft : null);
             if (nextTab !== 'login') {
                 setIsAuthenticated(true);
             }
@@ -134,6 +138,8 @@ function App() {
                     onInitialAppConsumed={() => setPendingAppId(null)}
                     initialOpenNewModal={pendingOpenNewModalTab === 'applications'}
                     onInitialOpenNewModalConsumed={() => setPendingOpenNewModalTab(null)}
+                    initialNewAppDraft={pendingNewAppDraft}
+                    onInitialNewAppDraftConsumed={() => setPendingNewAppDraft(null)}
                 />
             );
             case 'network': return (
