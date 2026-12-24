@@ -256,7 +256,7 @@ export const TOURS = {
             {
                 target: '[data-tour="search-config-tab"]',
                 title: 'Configure Sources, Keywords & RSS',
-                body: 'Open Sources & Keywords to add target role keywords, company career pages (or pick suggestions from your Network), and Google Alerts RSS feeds.',
+                body: 'Open Configure to manage company career sites (or import from your Network), Google Alerts RSS feeds, and shared Search & Exclude keywords.',
                 placement: 'bottom',
             },
             {

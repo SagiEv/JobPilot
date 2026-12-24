@@ -7,6 +7,7 @@ import { useContacts } from '../hooks/useContacts';
 import { useSettings } from '../hooks/useSettings';
 import ScrapedJobsQueue from '../components/search/ScrapedJobsQueue';
 import NetworkSiteSuggestions from '../components/search/NetworkSiteSuggestions';
+import CompanyContactsModal from '../components/search/CompanyContactsModal';
 import InlineSpinner from '../components/InlineSpinner';
 import EmptyStateGuide from '../components/onboarding/EmptyStateGuide';
 import { UserIcon, SearchIcon } from '../components/Icons';
@@ -20,6 +21,13 @@ const PROVIDER_LABELS = {
     openai: 'OpenAI',
     claude: 'Claude',
     gemini: 'Gemini',
+};
+
+const SCHEDULE_LABELS = {
+    daily: 'Daily',
+    weekly: 'Weekly',
+    '2 weeks': '2 weeks',
+    monthly: 'Monthly',
 };
 
 const isAutoPausedSource = (source) =>
@@ -124,7 +132,7 @@ const SourceHealthBadge = ({ source, sourceType }) => {
 };
 
 /* ── inline editable site row ─────────────────────────────────── */
-const SiteRow = ({ site, referralContacts = [], onToggle, onDelete, onSave, addToast }) => {
+const SiteRow = ({ site, referralContacts = [], onToggle, onDelete, onSave, onOpenContacts, addToast }) => {
     const [editing, setEditing] = useState(false);
     const [name, setName] = useState(site.name);
     const [url, setUrl] = useState(site.url);
@@ -217,15 +225,22 @@ const SiteRow = ({ site, referralContacts = [], onToggle, onDelete, onSave, addT
                 <div className="sp-site-name-row">
                     <strong style={{ opacity: site.enabled || autoPaused ? 1 : 0.5 }}>{site.name}</strong>
                     <SourceHealthBadge source={site} sourceType="site" />
-                    {referralContacts.length > 0 && (
-                        <span
-                            className="sp-referral-badge"
-                            style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-                            title={`Network contact${referralContacts.length > 1 ? 's' : ''}: ${referralContacts.join(', ')}`}
-                        >
-                            <UserIcon size={11} /> {referralContacts.length === 1 ? referralContacts[0] : `${referralContacts.length} contacts`}
-                        </span>
-                    )}
+                    {referralContacts.length > 0 && (() => {
+                        const contactNames = referralContacts.map((c) => (typeof c === 'string' ? c : c.name)).filter(Boolean);
+                        const label = contactNames.length === 1 ? contactNames[0] : `${referralContacts.length} contacts`;
+                        return (
+                            <button
+                                type="button"
+                                className="sp-referral-badge sp-referral-badge--btn"
+                                onClick={() => onOpenContacts?.(site.name, referralContacts)}
+                                title={`View ${contactNames.length > 1 ? 'contacts' : 'contact'}: ${contactNames.join(', ')}`}
+                                aria-label={`View network contacts at ${site.name}`}
+                            >
+                                <UserIcon size={11} />
+                                <span>{label}</span>
+                            </button>
+                        );
+                    })()}
                 </div>
                 <span
                     className="site-url"
@@ -440,23 +455,37 @@ const SearchPage = ({ initialView = null, onInitialViewConsumed } = {}) => {
     const [newSite, setNewSite] = useState({ name: '', url: '' });
     const [newFeed, setNewFeed] = useState({ url: '', category: '' });
     const [showRssHelp, setShowRssHelp] = useState(false);
+    const [configSection, setConfigSection] = useState('sites'); // 'sites' | 'rss' | 'keywords'
+    const [showRunHistory, setShowRunHistory] = useState(false);
+    const [activeContactsModal, setActiveContactsModal] = useState(null); // { company, contacts }
 
     const targetSitesCardRef = useRef(null);
     const rssFeedsCardRef = useRef(null);
 
-    // Map normalized company name -> referring contact names
+    // Map normalized company name -> referring contact objects (deduplicated)
     const contactsByCompany = useMemo(() => {
         const map = new Map();
         (contacts || []).forEach(c => {
             const comp = (c.company || '').trim().toLowerCase();
             if (!comp) return;
             if (!map.has(comp)) map.set(comp, []);
-            if (c.name && !map.get(comp).includes(c.name)) {
-                map.get(comp).push(c.name);
+            const list = map.get(comp);
+            const dedupeKey = c.id ?? (c.name || '').trim().toLowerCase();
+            const exists = list.some((item) => (item.id ?? (item.name || '').trim().toLowerCase()) === dedupeKey);
+            if (!exists && c.name) {
+                list.push(c);
             }
         });
         return map;
     }, [contacts]);
+
+    const handleOpenContacts = (company, list) => {
+        if (!company || !Array.isArray(list) || list.length === 0) return;
+        const normalized = list.map((item, idx) => (
+            typeof item === 'string' ? { id: `str-${idx}`, name: item, company } : item
+        ));
+        setActiveContactsModal({ company, contacts: normalized });
+    };
 
     // Unified Job Discovery Queue (Scraped + RSS, deduplicated by canonical URL, composite queueKey)
     const unifiedJobs = useMemo(() => {
@@ -602,16 +631,18 @@ const SearchPage = ({ initialView = null, onInitialViewConsumed } = {}) => {
     };
 
     const handleReviewPausedSources = () => {
+        const targetSection = pausedSites.length > 0 ? 'sites' : 'rss';
         setActiveView('config');
+        setConfigSection(targetSection);
         setTimeout(() => {
-            const target = pausedSites.length > 0 ? targetSitesCardRef.current : rssFeedsCardRef.current;
+            const target = targetSection === 'sites' ? targetSitesCardRef.current : rssFeedsCardRef.current;
             target?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
         }, 60);
     };
 
     const handleOpenRssAiSettings = () => {
         window.dispatchEvent(new CustomEvent('jobpilot:navigate', {
-            detail: { tab: 'settings', subTab: 'ai' },
+            detail: { tab: 'settings', settingsTab: 'ai' },
         }));
     };
 
@@ -739,7 +770,7 @@ const SearchPage = ({ initialView = null, onInitialViewConsumed } = {}) => {
             const failed = res?.failedSites || 0;
             if (autoPaused > 0) {
                 addToast(
-                    `Search complete: ${res.totalFound} new jobs. ${autoPaused} site${autoPaused === 1 ? '' : 's'} auto-paused — review Sources & Keywords.`,
+                    `Search complete: ${res.totalFound} new jobs. ${autoPaused} site${autoPaused === 1 ? '' : 's'} auto-paused — review Configure.`,
                     'warn'
                 );
             } else if (failed > 0) {
@@ -761,64 +792,75 @@ const SearchPage = ({ initialView = null, onInitialViewConsumed } = {}) => {
         pausedFeeds.length > 0 ? `${pausedFeeds.length} RSS feed${pausedFeeds.length === 1 ? '' : 's'}` : null,
     ].filter(Boolean).join(', ');
 
+    const activeScheduleLabel = SCHEDULE_LABELS[searchSettings.scheduleFrequency] || null;
+    const totalActiveSources = activeSitesCount + activeFeedsCount;
+
     return (
         <div className="section sp-root" id="sec-search">
-            {/* ── Top Command Bar ────────────────────────────────── */}
-            <div className="sp-command-bar">
-                <div className="sp-command-bar__left">
-                    <h2 className="section-title desktop-only" style={{ margin: 0 }}>Auto Job Search</h2>
-                    <div className="sp-metrics-strip">
-                        <span className="sp-metric-chip">
-                            {loading ? (
-                                <InlineSpinner size="xs" tone="inherit" label="Loading active sites" />
-                            ) : (
-                                <strong>{activeSitesCount}/{searchSettings.targetSites.length}</strong>
+            {/* ── Unified Slim Topbar ────────────────────────────── */}
+            <div className="sp-topbar">
+                <div className="sp-topbar__left">
+                    <h2 className="section-title sp-topbar__title desktop-only">Auto Search</h2>
+                    <div className="sp-tabs" role="tablist" aria-label="Auto Search sections">
+                        <button
+                            type="button"
+                            role="tab"
+                            aria-selected={activeView === 'queue'}
+                            className={`sp-tab ${activeView === 'queue' ? 'sp-tab--active' : ''}`}
+                            onClick={() => setActiveView('queue')}
+                        >
+                            <span><span className="sp-label-ext">Job</span> Matches</span>
+                            <span className={`sp-tab-badge ${!jobsLoading && unseenJobsCount > 0 && activeView !== 'queue' ? 'sp-tab-badge--accent' : ''}`}>
+                                {jobsLoading ? (
+                                    <InlineSpinner size="xs" tone={activeView === 'queue' ? 'light' : 'inherit'} label="Loading job matches count" />
+                                ) : (
+                                    unifiedJobs.length
+                                )}
+                            </span>
+                        </button>
+                        <button
+                            type="button"
+                            role="tab"
+                            data-tour="search-config-tab"
+                            aria-selected={activeView === 'config'}
+                            className={`sp-tab ${activeView === 'config' ? 'sp-tab--active' : ''}`}
+                            onClick={() => setActiveView('config')}
+                        >
+                            <span>Configure</span>
+                            <span className="sp-tab-badge">
+                                {loading || feedsLoading ? (
+                                    <InlineSpinner size="xs" tone={activeView === 'config' ? 'light' : 'inherit'} label="Loading active sources count" />
+                                ) : (
+                                    totalActiveSources
+                                )}
+                            </span>
+                            {pausedCount > 0 && (
+                                <span
+                                    className="sp-tab-badge sp-tab-badge--warn"
+                                    title={`${pausedCount} source${pausedCount === 1 ? '' : 's'} auto-paused due to errors`}
+                                >
+                                    ⚠ {pausedCount}
+                                </span>
                             )}
-                            <span className="sp-label-ext"> active</span> sites
-                        </span>
-                        <span className="sp-metric-chip">
-                            {loading ? (
-                                <InlineSpinner size="xs" tone="inherit" label="Loading keywords count" />
-                            ) : (
-                                <strong>{searchSettings.keywords.length}</strong>
-                            )}{' '}
-                            keywords
-                        </span>
-                        <span className={`sp-metric-chip ${!jobsLoading && unseenJobsCount > 0 ? 'sp-metric-chip--accent' : ''}`}>
-                            {jobsLoading ? (
-                                <InlineSpinner size="xs" tone="inherit" label="Loading unseen matches" />
-                            ) : (
-                                <strong>{unseenJobsCount}</strong>
-                            )}{' '}
-                            unseen<span className="sp-label-ext"> matches</span>
-                        </span>
+                        </button>
                     </div>
                 </div>
 
-                <div className="sp-command-bar__right">
-                    <label className="sp-schedule-control">
-                        <span className="sp-label-ext">Schedule</span>
-                        <select
-                            className="field-input sp-schedule-select"
-                            aria-label="Search schedule"
-                            value={searchSettings.scheduleFrequency || 'Manual only'}
-                            onChange={async (e) => {
-                                const newVal = e.target.value;
-                                try {
-                                    await updateSettings('scheduleFrequency', newVal);
-                                    addToast('Schedule setting updated', 'success');
-                                } catch {
-                                    addToast('Failed to update schedule', 'error');
-                                }
+                <div className="sp-topbar__right">
+                    {activeScheduleLabel && (
+                        <button
+                            type="button"
+                            className="sp-schedule-pill desktop-only"
+                            onClick={() => {
+                                setActiveView('config');
+                                setConfigSection('sites');
                             }}
+                            title={`Automatic career-site search runs ${activeScheduleLabel.toLowerCase()}. Click to change schedule.`}
                         >
-                            <option value="Manual only">Manual only</option>
-                            <option value="daily">Daily</option>
-                            <option value="weekly">Weekly</option>
-                            <option value="2 weeks">2 weeks</option>
-                            <option value="monthly">Monthly</option>
-                        </select>
-                    </label>
+                            <span className="sp-schedule-pill__dot" aria-hidden="true" />
+                            <span>Auto · {activeScheduleLabel}</span>
+                        </button>
+                    )}
 
                     <button
                         type="button"
@@ -826,60 +868,15 @@ const SearchPage = ({ initialView = null, onInitialViewConsumed } = {}) => {
                         data-tour="search-run-btn"
                         onClick={handleRunSearch}
                         disabled={isSearching}
-                        title={searchProgress?.label || undefined}
+                        title={searchProgress?.label || 'Scan enabled career sites now'}
                     >
                         {isSearching
                             ? (searchProgress?.step && searchProgress?.totalSteps
                                 ? `Searching… (${searchProgress.step}/${searchProgress.totalSteps})`
                                 : 'Searching…')
-                            : <>▶ Run Search<span className="sp-label-ext"> Now</span></>}
+                            : <>▶ Run <span className="sp-label-ext">Search</span></>}
                     </button>
                 </div>
-            </div>
-
-            {/* ── Workspace Tabs ─────────────────────────────────── */}
-            <div className="sp-tabs" role="tablist" aria-label="Auto Search sections">
-                <button
-                    type="button"
-                    role="tab"
-                    aria-selected={activeView === 'queue'}
-                    className={`sp-tab ${activeView === 'queue' ? 'sp-tab--active' : ''}`}
-                    onClick={() => setActiveView('queue')}
-                >
-                    <span>Job Matches<span className="sp-label-ext"> Queue</span></span>
-                    <span className="sp-tab-badge">
-                        {jobsLoading ? (
-                            <InlineSpinner size="xs" tone={activeView === 'queue' ? 'light' : 'inherit'} label="Loading job matches count" />
-                        ) : (
-                            unifiedJobs.length
-                        )}
-                    </span>
-                </button>
-                <button
-                    type="button"
-                    role="tab"
-                    data-tour="search-config-tab"
-                    aria-selected={activeView === 'config'}
-                    className={`sp-tab ${activeView === 'config' ? 'sp-tab--active' : ''}`}
-                    onClick={() => setActiveView('config')}
-                >
-                    <span>Sources & Keywords</span>
-                    <span className="sp-tab-badge">
-                        {loading ? (
-                            <InlineSpinner size="xs" tone={activeView === 'config' ? 'light' : 'inherit'} label="Loading active sites count" />
-                        ) : (
-                            activeSitesCount
-                        )}
-                    </span>
-                    {pausedCount > 0 && (
-                        <span
-                            className="sp-tab-badge sp-tab-badge--warn"
-                            title={`${pausedCount} source${pausedCount === 1 ? '' : 's'} auto-paused due to errors`}
-                        >
-                            ⚠ {pausedCount} paused
-                        </span>
-                    )}
-                </button>
             </div>
 
             {/* ── Auto-Paused Sources Actionable Banner ──────────── */}
@@ -906,9 +903,9 @@ const SearchPage = ({ initialView = null, onInitialViewConsumed } = {}) => {
                     guideId="search"
                     icon={<SearchIcon size={24} />}
                     title="Set up your automated job radar"
-                    description="Switch to Sources & Keywords to add target role keywords, company career pages (or import suggestions from your Network), and RSS feeds — then run an instant search."
+                    description="Open Configure to add company career pages (or import suggestions from your Network), Google Alerts RSS feeds, and shared keywords — then run an instant search."
                     primaryAction={activeView !== 'config' ? {
-                        label: 'Configure Sources & Keywords',
+                        label: 'Open Configure',
                         onClick: () => setActiveView('config'),
                     } : null}
                     tourId="search"
@@ -928,319 +925,446 @@ const SearchPage = ({ initialView = null, onInitialViewConsumed } = {}) => {
                     onBulkRemove={handleQueueBulkRemove}
                     onBulkMarkSeen={handleQueueBulkMarkSeen}
                     onBulkBookmark={handleQueueBulkBookmark}
+                    onOpenContacts={handleOpenContacts}
                     isBulkRemoving={isBulkRemoving}
                 />
             )}
 
-            {/* ── Tab 2: Sources, Keywords, RSS & Run History ────── */}
+            {/* ── Tab 2: Pill-Tab Morph Configuration ───────────── */}
             {activeView === 'config' && (
                 <div className="sp-config-layout">
-                    {/* Keywords & Excludes side-by-side */}
-                    <div className="sp-keywords-grid" data-tour="search-keywords">
-                        <div className="card sp-config-card">
-                            <div className="sp-card-header">
-                                <div>
-                                    <div className="card-title" style={{ marginBottom: '2px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                        Search Keywords
-                                        {loading && <span className="card-inline-spinner" />}
-                                    </div>
-                                    <p className="sp-card-hint">Press Enter to add. Scraped &amp; RSS jobs must match at least one keyword (leave empty to collect all roles).</p>
-                                </div>
-                            </div>
-                            <div className="tags-box" onClick={() => document.getElementById('kw-inp')?.focus()}>
-                                {searchSettings.keywords.map((kw, i) => (
-                                    <span key={`${kw}-${i}`} className="skill-tag-pill">
-                                        {kw}
-                                        <button type="button" className="tag-delete-btn" onClick={() => removeTag('keyword', i)} aria-label={`Remove ${kw}`}>✕</button>
-                                    </span>
-                                ))}
-                                <input
-                                    id="kw-inp"
-                                    className="tag-inp"
-                                    placeholder="e.g. Full Stack, Backend, Python…"
-                                    onKeyDown={(e) => {
-                                        if (e.key === 'Enter' && e.target.value.trim()) {
-                                            e.preventDefault();
-                                            addTag('keyword', e.target.value.trim());
-                                            e.target.value = '';
-                                        }
-                                    }}
-                                />
-                            </div>
-                        </div>
-
-                        <div className="card sp-config-card">
-                            <div className="sp-card-header">
-                                <div>
-                                    <div className="card-title" style={{ color: 'var(--danger-c)', marginBottom: '2px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                        Exclude Keywords
-                                        {loading && <span className="card-inline-spinner card-inline-spinner--red" />}
-                                    </div>
-                                    <p className="sp-card-hint">Press Enter to add. Any scraped or RSS job matching an excluded term is automatically skipped.</p>
-                                </div>
-                            </div>
-                            <div
-                                className="tags-box tags-box-anti"
-                                onClick={() => document.getElementById('anti-inp')?.focus()}
-                            >
-                                {searchSettings.excludeKeywords.map((kw, i) => (
-                                    <span key={`${kw}-${i}`} className="skill-tag-pill skill-tag-anti">
-                                        {kw}
-                                        <button type="button" className="tag-delete-btn" onClick={() => removeTag('exclude', i)} aria-label={`Remove ${kw}`}>✕</button>
-                                    </span>
-                                ))}
-                                <input
-                                    id="anti-inp"
-                                    className="tag-inp"
-                                    placeholder="e.g. Senior, Staff, Manager, Intern…"
-                                    onKeyDown={(e) => {
-                                        if (e.key === 'Enter' && e.target.value.trim()) {
-                                            e.preventDefault();
-                                            addTag('exclude', e.target.value.trim());
-                                            e.target.value = '';
-                                        }
-                                    }}
-                                />
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* Target Sites + Network Suggestions */}
-                    <div className="card sp-config-card" data-tour="search-sites" ref={targetSitesCardRef}>
-                        <div className="label-row">
-                            <div className="card-title" style={{ marginBottom: 0 }}>Target Sites</div>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                                {pausedSites.length > 0 && (
-                                    <span className="sp-source-health-pill sp-source-health-pill--paused">
-                                        ⚠ {pausedSites.length} paused
-                                    </span>
+                    <div className="sp-config-morph-bar" role="tablist" aria-label="Configuration sections">
+                        <button
+                            type="button"
+                            role="tab"
+                            aria-selected={configSection === 'sites'}
+                            className={`sp-morph-pill ${configSection === 'sites' ? 'sp-morph-pill--active' : ''}`}
+                            onClick={() => setConfigSection('sites')}
+                        >
+                            <span><span className="sp-label-ext">Career</span> Sites</span>
+                            <span className="sp-morph-pill__badge">
+                                {loading ? (
+                                    <InlineSpinner size="xs" tone="inherit" label="Loading target sites count" />
+                                ) : (
+                                    `${activeSitesCount}/${searchSettings.targetSites.length}`
                                 )}
-                                <span className="count-badge">
-                                    {loading ? (
-                                        <InlineSpinner size="xs" tone="inherit" label="Loading target sites count" />
-                                    ) : (
-                                        `${activeSitesCount}/${searchSettings.targetSites.length} active`
-                                    )}
+                            </span>
+                            {pausedSites.length > 0 && (
+                                <span className="sp-morph-pill__warn" title={`${pausedSites.length} paused`}>
+                                    ⚠ {pausedSites.length}
                                 </span>
-                            </div>
-                        </div>
-
-                        <div className="sites-list">
-                            {loading ? (
-                                <div className="search-skeleton-box search-skeleton-box--col">
-                                    <span className="sk-site-row" />
-                                    <span className="sk-site-row sk-site-row--short" />
-                                    <span className="sk-site-row" />
-                                </div>
-                            ) : (
-                                <>
-                                    {searchSettings.targetSites.length === 0 && (
-                                        <p className="empty-hint" style={{ padding: '8px 0' }}>No sites yet — add one below or import from your Network</p>
-                                    )}
-                                    {searchSettings.targetSites.map(site => (
-                                        <SiteRow
-                                            key={site.id}
-                                            site={site}
-                                            referralContacts={contactsByCompany.get((site.name || '').trim().toLowerCase()) || []}
-                                            onToggle={toggleSite}
-                                            onDelete={removeSite}
-                                            onSave={updateSite}
-                                            addToast={addToast}
-                                        />
-                                    ))}
-                                </>
                             )}
-                        </div>
+                        </button>
 
-                        {/* Add site */}
-                        <div className="skills-input-wrapper" style={{ marginTop: '12px' }}>
-                            <input
-                                className={`field-input${siteErrors.name ? ' field-input--error' : ''}`}
-                                aria-invalid={Boolean(siteErrors.name)}
-                                placeholder="Company name"
-                                value={newSite.name}
-                                onChange={e => {
-                                    setNewSite({ ...newSite, name: e.target.value });
-                                    if (siteErrors.name) setSiteErrors(prev => ({ ...prev, name: null }));
-                                }}
-                                onKeyDown={e => e.key === 'Enter' && handleAddSite()}
-                            />
-                            <input
-                                className={`field-input${siteErrors.url ? ' field-input--error' : ''}`}
-                                aria-invalid={Boolean(siteErrors.url)}
-                                placeholder="Careers page URL (https://...)"
-                                value={newSite.url}
-                                onChange={e => {
-                                    setNewSite({ ...newSite, url: e.target.value });
-                                    if (siteErrors.url) setSiteErrors(prev => ({ ...prev, url: null }));
-                                }}
-                                onKeyDown={e => e.key === 'Enter' && handleAddSite()}
-                            />
-                            <button type="button" className="btn btn-primary btn-sm" onClick={handleAddSite}>+ Add Site</button>
-                        </div>
-                        {(siteErrors.name || siteErrors.url) && (
-                            <div role="alert" className="field-error-msg">
-                                {siteErrors.name || siteErrors.url}
-                            </div>
-                        )}
-
-                        {/* Network Careers Suggestions */}
-                        <NetworkSiteSuggestions
-                            contacts={contacts}
-                            targetSites={searchSettings.targetSites}
-                            onAddSite={handleAddSuggestedSite}
-                            onAddMultipleSites={handleAddAllSuggestedSites}
-                        />
-                    </div>
-
-                    {/* Bottom 2-column grid: Google Alerts RSS & Run History */}
-                    <div className="sp-secondary-grid">
-                        <div className="card sp-config-card" ref={rssFeedsCardRef}>
-                            <div className="label-row" style={{ flexWrap: 'wrap', gap: '8px' }}>
-                                <div className="card-title" style={{ marginBottom: 0, display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                                    Google Alerts RSS
-                                    <button
-                                        type="button"
-                                        onClick={() => setShowRssHelp(!showRssHelp)}
-                                        style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#0f6e56', padding: 0, display: 'flex', alignItems: 'center' }}
-                                        title="How to set up RSS Feeds"
-                                    >
-                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
-                                    </button>
-                                    <button
-                                        type="button"
-                                        className={`sp-rss-ai-pill ${rssAiStatus.enabled ? 'sp-rss-ai-pill--on' : ''}`}
-                                        onClick={handleOpenRssAiSettings}
-                                        title={
-                                            rssAiStatus.enabled
-                                                ? `Optional AI filter enabled (${rssAiStatus.label}). Click to change in Settings.`
-                                                : 'Filtering RSS feeds by keywords only (no AI needed). Click to enable optional AI filtering in Settings.'
-                                        }
-                                    >
-                                        {rssAiStatus.enabled ? `AI: On (${rssAiStatus.label})` : 'AI: Off (Keywords only)'}
-                                    </button>
-                                </div>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                                    {pausedFeeds.length > 0 && (
-                                        <span className="sp-source-health-pill sp-source-health-pill--paused">
-                                            ⚠ {pausedFeeds.length} paused
-                                        </span>
-                                    )}
-                                    <span className="count-badge">
-                                        {feedsLoading ? (
-                                            <InlineSpinner size="xs" tone="inherit" label="Loading RSS feeds count" />
-                                        ) : (
-                                            `${activeFeedsCount}/${feeds.length} active`
-                                        )}
-                                    </span>
-                                    <button
-                                        type="button"
-                                        className="btn btn-sm"
-                                        onClick={handlePollRssNow}
-                                        disabled={isPolling || activeFeedsCount === 0}
-                                        title={activeFeedsCount === 0 ? 'Enable at least one RSS feed to poll' : 'Poll all enabled RSS feeds now'}
-                                    >
-                                        {isPolling ? (
-                                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-                                                <InlineSpinner size="xs" label="Polling RSS feeds" /> Polling…
-                                            </span>
-                                        ) : 'Poll Now'}
-                                    </button>
-                                </div>
-                            </div>
-
-                            {showRssHelp && (
-                                <div className="sp-rss-help">
-                                    <strong>How to set up working Job RSS Feeds:</strong>
-                                    <ol>
-                                        <li>Go to <a href="https://www.google.com/alerts" target="_blank" rel="noreferrer">Google Alerts</a> and click <strong>Show options</strong>.</li>
-                                        <li>Set <strong>Sources</strong> to <strong>Web</strong>, <strong>How many</strong> to <strong>All results</strong>, and <strong>Deliver to</strong> to <strong>RSS feed</strong>.</li>
-                                        <li>Target open ATS job boards (e.g. <code>site:boards.greenhouse.io &quot;backend&quot;</code>, <code>site:jobs.lever.co &quot;software engineer&quot;</code>, <code>site:comeet.com &quot;developer&quot;</code>) — avoid <code>site:linkedin.com/jobs</code>, which LinkedIn blocks from Google Alerts.</li>
-                                        <li>You can also paste direct job-board RSS feeds (e.g. RemoteOK, WeWorkRemotely) and click <strong>Poll Now</strong> to test immediately.</li>
-                                    </ol>
-                                </div>
-                            )}
-
-                            <div className="sites-list">
+                        <button
+                            type="button"
+                            role="tab"
+                            aria-selected={configSection === 'rss'}
+                            className={`sp-morph-pill ${configSection === 'rss' ? 'sp-morph-pill--active' : ''}`}
+                            onClick={() => setConfigSection('rss')}
+                        >
+                            <span>RSS <span className="sp-label-ext">Alerts</span></span>
+                            <span className="sp-morph-pill__badge">
                                 {feedsLoading ? (
-                                    <div className="search-skeleton-box search-skeleton-box--col">
-                                        <span className="sk-site-row" />
-                                        <span className="sk-site-row sk-site-row--short" />
-                                    </div>
+                                    <InlineSpinner size="xs" tone="inherit" label="Loading RSS feeds count" />
                                 ) : (
-                                    <>
-                                        {feeds.length === 0 && (
-                                            <p className="empty-hint" style={{ padding: '8px 0' }}>No feeds yet — add an RSS URL below</p>
-                                        )}
-                                        {feeds.map(feed => (
-                                            <RssFeedRow
-                                                key={feed.id}
-                                                feed={feed}
-                                                onToggle={toggleFeed}
-                                                onDelete={deleteFeed}
-                                                onSave={updateFeed}
-                                                addToast={addToast}
-                                            />
-                                        ))}
-                                    </>
+                                    `${activeFeedsCount}/${feeds.length}`
                                 )}
-                            </div>
+                            </span>
+                            {pausedFeeds.length > 0 && (
+                                <span className="sp-morph-pill__warn" title={`${pausedFeeds.length} paused`}>
+                                    ⚠ {pausedFeeds.length}
+                                </span>
+                            )}
+                        </button>
 
-                            <div className="skills-input-wrapper" style={{ marginTop: '12px' }}>
-                                <input
-                                    className="field-input"
-                                    placeholder="Category (e.g. Backend)"
-                                    value={newFeed.category}
-                                    onChange={e => setNewFeed({ ...newFeed, category: e.target.value })}
-                                    onKeyDown={e => e.key === 'Enter' && handleAddFeed()}
-                                />
-                                <input
-                                    className={`field-input${feedError ? ' field-input--error' : ''}`}
-                                    aria-invalid={Boolean(feedError)}
-                                    placeholder="RSS URL"
-                                    value={newFeed.url}
-                                    onChange={e => {
-                                        setNewFeed({ ...newFeed, url: e.target.value });
-                                        if (feedError) setFeedError('');
-                                    }}
-                                    onKeyDown={e => e.key === 'Enter' && handleAddFeed()}
-                                />
-                                <button type="button" className="btn btn-sm" onClick={handleAddFeed}>+ Add</button>
-                            </div>
-                            {feedError && <div role="alert" className="field-error-msg">{feedError}</div>}
-                        </div>
-
-                        <div className="card sp-config-card">
-                            <div className="label-row">
-                                <div className="card-title" style={{ marginBottom: 0 }}>Run History</div>
-                                {searchSettings.lastResults.length > 0 && (
-                                    <button type="button" className="btn btn-sm" onClick={clearResults}>Clear</button>
-                                )}
-                            </div>
-
-                            <div className="sp-run-history">
-                                {searchSettings.lastResults.length === 0 ? (
-                                    <div className="empty-results">No runs recorded yet</div>
+                        <button
+                            type="button"
+                            role="tab"
+                            aria-selected={configSection === 'keywords'}
+                            className={`sp-morph-pill ${configSection === 'keywords' ? 'sp-morph-pill--active' : ''}`}
+                            onClick={() => setConfigSection('keywords')}
+                        >
+                            <span>Keywords <span className="sp-label-ext">&amp; Filters</span></span>
+                            <span className="sp-morph-pill__badge">
+                                {loading ? (
+                                    <InlineSpinner size="xs" tone="inherit" label="Loading keywords count" />
                                 ) : (
-                                    searchSettings.lastResults.map((res, i) => (
-                                        <div key={i} className="sp-run-history__item">
-                                            <span className="sp-run-history__date">{new Date(res.date).toLocaleString()}</span>
-                                            <span className="sp-run-history__summary">
-                                                Found <strong>{res.totalFound}</strong> jobs across <strong>{res.sitesScraped}</strong> sites
-                                                {res.autoPausedSites > 0 && (
-                                                    <span style={{ color: '#b91c1c', marginLeft: '6px' }}>
-                                                        ({res.autoPausedSites} paused)
-                                                    </span>
-                                                )}
-                                            </span>
-                                        </div>
-                                    ))
+                                    searchSettings.keywords.length
                                 )}
-                            </div>
-                        </div>
+                            </span>
+                        </button>
                     </div>
+
+                    {/* ── Sub-Tab 1: Career Sites ─────────────────────── */}
+                    {configSection === 'sites' && (
+                        <div className="sp-config-panel" role="tabpanel">
+                            <div className="card sp-config-card" data-tour="search-sites" ref={targetSitesCardRef}>
+                                <div className="sp-engine-header">
+                                    <div className="sp-engine-header__title-group">
+                                        <div className="card-title" style={{ marginBottom: 0 }}>Career Sites</div>
+                                        <span className="count-badge">
+                                            {loading ? (
+                                                <InlineSpinner size="xs" tone="inherit" label="Loading target sites summary" />
+                                            ) : (
+                                                `${activeSitesCount}/${searchSettings.targetSites.length} active`
+                                            )}
+                                        </span>
+                                        {pausedSites.length > 0 && (
+                                            <span className="sp-source-health-pill sp-source-health-pill--paused">
+                                                ⚠ {pausedSites.length} paused
+                                            </span>
+                                        )}
+                                    </div>
+
+                                    <div className="sp-engine-header__controls">
+                                        <label className="sp-schedule-control">
+                                            <span>Schedule</span>
+                                            <select
+                                                className="field-input sp-schedule-select"
+                                                aria-label="Search schedule"
+                                                value={searchSettings.scheduleFrequency || 'Manual only'}
+                                                onChange={async (e) => {
+                                                    const newVal = e.target.value;
+                                                    try {
+                                                        await updateSettings('scheduleFrequency', newVal);
+                                                        addToast('Schedule setting updated', 'success');
+                                                    } catch {
+                                                        addToast('Failed to update schedule', 'error');
+                                                    }
+                                                }}
+                                            >
+                                                <option value="Manual only">Manual only</option>
+                                                <option value="daily">Daily</option>
+                                                <option value="weekly">Weekly</option>
+                                                <option value="2 weeks">2 weeks</option>
+                                                <option value="monthly">Monthly</option>
+                                            </select>
+                                        </label>
+                                    </div>
+                                </div>
+
+                                <div className="sites-list">
+                                    {loading ? (
+                                        <div className="search-skeleton-box search-skeleton-box--col">
+                                            <span className="sk-site-row" />
+                                            <span className="sk-site-row sk-site-row--short" />
+                                            <span className="sk-site-row" />
+                                        </div>
+                                    ) : (
+                                        <>
+                                            {searchSettings.targetSites.length === 0 && (
+                                                <p className="empty-hint" style={{ padding: '8px 0' }}>No sites yet — add one below or import from your Network</p>
+                                            )}
+                                            {searchSettings.targetSites.map(site => (
+                                                <SiteRow
+                                                    key={site.id}
+                                                    site={site}
+                                                    referralContacts={contactsByCompany.get((site.name || '').trim().toLowerCase()) || []}
+                                                    onToggle={toggleSite}
+                                                    onDelete={removeSite}
+                                                    onSave={updateSite}
+                                                    onOpenContacts={handleOpenContacts}
+                                                    addToast={addToast}
+                                                />
+                                            ))}
+                                        </>
+                                    )}
+                                </div>
+
+                                {/* Add site */}
+                                <div className="skills-input-wrapper" style={{ marginTop: '12px' }}>
+                                    <input
+                                        className={`field-input${siteErrors.name ? ' field-input--error' : ''}`}
+                                        aria-invalid={Boolean(siteErrors.name)}
+                                        placeholder="Company name"
+                                        value={newSite.name}
+                                        onChange={e => {
+                                            setNewSite({ ...newSite, name: e.target.value });
+                                            if (siteErrors.name) setSiteErrors(prev => ({ ...prev, name: null }));
+                                        }}
+                                        onKeyDown={e => e.key === 'Enter' && handleAddSite()}
+                                    />
+                                    <input
+                                        className={`field-input${siteErrors.url ? ' field-input--error' : ''}`}
+                                        aria-invalid={Boolean(siteErrors.url)}
+                                        placeholder="Careers page URL (https://...)"
+                                        value={newSite.url}
+                                        onChange={e => {
+                                            setNewSite({ ...newSite, url: e.target.value });
+                                            if (siteErrors.url) setSiteErrors(prev => ({ ...prev, url: null }));
+                                        }}
+                                        onKeyDown={e => e.key === 'Enter' && handleAddSite()}
+                                    />
+                                    <button type="button" className="btn btn-primary btn-sm" onClick={handleAddSite}>+ Add Site</button>
+                                </div>
+                                {(siteErrors.name || siteErrors.url) && (
+                                    <div role="alert" className="field-error-msg">
+                                        {siteErrors.name || siteErrors.url}
+                                    </div>
+                                )}
+
+                                {/* Network Careers Suggestions */}
+                                <NetworkSiteSuggestions
+                                    contacts={contacts}
+                                    targetSites={searchSettings.targetSites}
+                                    onAddSite={handleAddSuggestedSite}
+                                    onAddMultipleSites={handleAddAllSuggestedSites}
+                                />
+
+                                {/* Collapsible Run History Drawer */}
+                                <div className="sp-run-history-drawer">
+                                    <div className="sp-run-history-drawer__header">
+                                        <button
+                                            type="button"
+                                            className="sp-run-history-drawer__toggle"
+                                            aria-expanded={showRunHistory}
+                                            onClick={() => setShowRunHistory(prev => !prev)}
+                                        >
+                                            <span className="sp-network-suggestions__chevron" aria-hidden="true">
+                                                {showRunHistory ? '▾' : '▸'}
+                                            </span>
+                                            <span>Run History</span>
+                                            <span className="count-badge">{searchSettings.lastResults.length}</span>
+                                        </button>
+                                        {showRunHistory && searchSettings.lastResults.length > 0 && (
+                                            <button type="button" className="btn btn-sm" onClick={clearResults}>Clear</button>
+                                        )}
+                                    </div>
+
+                                    {showRunHistory && (
+                                        <div className="sp-run-history" style={{ marginTop: '10px' }}>
+                                            {searchSettings.lastResults.length === 0 ? (
+                                                <div className="empty-results">No runs recorded yet</div>
+                                            ) : (
+                                                searchSettings.lastResults.map((res, i) => (
+                                                    <div key={i} className="sp-run-history__item">
+                                                        <span className="sp-run-history__date">{new Date(res.date).toLocaleString()}</span>
+                                                        <span className="sp-run-history__summary">
+                                                            Found <strong>{res.totalFound}</strong> jobs across <strong>{res.sitesScraped}</strong> sites
+                                                            {res.autoPausedSites > 0 && (
+                                                                <span style={{ color: '#b91c1c', marginLeft: '6px' }}>
+                                                                    ({res.autoPausedSites} paused)
+                                                                </span>
+                                                            )}
+                                                        </span>
+                                                    </div>
+                                                ))
+                                            )}
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* ── Sub-Tab 2: Google Alerts RSS ────────────────── */}
+                    {configSection === 'rss' && (
+                        <div className="sp-config-panel" role="tabpanel">
+                            <div className="card sp-config-card" ref={rssFeedsCardRef}>
+                                <div className="sp-engine-header">
+                                    <div className="sp-engine-header__title-group">
+                                        <div className="card-title" style={{ marginBottom: 0 }}>Google Alerts RSS</div>
+                                        <button
+                                            type="button"
+                                            className="sp-icon-help-btn"
+                                            onClick={() => setShowRssHelp(!showRssHelp)}
+                                            aria-expanded={showRssHelp}
+                                            title="How to set up RSS Feeds"
+                                            aria-label="How to set up RSS Feeds"
+                                        >
+                                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className={`sp-rss-ai-pill ${rssAiStatus.enabled ? 'sp-rss-ai-pill--on' : ''}`}
+                                            onClick={handleOpenRssAiSettings}
+                                            title={
+                                                rssAiStatus.enabled
+                                                    ? `Optional AI filter enabled (${rssAiStatus.label}). Click to change in Settings.`
+                                                    : 'Filtering RSS feeds by keywords only (no AI needed). Click to enable optional AI filtering in Settings.'
+                                            }
+                                        >
+                                            {rssAiStatus.enabled ? `AI: On (${rssAiStatus.label})` : 'AI: Off (Keywords only)'}
+                                        </button>
+                                    </div>
+
+                                    <div className="sp-engine-header__controls">
+                                        {pausedFeeds.length > 0 && (
+                                            <span className="sp-source-health-pill sp-source-health-pill--paused">
+                                                ⚠ {pausedFeeds.length} paused
+                                            </span>
+                                        )}
+                                        <span className="count-badge">
+                                            {feedsLoading ? (
+                                                <InlineSpinner size="xs" tone="inherit" label="Loading RSS feeds summary" />
+                                            ) : (
+                                                `${activeFeedsCount}/${feeds.length} active`
+                                            )}
+                                        </span>
+                                        <button
+                                            type="button"
+                                            className="btn btn-sm"
+                                            onClick={handlePollRssNow}
+                                            disabled={isPolling || activeFeedsCount === 0}
+                                            title={activeFeedsCount === 0 ? 'Enable at least one RSS feed to poll' : 'Poll all enabled RSS feeds now'}
+                                        >
+                                            {isPolling ? (
+                                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                                                    <InlineSpinner size="xs" label="Polling RSS feeds" /> Polling…
+                                                </span>
+                                            ) : 'Poll Now'}
+                                        </button>
+                                    </div>
+                                </div>
+
+                                {showRssHelp && (
+                                    <div className="sp-rss-help">
+                                        <strong>How to set up working Job RSS Feeds:</strong>
+                                        <ol>
+                                            <li>Go to <a href="https://www.google.com/alerts" target="_blank" rel="noreferrer">Google Alerts</a> and click <strong>Show options</strong>.</li>
+                                            <li>Set <strong>Sources</strong> to <strong>Web</strong>, <strong>How many</strong> to <strong>All results</strong>, and <strong>Deliver to</strong> to <strong>RSS feed</strong>.</li>
+                                            <li>Target open ATS job boards (e.g. <code>site:boards.greenhouse.io &quot;backend&quot;</code>, <code>site:jobs.lever.co &quot;software engineer&quot;</code>, <code>site:comeet.com &quot;developer&quot;</code>) — avoid <code>site:linkedin.com/jobs</code>, which LinkedIn blocks from Google Alerts.</li>
+                                            <li>You can also paste direct job-board RSS feeds (e.g. RemoteOK, WeWorkRemotely) and click <strong>Poll Now</strong> to test immediately.</li>
+                                        </ol>
+                                    </div>
+                                )}
+
+                                <div className="sites-list">
+                                    {feedsLoading ? (
+                                        <div className="search-skeleton-box search-skeleton-box--col">
+                                            <span className="sk-site-row" />
+                                            <span className="sk-site-row sk-site-row--short" />
+                                        </div>
+                                    ) : (
+                                        <>
+                                            {feeds.length === 0 && (
+                                                <p className="empty-hint" style={{ padding: '8px 0' }}>No feeds yet — add an RSS URL below</p>
+                                            )}
+                                            {feeds.map(feed => (
+                                                <RssFeedRow
+                                                    key={feed.id}
+                                                    feed={feed}
+                                                    onToggle={toggleFeed}
+                                                    onDelete={deleteFeed}
+                                                    onSave={updateFeed}
+                                                    addToast={addToast}
+                                                />
+                                            ))}
+                                        </>
+                                    )}
+                                </div>
+
+                                <div className="skills-input-wrapper" style={{ marginTop: '12px' }}>
+                                    <input
+                                        className="field-input"
+                                        placeholder="Category (e.g. Backend)"
+                                        value={newFeed.category}
+                                        onChange={e => setNewFeed({ ...newFeed, category: e.target.value })}
+                                        onKeyDown={e => e.key === 'Enter' && handleAddFeed()}
+                                    />
+                                    <input
+                                        className={`field-input${feedError ? ' field-input--error' : ''}`}
+                                        aria-invalid={Boolean(feedError)}
+                                        placeholder="RSS URL"
+                                        value={newFeed.url}
+                                        onChange={e => {
+                                            setNewFeed({ ...newFeed, url: e.target.value });
+                                            if (feedError) setFeedError('');
+                                        }}
+                                        onKeyDown={e => e.key === 'Enter' && handleAddFeed()}
+                                    />
+                                    <button type="button" className="btn btn-primary btn-sm" onClick={handleAddFeed}>+ Add Feed</button>
+                                </div>
+                                {feedError && <div role="alert" className="field-error-msg">{feedError}</div>}
+                            </div>
+                        </div>
+                    )}
+
+                    {/* ── Sub-Tab 3: Shared Keywords & Filters ────────── */}
+                    {configSection === 'keywords' && (
+                        <div className="sp-config-panel" role="tabpanel">
+                            <div className="sp-shared-note">
+                                Shared rules — applied automatically to both <strong>Career Sites</strong> and <strong>RSS Alerts</strong>.
+                            </div>
+                            <div className="sp-keywords-grid" data-tour="search-keywords">
+                                <div className="card sp-config-card">
+                                    <div className="sp-card-header">
+                                        <div>
+                                            <div className="card-title" style={{ marginBottom: '2px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                                Search Keywords
+                                                {loading && <span className="card-inline-spinner" />}
+                                            </div>
+                                            <p className="sp-card-hint">Press Enter to add. Jobs must match at least one keyword (leave empty to collect all roles).</p>
+                                        </div>
+                                    </div>
+                                    <div className="tags-box" onClick={() => document.getElementById('kw-inp')?.focus()}>
+                                        {searchSettings.keywords.map((kw, i) => (
+                                            <span key={`${kw}-${i}`} className="skill-tag-pill">
+                                                {kw}
+                                                <button type="button" className="tag-delete-btn" onClick={() => removeTag('keyword', i)} aria-label={`Remove ${kw}`}>✕</button>
+                                            </span>
+                                        ))}
+                                        <input
+                                            id="kw-inp"
+                                            className="tag-inp"
+                                            placeholder="e.g. Full Stack, Backend, Python…"
+                                            onKeyDown={(e) => {
+                                                if (e.key === 'Enter' && e.target.value.trim()) {
+                                                    e.preventDefault();
+                                                    addTag('keyword', e.target.value.trim());
+                                                    e.target.value = '';
+                                                }
+                                            }}
+                                        />
+                                    </div>
+                                </div>
+
+                                <div className="card sp-config-card">
+                                    <div className="sp-card-header">
+                                        <div>
+                                            <div className="card-title" style={{ color: 'var(--danger-c)', marginBottom: '2px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                                Exclude Keywords
+                                                {loading && <span className="card-inline-spinner card-inline-spinner--red" />}
+                                            </div>
+                                            <p className="sp-card-hint">Press Enter to add. Any job matching an excluded term is automatically skipped.</p>
+                                        </div>
+                                    </div>
+                                    <div
+                                        className="tags-box tags-box-anti"
+                                        onClick={() => document.getElementById('anti-inp')?.focus()}
+                                    >
+                                        {searchSettings.excludeKeywords.map((kw, i) => (
+                                            <span key={`${kw}-${i}`} className="skill-tag-pill skill-tag-anti">
+                                                {kw}
+                                                <button type="button" className="tag-delete-btn" onClick={() => removeTag('exclude', i)} aria-label={`Remove ${kw}`}>✕</button>
+                                            </span>
+                                        ))}
+                                        <input
+                                            id="anti-inp"
+                                            className="tag-inp"
+                                            placeholder="e.g. Senior, Staff, Manager, Intern…"
+                                            onKeyDown={(e) => {
+                                                if (e.key === 'Enter' && e.target.value.trim()) {
+                                                    e.preventDefault();
+                                                    addTag('exclude', e.target.value.trim());
+                                                    e.target.value = '';
+                                                }
+                                            }}
+                                        />
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    )}
                 </div>
             )}
+
+            <CompanyContactsModal
+                company={activeContactsModal?.company}
+                contacts={activeContactsModal?.contacts || []}
+                onClose={() => setActiveContactsModal(null)}
+            />
         </div>
     );
 };

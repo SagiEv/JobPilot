@@ -202,7 +202,7 @@ describe('SettingsPage', () => {
         });
     });
 
-    it('defaults RSS Classification to Disabled (No AI) with badge & info tooltip and saves provider toggle', async () => {
+    it('defaults RSS Classification to Disabled with badge & info tooltip and saves provider toggle', async () => {
         const mockSaveAiRouting = vi.fn().mockResolvedValue({});
         useSettings.mockReturnValue({
             settings: {
@@ -221,13 +221,14 @@ describe('SettingsPage', () => {
         render(<SettingsPage />);
         fireEvent.click(screen.getByText('AI Integration'));
 
-        // Shows Disabled (No AI) option, muted No AI badge, and accessible (i) info button
-        expect(screen.getByText('Disabled (No AI)')).toBeInTheDocument();
+        // Shows Disabled option, muted No AI badge, and accessible (i) info button
+        expect(screen.getByText('Disabled')).toBeInTheDocument();
+        expect(screen.queryByText('Disabled (No AI)')).not.toBeInTheDocument();
         expect(screen.getByText('No AI')).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'How RSS classification works' })).toBeInTheDocument();
 
         // Selecting Groq enables optional AI for RSS classification
-        fireEvent.click(screen.getByText('Disabled (No AI)'));
+        fireEvent.click(screen.getByText('Disabled'));
         const dropdownOptions = document.querySelectorAll('.custom-select-option');
         const groqOpt = Array.from(dropdownOptions).find((el) => el.textContent.includes('Groq'));
         expect(groqOpt).toBeTruthy();

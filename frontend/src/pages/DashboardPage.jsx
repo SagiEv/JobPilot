@@ -980,7 +980,7 @@ const DashboardPage = () => {
                                     interactive
                                     size={14}
                                     placement="bottom"
-                                    tooltip="Add company career sites or RSS feeds in Auto Search → Sources & Keywords to automatically surface fresh role suggestions here."
+                                    tooltip="Add company career sites or RSS feeds in Auto Search → Configure to automatically surface fresh role suggestions here."
                                     ariaLabel="Job search sources not configured. Open Auto Search settings."
                                     onClick={handleNavigateToSearchConfig}
                                 />

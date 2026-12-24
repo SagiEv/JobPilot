@@ -1137,7 +1137,7 @@ const SettingsPage = ({
 
                                     const customOptions = isRssFeature
                                         ? [
-                                            { value: 'disabled', label: 'Disabled (No AI)', icon: <DisabledNoAiIcon /> },
+                                            { value: 'disabled', label: 'Disabled', icon: <DisabledNoAiIcon /> },
                                             ...providerOptions,
                                         ]
                                         : providerOptions;
