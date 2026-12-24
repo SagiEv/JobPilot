@@ -24,3 +24,13 @@ exports.getJobs = async (req, res) => {
     const data = await rssService.getJobs(req.user.id, req.supabase);
     res.json(data);
 };
+
+exports.patchJob = async (req, res) => {
+    const data = await rssService.markJobSeen(req.user.id, req.params.id, req.supabase);
+    res.json(data);
+};
+
+exports.deleteJob = async (req, res) => {
+    const result = await rssService.dismissJob(req.user.id, req.params.id, req.supabase);
+    res.json(result);
+};

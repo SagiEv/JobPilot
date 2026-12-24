@@ -8,6 +8,7 @@ const axios = require('axios');
 const scrapedJobsRepo = require('../../repositories/scrapedJobs.repository');
 const {
     scrapeCareerLinks,
+    canonicalizeJobUrl,
     scheduleJinaRequest,
     configureJinaPacer,
 } = require('../../utils/scraper.util');
@@ -128,9 +129,15 @@ describe('JFrog Career Scraping & Keyword Filtering', () => {
     });
 
     describe('scrapeAndSaveForUser (JFrog end-to-end)', () => {
+        beforeEach(() => {
+            scrapedJobsRepo.findKnownUrlsByUser.mockResolvedValue({ data: [], error: null });
+            scrapedJobsRepo.findAppliedUrlsByUser.mockResolvedValue({ data: [], error: null });
+            scrapedJobsRepo.pruneClosedTombstones.mockResolvedValue({ prunedCount: 0, error: null });
+        });
+
         it('scrapes JFrog, applies user keywords & exclude_keywords, and saves only matching jobs', async () => {
             axios.get.mockResolvedValueOnce({ status: 200, data: JFROG_MARKDOWN_FIXTURE });
-            scrapedJobsRepo.createJobsBatch.mockResolvedValueOnce({ data: [], error: null });
+            scrapedJobsRepo.createJobsBatch.mockImplementationOnce(async (jobs) => ({ data: jobs, error: null }));
             scrapedJobsRepo.markSiteScraped.mockResolvedValueOnce({ error: null });
 
             const site = { id: 42, name: 'JFrog', url: JFROG_CAREERS_URL, enabled: true };
@@ -142,6 +149,13 @@ describe('JFrog Career Scraping & Keyword Filtering', () => {
             const count = await scrapeAndSaveForUser('user-1', site, settings);
 
             expect(count).toBe(2);
+            expect(scrapedJobsRepo.pruneClosedTombstones).toHaveBeenCalledWith(
+                'user-1',
+                42,
+                expect.arrayContaining([
+                    'https://join.jfrog.com/positions/junior-full-stack-developer-tel-aviv',
+                ])
+            );
             expect(scrapedJobsRepo.createJobsBatch).toHaveBeenCalledWith([
                 {
                     user_id: 'user-1',
@@ -161,9 +175,34 @@ describe('JFrog Career Scraping & Keyword Filtering', () => {
             expect(scrapedJobsRepo.markSiteScraped).toHaveBeenCalledWith(42);
         });
 
+        it('skips already-dismissed/seen URLs and already-applied links (even with tracking params) and returns 0 new jobs', async () => {
+            axios.get.mockResolvedValueOnce({ status: 200, data: JFROG_MARKDOWN_FIXTURE });
+            scrapedJobsRepo.findKnownUrlsByUser.mockResolvedValueOnce({
+                data: ['https://join.jfrog.com/positions/junior-full-stack-developer-tel-aviv/?utm_source=old'],
+                error: null,
+            });
+            scrapedJobsRepo.findAppliedUrlsByUser.mockResolvedValueOnce({
+                data: ['https://join.jfrog.com/positions/backend-software-engineer-go-nodejs#apply'],
+                error: null,
+            });
+            scrapedJobsRepo.markSiteScraped.mockResolvedValueOnce({ error: null });
+
+            const site = { id: 42, name: 'JFrog', url: JFROG_CAREERS_URL, enabled: true };
+            const settings = {
+                keywords: ['Full Stack', 'Backend'],
+                exclude_keywords: ['Senior', 'Intern'],
+            };
+
+            const count = await scrapeAndSaveForUser('user-1', site, settings);
+
+            expect(count).toBe(0);
+            expect(scrapedJobsRepo.createJobsBatch).not.toHaveBeenCalled();
+            expect(scrapedJobsRepo.markSiteScraped).toHaveBeenCalledWith(42);
+        });
+
         it('reuses cached career links across multiple users in the same cron cycle', async () => {
             axios.get.mockResolvedValueOnce({ status: 200, data: JFROG_MARKDOWN_FIXTURE });
-            scrapedJobsRepo.createJobsBatch.mockResolvedValue({ data: [], error: null });
+            scrapedJobsRepo.createJobsBatch.mockImplementation(async (jobs) => ({ data: jobs, error: null }));
             scrapedJobsRepo.markSiteScraped.mockResolvedValue({ error: null });
 
             const cycleCache = new Map();
@@ -187,6 +226,12 @@ describe('JFrog Career Scraping & Keyword Filtering', () => {
             expect(axios.get).toHaveBeenCalledTimes(1);
             expect(countA).toBe(1);
             expect(countB).toBe(1);
+        });
+
+        it('canonicalizeJobUrl unwraps Google Alerts redirects and strips tracking query params & fragments', () => {
+            const googleAlert =
+                'https://www.google.com/url?rct=j&sa=t&url=https%3A%2F%2Fboards.greenhouse.io%2Facme%2Fjobs%2F123%2F%3Futm_source%3Dalerts%23top&ct=ga';
+            expect(canonicalizeJobUrl(googleAlert)).toBe('https://boards.greenhouse.io/acme/jobs/123');
         });
     });
 

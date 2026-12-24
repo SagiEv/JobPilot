@@ -42,11 +42,25 @@ const getJobs = async (userId, supabaseClient) => {
     return data;
 };
 
+const markJobSeen = async (userId, id, supabaseClient) => {
+    const { data, error } = await rssRepo.updateJob(userId, id, { seen: true }, supabaseClient);
+    if (error) throw new AppError(error.message, error.status || 400, error.code);
+    return data;
+};
+
+const dismissJob = async (userId, id, supabaseClient) => {
+    const { error } = await rssRepo.dismissJob(userId, id, supabaseClient);
+    if (error) throw new AppError(error.message, error.status || 400, error.code);
+    return { success: true };
+};
+
 module.exports = {
     getFeeds,
     addFeed,
     updateFeed,
     deleteFeed,
     getJobs,
+    markJobSeen,
+    dismissJob,
     MAX_RSS_FEEDS_PER_USER,
 };
