@@ -259,7 +259,7 @@ const unrevertNotification = async (userId, notificationId, supabaseClient) => {
     await applicationsService.updateApplication(userId, appId, {
         status: restoreStatus,
         event_date: restoreDate,
-        notes: `Restored auto-detected status "${restoreStatus}" after undoing False Alarm.`
+        notes: `Restored auto-detected status "${restoreStatus}" after undoing revert.`
     }, supabaseClient);
 
     const newMetadata = {

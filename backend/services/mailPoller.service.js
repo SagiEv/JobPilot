@@ -536,10 +536,8 @@ async function pollUserInbox(settings) {
                                                 await notificationsRepo.insert({
                                                     user_id: userId,
                                                     type: 'email_app_created',
-                                                    title: `Auto-Added: ${finalCompany} — ${finalRole}`,
-                                                    body: scrapedJob
-                                                        ? `Created automatically from your LinkedIn confirmation email with full job details.`
-                                                        : `Created automatically from your LinkedIn confirmation email (basic details — full job page unavailable).`,
+                                                    title: `Application Added: ${finalCompany} — ${finalRole}`,
+                                                    body: `Added with status "Applied" based on email from ${from}. Subject: "${subject.substring(0, 100)}"`,
                                                     read: false,
                                                     application_id: createdApp.id,
                                                     reverted: false,

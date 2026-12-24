@@ -812,6 +812,10 @@ const DashboardPage = () => {
                         ) : visibleNotifications.map(update => {
                             const isAutoCreated = update.type === 'email_app_created' && Boolean(update.application_id);
                             const isSuggestion = update.type === 'email_app_suggestion';
+                            const canViewApp = !isSuggestion && Boolean(update.application_id);
+                            const displayTitle = isAutoCreated && typeof update.title === 'string'
+                                ? update.title.replace(/^Auto-Added:\s*/i, 'Application Added: ')
+                                : update.title;
                             const isRevertible = !isSuggestion && update.application_id && (
                                 isAutoCreated ||
                                 update.type === 'email_sync' ||
@@ -848,19 +852,6 @@ const DashboardPage = () => {
                                     <div style={{ flex: 1 }}>
                                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.5rem' }}>
                                             <div style={{ fontSize: '0.95rem', fontWeight: update.read ? 400 : 600, color: '#333', lineHeight: '1.4', display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
-                                                {isAutoCreated && !isReverted && (
-                                                    <span style={{
-                                                        fontSize: '0.68rem',
-                                                        padding: '1px 6px',
-                                                        borderRadius: '10px',
-                                                        backgroundColor: '#dcfce7',
-                                                        color: '#166534',
-                                                        fontWeight: 600,
-                                                        whiteSpace: 'nowrap',
-                                                    }}>
-                                                        Auto-Added
-                                                    </span>
-                                                )}
                                                 {isSuggestion && (
                                                     <span style={{
                                                         fontSize: '0.68rem',
@@ -874,10 +865,10 @@ const DashboardPage = () => {
                                                         Suggested
                                                     </span>
                                                 )}
-                                                <span>{update.title}</span>
+                                                <span>{displayTitle}</span>
                                             </div>
                                             <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', flexShrink: 0 }}>
-                                                {isAutoCreated && !isReverted && (
+                                                {canViewApp && !isReverted && (
                                                     <button
                                                         type="button"
                                                         className="btn btn-sm"
@@ -897,7 +888,7 @@ const DashboardPage = () => {
                                                             fontWeight: 500,
                                                             whiteSpace: 'nowrap',
                                                         }}
-                                                        title="Open this auto-added application"
+                                                        title="Open this application"
                                                     >
                                                         View
                                                     </button>
@@ -996,13 +987,13 @@ const DashboardPage = () => {
                                                                 e.currentTarget.style.backgroundColor = '#fff';
                                                                 e.currentTarget.style.borderColor = '#fca5a5';
                                                             }}
-                                                            title={isAutoCreated ? 'Delete this auto-added application' : 'Discard status change and revert to previous status'}
+                                                            title={isAutoCreated ? 'Delete this added application' : 'Revert status change to previous status'}
                                                         >
                                                             <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                                                                 <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
                                                                 <path d="M3 3v5h5" />
                                                             </svg>
-                                                            {isAutoCreated ? 'Undo' : 'False Alarm'}
+                                                            Undo
                                                         </button>
                                                     )
                                                 )}

@@ -844,6 +844,8 @@ describe('Integration: Email Processing Pipeline', () => {
             expect(notifInserts).toHaveLength(1);
             expect(notifInserts[0].args.type).toBe('email_app_created');
             expect(notifInserts[0].args.application_id).toBe(641);
+            expect(notifInserts[0].args.title).toBe('Application Added: New Finance — Junior Software Engineer');
+            expect(notifInserts[0].args.body).toContain('Added with status "Applied" based on email from');
 
             const logInserts = sandbox.getCallsTo('email_logs', 'insert');
             expect(logInserts[0].args[0]).toMatchObject({

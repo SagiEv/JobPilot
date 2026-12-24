@@ -388,7 +388,7 @@ describe('DashboardPage quick application search', () => {
         }
     });
 
-    it('shows Reverted badge after False Alarm, fades out after delay, and removes item permanently', async () => {
+    it('shows Reverted badge after Undo on email_sync, fades out after delay, and removes item permanently', async () => {
         vi.useFakeTimers();
         const revertMock = vi.fn().mockResolvedValue({ previousStatus: 'Applied' });
         useNotifications.mockReturnValue({
@@ -414,9 +414,11 @@ describe('DashboardPage quick application search', () => {
         try {
             const { container } = render(<DashboardPage />);
             expect(screen.getByText('Interview Scheduled: SafeBreach')).toBeInTheDocument();
+            expect(screen.getByRole('button', { name: 'View' })).toBeInTheDocument();
+            expect(screen.queryByRole('button', { name: /False Alarm/i })).not.toBeInTheDocument();
 
             await act(async () => {
-                fireEvent.click(screen.getByRole('button', { name: /False Alarm/i }));
+                fireEvent.click(screen.getByRole('button', { name: /Undo/i }));
                 await Promise.resolve();
             });
 
@@ -518,7 +520,7 @@ describe('DashboardPage quick application search', () => {
         expect(dismissRssMock).toHaveBeenCalledWith(102);
     });
 
-    it('renders email_app_created (Auto-Added) and email_app_suggestion (Suggested) notification actions cleanly', async () => {
+    it('renders unified Application Added (normalizing legacy Auto-Added) and Suggested notification actions cleanly', async () => {
         const revertMock = vi.fn().mockResolvedValue({ success: true, action: 'deleted', deletedCompany: '4Cast' });
         const dismissSuggestionMock = vi.fn().mockResolvedValue({ success: true });
         useSettings.mockReturnValue({ settings: { timezone: 'UTC', smtp_email: 'user@gmail.com', smtp_enabled: true } });
@@ -528,7 +530,7 @@ describe('DashboardPage quick application search', () => {
                     id: 701,
                     type: 'email_app_created',
                     title: 'Auto-Added: 4Cast — Full Stack Engineer',
-                    body: 'Created automatically from your LinkedIn confirmation email with full job details.',
+                    body: 'Added with status "Applied" based on email from LinkedIn <jobs-noreply@linkedin.com>.',
                     read: false,
                     application_id: 631,
                     created_at: '2026-12-24T10:00:00Z',
@@ -573,7 +575,8 @@ describe('DashboardPage quick application search', () => {
         try {
             render(<DashboardPage />);
 
-            expect(screen.getByText('Auto-Added')).toBeInTheDocument();
+            expect(screen.queryByText('Auto-Added')).not.toBeInTheDocument();
+            expect(screen.getByText('Application Added: 4Cast — Full Stack Engineer')).toBeInTheDocument();
             expect(screen.getByText('Suggested')).toBeInTheDocument();
             expect(screen.queryByText(/DismissedCo/)).not.toBeInTheDocument();
 
