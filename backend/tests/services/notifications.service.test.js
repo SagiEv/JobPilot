@@ -3,12 +3,14 @@
 jest.mock('../../repositories/notifications.repository');
 jest.mock('../../repositories/applications.repository');
 jest.mock('../../repositories/applicationHistory.repository');
+jest.mock('../../repositories/emailLogs.repository');
 jest.mock('../../services/applicationHistory.service');
 jest.mock('../../services/applications.service');
 
 const notificationsRepo = require('../../repositories/notifications.repository');
 const applicationRepo = require('../../repositories/applications.repository');
 const applicationHistoryRepo = require('../../repositories/applicationHistory.repository');
+const emailLogsRepo = require('../../repositories/emailLogs.repository');
 const applicationHistoryService = require('../../services/applicationHistory.service');
 const applicationsService = require('../../services/applications.service');
 const notificationsService = require('../../services/notifications.service');
@@ -32,6 +34,20 @@ describe('notifications.service', () => {
 
             const res = await notificationsService.getNotifications('user-1', {});
             expect(res.map((n) => n.id)).toEqual([1]);
+        });
+
+        it('excludes dismissed and accepted email_app_suggestion notifications while keeping pending ones', async () => {
+            notificationsRepo.findByUser.mockResolvedValue({
+                data: [
+                    { id: 10, type: 'email_app_suggestion', metadata: { suggestion_status: 'pending' } },
+                    { id: 11, type: 'email_app_suggestion', metadata: { suggestion_status: 'dismissed' } },
+                    { id: 12, type: 'email_app_suggestion', metadata: { suggestion_status: 'accepted' } },
+                ],
+                error: null,
+            });
+
+            const res = await notificationsService.getNotifications('user-1', {});
+            expect(res.map((n) => n.id)).toEqual([10]);
         });
     });
 
@@ -244,6 +260,99 @@ describe('notifications.service', () => {
             notificationsRepo.findById.mockResolvedValue({ data: notif, error: null });
             await expect(notificationsService.unrevertNotification('user-1', 1, {}))
                 .rejects.toThrow('Notification is not in a reverted state');
+        });
+
+        it('reverts and restores an email_app_created notification via deleteApplication and createApplication', async () => {
+            const notif = {
+                id: 50,
+                user_id: 'user-1',
+                type: 'email_app_created',
+                application_id: 631,
+                title: 'Auto-Added: 4Cast — Full Stack Engineer',
+                reverted: false,
+                metadata: { source: 'linkedin_email', company: '4Cast', role_id: 'Full Stack Engineer' },
+            };
+            const app = {
+                id: 631,
+                company: '4Cast',
+                role_id: 'Full Stack Engineer',
+                location: 'Petah Tikva',
+                link: 'https://www.linkedin.com/jobs/view/4503181201/',
+                info: 'Full JD',
+                date: '2026-12-22T22:00:00.000Z',
+                status: 'Applied',
+                stage: '',
+            };
+
+            notificationsRepo.findById.mockResolvedValueOnce({ data: notif, error: null });
+            applicationRepo.findById.mockResolvedValueOnce({ data: app, error: null });
+            applicationsService.deleteApplication.mockResolvedValueOnce({ success: true });
+            notificationsRepo.update.mockResolvedValueOnce({ data: { ...notif, reverted: true }, error: null });
+
+            const revertRes = await notificationsService.revertNotification('user-1', 50, {});
+            expect(revertRes).toMatchObject({ success: true, action: 'deleted', deletedCompany: '4Cast' });
+            expect(applicationsService.deleteApplication).toHaveBeenCalledWith('user-1', 631, expect.anything());
+
+            // Now unrevert (restore from snapshot)
+            const revertedNotif = {
+                ...notif,
+                reverted: true,
+                metadata: { ...notif.metadata, reverted: true, deleted_snapshot: app },
+            };
+            notificationsRepo.findById.mockResolvedValueOnce({ data: revertedNotif, error: null });
+            applicationsService.createApplication.mockResolvedValueOnce({ id: 700, company: '4Cast', status: 'Applied' });
+            notificationsRepo.update.mockResolvedValueOnce({ data: { ...notif, application_id: 700, reverted: false }, error: null });
+
+            const restoreRes = await notificationsService.unrevertNotification('user-1', 50, {});
+            expect(restoreRes).toMatchObject({ success: true, action: 'restored', applicationId: 700 });
+            expect(applicationsService.createApplication).toHaveBeenCalledWith('user-1', app, expect.anything());
+        });
+    });
+
+    describe('dismissSuggestion & acceptSuggestion', () => {
+        it('dismisses a pending email_app_suggestion notification', async () => {
+            notificationsRepo.findById.mockResolvedValue({
+                data: { id: 60, user_id: 'user-1', type: 'email_app_suggestion', metadata: { company: 'Helfy', suggestion_status: 'pending' } },
+                error: null,
+            });
+            notificationsRepo.update.mockResolvedValue({ data: { id: 60 }, error: null });
+
+            const res = await notificationsService.dismissSuggestion('user-1', 60, {});
+            expect(res).toEqual({ success: true, notificationId: 60, status: 'dismissed' });
+            expect(notificationsRepo.update).toHaveBeenCalledWith(
+                'user-1',
+                60,
+                expect.objectContaining({
+                    read: true,
+                    metadata: expect.objectContaining({ suggestion_status: 'dismissed' }),
+                }),
+                expect.anything()
+            );
+        });
+
+        it('accepts an email_app_suggestion and retro-links email_logs by message_id', async () => {
+            notificationsRepo.findById.mockResolvedValue({
+                data: {
+                    id: 61,
+                    user_id: 'user-1',
+                    type: 'email_app_suggestion',
+                    metadata: { company: '4Cast', role_id: 'Full Stack Engineer', message_id: '<msg-4cast>', suggestion_status: 'pending' },
+                },
+                error: null,
+            });
+            notificationsRepo.update.mockResolvedValue({ data: { id: 61 }, error: null });
+            emailLogsRepo.updateApplicationByMessageId.mockResolvedValue({ data: [], error: null });
+
+            const res = await notificationsService.acceptSuggestion('user-1', 61, { applicationId: 631 }, {});
+            expect(res).toEqual({ success: true, notificationId: 61, applicationId: 631, status: 'accepted' });
+            expect(emailLogsRepo.updateApplicationByMessageId).toHaveBeenCalledWith(
+                'user-1',
+                '<msg-4cast>',
+                631,
+                '4Cast',
+                'Full Stack Engineer',
+                expect.anything()
+            );
         });
     });
 });

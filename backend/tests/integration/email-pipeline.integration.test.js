@@ -424,4 +424,196 @@ describe('Integration: Email Processing Pipeline', () => {
         expect(sandbox.getCallsTo('notifications', 'insert').length).toBe(0);
         expect(sandbox.getCallsTo('email_logs', 'insert').length).toBe(1);
     });
+
+    // ── Test 12: LinkedIn auto-creation + same-batch dual confirmation dedup ─
+
+    it('should auto-create LinkedIn application with scraped details and bind subsequent same-batch ATS email without duplicating', async () => {
+        const scraperUtil = require('../../utils/scraper.util');
+        const scrapeSpy = jest.spyOn(scraperUtil, 'scrapeJobPage').mockResolvedValueOnce({
+            source: 'linkedin_guest',
+            job: {
+                company: '4Cast',
+                roleTitle: 'Full Stack Engineer',
+                location: 'Petah Tikva, Center District, Israel (Hybrid)',
+                description: 'Build full stack defense simulation platforms with React and Node.js.',
+                jobLink: 'https://www.linkedin.com/jobs/view/4503181201/',
+            },
+            warning: null,
+        });
+
+        try {
+            sandbox.reset();
+            sandbox.onTable('applications').forSelect({ data: [], error: null }); // Empty DB — still polls!
+
+            const appliedAt = new Date('2026-12-22T22:00:00.000Z');
+            const atsConfirmAt = new Date('2026-12-22T22:00:17.000Z');
+
+            mockMessages.push(createImapMessage(200), createImapMessage(201));
+            registerParsedEmail(200, {
+                from: 'jobs-noreply@linkedin.com',
+                fromName: 'LinkedIn',
+                subject: 'Sagi, your application was sent to 4Cast',
+                bodyText: [
+                    'Your application was sent to 4Cast',
+                    '',
+                    'Full Stack Engineer',
+                    '4Cast',
+                    'Petah Tikva',
+                    'View job: https://www.linkedin.com/comm/jobs/view/4503181201/?trk=eml-email_application_confirmation_with_nba_01',
+                ].join('\n'),
+                date: appliedAt,
+            });
+            // Dual confirmation 17s later from company ATS
+            registerParsedEmail(201, {
+                from: 'no-reply@4cast.comeet-notifications.com',
+                fromName: '4Cast',
+                subject: 'We Got It: Thanks for applying for Full Stack Engineer',
+                bodyText: 'Hi Sagi, Thank you for applying for the Full Stack Engineer position at 4Cast.',
+                date: atsConfirmAt,
+            });
+
+            // Msg 200: check existing log -> null; createApplication: settings + findDuplicate -> null + insert app + logChange
+            sandbox.onTable('email_logs').forSelect({ data: null, error: null });
+            sandbox.onTable('app_settings').forSelect({ data: { timezone: 'Asia/Jerusalem' }, error: null });
+            sandbox.onTable('applications').forSelect({ data: null, error: null }); // findDuplicate
+            sandbox.onTable('applications').forInsert({
+                data: {
+                    id: 631,
+                    company: '4Cast',
+                    role_id: 'Full Stack Engineer',
+                    location: 'Petah Tikva, Center District, Israel (Hybrid)',
+                    link: 'https://www.linkedin.com/jobs/view/4503181201/',
+                    info: 'Build full stack defense simulation platforms with React and Node.js.',
+                    date: appliedAt.toISOString(),
+                    status: 'Applied',
+                    stage: '',
+                },
+                error: null,
+            });
+            sandbox.onTable('application_history').forInsert({ data: [{ id: 1 }], error: null });
+            sandbox.onTable('notifications').forInsert({ data: { id: 500 }, error: null });
+
+            // Msg 201: check existing log -> null (matches newly created app 631 in memory!)
+            sandbox.onTable('email_logs').forSelect({ data: null, error: null });
+            sandbox.onTable('email_logs').forInsert({ data: [], error: null });
+            sandbox.onTable('app_settings').forUpdate({ data: null, error: null });
+
+            await pollUserInbox(baseSettings);
+
+            // Exactly ONE application created, with exact received_at timestamp and canonical LinkedIn link
+            const appInserts = sandbox.getCallsTo('applications', 'insert');
+            expect(appInserts).toHaveLength(1);
+            expect(appInserts[0].args).toMatchObject({
+                company: '4Cast',
+                role_id: 'Full Stack Engineer',
+                link: 'https://www.linkedin.com/jobs/view/4503181201/',
+                date: appliedAt.toISOString(),
+                status: 'Applied',
+            });
+
+            // Exactly ONE notification (email_app_created) — NO duplicate suggestion for the 17s-later Comeet email!
+            const notifInserts = sandbox.getCallsTo('notifications', 'insert');
+            expect(notifInserts).toHaveLength(1);
+            expect(notifInserts[0].args.type).toBe('email_app_created');
+            expect(notifInserts[0].args.application_id).toBe(631);
+        } finally {
+            scrapeSpy.mockRestore();
+        }
+    });
+
+    // ── Test 13: LinkedIn confirmation skips auto-creation when manually added ─
+
+    it('should NOT duplicate or notify when LinkedIn application was already manually added with edited fields', async () => {
+        const scraperUtil = require('../../utils/scraper.util');
+        const scrapeSpy = jest.spyOn(scraperUtil, 'scrapeJobPage');
+
+        try {
+            sandbox.reset();
+            sandbox.onTable('applications').forSelect({
+                data: [
+                    {
+                        id: 565,
+                        company: 'Alma',
+                        role_id: 'Junior Android SW Engineer',
+                        status: 'Applied',
+                        date: '2026-12-13T10:00:00.000Z',
+                        link: '',
+                    },
+                ],
+                error: null,
+            });
+
+            mockMessages.push(createImapMessage(202));
+            registerParsedEmail(202, {
+                from: 'jobs-noreply@linkedin.com',
+                fromName: 'LinkedIn',
+                subject: 'Sagi, your application was sent to Alma Lasers',
+                bodyText: [
+                    'Your application was sent to Alma Lasers',
+                    '',
+                    'Junior Android SW Engineer',
+                    'Alma Lasers',
+                    'Caesarea',
+                    'View job: https://www.linkedin.com/comm/jobs/view/4509999999/?trk=eml-email_application_confirmation_with_nba_01',
+                ].join('\n'),
+                date: new Date('2026-12-14T12:46:39.000Z'),
+            });
+
+            sandbox.onTable('email_logs').forSelect({ data: null, error: null });
+            sandbox.onTable('email_logs').forInsert({ data: [], error: null });
+            sandbox.onTable('app_settings').forUpdate({ data: null, error: null });
+
+            await pollUserInbox(baseSettings);
+
+            expect(scrapeSpy).not.toHaveBeenCalled();
+            expect(sandbox.getCallsTo('applications', 'insert')).toHaveLength(0);
+            expect(sandbox.getCallsTo('notifications', 'insert')).toHaveLength(0);
+        } finally {
+            scrapeSpy.mockRestore();
+        }
+    });
+
+    // ── Test 14: Unmatched non-LinkedIn confirmation & 4Cast rejection emit suggestion ─
+
+    it('should emit email_app_suggestion for missing non-LinkedIn and unmatched lifecycle emails without duplicating', async () => {
+        sandbox.reset();
+        sandbox.onTable('applications').forSelect({ data: [], error: null });
+
+        mockMessages.push(createImapMessage(203), createImapMessage(204));
+        registerParsedEmail(203, {
+            from: 'no-reply@helfy.comeet-notifications.com',
+            fromName: 'Helfy',
+            subject: 'We Got It: Thanks for applying for Junior AI Full Stack Developer at Helfy',
+            bodyText: 'Hi Sagi, Thank you for applying for the Junior AI Full Stack Developer position at Helfy.',
+            date: new Date('2026-12-23T14:57:40.000Z'),
+        });
+        registerParsedEmail(204, {
+            from: 'jobs-noreply@linkedin.com',
+            fromName: 'LinkedIn',
+            subject: 'Your application to Full Stack Engineer at 4Cast',
+            bodyText: 'Your update from 4Cast\ntrk=eml-email_jobs_application_rejected_01',
+            date: new Date('2026-12-24T10:46:41.000Z'),
+        });
+
+        sandbox.onTable('email_logs').forSelect({ data: null, error: null });
+        sandbox.onTable('notifications').forSelect({ data: [], error: null }); // lazy findRecentByType
+        sandbox.onTable('notifications').forInsert({ data: { id: 601, metadata: { company: 'Helfy', role_id: 'Junior AI Full Stack Developer' } }, error: null });
+        sandbox.onTable('email_logs').forSelect({ data: null, error: null });
+        sandbox.onTable('notifications').forInsert({ data: { id: 602, metadata: { company: '4Cast', role_id: 'Full Stack Engineer' } }, error: null });
+        sandbox.onTable('email_logs').forInsert({ data: [], error: null });
+        sandbox.onTable('app_settings').forUpdate({ data: null, error: null });
+
+        await pollUserInbox(baseSettings);
+
+        const notifInserts = sandbox.getCallsTo('notifications', 'insert');
+        expect(notifInserts).toHaveLength(2);
+        expect(notifInserts[0].args).toMatchObject({
+            type: 'email_app_suggestion',
+            metadata: expect.objectContaining({ company: 'Helfy', role_id: 'Junior AI Full Stack Developer', status: 'Applied' }),
+        });
+        expect(notifInserts[1].args).toMatchObject({
+            type: 'email_app_suggestion',
+            metadata: expect.objectContaining({ company: '4Cast', role_id: 'Full Stack Engineer', status: 'Rejected' }),
+        });
+    });
 });

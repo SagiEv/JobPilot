@@ -48,4 +48,17 @@ const deleteOlderThan = async (daysAgo, client) => {
         .lt('received_at', cutoff);
 };
 
-module.exports = { findByUser, findByMessageId, insert, bulkInsert, deleteOlderThan };
+const updateApplicationByMessageId = async (userId, messageId, applicationId, matchedCompany, matchedRole, client) => {
+    if (!userId || !messageId || !applicationId) return { data: null, error: null };
+    return await getDb(client)
+        .from(TABLE)
+        .update({
+            application_id: applicationId,
+            ...(matchedCompany ? { matched_company: matchedCompany } : {}),
+            ...(matchedRole ? { matched_role: matchedRole } : {}),
+        })
+        .eq('user_id', userId)
+        .eq('message_id', messageId);
+};
+
+module.exports = { findByUser, findByMessageId, insert, bulkInsert, deleteOlderThan, updateApplicationByMessageId };

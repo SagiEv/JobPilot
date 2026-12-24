@@ -101,6 +101,10 @@ function createSandbox() {
                 _filters[col] = val;
                 return chain;
             }),
+            ilike: jest.fn(function (col, val) {
+                _filters[`ilike_${col}`] = val;
+                return chain;
+            }),
             neq: jest.fn(function (col, val) {
                 _filters[`neq_${col}`] = val;
                 return chain;

@@ -1,6 +1,7 @@
 const notificationsRepo = require('../repositories/notifications.repository');
 const applicationRepo = require('../repositories/applications.repository');
 const applicationHistoryRepo = require('../repositories/applicationHistory.repository');
+const emailLogsRepo = require('../repositories/emailLogs.repository');
 const applicationHistoryService = require('./applicationHistory.service');
 const applicationsService = require('./applications.service');
 const AppError = require('../utils/AppError');
@@ -8,10 +9,14 @@ const AppError = require('../utils/AppError');
 const isNotificationReverted = (notif) =>
     Boolean(notif?.reverted || notif?.metadata?.reverted || notif?.title?.startsWith('[Reverted]'));
 
+const isSuggestionResolved = (notif) =>
+    notif?.type === 'email_app_suggestion' &&
+    ['dismissed', 'accepted'].includes(notif?.metadata?.suggestion_status);
+
 const getNotifications = async (userId, supabaseClient) => {
     const { data, error } = await notificationsRepo.findByUser(userId, supabaseClient);
     if (error) throw new AppError(error.message, error.status || 400, error.code);
-    return (data || []).filter((n) => !isNotificationReverted(n));
+    return (data || []).filter((n) => !isNotificationReverted(n) && !isSuggestionResolved(n));
 };
 
 const getUnreadCount = async (userId, supabaseClient) => {
@@ -47,6 +52,51 @@ const revertNotification = async (userId, notificationId, supabaseClient) => {
     const appId = notif.application_id;
     const { data: app, error: appErr } = await applicationRepo.findById(userId, appId, supabaseClient);
     if (appErr || !app) throw new AppError('Application not found', 404);
+
+    // Undo an auto-created LinkedIn application by deleting the created record
+    if (notif.type === 'email_app_created') {
+        const deletedSnapshot = {
+            company: app.company,
+            role_id: app.role_id,
+            location: app.location || '',
+            link: app.link || '',
+            info: app.info || '',
+            date: app.date || notif.metadata?.date || new Date().toISOString(),
+            status: app.status || 'Applied',
+            stage: app.stage || '',
+        };
+
+        await applicationsService.deleteApplication(userId, appId, supabaseClient);
+
+        const newMetadata = {
+            ...(notif.metadata || {}),
+            reverted: true,
+            reverted_at: new Date().toISOString(),
+            deleted_snapshot: deletedSnapshot,
+        };
+
+        const updatedNotifRes = await notificationsRepo.update(userId, notificationId, {
+            reverted: true,
+            metadata: newMetadata,
+            read: true,
+        }, supabaseClient);
+
+        if (updatedNotifRes.error && (updatedNotifRes.error.message?.includes('column') || updatedNotifRes.error.code === '42703')) {
+            await notificationsRepo.update(userId, notificationId, {
+                read: true,
+                title: notif.title.startsWith('[Reverted]') ? notif.title : `[Reverted] ${notif.title}`,
+            }, supabaseClient);
+        }
+
+        return {
+            success: true,
+            action: 'deleted',
+            deletedCompany: app.company,
+            deletedRole: app.role_id,
+            applicationId: appId,
+            notificationId,
+        };
+    }
 
     // Fetch history for this application
     const history = await applicationHistoryService.getHistoryByApplicationId(appId, supabaseClient);
@@ -155,6 +205,42 @@ const unrevertNotification = async (userId, notificationId, supabaseClient) => {
     if (!isReverted) {
         throw new AppError('Notification is not in a reverted state', 400);
     }
+    if (notif.type === 'email_app_created') {
+        const snapshot = notif.metadata?.deleted_snapshot;
+        if (!snapshot || !snapshot.company || !snapshot.role_id) {
+            throw new AppError('Cannot restore auto-added application: missing snapshot', 400);
+        }
+        const restoredApp = await applicationsService.createApplication(userId, snapshot, supabaseClient);
+
+        const newMetadata = {
+            ...(notif.metadata || {}),
+            reverted: false,
+            unreverted_at: new Date().toISOString(),
+        };
+
+        const updateRes = await notificationsRepo.update(userId, notificationId, {
+            application_id: restoredApp.id,
+            reverted: false,
+            metadata: newMetadata,
+        }, supabaseClient);
+
+        if (updateRes.error && (updateRes.error.message?.includes('column') || updateRes.error.code === '42703')) {
+            const cleanTitle = notif.title.replace(/^\[Reverted\]\s*/, '');
+            await notificationsRepo.update(userId, notificationId, {
+                application_id: restoredApp.id,
+                title: cleanTitle,
+            }, supabaseClient);
+        }
+
+        return {
+            success: true,
+            action: 'restored',
+            restoredStatus: restoredApp.status || 'Applied',
+            applicationId: restoredApp.id,
+            notificationId,
+        };
+    }
+
     if (!notif.application_id) {
         throw new AppError('Notification is not associated with an application', 400);
     }
@@ -202,11 +288,77 @@ const unrevertNotification = async (userId, notificationId, supabaseClient) => {
     };
 };
 
+const dismissSuggestion = async (userId, notificationId, supabaseClient) => {
+    const { data: notif, error: notifErr } = await notificationsRepo.findById(userId, notificationId, supabaseClient);
+    if (notifErr || !notif) throw new AppError('Notification not found', 404);
+    if (notif.type !== 'email_app_suggestion') {
+        throw new AppError('Only application suggestions can be dismissed', 400);
+    }
+
+    const newMetadata = {
+        ...(notif.metadata || {}),
+        suggestion_status: 'dismissed',
+        dismissed_at: new Date().toISOString(),
+    };
+
+    const { error } = await notificationsRepo.update(userId, notificationId, {
+        read: true,
+        metadata: newMetadata,
+    }, supabaseClient);
+
+    if (error) throw new AppError(error.message, error.status || 400, error.code);
+    return { success: true, notificationId, status: 'dismissed' };
+};
+
+const acceptSuggestion = async (userId, notificationId, { applicationId } = {}, supabaseClient) => {
+    const { data: notif, error: notifErr } = await notificationsRepo.findById(userId, notificationId, supabaseClient);
+    if (notifErr || !notif) throw new AppError('Notification not found', 404);
+    if (notif.type !== 'email_app_suggestion') {
+        throw new AppError('Only application suggestions can be accepted', 400);
+    }
+
+    const resolvedAppId = applicationId ? Number(applicationId) : (notif.application_id || null);
+    const newMetadata = {
+        ...(notif.metadata || {}),
+        suggestion_status: 'accepted',
+        accepted_at: new Date().toISOString(),
+        accepted_application_id: resolvedAppId,
+    };
+
+    const { error } = await notificationsRepo.update(userId, notificationId, {
+        read: true,
+        application_id: resolvedAppId,
+        metadata: newMetadata,
+    }, supabaseClient);
+
+    if (error) throw new AppError(error.message, error.status || 400, error.code);
+
+    // Best-effort retro-link the originating email_logs row to the newly created application
+    if (resolvedAppId && notif.metadata?.message_id && typeof emailLogsRepo.updateApplicationByMessageId === 'function') {
+        try {
+            await emailLogsRepo.updateApplicationByMessageId(
+                userId,
+                notif.metadata.message_id,
+                resolvedAppId,
+                notif.metadata.company,
+                notif.metadata.role_id,
+                supabaseClient
+            );
+        } catch {
+            // Non-fatal: email log may have aged out of retention
+        }
+    }
+
+    return { success: true, notificationId, applicationId: resolvedAppId, status: 'accepted' };
+};
+
 module.exports = {
     getNotifications,
     getUnreadCount,
     markAsRead,
     markAllAsRead,
     revertNotification,
-    unrevertNotification
+    unrevertNotification,
+    dismissSuggestion,
+    acceptSuggestion,
 };

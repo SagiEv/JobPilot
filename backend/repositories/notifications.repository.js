@@ -75,4 +75,15 @@ const markAllRead = async (userId, client) => {
         .eq('read', false);
 };
 
-module.exports = { findByUser, findById, countUnread, insert, update, markRead, markAllRead };
+const findRecentByType = async (userId, type, daysAgo = 14, client) => {
+    const cutoff = new Date(Date.now() - Math.max(1, Number(daysAgo) || 14) * 24 * 60 * 60 * 1000).toISOString();
+    return await client
+        .from(TABLE)
+        .select('*')
+        .eq('user_id', userId)
+        .eq('type', type)
+        .gte('created_at', cutoff)
+        .order('created_at', { ascending: false });
+};
+
+module.exports = { findByUser, findById, findRecentByType, countUnread, insert, update, markRead, markAllRead };

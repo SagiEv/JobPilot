@@ -6,6 +6,7 @@ import { QUERY_KEYS, applicationDetailQuery } from '../queries/queryDefinitions'
 import { useSettings } from '../hooks/useSettings';
 import { useProfile } from '../hooks/useProfile';
 import { useContacts } from '../hooks/useContacts';
+import { useNotifications } from '../hooks/useNotifications';
 import ApplicationDetailPage from './ApplicationDetailPage';
 import { statusBadgeClass, formatDate, getTodayInTimezone, isActiveStatus, isArchivedStatus, getApplicationSortTimestamp } from '../utils/helpers';
 import { normalizeMultilineText } from '../utils/textNormalizer';
@@ -65,9 +66,12 @@ const ApplicationsPage = ({
     onInitialAppConsumed,
     initialOpenNewModal = false,
     onInitialOpenNewModalConsumed,
+    initialNewAppDraft = null,
+    onInitialNewAppDraftConsumed,
 }) => {
     const { addToast } = useToast();
     const queryClient = useQueryClient();
+    const { acceptSuggestion } = useNotifications({ includeList: false });
     const hoverPrefetchTimerRef = useRef(null);
 
     const handleHydrateApplicationInfo = useCallback((appId, info) => {
@@ -146,8 +150,9 @@ const ApplicationsPage = ({
     const [prevInitialAppId, setPrevInitialAppId] = useState(initialAppId);
     const [searchTerm, setSearchTerm] = useState('');
     const [filterType, setFilterType] = useState('active'); // 'all' | 'active' | 'interview' | 'archived'
-    const [isAddModalOpen, setIsAddModalOpen] = useState(Boolean(initialOpenNewModal));
+    const [isAddModalOpen, setIsAddModalOpen] = useState(Boolean(initialOpenNewModal || initialNewAppDraft));
     const [prevInitialOpenNew, setPrevInitialOpenNew] = useState(Boolean(initialOpenNewModal));
+    const [prevInitialNewAppDraft, setPrevInitialNewAppDraft] = useState(null);
     const [rejectModalApp, setRejectModalApp] = useState(null);
 
     if (initialAppId != null && initialAppId !== prevInitialAppId) {
@@ -181,7 +186,40 @@ const ApplicationsPage = ({
     const [cvFileOverride, setCvFileOverride] = useState(null);
     const [isFetchingLink, setIsFetchingLink] = useState(false);
     const [failedFetchVersion, setFailedFetchVersion] = useState(0);
+    const [draftSourceNotificationId, setDraftSourceNotificationId] = useState(null);
+    const [draftExactDate, setDraftExactDate] = useState({ day: '', iso: '' });
     const newAppFormRef = useRef(newAppForm);
+
+    if (initialNewAppDraft && initialNewAppDraft !== prevInitialNewAppDraft) {
+        const draftDay = initialNewAppDraft.date
+            ? String(initialNewAppDraft.date).slice(0, 10)
+            : getTodayInTimezone(settings?.timezone);
+        setPrevInitialNewAppDraft(initialNewAppDraft);
+        setDraftExactDate({
+            day: draftDay,
+            iso: initialNewAppDraft.date || '',
+        });
+        setDraftSourceNotificationId(initialNewAppDraft.sourceNotificationId || null);
+        setViewingAppId(null);
+        setCvFileOverride(null);
+        setAppFormErrors({});
+        setNewAppForm({
+            ...createInitialAppForm('', settings?.timezone),
+            COMPANY: initialNewAppDraft.company || '',
+            ROLE_ID: initialNewAppDraft.role_id || '',
+            STATUS: normalizeApplicationStatus(initialNewAppDraft.status) || 'Applied',
+            LOCATION: initialNewAppDraft.location || '',
+            LINK: initialNewAppDraft.link || '',
+            DATE: draftDay,
+        });
+        setIsAddModalOpen(true);
+    }
+
+    useEffect(() => {
+        if (initialNewAppDraft) {
+            onInitialNewAppDraftConsumed?.();
+        }
+    }, [initialNewAppDraft, onInitialNewAppDraftConsumed]);
     const isFetchingLinkRef = useRef(false);
     const lastFetchedUrlRef = useRef('');
     const activeFetchIdRef = useRef(0);
@@ -221,6 +259,8 @@ const ApplicationsPage = ({
         isFetchingLinkRef.current = false;
         lastFetchedUrlRef.current = '';
         setAppFormErrors({});
+        setDraftSourceNotificationId(null);
+        setDraftExactDate({ day: '', iso: '' });
         setIsAddModalOpen(false);
         setIsFetchingLink(false);
         // resetJsonBox();
@@ -231,6 +271,8 @@ const ApplicationsPage = ({
         isFetchingLinkRef.current = false;
         lastFetchedUrlRef.current = '';
         setCvFileOverride(null);
+        setDraftSourceNotificationId(null);
+        setDraftExactDate({ day: '', iso: '' });
         setNewAppForm(createInitialAppForm('', settings?.timezone));
         // resetJsonBox();
         setIsAddModalOpen(true);
@@ -925,8 +967,14 @@ const ApplicationsPage = ({
                             }
 
                             try {
-                                await addApplication({
+                                const resolvedSubmitDate =
+                                    draftExactDate.iso &&
+                                    newAppForm.DATE === draftExactDate.day
+                                        ? draftExactDate.iso
+                                        : newAppForm.DATE;
+                                const createdApp = await addApplication({
                                     ...newAppForm,
+                                    DATE: resolvedSubmitDate,
                                     COMPANY: companyCheck.value,
                                     ROLE_ID: roleCheck.value,
                                     STATUS: canonicalStatus,
@@ -937,6 +985,12 @@ const ApplicationsPage = ({
                                     LOCATION: locationCheck.value,
                                     CV_FILE: cvCheck.value,
                                 });
+                                if (draftSourceNotificationId) {
+                                    acceptSuggestion({
+                                        id: draftSourceNotificationId,
+                                        applicationId: createdApp?.id,
+                                    }).catch(() => {});
+                                }
                                 closeAddModal();
                                 setCvFileOverride(null);
                                 setNewAppForm(createInitialAppForm('', settings?.timezone));

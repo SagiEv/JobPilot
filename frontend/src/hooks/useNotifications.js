@@ -67,8 +67,31 @@ export function useNotifications({ includeList = true } = {}) {
         },
     });
 
+    const dismissMutation = useMutation({
+        mutationFn: async (id) => {
+            const res = await apiClient.post(`/api/notifications/${id}/dismiss`);
+            return res.data;
+        },
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.NOTIFICATIONS });
+        },
+    });
+
+    const acceptMutation = useMutation({
+        mutationFn: async ({ id, applicationId }) => {
+            const res = await apiClient.post(`/api/notifications/${id}/accept`, { applicationId });
+            return res.data;
+        },
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.NOTIFICATIONS });
+            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.APPLICATIONS });
+        },
+    });
+
     const revertNotification = (id) => revertMutation.mutateAsync(id);
     const unrevertNotification = (id) => unrevertMutation.mutateAsync(id);
+    const dismissSuggestion = (id) => dismissMutation.mutateAsync(id);
+    const acceptSuggestion = (payload) => acceptMutation.mutateAsync(payload);
 
     return {
         notifications,
@@ -80,7 +103,11 @@ export function useNotifications({ includeList = true } = {}) {
         markAllRead,
         revertNotification,
         unrevertNotification,
+        dismissSuggestion,
+        acceptSuggestion,
         isReverting: revertMutation.isPending,
         isUnreverting: unrevertMutation.isPending,
+        isDismissing: dismissMutation.isPending,
+        isAccepting: acceptMutation.isPending,
     };
 }

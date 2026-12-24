@@ -517,4 +517,91 @@ describe('DashboardPage quick application search', () => {
         fireEvent.click(dismissButtons[0]);
         expect(dismissRssMock).toHaveBeenCalledWith(102);
     });
+
+    it('renders email_app_created (Auto-Added) and email_app_suggestion (Suggested) notification actions cleanly', async () => {
+        const revertMock = vi.fn().mockResolvedValue({ success: true, action: 'deleted', deletedCompany: '4Cast' });
+        const dismissSuggestionMock = vi.fn().mockResolvedValue({ success: true });
+        useSettings.mockReturnValue({ settings: { timezone: 'UTC', smtp_email: 'user@gmail.com', smtp_enabled: true } });
+        useNotifications.mockReturnValue({
+            notifications: [
+                {
+                    id: 701,
+                    type: 'email_app_created',
+                    title: 'Auto-Added: 4Cast — Full Stack Engineer',
+                    body: 'Created automatically from your LinkedIn confirmation email with full job details.',
+                    read: false,
+                    application_id: 631,
+                    created_at: '2026-12-24T10:00:00Z',
+                    metadata: { company: '4Cast', role_id: 'Full Stack Engineer' },
+                },
+                {
+                    id: 702,
+                    type: 'email_app_suggestion',
+                    title: 'Missing Application? Helfy — Junior AI Full Stack Developer',
+                    body: 'Detected an application confirmation from Helfy.',
+                    read: false,
+                    application_id: null,
+                    created_at: '2026-12-24T09:00:00Z',
+                    metadata: {
+                        suggestion_status: 'pending',
+                        company: 'Helfy',
+                        role_id: 'Junior AI Full Stack Developer',
+                        date: '2026-12-24T09:00:00.000Z',
+                        status: 'Applied',
+                    },
+                },
+                {
+                    id: 703,
+                    type: 'email_app_suggestion',
+                    title: 'Missing Application? DismissedCo',
+                    read: true,
+                    created_at: '2026-12-24T08:00:00Z',
+                    metadata: { suggestion_status: 'dismissed', company: 'DismissedCo' },
+                },
+            ],
+            isLoading: false,
+            markAllRead: vi.fn(),
+            markRead: vi.fn(),
+            revertNotification: revertMock,
+            unrevertNotification: vi.fn(),
+            dismissSuggestion: dismissSuggestionMock,
+        });
+
+        const navEvents = [];
+        const onNav = (e) => navEvents.push(e.detail);
+        window.addEventListener('jobpilot:navigate', onNav);
+        try {
+            render(<DashboardPage />);
+
+            expect(screen.getByText('Auto-Added')).toBeInTheDocument();
+            expect(screen.getByText('Suggested')).toBeInTheDocument();
+            expect(screen.queryByText(/DismissedCo/)).not.toBeInTheDocument();
+
+            fireEvent.click(screen.getByRole('button', { name: 'View' }));
+            expect(navEvents).toContainEqual({ tab: 'applications', appId: 631 });
+
+            fireEvent.click(screen.getByRole('button', { name: 'Add Application' }));
+            expect(navEvents).toContainEqual(expect.objectContaining({
+                tab: 'applications',
+                openNewModal: true,
+                newAppDraft: expect.objectContaining({
+                    company: 'Helfy',
+                    role_id: 'Junior AI Full Stack Developer',
+                    sourceNotificationId: 702,
+                }),
+            }));
+
+            await act(async () => {
+                fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+            });
+            expect(dismissSuggestionMock).toHaveBeenCalledWith(702);
+
+            await act(async () => {
+                fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+            });
+            expect(revertMock).toHaveBeenCalledWith(701);
+        } finally {
+            window.removeEventListener('jobpilot:navigate', onNav);
+        }
+    });
 });
