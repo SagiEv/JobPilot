@@ -726,6 +726,52 @@
   font-style: italic;
 }
 
+@media (max-width: 1180px) {
+  .cv-layout-toggle__label {
+    display: none;
+  }
+
+  .cv-layout-toggle__btn {
+    padding: 0 7px;
+  }
+}
+
+@media (max-width: 1120px) {
+  .toolbar.cv-editor-toolbar {
+    padding: 10px 14px;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .cv-editor-toolbar__left {
+    gap: 8px;
+  }
+
+  .cv-editor-toolbar__left .section-title {
+    font-size: 16px;
+    white-space: nowrap;
+  }
+
+  .cv-ver-trigger {
+    max-width: 175px;
+    padding: 0 9px;
+    font-size: 12px;
+  }
+
+  .cv-editor-toolbar__actions {
+    gap: 6px;
+  }
+
+  .cv-editor-toolbar__actions .btn {
+    padding: 5px 10px;
+    font-size: 12px;
+  }
+
+  .profile-grid.cv-editor-grid {
+    padding: 12px 14px 20px;
+  }
+}
+
 @media (max-width: 768px) {
   .content:has(> .cv-editor-page) {
     padding-bottom: 0;

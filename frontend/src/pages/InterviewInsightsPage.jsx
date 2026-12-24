@@ -1,6 +1,6 @@
 import { useToast } from '../components/ToastProvider';
 import { useConfirm } from '../components/ConfirmProvider';
-import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useCallback, useDeferredValue } from 'react';
 import { useInterviews } from '../hooks/useInterviews';
 import { useApplications } from '../hooks/useApplications';
 import { useSettings } from '../hooks/useSettings';
@@ -44,6 +44,33 @@ const formatDecisionLabel = (decision) => {
     if (decision === 'passed') return 'Passed';
     if (decision === 'failed') return 'Failed';
     return 'Pending';
+};
+
+const CORPORATE_SUFFIX_RE = /,?\s*\b(inc\.?|ltd\.?|llc\.?|corp\.?|corporation|co\.?|gmbh|plc|s\.a\.|b\.v\.|limited)\b\.?$/i;
+const ROLE_SEPARATOR_RE = /\s+(?:–|—|-|\|)\s+/;
+
+const getCompanyInitials = (name = '') => {
+    const baseName = String(name || '').split(ROLE_SEPARATOR_RE)[0].trim();
+    const cleaned = baseName.replace(CORPORATE_SUFFIX_RE, '').trim() || baseName || String(name || '').trim();
+    if (!cleaned) return '?';
+    const words = cleaned
+        .split(/\s+/)
+        .map(w => w.replace(/^[^a-zA-Z0-9\u0590-\u05FF]+|[^a-zA-Z0-9\u0590-\u05FF]+$/g, ''))
+        .filter(Boolean);
+    if (words.length >= 2) {
+        return `${words[0][0]}${words[1][0]}`.toUpperCase();
+    }
+    const single = words[0] || cleaned;
+    return single.slice(0, 2).toUpperCase();
+};
+
+const getCompanyHue = (name = '') => {
+    let hash = 0;
+    const str = String(name || 'company');
+    for (let i = 0; i < str.length; i += 1) {
+        hash = str.charCodeAt(i) + ((hash << 5) - hash);
+    }
+    return Math.abs(hash) % 360;
 };
 
 const DecisionBadge = ({ decision }) => {
@@ -157,7 +184,7 @@ const RoundsTabBar = ({ company, rounds, activeRoundId, isAllRoundsView, timezon
                                 <span className={`insight-round-tab__dot insight-round-tab__dot--${decState}`} aria-hidden="true">
                                     {dotIcon}
                                 </span>
-                                <span>{label}</span>
+                                <span className="insight-round-tab__label">{label}</span>
                                 {round.date && (
                                     <span className="insight-round-tab__date">
                                         {formatDate(round.date, timezone) || new Date(round.date).toLocaleDateString()}
@@ -224,9 +251,14 @@ const InterviewInsightsPage = ({
     const isNewAnalysisBlocked = !interviewAi.canExecute;
     const lockOuterAiButton = (needsAiSetup || isInvalidOnly) && !loadingReports && aiReports.length === 0;
 
+    const [searchTerm, setSearchTerm] = useState('');
+    const deferredSearchTerm = useDeferredValue(searchTerm);
     const [viewMode, setViewMode] = useState('all'); // all, keep, improve
     const [decisionFilter, setDecisionFilter] = useState('all'); // all, passed, failed, pending
     const [sortOrder, setSortOrder] = useState('desc'); // desc, asc
+    const [selectedGroupKey, setSelectedGroupKey] = useState(null);
+    const [isMobileSheetOpen, setIsMobileSheetOpen] = useState(false);
+    const mobileSearchInputRef = useRef(null);
     const [activeRoundByGroup, setActiveRoundByGroup] = useState({});
     const [showModal, setShowModal] = useState(false);
     const [editingId, setEditingId] = useState(null);
@@ -250,11 +282,16 @@ const InterviewInsightsPage = ({
     if (hasPendingInsight) {
         const targetId = Number(initialInsightId);
         const targetInsight = interviews.find(i => Number(i.id) === targetId);
+        const gKey = targetInsight?.application_id != null
+            ? `app-${Number(targetInsight.application_id)}`
+            : `single-${targetId}`;
         setConsumedInitialId(initialInsightId);
+        setSearchTerm('');
         setViewMode('all');
         setDecisionFilter('all');
+        setSelectedGroupKey(gKey);
+        setIsMobileSheetOpen(false);
         if (targetInsight?.application_id != null) {
-            const gKey = `app-${Number(targetInsight.application_id)}`;
             setActiveRoundByGroup(prev => ({ ...prev, [gKey]: targetId }));
         }
         setHighlightedInsightId(targetId);
@@ -301,7 +338,10 @@ const InterviewInsightsPage = ({
         const rafId = window.requestAnimationFrame(() => {
             const el = document.getElementById(`insight-card-${highlightedInsightId}`);
             if (!el) return;
-            const scrollContainer = el.closest('.content');
+            const scrollContainer =
+                el.closest('.insights-detail-pane') ||
+                el.closest('.insights-list') ||
+                el.closest('.content');
             if (scrollContainer && typeof scrollContainer.scrollTo === 'function') {
                 const containerRect = scrollContainer.getBoundingClientRect();
                 const elRect = el.getBoundingClientRect();
@@ -388,15 +428,54 @@ const InterviewInsightsPage = ({
     const [showFlashcards, setShowFlashcards] = useState(false);
     const [flashcardIndex, setFlashcardIndex] = useState(0);
 
-    const filteredInterviews = useMemo(() => {
-        return (interviews || []).filter(int => {
-            if (decisionFilter === 'all') return true;
-            if (decisionFilter === 'passed') return int.decision === 'passed';
-            if (decisionFilter === 'failed') return int.decision === 'failed';
-            if (decisionFilter === 'pending') return !int.decision;
-            return true;
+    const totalCompanyGroupsCount = useMemo(() => {
+        const keys = new Set();
+        (interviews || []).forEach(int => {
+            keys.add(int.application_id != null ? `app-${Number(int.application_id)}` : `single-${int.id}`);
         });
-    }, [interviews, decisionFilter]);
+        return keys.size;
+    }, [interviews]);
+
+    const filteredInterviews = useMemo(() => {
+        const q = deferredSearchTerm.trim().toLowerCase();
+        return (interviews || []).filter(int => {
+            if (decisionFilter === 'passed' && int.decision !== 'passed') return false;
+            if (decisionFilter === 'failed' && int.decision !== 'failed') return false;
+            if (decisionFilter === 'pending' && Boolean(int.decision)) return false;
+
+            if (!q) return true;
+            const linkedApp = int.application_id != null ? appById.get(Number(int.application_id)) : null;
+            const keepText = Array.isArray(int.keep) ? int.keep.join(' ') : '';
+            const improveText = Array.isArray(int.improve) ? int.improve.join(' ') : '';
+            const haystack = [
+                int.company,
+                linkedApp?.COMPANY,
+                linkedApp?.ROLE_ID,
+                int.stage,
+                keepText,
+                improveText,
+            ]
+                .filter(Boolean)
+                .join(' ')
+                .toLowerCase();
+            return haystack.includes(q);
+        });
+    }, [interviews, decisionFilter, deferredSearchTerm, appById]);
+
+    const hasActiveFilters = Boolean(searchTerm.trim()) || decisionFilter !== 'all';
+    const activeMobileFilterCount =
+        (searchTerm.trim() ? 1 : 0) +
+        (decisionFilter !== 'all' ? 1 : 0);
+
+    const resetFilters = () => {
+        setSearchTerm('');
+        setDecisionFilter('all');
+    };
+
+    const resetAllMobileFilters = () => {
+        setSearchTerm('');
+        setDecisionFilter('all');
+    };
 
     const sortedInterviews = useMemo(() => {
         return [...filteredInterviews].sort((a, b) => {
@@ -447,6 +526,108 @@ const InterviewInsightsPage = ({
                 : a.earliestTimestamp - b.earliestTimestamp;
         });
     }, [filteredInterviews, sortOrder]);
+
+    const effectiveSelectedGroupKey = useMemo(() => {
+        if (groupedInsights.length === 0) return null;
+        if (selectedGroupKey && groupedInsights.some(g => g.key === selectedGroupKey)) {
+            return selectedGroupKey;
+        }
+        return groupedInsights[0].key;
+    }, [groupedInsights, selectedGroupKey]);
+
+    const selectedGroupIndex = useMemo(
+        () => groupedInsights.findIndex(g => g.key === effectiveSelectedGroupKey),
+        [groupedInsights, effectiveSelectedGroupKey]
+    );
+
+    const selectedGroup = selectedGroupIndex >= 0 ? groupedInsights[selectedGroupIndex] : null;
+    const canStepPrev = selectedGroupIndex > 0;
+    const canStepNext = selectedGroupIndex >= 0 && selectedGroupIndex < groupedInsights.length - 1;
+
+    const handleSelectGroup = (key) => {
+        setSelectedGroupKey(key);
+        setIsMobileSheetOpen(false);
+    };
+
+    const stepCompany = (delta) => {
+        if (groupedInsights.length === 0) return;
+        const nextIdx = selectedGroupIndex + delta;
+        if (nextIdx >= 0 && nextIdx < groupedInsights.length) {
+            setSelectedGroupKey(groupedInsights[nextIdx].key);
+        }
+    };
+
+    const openMobileSheet = (focusSearch = false) => {
+        setIsMobileSheetOpen(true);
+        if (focusSearch) {
+            window.requestAnimationFrame(() => {
+                mobileSearchInputRef.current?.focus();
+            });
+        }
+    };
+
+    useEffect(() => {
+        if (!isMobileSheetOpen) return undefined;
+        const handleEsc = (e) => {
+            if (e.key === 'Escape') setIsMobileSheetOpen(false);
+        };
+        window.addEventListener('keydown', handleEsc);
+        return () => window.removeEventListener('keydown', handleEsc);
+    }, [isMobileSheetOpen]);
+
+    const handleRailKeyDown = (e, index) => {
+        if (e.key === 'ArrowDown' && index < groupedInsights.length - 1) {
+            e.preventDefault();
+            const nextKey = groupedInsights[index + 1].key;
+            setSelectedGroupKey(nextKey);
+            document.getElementById(`insights-rail-item-${nextKey}`)?.focus();
+        } else if (e.key === 'ArrowUp' && index > 0) {
+            e.preventDefault();
+            const prevKey = groupedInsights[index - 1].key;
+            setSelectedGroupKey(prevKey);
+            document.getElementById(`insights-rail-item-${prevKey}`)?.focus();
+        }
+    };
+
+    const concatenatedFeed = useMemo(() => {
+        if (viewMode !== 'keep' && viewMode !== 'improve') {
+            return { sections: [], totalPoints: 0 };
+        }
+        const sections = [];
+        let totalPoints = 0;
+
+        sortedInterviews.forEach((int) => {
+            const rawPoints = viewMode === 'keep' ? int.keep : int.improve;
+            const points = Array.isArray(rawPoints) ? rawPoints.filter(Boolean) : [];
+            if (points.length === 0) return;
+
+            const linkedApp = int.application_id != null ? appById.get(Number(int.application_id)) : null;
+            const companyLabel = int.company || linkedApp?.COMPANY || 'Untitled Company';
+            const groupKey = int.application_id != null ? `app-${Number(int.application_id)}` : `single-${int.id}`;
+            totalPoints += points.length;
+            sections.push({
+                id: int.id,
+                groupKey,
+                company: companyLabel,
+                role: linkedApp?.ROLE_ID || '',
+                stage: int.stage || '',
+                date: int.date || '',
+                decision: int.decision || null,
+                points,
+            });
+        });
+
+        return { sections, totalPoints };
+    }, [sortedInterviews, viewMode, appById]);
+
+    const handleJumpToInterview = (section) => {
+        setViewMode('all');
+        setSelectedGroupKey(section.groupKey);
+        if (section.groupKey.startsWith('app-')) {
+            setActiveRoundByGroup(prev => ({ ...prev, [section.groupKey]: section.id }));
+        }
+        setHighlightedInsightId(section.id);
+    };
 
     const allFlashcards = useMemo(() => {
         const cards = [];
@@ -524,10 +705,20 @@ const InterviewInsightsPage = ({
             application_id: formData.application_id ? Number(formData.application_id) : null
         };
         try {
+            let savedRecord = null;
             if (editingId) {
-                await updateInterview(editingId, payload);
+                savedRecord = await updateInterview(editingId, payload);
             } else {
-                await addInterview(payload);
+                savedRecord = await addInterview(payload);
+            }
+            const nextKey = payload.application_id
+                ? `app-${payload.application_id}`
+                : (savedRecord?.id ? `single-${savedRecord.id}` : null);
+            if (nextKey) {
+                setSelectedGroupKey(nextKey);
+                if (payload.application_id && savedRecord?.id) {
+                    setActiveRoundByGroup(prev => ({ ...prev, [nextKey]: savedRecord.id }));
+                }
             }
             setFormErrors({});
             setFormData(EMPTY_FORM);
@@ -637,50 +828,78 @@ const InterviewInsightsPage = ({
         setTouchStartX(null);
     };
 
-    const renderInsightBody = (int) => (
-        <div className="insight-body">
-            {(viewMode === 'all' || viewMode === 'keep') && (
-                <div className="insight-section keep">
-                    {viewMode === 'all' && <h4 style={{ color: 'var(--success-color, #28a745)' }}>Good Points</h4>}
-                    <div className="insight-points-list">
-                        {(Array.isArray(int.keep) ? int.keep : []).map((pt, i) => {
-                            const ptDir = getTextDirection(pt);
-                            return (
-                                <div
-                                    key={i}
-                                    dir={ptDir}
-                                    className="insight-point insight-point--keep"
-                                    style={{ textAlign: ptDir === 'rtl' ? 'right' : 'left' }}
-                                >
-                                    {pt}
-                                </div>
-                            );
-                        })}
-                    </div>
-                </div>
-            )}
-            {(viewMode === 'all' || viewMode === 'improve') && (
-                <div className="insight-section improve">
-                    {viewMode === 'all' && <h4 style={{ color: 'var(--danger-color, #dc3545)' }}>To Improve</h4>}
-                    <div className="insight-points-list">
-                        {(Array.isArray(int.improve) ? int.improve : []).map((pt, i) => {
-                            const ptDir = getTextDirection(pt);
-                            return (
-                                <div
-                                    key={i}
-                                    dir={ptDir}
-                                    className="insight-point insight-point--improve"
-                                    style={{ textAlign: ptDir === 'rtl' ? 'right' : 'left' }}
-                                >
-                                    {pt}
-                                </div>
-                            );
-                        })}
-                    </div>
-                </div>
-            )}
-        </div>
-    );
+    const renderInsightBody = (int) => {
+        const keepPoints = Array.isArray(int.keep) ? int.keep : [];
+        const improvePoints = Array.isArray(int.improve) ? int.improve : [];
+        const isSingleCol = viewMode !== 'all';
+
+        return (
+            <div className={`insight-body${isSingleCol ? ' insight-body--single' : ''}`}>
+                {(viewMode === 'all' || viewMode === 'keep') && (
+                    <section className="insight-panel insight-panel--keep" aria-label="Keep doing points">
+                        <div className="insight-panel__header">
+                            <span className="insight-panel__title">
+                                <span className="insight-panel__dot insight-panel__dot--keep" aria-hidden="true" />
+                                Keep Doing
+                            </span>
+                            <span className="insight-panel__count">{keepPoints.length}</span>
+                        </div>
+                        {keepPoints.length === 0 ? (
+                            <p className="insight-panel__empty">No strengths logged for this round.</p>
+                        ) : (
+                            <ul className="insight-panel__list">
+                                {keepPoints.map((pt, i) => {
+                                    const ptDir = getTextDirection(pt);
+                                    return (
+                                        <li
+                                            key={i}
+                                            dir={ptDir}
+                                            className="insight-panel__item insight-panel__item--keep"
+                                            style={{ textAlign: ptDir === 'rtl' ? 'right' : 'left' }}
+                                        >
+                                            <span className="insight-panel__bullet" aria-hidden="true" />
+                                            <span className="insight-panel__text">{pt}</span>
+                                        </li>
+                                    );
+                                })}
+                            </ul>
+                        )}
+                    </section>
+                )}
+                {(viewMode === 'all' || viewMode === 'improve') && (
+                    <section className="insight-panel insight-panel--improve" aria-label="To improve points">
+                        <div className="insight-panel__header">
+                            <span className="insight-panel__title">
+                                <span className="insight-panel__dot insight-panel__dot--improve" aria-hidden="true" />
+                                To Improve
+                            </span>
+                            <span className="insight-panel__count">{improvePoints.length}</span>
+                        </div>
+                        {improvePoints.length === 0 ? (
+                            <p className="insight-panel__empty">No improvement points logged for this round.</p>
+                        ) : (
+                            <ul className="insight-panel__list">
+                                {improvePoints.map((pt, i) => {
+                                    const ptDir = getTextDirection(pt);
+                                    return (
+                                        <li
+                                            key={i}
+                                            dir={ptDir}
+                                            className="insight-panel__item insight-panel__item--improve"
+                                            style={{ textAlign: ptDir === 'rtl' ? 'right' : 'left' }}
+                                        >
+                                            <span className="insight-panel__bullet" aria-hidden="true" />
+                                            <span className="insight-panel__text">{pt}</span>
+                                        </li>
+                                    );
+                                })}
+                            </ul>
+                        )}
+                    </section>
+                )}
+            </div>
+        );
+    };
 
     const renderDatePill = (date) => {
         if (!date) return null;
@@ -776,548 +995,1143 @@ const InterviewInsightsPage = ({
             </div>
 
             <div className="insights-toolbar">
-                <div className="insights-segmented insights-segmented--view" role="group" aria-label="Filter detail view">
-                    <button
-                        type="button"
-                        className={`insights-seg-btn${viewMode === 'all' ? ' is-active' : ''}`}
-                        onClick={() => setViewMode('all')}
-                    >
-                        All<span className="insights-label-ext"> Details</span>
-                    </button>
-                    <button
-                        type="button"
-                        className={`insights-seg-btn${viewMode === 'keep' ? ' is-active' : ''}`}
-                        onClick={() => setViewMode('keep')}
-                    >
-                        Keep<span className="insights-label-ext"> Only</span>
-                    </button>
-                    <button
-                        type="button"
-                        className={`insights-seg-btn${viewMode === 'improve' ? ' is-active' : ''}`}
-                        onClick={() => setViewMode('improve')}
-                    >
-                        Improve<span className="insights-label-ext"> Only</span>
-                    </button>
+                <div className="insights-search-wrap">
+                    <span className="insights-search-icon" aria-hidden="true">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16">
+                            <path d="M11.742 10.344a6.5 6.5 0 1 0-1.397 1.398h-.001c.03.04.062.078.098.115l3.85 3.85a1 1 0 0 0 1.415-1.414l-3.85-3.85a1.007 1.007 0 0 0-.115-.1zM12 6.5a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0z" />
+                        </svg>
+                    </span>
+                    <input
+                        type="text"
+                        className="insights-search-input"
+                        placeholder="Search company, role, or stage..."
+                        aria-label="Search interview insights"
+                        value={searchTerm}
+                        onChange={(e) => setSearchTerm(e.target.value)}
+                    />
+                    {searchTerm && (
+                        <button
+                            type="button"
+                            className="insights-search-clear"
+                            aria-label="Clear search"
+                            onClick={() => setSearchTerm('')}
+                        >
+                            ✕
+                        </button>
+                    )}
                 </div>
 
-                <div className="insights-segmented insights-segmented--outcome" role="group" aria-label="Filter by decision">
+                <div className="insights-toolbar__filters">
+                    <div className="insights-segmented insights-segmented--outcome" role="group" aria-label="Filter by decision">
+                        <button
+                            type="button"
+                            className={`insights-seg-btn${decisionFilter === 'all' ? ' is-active' : ''}`}
+                            onClick={() => setDecisionFilter('all')}
+                        >
+                            All<span className="insights-label-ext"> Outcomes</span>
+                        </button>
+                        <button
+                            type="button"
+                            className={`insights-seg-btn${decisionFilter === 'passed' ? ' is-active' : ''}`}
+                            onClick={() => setDecisionFilter('passed')}
+                        >
+                            Passed
+                        </button>
+                        <button
+                            type="button"
+                            className={`insights-seg-btn${decisionFilter === 'failed' ? ' is-active' : ''}`}
+                            onClick={() => setDecisionFilter('failed')}
+                        >
+                            Failed
+                        </button>
+                        <button
+                            type="button"
+                            className={`insights-seg-btn${decisionFilter === 'pending' ? ' is-active' : ''}`}
+                            onClick={() => setDecisionFilter('pending')}
+                        >
+                            Pending
+                        </button>
+                    </div>
+
+                    <div className="insights-segmented insights-segmented--view" role="group" aria-label="Filter detail view">
+                        <button
+                            type="button"
+                            className={`insights-seg-btn${viewMode === 'all' ? ' is-active' : ''}`}
+                            onClick={() => setViewMode('all')}
+                        >
+                            By Interview
+                        </button>
+                        <button
+                            type="button"
+                            className={`insights-seg-btn${viewMode === 'keep' ? ' is-active' : ''}`}
+                            onClick={() => setViewMode('keep')}
+                        >
+                            All Keep
+                        </button>
+                        <button
+                            type="button"
+                            className={`insights-seg-btn${viewMode === 'improve' ? ' is-active' : ''}`}
+                            onClick={() => setViewMode('improve')}
+                        >
+                            All Improve
+                        </button>
+                    </div>
+
                     <button
                         type="button"
-                        className={`insights-seg-btn${decisionFilter === 'all' ? ' is-active' : ''}`}
-                        onClick={() => setDecisionFilter('all')}
+                        className="insights-sort-btn"
+                        onClick={() => setSortOrder(prev => prev === 'desc' ? 'asc' : 'desc')}
+                        aria-label={sortOrder === 'desc' ? 'Sorted newest first, switch to oldest first' : 'Sorted oldest first, switch to newest first'}
+                        title={sortOrder === 'desc' ? 'Showing Newest First' : 'Showing Oldest First'}
                     >
-                        All<span className="insights-label-ext"> Outcomes</span>
-                    </button>
-                    <button
-                        type="button"
-                        className={`insights-seg-btn${decisionFilter === 'passed' ? ' is-active' : ''}`}
-                        onClick={() => setDecisionFilter('passed')}
-                    >
-                        Passed
-                    </button>
-                    <button
-                        type="button"
-                        className={`insights-seg-btn${decisionFilter === 'failed' ? ' is-active' : ''}`}
-                        onClick={() => setDecisionFilter('failed')}
-                    >
-                        Failed
-                    </button>
-                    <button
-                        type="button"
-                        className={`insights-seg-btn${decisionFilter === 'pending' ? ' is-active' : ''}`}
-                        onClick={() => setDecisionFilter('pending')}
-                    >
-                        Pending
+                        {sortOrder === 'desc' ? '↓ Newest' : '↑ Oldest'}
                     </button>
                 </div>
-
-                <button
-                    type="button"
-                    className="insights-sort-btn"
-                    onClick={() => setSortOrder(prev => prev === 'desc' ? 'asc' : 'desc')}
-                    aria-label={sortOrder === 'desc' ? 'Sorted newest first, switch to oldest first' : 'Sorted oldest first, switch to newest first'}
-                    title={sortOrder === 'desc' ? 'Showing Newest First' : 'Showing Oldest First'}
-                >
-                    {sortOrder === 'desc' ? '↓ Newest' : '↑ Oldest'}
-                </button>
             </div>
 
-            {/* Insight Entries List (Grouped by Application when linked) */}
-            <div className="insights-list">
-                {!loading && interviews.length === 0 && (
-                    <EmptyStateGuide
-                        guideId="interview"
-                        icon={<TargetIcon size={22} />}
-                        title="Capture insights after every interview round"
-                        description="Log what went well (Keep) and what to improve after each HR, technical, or hiring-manager round. You can review them as flashcards or run AI pattern analysis."
-                        primaryAction={{
-                            label: '+ Add First Insight',
-                            onClick: () => {
-                                setFormData({
-                                    ...EMPTY_FORM,
-                                    date: getTodayInTimezone(settings?.timezone),
-                                });
-                                setEditingId(null);
-                                setShowModal(true);
-                            },
-                        }}
-                        tourId="interview"
-                    />
-                )}
+            {/* Mobile Neutral Browse Bar + 1-Tap [All | Keep | Improve] Strip (<= 820px) */}
+            {!loading && interviews.length > 0 && (
+                <div className="insights-mobile-bar-wrap">
+                    {viewMode === 'all' ? (
+                        <>
+                            <div className="insights-mobile-bar">
+                                <button
+                                    type="button"
+                                    className="insights-mobile-switcher"
+                                    aria-label="Switch company"
+                                    aria-expanded={isMobileSheetOpen}
+                                    onClick={() => openMobileSheet(false)}
+                                >
+                                    <svg className="insights-mobile-switcher__menu" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                        <line x1="3" y1="6" x2="21" y2="6" />
+                                        <line x1="3" y1="12" x2="21" y2="12" />
+                                        <line x1="3" y1="18" x2="21" y2="18" />
+                                    </svg>
+                                    <span className="insights-mobile-switcher__name" aria-hidden="true">
+                                        {hasActiveFilters ? 'Filtered' : 'Interviews'}
+                                    </span>
+                                    {groupedInsights.length > 0 ? (
+                                        <span className="insights-mobile-switcher__pos" aria-hidden="true">
+                                            {selectedGroupIndex + 1} / {groupedInsights.length}
+                                        </span>
+                                    ) : (
+                                        <span className="insights-mobile-switcher__pos" aria-hidden="true">0</span>
+                                    )}
+                                    <span className="insights-mobile-switcher__chev" aria-hidden="true">›</span>
+                                </button>
+
+                                <div className="insights-mobile-stepper" role="group" aria-label="Step between companies">
+                                    <button
+                                        type="button"
+                                        className="insights-mobile-step-btn"
+                                        aria-label="Previous company"
+                                        disabled={!canStepPrev}
+                                        onClick={() => stepCompany(-1)}
+                                    >
+                                        ‹
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="insights-mobile-step-btn"
+                                        aria-label="Next company"
+                                        disabled={!canStepNext}
+                                        onClick={() => stepCompany(1)}
+                                    >
+                                        ›
+                                    </button>
+                                </div>
+
+                                <button
+                                    type="button"
+                                    className={`insights-mobile-filter-btn${activeMobileFilterCount > 0 ? ' is-filtered' : ''}`}
+                                    aria-label="Search and filter interviews"
+                                    onClick={() => openMobileSheet(true)}
+                                >
+                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                        <circle cx="11" cy="11" r="7" />
+                                        <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                                    </svg>
+                                    {activeMobileFilterCount > 0 && (
+                                        <span className="insights-mobile-filter-badge">{activeMobileFilterCount}</span>
+                                    )}
+                                </button>
+                            </div>
+
+                            <div className="insights-mobile-view-row">
+                                <div className="insights-segmented insights-segmented--mobile-view" role="group" aria-label="Mobile view mode">
+                                    <button
+                                        type="button"
+                                        aria-label="Show interview dossiers"
+                                        className={`insights-seg-btn${viewMode === 'all' ? ' is-active' : ''}`}
+                                        onClick={() => setViewMode('all')}
+                                    >
+                                        By Interview
+                                    </button>
+                                    <button
+                                        type="button"
+                                        aria-label="Show all keep points"
+                                        className={`insights-seg-btn${viewMode === 'keep' ? ' is-active' : ''}`}
+                                        onClick={() => setViewMode('keep')}
+                                    >
+                                        All Keep
+                                    </button>
+                                    <button
+                                        type="button"
+                                        aria-label="Show all improve points"
+                                        className={`insights-seg-btn${viewMode === 'improve' ? ' is-active' : ''}`}
+                                        onClick={() => setViewMode('improve')}
+                                    >
+                                        All Improve
+                                    </button>
+                                </div>
+                            </div>
+                        </>
+                    ) : (
+                        <div className="insights-mobile-bar">
+                            <div className="insights-segmented insights-segmented--mobile-view insights-segmented--mobile-flex" role="group" aria-label="Mobile view mode">
+                                <button
+                                    type="button"
+                                    aria-label="Show interview dossiers"
+                                    className={`insights-seg-btn${viewMode === 'all' ? ' is-active' : ''}`}
+                                    onClick={() => setViewMode('all')}
+                                >
+                                    By Interview
+                                </button>
+                                <button
+                                    type="button"
+                                    aria-label="Show all keep points"
+                                    className={`insights-seg-btn${viewMode === 'keep' ? ' is-active' : ''}`}
+                                    onClick={() => setViewMode('keep')}
+                                >
+                                    All Keep
+                                </button>
+                                <button
+                                    type="button"
+                                    aria-label="Show all improve points"
+                                    className={`insights-seg-btn${viewMode === 'improve' ? ' is-active' : ''}`}
+                                    onClick={() => setViewMode('improve')}
+                                >
+                                    All Improve
+                                </button>
+                            </div>
+
+                            <button
+                                type="button"
+                                className={`insights-mobile-filter-btn${activeMobileFilterCount > 0 ? ' is-filtered' : ''}`}
+                                aria-label="Search and filter interviews"
+                                onClick={() => openMobileSheet(true)}
+                            >
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                    <circle cx="11" cy="11" r="7" />
+                                    <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                                </svg>
+                                {activeMobileFilterCount > 0 && (
+                                    <span className="insights-mobile-filter-badge">{activeMobileFilterCount}</span>
+                                )}
+                            </button>
+                        </div>
+                    )}
+
+                    {activeMobileFilterCount > 0 && (
+                        <div className="insights-mobile-active-filters">
+                            <span className="insights-mobile-active-filters__text">
+                                {[
+                                    searchTerm.trim() ? `"${searchTerm.trim()}"` : null,
+                                    decisionFilter !== 'all' ? formatDecisionLabel(decisionFilter) : null,
+                                ].filter(Boolean).join(' · ')}
+                            </span>
+                            <button
+                                type="button"
+                                className="insights-mobile-active-filters__clear"
+                                aria-label="Clear active filters"
+                                onClick={resetAllMobileFilters}
+                            >
+                                Clear ✕
+                            </button>
+                        </div>
+                    )}
+                </div>
+            )}
+
+            {/* Master-Detail Interview Dossier Workspace */}
+            <div className="insights-stage">
                 {loading ? (
-                    <div className="card section-inline-loader">
-                        <InlineSpinner size="md" label="Loading interview insights" />
-                        <span>Loading interview insights…</span>
+                    <div className="insights-empty-wrap">
+                        <div className="card section-inline-loader">
+                            <InlineSpinner size="md" label="Loading interview insights" />
+                            <span>Loading interview insights…</span>
+                        </div>
                     </div>
-                ) : groupedInsights.map((group) => {
-                    const linkedApp = group.applicationId != null ? appById.get(group.applicationId) : null;
-                    const isMultiRound = group.rounds.length > 1;
-                    const latestRound = group.rounds[group.rounds.length - 1];
-                    const selectedKey = activeRoundByGroup[group.key];
-                    const isAllRoundsView = isMultiRound && selectedKey === 'all';
-                    const activeRound = isMultiRound
-                        ? (group.rounds.find(r => Number(r.id) === Number(selectedKey)) || latestRound)
-                        : group.rounds[0];
-
-                    const isGroupHighlighted = highlightedInsightId != null &&
-                        group.rounds.some(r => Number(r.id) === Number(highlightedInsightId));
-                    const cardDomId = isAllRoundsView
-                        ? `insight-group-${group.key}`
-                        : `insight-card-${activeRound.id}`;
-
-                    const passedCount = group.rounds.filter(r => r.decision === 'passed').length;
-                    const failedCount = group.rounds.filter(r => r.decision === 'failed').length;
-
-                    return (
-                        <div
-                            key={group.key}
-                            id={cardDomId}
-                            className={`card insight-card${isGroupHighlighted ? ' insight-card--highlighted' : ''}`}
+                ) : interviews.length === 0 ? (
+                    <div className="insights-empty-wrap">
+                        <EmptyStateGuide
+                            guideId="interview"
+                            icon={<TargetIcon size={22} />}
+                            title="Capture insights after every interview round"
+                            description="Log what went well (Keep) and what to improve after each HR, technical, or hiring-manager round. You can review them as flashcards or run AI pattern analysis."
+                            primaryAction={{
+                                label: '+ Add First Insight',
+                                onClick: () => {
+                                    setFormData({
+                                        ...EMPTY_FORM,
+                                        date: getTodayInTimezone(settings?.timezone),
+                                    });
+                                    setEditingId(null);
+                                    setShowModal(true);
+                                },
+                            }}
+                            tourId="interview"
+                        />
+                    </div>
+                ) : groupedInsights.length === 0 ? (
+                    <div className="insights-empty-wrap">
+                        <div className="insights-empty-card">
+                            <p className="insights-empty-card__title">No matching interview insights</p>
+                            <p className="insights-empty-card__desc">
+                                {searchTerm.trim()
+                                    ? `No companies, roles, or stages match "${searchTerm.trim()}".`
+                                    : 'No interview insights match the selected outcome filter.'}
+                            </p>
+                            {hasActiveFilters && (
+                                <button type="button" className="btn btn-sm" onClick={resetFilters}>
+                                    Reset filters
+                                </button>
+                            )}
+                        </div>
+                    </div>
+                ) : viewMode !== 'all' ? (
+                    <div className="insights-feed-wrap">
+                        <section
+                            className={`insight-panel insights-feed-panel insight-panel--${viewMode}`}
+                            aria-label={viewMode === 'keep' ? 'All keep doing points' : 'All to improve points'}
                         >
-                            <div className={`insight-card__header${isMultiRound ? ' insight-card__header--grouped' : ''}`}>
-                                {viewMode === 'all' ? (
-                                    <div className="insight-card__identity">
-                                        <div className="insight-card__title-row">
-                                            <h3 className="insight-card__company" dir={getTextDirection(group.company)}>
-                                                {group.company || linkedApp?.COMPANY}
-                                            </h3>
-                                            {!isMultiRound ? (
-                                                <>
-                                                    {activeRound.stage && (
-                                                        <span className="insight-stage-pill">{activeRound.stage}</span>
-                                                    )}
-                                                    {renderDatePill(activeRound.date)}
-                                                    {renderDecisionControl(activeRound)}
-                                                </>
-                                            ) : (
-                                                <>
-                                                    <span className="insight-rounds-count-pill">
-                                                        {group.rounds.length} Rounds
+                            <div className="insight-panel__header insights-feed-panel__header">
+                                <span className="insight-panel__title">
+                                    <span className={`insight-panel__dot insight-panel__dot--${viewMode}`} aria-hidden="true" />
+                                    {viewMode === 'keep' ? 'All Keep Doing' : 'All To Improve'}
+                                </span>
+                                <span className="insights-feed-panel__stats">
+                                    <span className="insight-panel__count">
+                                        {concatenatedFeed.totalPoints} {concatenatedFeed.totalPoints === 1 ? 'point' : 'points'}
+                                    </span>
+                                    <span className="insights-feed-panel__rounds">
+                                        {concatenatedFeed.sections.length} {concatenatedFeed.sections.length === 1 ? 'interview' : 'interviews'}
+                                    </span>
+                                </span>
+                            </div>
+
+                            <div className="insights-feed-panel__body">
+                                {concatenatedFeed.sections.length === 0 ? (
+                                    <p className="insight-panel__empty">
+                                        {viewMode === 'keep'
+                                            ? 'No Keep Doing points found for the current filters.'
+                                            : 'No To Improve points found for the current filters.'}
+                                    </p>
+                                ) : (
+                                    concatenatedFeed.sections.map((section) => {
+                                        const dateLabel = section.date
+                                            ? (formatDate(section.date, settings?.timezone) || new Date(section.date).toLocaleDateString())
+                                            : '';
+                                        return (
+                                            <div key={section.id} className="insights-feed-group">
+                                                <button
+                                                    type="button"
+                                                    className="insights-feed-group__divider"
+                                                    onClick={() => handleJumpToInterview(section)}
+                                                    title={`Open ${section.company}${section.stage ? ` — ${section.stage}` : ''} details`}
+                                                >
+                                                    <span className="insights-feed-group__company" dir={getTextDirection(section.company)}>
+                                                        {section.company}
                                                     </span>
-                                                    {passedCount > 0 && (
-                                                        <span className="insight-decision-badge insight-decision-badge--passed">
-                                                            ✓ {passedCount} Passed
+                                                    {section.stage && (
+                                                        <span className="insights-feed-group__meta">· {section.stage}</span>
+                                                    )}
+                                                    {dateLabel && (
+                                                        <span className="insights-feed-group__date">{dateLabel}</span>
+                                                    )}
+                                                    {section.decision && (
+                                                        <span className={`insights-dot-stat insights-dot-stat--${section.decision}`}>
+                                                            {section.decision === 'passed' ? '✓ Passed' : '✕ Failed'}
                                                         </span>
                                                     )}
-                                                    {failedCount > 0 && (
-                                                        <span className="insight-decision-badge insight-decision-badge--failed">
-                                                            ✕ {failedCount} Failed
-                                                        </span>
-                                                    )}
-                                                </>
-                                            )}
-                                        </div>
-                                        {linkedApp && (
-                                            <button
-                                                type="button"
-                                                className="insight-linked-app-chip"
-                                                onClick={() => window.dispatchEvent(new CustomEvent('jobpilot:navigate', { detail: { tab: 'applications', appId: linkedApp.id } }))}
-                                                title={`Open linked application: ${linkedApp.COMPANY}${linkedApp.ROLE_ID ? ` - ${linkedApp.ROLE_ID}` : ''}`}
+                                                    <span className="insights-feed-group__jump" aria-hidden="true">↗</span>
+                                                </button>
+                                                <ul className="insight-panel__list">
+                                                    {section.points.map((pt, i) => {
+                                                        const ptDir = getTextDirection(pt);
+                                                        return (
+                                                            <li
+                                                                key={i}
+                                                                dir={ptDir}
+                                                                className={`insight-panel__item insight-panel__item--${viewMode}`}
+                                                                style={{ textAlign: ptDir === 'rtl' ? 'right' : 'left' }}
+                                                            >
+                                                                <span className="insight-panel__bullet" aria-hidden="true" />
+                                                                <span className="insight-panel__text">{pt}</span>
+                                                            </li>
+                                                        );
+                                                    })}
+                                                </ul>
+                                            </div>
+                                        );
+                                    })
+                                )}
+                            </div>
+                        </section>
+                    </div>
+                ) : (
+                    <div className="insights-workspace">
+                        {/* Left Pane: Scannable Company Directory Rail */}
+                        <aside className="insights-rail" aria-label="Interview companies">
+                            <div className="insights-rail__header">
+                                <span className="insights-rail__count">
+                                    {hasActiveFilters
+                                        ? `Showing ${groupedInsights.length} of ${totalCompanyGroupsCount}`
+                                        : `${groupedInsights.length} ${groupedInsights.length === 1 ? 'company' : 'companies'}`}
+                                </span>
+                                {hasActiveFilters && (
+                                    <button type="button" className="insights-rail__reset" onClick={resetFilters}>
+                                        Reset
+                                    </button>
+                                )}
+                            </div>
+
+                            <div className="insights-rail__list">
+                                {groupedInsights.map((group, idx) => {
+                                    const linkedApp = group.applicationId != null ? appById.get(group.applicationId) : null;
+                                    const companyLabel = group.company || linkedApp?.COMPANY || 'Untitled Company';
+                                    const isSelected = group.key === effectiveSelectedGroupKey;
+                                    const latestRound = group.rounds[group.rounds.length - 1];
+                                    const isMultiRound = group.rounds.length > 1;
+                                    const passedCount = group.rounds.filter(r => r.decision === 'passed').length;
+                                    const failedCount = group.rounds.filter(r => r.decision === 'failed').length;
+                                    const keepCount = group.rounds.reduce((sum, r) => sum + (Array.isArray(r.keep) ? r.keep.length : 0), 0);
+                                    const improveCount = group.rounds.reduce((sum, r) => sum + (Array.isArray(r.improve) ? r.improve.length : 0), 0);
+                                    const subtitle = linkedApp?.ROLE_ID || latestRound?.stage || '';
+                                    const dateLabel = latestRound?.date
+                                        ? (formatDate(latestRound.date, settings?.timezone) || new Date(latestRound.date).toLocaleDateString())
+                                        : '';
+                                    const hue = getCompanyHue(companyLabel);
+
+                                    return (
+                                        <button
+                                            key={group.key}
+                                            id={`insights-rail-item-${group.key}`}
+                                            type="button"
+                                            className={`insights-rail-item${isSelected ? ' is-selected' : ''}`}
+                                            aria-current={isSelected ? 'true' : undefined}
+                                            onClick={() => handleSelectGroup(group.key)}
+                                            onKeyDown={(e) => handleRailKeyDown(e, idx)}
+                                        >
+                                            <span
+                                                className="insights-avatar insights-avatar--sm"
+                                                style={{ '--avatar-hue': hue }}
+                                                aria-hidden="true"
                                             >
-                                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                                                    <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
-                                                    <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
-                                                </svg>
-                                                <span className="insight-linked-app-chip__label">
-                                                    {linkedApp.COMPANY}{linkedApp.ROLE_ID ? ` — ${linkedApp.ROLE_ID}` : ''}
+                                                {getCompanyInitials(companyLabel)}
+                                            </span>
+                                            <span className="insights-rail-item__body">
+                                                <span className="insights-rail-item__top">
+                                                    <span className="insights-rail-item__company" dir={getTextDirection(companyLabel)}>
+                                                        {companyLabel}
+                                                    </span>
+                                                    {dateLabel && (
+                                                        <span className="insights-rail-item__date">{dateLabel}</span>
+                                                    )}
                                                 </span>
-                                                {linkedApp.STATUS && (
-                                                    <span className={`badge ${statusBadgeClass(linkedApp.STATUS)}`}>
-                                                        {linkedApp.STATUS}
+                                                {(subtitle || isMultiRound) && (
+                                                    <span className="insights-rail-item__sub">
+                                                        {subtitle && <span className="insights-rail-item__role">{subtitle}</span>}
+                                                        {isMultiRound && (
+                                                            <span className="insights-rail-item__rounds">
+                                                                {group.rounds.length} rounds
+                                                            </span>
+                                                        )}
                                                     </span>
                                                 )}
-                                            </button>
-                                        )}
-                                    </div>
-                                ) : <div style={{ flex: 1 }}></div>}
+                                                <span className="insights-rail-item__meta">
+                                                    {isMultiRound ? (
+                                                        <>
+                                                            {passedCount > 0 && (
+                                                                <span className="insights-mini-pill insights-mini-pill--passed">
+                                                                    ✓ {passedCount}
+                                                                </span>
+                                                            )}
+                                                            {failedCount > 0 && (
+                                                                <span className="insights-mini-pill insights-mini-pill--failed">
+                                                                    ✕ {failedCount}
+                                                                </span>
+                                                            )}
+                                                            {passedCount === 0 && failedCount === 0 && (
+                                                                <span className="insights-mini-pill insights-mini-pill--pending">
+                                                                    ○ Pending
+                                                                </span>
+                                                            )}
+                                                        </>
+                                                    ) : (
+                                                        <span className={`insights-mini-pill insights-mini-pill--${latestRound?.decision || 'pending'}`}>
+                                                            {latestRound?.decision === 'passed'
+                                                                ? '✓ Passed'
+                                                                : latestRound?.decision === 'failed'
+                                                                    ? '✕ Failed'
+                                                                    : '○ Pending'}
+                                                        </span>
+                                                    )}
+                                                    <span className="insights-rail-item__counts">
+                                                        {keepCount > 0 && <span className="insights-count-keep">+{keepCount}</span>}
+                                                        {improveCount > 0 && <span className="insights-count-improve">!{improveCount}</span>}
+                                                    </span>
+                                                </span>
+                                            </span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </aside>
 
-                                <div className="insight-card__actions">
-                                    {group.applicationId != null && (
+                        {/* Right Pane: Focused Editorial Interview Dossier */}
+                        <div className="insights-detail-pane">
+                            {selectedGroup && (() => {
+                                const group = selectedGroup;
+                                const linkedApp = group.applicationId != null ? appById.get(group.applicationId) : null;
+                                const companyLabel = group.company || linkedApp?.COMPANY || 'Untitled Company';
+                                const isMultiRound = group.rounds.length > 1;
+                                const latestRound = group.rounds[group.rounds.length - 1];
+                                const selectedKey = activeRoundByGroup[group.key];
+                                const isAllRoundsView = isMultiRound && selectedKey === 'all';
+                                const activeRound = isMultiRound
+                                    ? (group.rounds.find(r => Number(r.id) === Number(selectedKey)) || latestRound)
+                                    : group.rounds[0];
+
+                                const isGroupHighlighted = highlightedInsightId != null &&
+                                    group.rounds.some(r => Number(r.id) === Number(highlightedInsightId));
+                                const cardDomId = isAllRoundsView
+                                    ? `insight-group-${group.key}`
+                                    : `insight-card-${activeRound.id}`;
+
+                                const passedCount = group.rounds.filter(r => r.decision === 'passed').length;
+                                const failedCount = group.rounds.filter(r => r.decision === 'failed').length;
+                                const hue = getCompanyHue(companyLabel);
+
+                                return (
+                                    <>
+                                        <div
+                                            key={group.key}
+                                            id={cardDomId}
+                                            className={`card insight-card insight-dossier${isGroupHighlighted ? ' insight-card--highlighted' : ''}`}
+                                        >
+                                            <div className={`insight-card__header${isMultiRound ? ' insight-card__header--grouped' : ''}`}>
+                                                <div className="insight-card__header-top">
+                                                    <div className="insight-card__brand">
+                                                        <span
+                                                            className="insights-avatar insights-avatar--md"
+                                                            style={{ '--avatar-hue': hue }}
+                                                            aria-hidden="true"
+                                                        >
+                                                            {getCompanyInitials(companyLabel)}
+                                                        </span>
+                                                        <h3 className="insight-card__company" dir={getTextDirection(companyLabel)}>
+                                                            {companyLabel}
+                                                        </h3>
+                                                        {isMultiRound && (
+                                                            <div className="insight-card__summary-pills insight-card__summary-pills--desktop">
+                                                                <span className="insight-rounds-count-pill">
+                                                                    {group.rounds.length} Rounds
+                                                                </span>
+                                                                {passedCount > 0 && (
+                                                                    <span className="insight-decision-badge insight-decision-badge--passed">
+                                                                        ✓ {passedCount} Passed
+                                                                    </span>
+                                                                )}
+                                                                {failedCount > 0 && (
+                                                                    <span className="insight-decision-badge insight-decision-badge--failed">
+                                                                        ✕ {failedCount} Failed
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                        )}
+                                                    </div>
+
+                                                    <div className="insight-card__actions">
+                                                        {group.applicationId != null && (
+                                                            <button
+                                                                type="button"
+                                                                className="insight-card__btn-add-round"
+                                                                onClick={() => handleAddRoundForGroup(group, linkedApp)}
+                                                                title="Add another interview round for this application"
+                                                            >
+                                                                + Add Round
+                                                            </button>
+                                                        )}
+                                                        {!isMultiRound && (
+                                                            <>
+                                                                <button className="insight-card__btn-edit" onClick={() => handleEdit(activeRound)} title="Edit">Edit</button>
+                                                                <button className="insight-card__btn-delete" onClick={() => handleDelete(activeRound.id)} title="Delete">Delete</button>
+                                                            </>
+                                                        )}
+                                                    </div>
+                                                </div>
+
+                                                <div className="insight-card__submeta">
+                                                    {linkedApp && (
+                                                        <button
+                                                            type="button"
+                                                            className="insight-linked-app-chip"
+                                                            onClick={() => window.dispatchEvent(new CustomEvent('jobpilot:navigate', { detail: { tab: 'applications', appId: linkedApp.id } }))}
+                                                            title={`Open linked application: ${linkedApp.COMPANY}${linkedApp.ROLE_ID ? ` - ${linkedApp.ROLE_ID}` : ''}`}
+                                                        >
+                                                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                                                <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+                                                                <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+                                                            </svg>
+                                                            <span className="insight-linked-app-chip__label insight-linked-app-chip__label--full">
+                                                                {linkedApp.COMPANY}{linkedApp.ROLE_ID ? ` — ${linkedApp.ROLE_ID}` : ''}
+                                                            </span>
+                                                            {linkedApp.ROLE_ID && (linkedApp.COMPANY || '').trim().toLowerCase() === companyLabel.trim().toLowerCase() && (
+                                                                <span className="insight-linked-app-chip__label insight-linked-app-chip__label--role" aria-hidden="true">
+                                                                    {linkedApp.ROLE_ID}
+                                                                </span>
+                                                            )}
+                                                            {linkedApp.STATUS && (
+                                                                <span className={`badge ${statusBadgeClass(linkedApp.STATUS)}`}>
+                                                                    {linkedApp.STATUS}
+                                                                </span>
+                                                            )}
+                                                        </button>
+                                                    )}
+                                                    {!isMultiRound && (
+                                                        <div className="insight-card__single-meta">
+                                                            {activeRound.stage && (
+                                                                <span className="insight-stage-pill">{activeRound.stage}</span>
+                                                            )}
+                                                            {renderDatePill(activeRound.date)}
+                                                            {renderDecisionControl(activeRound)}
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            </div>
+
+                                            {isMultiRound ? (
+                                                <>
+                                                    <RoundsTabBar
+                                                        company={companyLabel}
+                                                        rounds={group.rounds}
+                                                        activeRoundId={activeRound.id}
+                                                        isAllRoundsView={isAllRoundsView}
+                                                        timezone={settings?.timezone}
+                                                        onSelectRound={(roundId) => setActiveRoundByGroup(prev => ({ ...prev, [group.key]: roundId }))}
+                                                        onSelectAll={() => setActiveRoundByGroup(prev => ({ ...prev, [group.key]: 'all' }))}
+                                                    />
+
+                                                    {isAllRoundsView ? (
+                                                        <div className="insight-rounds-stack">
+                                                            {group.rounds.map((round, idx) => (
+                                                                <div
+                                                                    key={round.id}
+                                                                    id={`insight-card-${round.id}`}
+                                                                    className={`insight-round-panel insight-round-panel--stacked${Number(highlightedInsightId) === Number(round.id) ? ' insight-card--highlighted' : ''}`}
+                                                                >
+                                                                    <div className="insight-round-subheader">
+                                                                        <div className="insight-round-subheader__meta">
+                                                                            <span className="insight-stage-pill">{round.stage || `Round ${idx + 1}`}</span>
+                                                                            {renderDatePill(round.date)}
+                                                                            {renderDecisionControl(round)}
+                                                                        </div>
+                                                                        <div className="insight-card__actions">
+                                                                            <button className="insight-card__btn-edit" onClick={() => handleEdit(round)} title="Edit">Edit</button>
+                                                                            <button className="insight-card__btn-delete" onClick={() => handleDelete(round.id)} title="Delete">Delete</button>
+                                                                        </div>
+                                                                    </div>
+                                                                    {renderInsightBody(round)}
+                                                                </div>
+                                                            ))}
+                                                        </div>
+                                                    ) : (
+                                                        <div className="insight-round-panel">
+                                                            <div className="insight-round-subheader insight-round-subheader--active-tab">
+                                                                <div className="insight-round-subheader__meta">
+                                                                    <span className="insight-stage-pill insight-stage-pill--desktop-only">
+                                                                        {activeRound.stage || `Round ${group.rounds.findIndex(r => r.id === activeRound.id) + 1}`}
+                                                                    </span>
+                                                                    {renderDecisionControl(activeRound)}
+                                                                    {renderDatePill(activeRound.date)}
+                                                                </div>
+                                                                <div className="insight-card__actions">
+                                                                    <button className="insight-card__btn-edit" onClick={() => handleEdit(activeRound)} title="Edit">Edit</button>
+                                                                    <button className="insight-card__btn-delete" onClick={() => handleDelete(activeRound.id)} title="Delete">Delete</button>
+                                                                </div>
+                                                            </div>
+                                                            {renderInsightBody(activeRound)}
+                                                        </div>
+                                                    )}
+                                                </>
+                                            ) : (
+                                                renderInsightBody(activeRound)
+                                            )}
+                                        </div>
+                                    </>
+                                );
+                            })()}
+                        </div>
+                    </div>
+                )}
+            </div>
+
+            {/* Mobile Left Slide-Over Companies Drawer */}
+            {isMobileSheetOpen && (
+                <ModalPortal>
+                    <div
+                        className="modal-overlay insights-drawer-overlay"
+                        onClick={() => setIsMobileSheetOpen(false)}
+                    >
+                        <div
+                            className="insights-drawer"
+                            role="dialog"
+                            aria-modal="true"
+                            aria-label="Interviews and filters"
+                            onClick={(e) => e.stopPropagation()}
+                        >
+                            <div className="insights-drawer__header">
+                                <div className="insights-drawer__title-wrap">
+                                    <h3 className="insights-drawer__title">
+                                        Interviews
+                                        <span className="insights-drawer__count">
+                                            {groupedInsights.length}{hasActiveFilters ? `/${totalCompanyGroupsCount}` : ''}
+                                        </span>
+                                    </h3>
+                                    {activeMobileFilterCount > 0 && (
                                         <button
                                             type="button"
-                                            className="insight-card__btn-add-round"
-                                            onClick={() => handleAddRoundForGroup(group, linkedApp)}
-                                            title="Add another interview round for this application"
+                                            className="insights-rail__reset"
+                                            onClick={resetAllMobileFilters}
                                         >
-                                            + Add Round
+                                            Reset
                                         </button>
                                     )}
-                                    {!isMultiRound && (
-                                        <>
-                                            <button className="insight-card__btn-edit" onClick={() => handleEdit(activeRound)} title="Edit">Edit</button>
-                                            <button className="insight-card__btn-delete" onClick={() => handleDelete(activeRound.id)} title="Delete">Delete</button>
-                                        </>
+                                </div>
+                                <button
+                                    type="button"
+                                    className="insights-drawer__close"
+                                    aria-label="Close companies drawer"
+                                    onClick={() => setIsMobileSheetOpen(false)}
+                                >
+                                    ✕
+                                </button>
+                            </div>
+
+                            <div className="insights-drawer__controls">
+                                <div className="insights-search-wrap insights-search-wrap--drawer">
+                                    <span className="insights-search-icon" aria-hidden="true">
+                                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16">
+                                            <path d="M11.742 10.344a6.5 6.5 0 1 0-1.397 1.398h-.001c.03.04.062.078.098.115l3.85 3.85a1 1 0 0 0 1.415-1.414l-3.85-3.85a1.007 1.007 0 0 0-.115-.1zM12 6.5a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0z" />
+                                        </svg>
+                                    </span>
+                                    <input
+                                        ref={mobileSearchInputRef}
+                                        type="text"
+                                        className="insights-search-input"
+                                        placeholder="Search company, role, or stage..."
+                                        aria-label="Search companies"
+                                        value={searchTerm}
+                                        onChange={(e) => setSearchTerm(e.target.value)}
+                                    />
+                                    {searchTerm && (
+                                        <button
+                                            type="button"
+                                            className="insights-search-clear"
+                                            aria-label="Clear drawer search"
+                                            onClick={() => setSearchTerm('')}
+                                        >
+                                            ✕
+                                        </button>
                                     )}
+                                </div>
+
+                                <div className="insights-drawer__filter-grid insights-drawer__filter-grid--compact">
+                                    <select
+                                        className="insights-drawer__select"
+                                        aria-label="Filter outcome in drawer"
+                                        value={decisionFilter}
+                                        onChange={(e) => setDecisionFilter(e.target.value)}
+                                    >
+                                        <option value="all">All Outcomes</option>
+                                        <option value="passed">Passed</option>
+                                        <option value="failed">Failed</option>
+                                        <option value="pending">Pending</option>
+                                    </select>
+
+                                    <button
+                                        type="button"
+                                        className="insights-drawer__sort-btn insights-drawer__sort-btn--labeled"
+                                        aria-label={sortOrder === 'desc' ? 'Sorted newest first' : 'Sorted oldest first'}
+                                        title={sortOrder === 'desc' ? 'Newest first' : 'Oldest first'}
+                                        onClick={() => setSortOrder(prev => prev === 'desc' ? 'asc' : 'desc')}
+                                    >
+                                        {sortOrder === 'desc' ? '↓ Newest' : '↑ Oldest'}
+                                    </button>
                                 </div>
                             </div>
 
-                            {isMultiRound ? (
-                                <>
-                                    <RoundsTabBar
-                                        company={group.company}
-                                        rounds={group.rounds}
-                                        activeRoundId={activeRound.id}
-                                        isAllRoundsView={isAllRoundsView}
-                                        timezone={settings?.timezone}
-                                        onSelectRound={(roundId) => setActiveRoundByGroup(prev => ({ ...prev, [group.key]: roundId }))}
-                                        onSelectAll={() => setActiveRoundByGroup(prev => ({ ...prev, [group.key]: 'all' }))}
-                                    />
+                            <div className="insights-drawer__list">
+                                {groupedInsights.length === 0 ? (
+                                    <div className="insights-drawer__empty">
+                                        <p>No companies match the current filters.</p>
+                                        {hasActiveFilters && (
+                                            <button type="button" className="btn btn-sm" onClick={resetFilters}>
+                                                Reset filters
+                                            </button>
+                                        )}
+                                    </div>
+                                ) : (
+                                    groupedInsights.map((group) => {
+                                        const linkedApp = group.applicationId != null ? appById.get(group.applicationId) : null;
+                                        const companyLabel = group.company || linkedApp?.COMPANY || 'Untitled Company';
+                                        const isSelected = group.key === effectiveSelectedGroupKey;
+                                        const latestRound = group.rounds[group.rounds.length - 1];
+                                        const isMultiRound = group.rounds.length > 1;
+                                        const passedCount = group.rounds.filter(r => r.decision === 'passed').length;
+                                        const failedCount = group.rounds.filter(r => r.decision === 'failed').length;
+                                        const subtitle = linkedApp?.ROLE_ID || latestRound?.stage || '';
+                                        const dateLabel = latestRound?.date
+                                            ? (formatDate(latestRound.date, settings?.timezone) || new Date(latestRound.date).toLocaleDateString())
+                                            : '';
+                                        const hue = getCompanyHue(companyLabel);
 
-                                    {isAllRoundsView ? (
-                                        <div className="insight-rounds-stack">
-                                            {group.rounds.map((round, idx) => (
-                                                <div
-                                                    key={round.id}
-                                                    id={`insight-card-${round.id}`}
-                                                    className={`insight-round-panel insight-round-panel--stacked${Number(highlightedInsightId) === Number(round.id) ? ' insight-card--highlighted' : ''}`}
+                                        return (
+                                            <button
+                                                key={group.key}
+                                                type="button"
+                                                className={`insights-drawer-item${isSelected ? ' is-selected' : ''}`}
+                                                aria-current={isSelected ? 'true' : undefined}
+                                                onClick={() => handleSelectGroup(group.key)}
+                                            >
+                                                <span
+                                                    className="insights-avatar insights-avatar--drawer"
+                                                    style={{ '--avatar-hue': hue }}
+                                                    aria-hidden="true"
                                                 >
-                                                    <div className="insight-round-subheader">
-                                                        <div className="insight-round-subheader__meta">
-                                                            <span className="insight-stage-pill">{round.stage || `Round ${idx + 1}`}</span>
-                                                            {renderDatePill(round.date)}
-                                                            {renderDecisionControl(round)}
-                                                        </div>
-                                                        <div className="insight-card__actions">
-                                                            <button className="insight-card__btn-edit" onClick={() => handleEdit(round)} title="Edit">Edit</button>
-                                                            <button className="insight-card__btn-delete" onClick={() => handleDelete(round.id)} title="Delete">Delete</button>
-                                                        </div>
-                                                    </div>
-                                                    {renderInsightBody(round)}
-                                                </div>
-                                            ))}
-                                        </div>
-                                    ) : (
-                                        <div className="insight-round-panel">
-                                            <div className="insight-round-subheader">
-                                                <div className="insight-round-subheader__meta">
-                                                    <span className="insight-stage-pill">
-                                                        {activeRound.stage || `Round ${group.rounds.findIndex(r => r.id === activeRound.id) + 1}`}
+                                                    {getCompanyInitials(companyLabel)}
+                                                </span>
+                                                <span className="insights-drawer-item__body">
+                                                    <span className="insights-drawer-item__row1">
+                                                        <span className="insights-drawer-item__company" dir={getTextDirection(companyLabel)}>
+                                                            {companyLabel}
+                                                        </span>
+                                                        {dateLabel && (
+                                                            <span className="insights-drawer-item__date">{dateLabel}</span>
+                                                        )}
                                                     </span>
-                                                    {renderDatePill(activeRound.date)}
-                                                    {renderDecisionControl(activeRound)}
-                                                </div>
-                                                <div className="insight-card__actions">
-                                                    <button className="insight-card__btn-edit" onClick={() => handleEdit(activeRound)} title="Edit">Edit</button>
-                                                    <button className="insight-card__btn-delete" onClick={() => handleDelete(activeRound.id)} title="Delete">Delete</button>
-                                                </div>
-                                            </div>
-                                            {renderInsightBody(activeRound)}
-                                        </div>
-                                    )}
-                                </>
-                            ) : (
-                                renderInsightBody(activeRound)
-                            )}
+                                                    <span className="insights-drawer-item__row2">
+                                                        <span className="insights-drawer-item__sub">
+                                                            {subtitle || (isMultiRound ? `${group.rounds.length} rounds` : 'Interview')}
+                                                        </span>
+                                                        <span className="insights-drawer-item__status">
+                                                            {isMultiRound ? (
+                                                                <>
+                                                                    {passedCount > 0 && <span className="insights-dot-stat insights-dot-stat--passed">✓{passedCount}</span>}
+                                                                    {failedCount > 0 && <span className="insights-dot-stat insights-dot-stat--failed">✕{failedCount}</span>}
+                                                                    {passedCount === 0 && failedCount === 0 && <span className="insights-dot-stat insights-dot-stat--pending">Pending</span>}
+                                                                </>
+                                                            ) : (
+                                                                <span className={`insights-dot-stat insights-dot-stat--${latestRound?.decision || 'pending'}`}>
+                                                                    {latestRound?.decision === 'passed'
+                                                                        ? 'Passed'
+                                                                        : latestRound?.decision === 'failed'
+                                                                            ? 'Failed'
+                                                                            : 'Pending'}
+                                                                </span>
+                                                            )}
+                                                        </span>
+                                                    </span>
+                                                </span>
+                                            </button>
+                                        );
+                                    })
+                                )}
+                            </div>
                         </div>
-                    );
-                })}
-                {!loading && groupedInsights.length === 0 && (
-                    <div style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '40px' }}>
-                        {interviews.length === 0
-                            ? 'No interview insights found. Add one to get started!'
-                            : 'No interview insights match the selected outcome filter.'}
                     </div>
-                )}
-            </div>
+                </ModalPortal>
+            )}
 
             {/* Flashcards Overlay */}
             {showFlashcards && allFlashcards[flashcardIndex] && (
                 <ModalPortal>
-                <div
-                    className="flashcards-overlay"
-                    role="dialog"
-                    aria-modal="true"
-                    aria-label="Interview Insights Flashcards"
-                    onClick={(e) => {
-                        if (e.target === e.currentTarget) setShowFlashcards(false);
-                    }}
-                    onTouchStart={handleTouchStart}
-                    onTouchEnd={handleTouchEnd}
-                >
-                    <div className="flashcards-header">
-                        <div className="flashcards-header__left">
-                            <h2 className="flashcards-header__title">Interview Insights</h2>
-                            <span className="flashcards-counter">
-                                Flashcards ({flashcardIndex + 1} / {allFlashcards.length})
-                            </span>
-                        </div>
-                        <button
-                            type="button"
-                            className="flashcards-close-btn"
-                            aria-label="Close flashcards"
-                            onClick={() => setShowFlashcards(false)}
-                        >
-                            <span aria-hidden="true">✕</span>
-                            <span>Close</span>
-                        </button>
-                    </div>
-
                     <div
-                        className="flashcards-stage"
+                        className="flashcards-overlay"
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label="Interview Insights Flashcards"
                         onClick={(e) => {
                             if (e.target === e.currentTarget) setShowFlashcards(false);
                         }}
+                        onTouchStart={handleTouchStart}
+                        onTouchEnd={handleTouchEnd}
                     >
-                        <button
-                            type="button"
-                            className="flashcards-nav-btn"
-                            aria-label="Previous flashcard"
-                            onClick={prevFlashcard}
+                        <div className="flashcards-header">
+                            <div className="flashcards-header__left">
+                                <h2 className="flashcards-header__title">Interview Insights</h2>
+                                <span className="flashcards-counter">
+                                    Flashcards ({flashcardIndex + 1} / {allFlashcards.length})
+                                </span>
+                            </div>
+                            <button
+                                type="button"
+                                className="flashcards-close-btn"
+                                aria-label="Close flashcards"
+                                onClick={() => setShowFlashcards(false)}
+                            >
+                                <span aria-hidden="true">✕</span>
+                                <span>Close</span>
+                            </button>
+                        </div>
+
+                        <div
+                            className="flashcards-stage"
+                            onClick={(e) => {
+                                if (e.target === e.currentTarget) setShowFlashcards(false);
+                            }}
                         >
-                            ❮
-                        </button>
+                            <button
+                                type="button"
+                                className="flashcards-nav-btn"
+                                aria-label="Previous flashcard"
+                                onClick={prevFlashcard}
+                            >
+                                ❮
+                            </button>
 
-                        {(() => {
-                            const currentCard = allFlashcards[flashcardIndex];
-                            const isLongText = String(currentCard.text || '').length > 220;
-                            return (
-                                <div className={`card flashcards-card flashcards-card--${currentCard.type}`}>
-                                    <div className="flashcards-card__badge">
-                                        {currentCard.type === 'keep' ? 'Keep Doing' : 'To Improve'}
+                            {(() => {
+                                const currentCard = allFlashcards[flashcardIndex];
+                                const isLongText = String(currentCard.text || '').length > 220;
+                                return (
+                                    <div className={`card flashcards-card flashcards-card--${currentCard.type}`}>
+                                        <div className="flashcards-card__badge">
+                                            {currentCard.type === 'keep' ? 'Keep Doing' : 'To Improve'}
+                                        </div>
+                                        <div className="flashcards-card__body custom-scrollbar">
+                                            <h3
+                                                dir="auto"
+                                                className={`flashcards-card__text${isLongText ? ' flashcards-card__text--long' : ''}`}
+                                            >
+                                                &ldquo;{currentCard.text}&rdquo;
+                                            </h3>
+                                        </div>
+                                        <div className="flashcards-card__footer">
+                                            <span>
+                                                {currentCard.company}
+                                                {currentCard.stage ? ` • ${currentCard.stage}` : ''}
+                                                {' • '}
+                                                {currentCard.date ? formatDate(currentCard.date, settings?.timezone) : 'No date'}
+                                            </span>
+                                            {currentCard.decision && (
+                                                <DecisionBadge decision={currentCard.decision} />
+                                            )}
+                                        </div>
                                     </div>
-                                    <div className="flashcards-card__body custom-scrollbar">
-                                        <h3
-                                            dir="auto"
-                                            className={`flashcards-card__text${isLongText ? ' flashcards-card__text--long' : ''}`}
-                                        >
-                                            &ldquo;{currentCard.text}&rdquo;
-                                        </h3>
-                                    </div>
-                                    <div className="flashcards-card__footer">
-                                        <span>
-                                            {currentCard.company}
-                                            {currentCard.stage ? ` • ${currentCard.stage}` : ''}
-                                            {' • '}
-                                            {currentCard.date ? formatDate(currentCard.date, settings?.timezone) : 'No date'}
-                                        </span>
-                                        {currentCard.decision && (
-                                            <DecisionBadge decision={currentCard.decision} />
-                                        )}
-                                    </div>
-                                </div>
-                            );
-                        })()}
+                                );
+                            })()}
 
-                        <button
-                            type="button"
-                            className="flashcards-nav-btn"
-                            aria-label="Next flashcard"
-                            onClick={nextFlashcard}
-                        >
-                            ❯
-                        </button>
+                            <button
+                                type="button"
+                                className="flashcards-nav-btn"
+                                aria-label="Next flashcard"
+                                onClick={nextFlashcard}
+                            >
+                                ❯
+                            </button>
+                        </div>
+
+                        <div className="flashcards-mobile-nav">
+                            <button type="button" className="flashcards-mobile-nav__btn" onClick={prevFlashcard}>
+                                ❮ Previous
+                            </button>
+                            <button type="button" className="flashcards-mobile-nav__btn" onClick={nextFlashcard}>
+                                Next ❯
+                            </button>
+                        </div>
                     </div>
-
-                    <div className="flashcards-mobile-nav">
-                        <button type="button" className="flashcards-mobile-nav__btn" onClick={prevFlashcard}>
-                            ❮ Previous
-                        </button>
-                        <button type="button" className="flashcards-mobile-nav__btn" onClick={nextFlashcard}>
-                            Next ❯
-                        </button>
-                    </div>
-                </div>
                 </ModalPortal>
             )}
 
             {/* Modal for Creating/Editing Insight */}
             {showModal && (
                 <ModalPortal>
-                <div className="modal-overlay" onClick={() => { setFormErrors({}); setShowModal(false); }}>
-                    <div className="modal modal--wide" onClick={(e) => e.stopPropagation()}>
-                        <div className="modal-header">
-                            <h2>{editingId ? 'Edit Interview Insight' : 'New Interview Insight'}</h2>
-                            <button className="modal-close" onClick={() => { setFormErrors({}); setShowModal(false); }}>✕</button>
-                        </div>
-                        <form onSubmit={handleSubmit} noValidate>
-                            <div className="modal-body">
-                                <div className="modal-grid-2">
-                                    {/* Left column: Company Name & Date */}
-                                    <div className="modal-col">
-                                        <div className="modal-section">
-                                            <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '5px' }}>
-                                                <label htmlFor="insight-company" style={{ marginBottom: 0 }}>Company Name</label>
-                                                <span aria-hidden="true" style={{ fontSize: '12px', fontWeight: 600, color: '#dc2626' }}>*</span>
+                    <div className="modal-overlay" onClick={() => { setFormErrors({}); setShowModal(false); }}>
+                        <div className="modal modal--wide" onClick={(e) => e.stopPropagation()}>
+                            <div className="modal-header">
+                                <h2>{editingId ? 'Edit Interview Insight' : 'New Interview Insight'}</h2>
+                                <button className="modal-close" onClick={() => { setFormErrors({}); setShowModal(false); }}>✕</button>
+                            </div>
+                            <form onSubmit={handleSubmit} noValidate>
+                                <div className="modal-body">
+                                    <div className="modal-grid-2">
+                                        {/* Left column: Company Name & Date */}
+                                        <div className="modal-col">
+                                            <div className="modal-section">
+                                                <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '5px' }}>
+                                                    <label htmlFor="insight-company" style={{ marginBottom: 0 }}>Company Name</label>
+                                                    <span aria-hidden="true" style={{ fontSize: '12px', fontWeight: 600, color: '#dc2626' }}>*</span>
+                                                </div>
+                                                <input
+                                                    id="insight-company"
+                                                    className={`field-input${formErrors.company ? ' field-input--error' : ''}`}
+                                                    aria-invalid={Boolean(formErrors.company)}
+                                                    value={formData.company}
+                                                    onChange={e => {
+                                                        setFormData({ ...formData, company: e.target.value });
+                                                        if (formErrors.company) setFormErrors(prev => ({ ...prev, company: null }));
+                                                    }}
+                                                    placeholder="e.g. Google"
+                                                    dir="auto"
+                                                    required
+                                                />
+                                                {formErrors.company && <div role="alert" className="field-error-msg">{formErrors.company}</div>}
                                             </div>
-                                            <input
-                                                id="insight-company"
-                                                className={`field-input${formErrors.company ? ' field-input--error' : ''}`}
-                                                aria-invalid={Boolean(formErrors.company)}
-                                                value={formData.company}
-                                                onChange={e => {
-                                                    setFormData({ ...formData, company: e.target.value });
-                                                    if (formErrors.company) setFormErrors(prev => ({ ...prev, company: null }));
-                                                }}
-                                                placeholder="e.g. Google"
-                                                dir="auto"
-                                                required
-                                            />
-                                            {formErrors.company && <div role="alert" className="field-error-msg">{formErrors.company}</div>}
+                                            <div className="modal-section">
+                                                <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '5px' }}>
+                                                    <label htmlFor="insight-date" style={{ marginBottom: 0 }}>Date</label>
+                                                    <span aria-hidden="true" style={{ fontSize: '12px', fontWeight: 600, color: '#dc2626' }}>*</span>
+                                                </div>
+                                                <LocalizedDateInput
+                                                    id="insight-date"
+                                                    value={formData.date}
+                                                    onChange={val => setFormData({ ...formData, date: val })}
+                                                    timezone={settings?.timezone}
+                                                    ariaLabel="Interview Insight Date"
+                                                    required
+                                                />
+                                            </div>
                                         </div>
-                                        <div className="modal-section">
-                                            <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '5px' }}>
-                                                <label htmlFor="insight-date" style={{ marginBottom: 0 }}>Date</label>
-                                                <span aria-hidden="true" style={{ fontSize: '12px', fontWeight: 600, color: '#dc2626' }}>*</span>
+
+                                        {/* Right column: Link to Application & Interview Round / Stage */}
+                                        <div className="modal-col">
+                                            <div className="modal-section">
+                                                <label htmlFor="insight-link-application">
+                                                    Link to Application <span style={{ opacity: 0.55, fontWeight: 400 }}>(Optional)</span>
+                                                </label>
+                                                <ApplicationSearchPicker
+                                                    variant="modal"
+                                                    id="insight-link-application"
+                                                    applications={applications}
+                                                    selectedApp={linkedModalApp}
+                                                    onSelect={handleSelectApplication}
+                                                    onClearSelection={handleUnlinkApplication}
+                                                    maxResults={20}
+                                                    emptySearchText="No matching applications"
+                                                    emptyListText="No matching applications"
+                                                />
                                             </div>
-                                            <LocalizedDateInput
-                                                id="insight-date"
-                                                value={formData.date}
-                                                onChange={val => setFormData({ ...formData, date: val })}
-                                                timezone={settings?.timezone}
-                                                ariaLabel="Interview Insight Date"
-                                                required
-                                            />
+                                            <div className="modal-section">
+                                                <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '5px' }}>
+                                                    <label htmlFor="insight-stage" style={{ marginBottom: 0 }}>Interview Round / Stage</label>
+                                                    <span style={{ fontSize: '12px', color: '#666', opacity: 0.65, fontWeight: 400 }}>(optional)</span>
+                                                </div>
+                                                <input
+                                                    id="insight-stage"
+                                                    className={`field-input${formErrors.stage ? ' field-input--error' : ''}`}
+                                                    aria-invalid={Boolean(formErrors.stage)}
+                                                    list="interview-stage-suggestions"
+                                                    value={formData.stage}
+                                                    onChange={e => {
+                                                        setFormData({ ...formData, stage: e.target.value });
+                                                        if (formErrors.stage) setFormErrors(prev => ({ ...prev, stage: null }));
+                                                    }}
+                                                    placeholder="e.g. HR Screen, Technical, Technical 2"
+                                                    dir="auto"
+                                                />
+                                                <datalist id="interview-stage-suggestions">
+                                                    {STAGE_SUGGESTIONS.map(stage => (
+                                                        <option key={stage} value={stage} />
+                                                    ))}
+                                                </datalist>
+                                                {formErrors.stage && <div role="alert" className="field-error-msg">{formErrors.stage}</div>}
+                                            </div>
                                         </div>
                                     </div>
 
-                                    {/* Right column: Link to Application & Interview Round / Stage */}
-                                    <div className="modal-col">
-                                        <div className="modal-section">
-                                            <label htmlFor="insight-link-application">
-                                                Link to Application <span style={{ opacity: 0.55, fontWeight: 400 }}>(Optional)</span>
+                                    <div className="modal-section" style={{ marginTop: '4px' }}>
+                                        <label>
+                                            Decision <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span>
+                                        </label>
+                                        <div className="insight-decision-selector" role="group" aria-label="Interview decision">
+                                            {[
+                                                { value: null, label: 'Pending', icon: '○', key: 'pending' },
+                                                { value: 'passed', label: 'Passed', icon: '✓', key: 'passed' },
+                                                { value: 'failed', label: 'Failed', icon: '✕', key: 'failed' }
+                                            ].map(opt => {
+                                                const isSelected = (formData.decision ?? null) === opt.value;
+                                                return (
+                                                    <button
+                                                        key={opt.key}
+                                                        type="button"
+                                                        aria-pressed={isSelected}
+                                                        className={`insight-decision-option insight-decision-option--${opt.key}${isSelected ? ' is-selected' : ''}`}
+                                                        onClick={() => setFormData({ ...formData, decision: opt.value })}
+                                                    >
+                                                        <span aria-hidden="true">{opt.icon}</span>
+                                                        {opt.label}
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                    </div>
+
+                                    <p style={{ fontSize: '12px', color: 'var(--text-muted)', margin: '0 0 8px' }}>
+                                        Add at least one point in <strong>Keep</strong> or <strong>Improve</strong> (3–650 characters per line, up to 20 points each).
+                                    </p>
+                                    {formErrors.points && <div role="alert" className="field-error-msg" style={{ marginBottom: '8px' }}>{formErrors.points}</div>}
+
+                                    <div className="modal-grid-2">
+                                        <div className="modal-section insight-field-keep">
+                                            <label>
+                                                Keep (What went well?) <span style={{ opacity: 0.7, fontWeight: 400 }}>(optional)</span>
                                             </label>
-                                            <ApplicationSearchPicker
-                                                variant="modal"
-                                                id="insight-link-application"
-                                                applications={applications}
-                                                selectedApp={linkedModalApp}
-                                                onSelect={handleSelectApplication}
-                                                onClearSelection={handleUnlinkApplication}
-                                                maxResults={20}
-                                                emptySearchText="No matching applications"
-                                                emptyListText="No matching applications"
-                                            />
-                                        </div>
-                                        <div className="modal-section">
-                                            <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '5px' }}>
-                                                <label htmlFor="insight-stage" style={{ marginBottom: 0 }}>Interview Round / Stage</label>
-                                                <span style={{ fontSize: '12px', color: '#666', opacity: 0.65, fontWeight: 400 }}>(optional)</span>
-                                            </div>
-                                            <input
-                                                id="insight-stage"
-                                                className={`field-input${formErrors.stage ? ' field-input--error' : ''}`}
-                                                aria-invalid={Boolean(formErrors.stage)}
-                                                list="interview-stage-suggestions"
-                                                value={formData.stage}
+                                            <textarea
+                                                className={`textarea${(formErrors.keep || formErrors.points) ? ' textarea--error' : ''}`}
+                                                aria-invalid={Boolean(formErrors.keep || formErrors.points)}
+                                                style={{ minHeight: '115px' }}
+                                                value={formData.keep}
                                                 onChange={e => {
-                                                    setFormData({ ...formData, stage: e.target.value });
-                                                    if (formErrors.stage) setFormErrors(prev => ({ ...prev, stage: null }));
+                                                    setFormData({ ...formData, keep: e.target.value });
+                                                    if (formErrors.keep || formErrors.points) {
+                                                        setFormErrors(prev => ({ ...prev, keep: null, points: null }));
+                                                    }
                                                 }}
-                                                placeholder="e.g. HR Screen, Technical, Technical 2"
+                                                placeholder="Handled the technical questions well... (One point per line)"
                                                 dir="auto"
                                             />
-                                            <datalist id="interview-stage-suggestions">
-                                                {STAGE_SUGGESTIONS.map(stage => (
-                                                    <option key={stage} value={stage} />
-                                                ))}
-                                            </datalist>
-                                            {formErrors.stage && <div role="alert" className="field-error-msg">{formErrors.stage}</div>}
+                                            {formErrors.keep && <div role="alert" className="field-error-msg">{formErrors.keep}</div>}
+                                        </div>
+                                        <div className="modal-section insight-field-improve">
+                                            <label>
+                                                Improve (Future focus) <span style={{ opacity: 0.7, fontWeight: 400 }}>(optional)</span>
+                                            </label>
+                                            <textarea
+                                                className={`textarea${(formErrors.improve || formErrors.points) ? ' textarea--error' : ''}`}
+                                                aria-invalid={Boolean(formErrors.improve || formErrors.points)}
+                                                style={{ minHeight: '115px' }}
+                                                value={formData.improve}
+                                                onChange={e => {
+                                                    setFormData({ ...formData, improve: e.target.value });
+                                                    if (formErrors.improve || formErrors.points) {
+                                                        setFormErrors(prev => ({ ...prev, improve: null, points: null }));
+                                                    }
+                                                }}
+                                                placeholder="Need to be more concise in behavioral answers... (One point per line)"
+                                                dir="auto"
+                                            />
+                                            {formErrors.improve && <div role="alert" className="field-error-msg">{formErrors.improve}</div>}
                                         </div>
                                     </div>
                                 </div>
-
-                                <div className="modal-section" style={{ marginTop: '4px' }}>
-                                    <label>
-                                        Decision <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span>
-                                    </label>
-                                    <div className="insight-decision-selector" role="group" aria-label="Interview decision">
-                                        {[
-                                            { value: null, label: 'Pending', icon: '○', key: 'pending' },
-                                            { value: 'passed', label: 'Passed', icon: '✓', key: 'passed' },
-                                            { value: 'failed', label: 'Failed', icon: '✕', key: 'failed' }
-                                        ].map(opt => {
-                                            const isSelected = (formData.decision ?? null) === opt.value;
-                                            return (
-                                                <button
-                                                    key={opt.key}
-                                                    type="button"
-                                                    aria-pressed={isSelected}
-                                                    className={`insight-decision-option insight-decision-option--${opt.key}${isSelected ? ' is-selected' : ''}`}
-                                                    onClick={() => setFormData({ ...formData, decision: opt.value })}
-                                                >
-                                                    <span aria-hidden="true">{opt.icon}</span>
-                                                    {opt.label}
-                                                </button>
-                                            );
-                                        })}
-                                    </div>
+                                <div className="modal-footer">
+                                    <button type="button" className="btn" onClick={() => { setFormErrors({}); setShowModal(false); }}>Cancel</button>
+                                    <button type="submit" className="btn btn-primary">{editingId ? 'Update Insights' : 'Save Insights'}</button>
                                 </div>
-
-                                <p style={{ fontSize: '12px', color: 'var(--text-muted)', margin: '0 0 8px' }}>
-                                    Add at least one point in <strong>Keep</strong> or <strong>Improve</strong> (3–650 characters per line, up to 20 points each).
-                                </p>
-                                {formErrors.points && <div role="alert" className="field-error-msg" style={{ marginBottom: '8px' }}>{formErrors.points}</div>}
-
-                                <div className="modal-grid-2">
-                                    <div className="modal-section insight-field-keep">
-                                        <label>
-                                            Keep (What went well?) <span style={{ opacity: 0.7, fontWeight: 400 }}>(optional)</span>
-                                        </label>
-                                        <textarea
-                                            className={`textarea${(formErrors.keep || formErrors.points) ? ' textarea--error' : ''}`}
-                                            aria-invalid={Boolean(formErrors.keep || formErrors.points)}
-                                            style={{ minHeight: '115px' }}
-                                            value={formData.keep}
-                                            onChange={e => {
-                                                setFormData({ ...formData, keep: e.target.value });
-                                                if (formErrors.keep || formErrors.points) {
-                                                    setFormErrors(prev => ({ ...prev, keep: null, points: null }));
-                                                }
-                                            }}
-                                            placeholder="Handled the technical questions well... (One point per line)"
-                                            dir="auto"
-                                        />
-                                        {formErrors.keep && <div role="alert" className="field-error-msg">{formErrors.keep}</div>}
-                                    </div>
-                                    <div className="modal-section insight-field-improve">
-                                        <label>
-                                            Improve (Future focus) <span style={{ opacity: 0.7, fontWeight: 400 }}>(optional)</span>
-                                        </label>
-                                        <textarea
-                                            className={`textarea${(formErrors.improve || formErrors.points) ? ' textarea--error' : ''}`}
-                                            aria-invalid={Boolean(formErrors.improve || formErrors.points)}
-                                            style={{ minHeight: '115px' }}
-                                            value={formData.improve}
-                                            onChange={e => {
-                                                setFormData({ ...formData, improve: e.target.value });
-                                                if (formErrors.improve || formErrors.points) {
-                                                    setFormErrors(prev => ({ ...prev, improve: null, points: null }));
-                                                }
-                                            }}
-                                            placeholder="Need to be more concise in behavioral answers... (One point per line)"
-                                            dir="auto"
-                                        />
-                                        {formErrors.improve && <div role="alert" className="field-error-msg">{formErrors.improve}</div>}
-                                    </div>
-                                </div>
-                            </div>
-                            <div className="modal-footer">
-                                <button type="button" className="btn" onClick={() => { setFormErrors({}); setShowModal(false); }}>Cancel</button>
-                                <button type="submit" className="btn btn-primary">{editingId ? 'Update Insights' : 'Save Insights'}</button>
-                            </div>
-                        </form>
+                            </form>
+                        </div>
                     </div>
-                </div>
                 </ModalPortal>
             )}
 

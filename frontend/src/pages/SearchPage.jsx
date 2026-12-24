@@ -30,6 +30,43 @@ const SCHEDULE_LABELS = {
     monthly: 'Monthly',
 };
 
+const GENERIC_SUBDOMAINS = new Set([
+    'www', 'jobs', 'careers', 'career', 'join', 'apply', 'hire', 'hiring',
+    'work', 'talent', 'recruiting', 'boards', 'board', 'app', 'portal', 'go',
+]);
+
+const ATS_PATH_HOSTS = new Set([
+    'greenhouse.io', 'lever.co', 'comeet.com', 'ashbyhq.com', 'smartrecruiters.com',
+    'workable.com', 'breezy.hr', 'bamboohr.com', 'recruitee.com', 'jobvite.com',
+]);
+
+const inferCompanyFromUrl = (rawUrl = '') => {
+    const trimmed = String(rawUrl || '').trim();
+    if (!trimmed || !trimmed.includes('.')) return '';
+    try {
+        const parsed = new URL(/^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`);
+        const hostParts = parsed.hostname.toLowerCase().split('.').filter(Boolean);
+        if (hostParts.length < 2) return '';
+        const rootDomain = hostParts.slice(-2).join('.');
+        let slug = '';
+        if (ATS_PATH_HOSTS.has(rootDomain)) {
+            const pathSegs = parsed.pathname.split('/').filter(Boolean);
+            slug = pathSegs.find(seg => !['jobs', 'careers', 'embed', 'v2', 'positions', 'openings'].includes(seg.toLowerCase())) || '';
+        } else {
+            const meaningful = hostParts.slice(0, -1).filter(p => !GENERIC_SUBDOMAINS.has(p) && p !== 'co' && p !== 'com' && p !== 'org' && p !== 'net');
+            slug = meaningful[meaningful.length - 1] || hostParts[0] || '';
+        }
+        if (!slug || slug.length < 2) return '';
+        return slug
+            .split(/[-_]+/)
+            .filter(Boolean)
+            .map(part => part.charAt(0).toUpperCase() + part.slice(1))
+            .join(' ');
+    } catch {
+        return '';
+    }
+};
+
 const isAutoPausedSource = (source) =>
     Boolean(source && !source.enabled && AUTO_PAUSED_STATUSES.has(source.last_status));
 
@@ -1044,6 +1081,49 @@ const SearchPage = ({ initialView = null, onInitialViewConsumed } = {}) => {
                                     </div>
                                 </div>
 
+                                {/* Unified Quick-Add Career Site Bar */}
+                                <div className={`sp-add-bar${(siteErrors.name || siteErrors.url) ? ' sp-add-bar--error' : ''}`}>
+                                    <input
+                                        className={`sp-add-bar__input sp-add-bar__input--label${siteErrors.name ? ' is-error' : ''}`}
+                                        aria-label="Company name"
+                                        aria-invalid={Boolean(siteErrors.name)}
+                                        placeholder="Company name"
+                                        value={newSite.name}
+                                        onChange={e => {
+                                            setNewSite({ ...newSite, name: e.target.value });
+                                            if (siteErrors.name) setSiteErrors(prev => ({ ...prev, name: null }));
+                                        }}
+                                        onKeyDown={e => e.key === 'Enter' && handleAddSite()}
+                                    />
+                                    <span className="sp-add-bar__divider" aria-hidden="true" />
+                                    <input
+                                        className={`sp-add-bar__input sp-add-bar__input--url${siteErrors.url ? ' is-error' : ''}`}
+                                        aria-label="Careers page URL"
+                                        aria-invalid={Boolean(siteErrors.url)}
+                                        placeholder="Careers page URL (https://...)"
+                                        value={newSite.url}
+                                        onChange={e => {
+                                            const nextUrl = e.target.value;
+                                            setNewSite(prev => ({
+                                                ...prev,
+                                                url: nextUrl,
+                                                name: prev.name.trim() ? prev.name : inferCompanyFromUrl(nextUrl),
+                                            }));
+                                            if (siteErrors.url) setSiteErrors(prev => ({ ...prev, url: null }));
+                                            if (siteErrors.name) setSiteErrors(prev => ({ ...prev, name: null }));
+                                        }}
+                                        onKeyDown={e => e.key === 'Enter' && handleAddSite()}
+                                    />
+                                    <button type="button" className="btn btn-primary btn-sm sp-add-bar__btn" onClick={handleAddSite}>
+                                        + Add Site
+                                    </button>
+                                </div>
+                                {(siteErrors.name || siteErrors.url) && (
+                                    <div role="alert" className="field-error-msg sp-add-bar__error">
+                                        {siteErrors.name || siteErrors.url}
+                                    </div>
+                                )}
+
                                 <div className="sites-list">
                                     {loading ? (
                                         <div className="search-skeleton-box search-skeleton-box--col">
@@ -1054,7 +1134,7 @@ const SearchPage = ({ initialView = null, onInitialViewConsumed } = {}) => {
                                     ) : (
                                         <>
                                             {searchSettings.targetSites.length === 0 && (
-                                                <p className="empty-hint" style={{ padding: '8px 0' }}>No sites yet — add one below or import from your Network</p>
+                                                <p className="empty-hint" style={{ padding: '8px 0' }}>No sites yet — add one above or import from your Network</p>
                                             )}
                                             {searchSettings.targetSites.map(site => (
                                                 <SiteRow
@@ -1071,38 +1151,6 @@ const SearchPage = ({ initialView = null, onInitialViewConsumed } = {}) => {
                                         </>
                                     )}
                                 </div>
-
-                                {/* Add site */}
-                                <div className="skills-input-wrapper" style={{ marginTop: '12px' }}>
-                                    <input
-                                        className={`field-input${siteErrors.name ? ' field-input--error' : ''}`}
-                                        aria-invalid={Boolean(siteErrors.name)}
-                                        placeholder="Company name"
-                                        value={newSite.name}
-                                        onChange={e => {
-                                            setNewSite({ ...newSite, name: e.target.value });
-                                            if (siteErrors.name) setSiteErrors(prev => ({ ...prev, name: null }));
-                                        }}
-                                        onKeyDown={e => e.key === 'Enter' && handleAddSite()}
-                                    />
-                                    <input
-                                        className={`field-input${siteErrors.url ? ' field-input--error' : ''}`}
-                                        aria-invalid={Boolean(siteErrors.url)}
-                                        placeholder="Careers page URL (https://...)"
-                                        value={newSite.url}
-                                        onChange={e => {
-                                            setNewSite({ ...newSite, url: e.target.value });
-                                            if (siteErrors.url) setSiteErrors(prev => ({ ...prev, url: null }));
-                                        }}
-                                        onKeyDown={e => e.key === 'Enter' && handleAddSite()}
-                                    />
-                                    <button type="button" className="btn btn-primary btn-sm" onClick={handleAddSite}>+ Add Site</button>
-                                </div>
-                                {(siteErrors.name || siteErrors.url) && (
-                                    <div role="alert" className="field-error-msg">
-                                        {siteErrors.name || siteErrors.url}
-                                    </div>
-                                )}
 
                                 {/* Network Careers Suggestions */}
                                 <NetworkSiteSuggestions
@@ -1230,6 +1278,35 @@ const SearchPage = ({ initialView = null, onInitialViewConsumed } = {}) => {
                                     </div>
                                 )}
 
+                                {/* Unified Quick-Add RSS Feed Bar */}
+                                <div className={`sp-add-bar${feedError ? ' sp-add-bar--error' : ''}`}>
+                                    <input
+                                        className="sp-add-bar__input sp-add-bar__input--label"
+                                        aria-label="RSS Category"
+                                        placeholder="Category (e.g. Backend)"
+                                        value={newFeed.category}
+                                        onChange={e => setNewFeed({ ...newFeed, category: e.target.value })}
+                                        onKeyDown={e => e.key === 'Enter' && handleAddFeed()}
+                                    />
+                                    <span className="sp-add-bar__divider" aria-hidden="true" />
+                                    <input
+                                        className={`sp-add-bar__input sp-add-bar__input--url${feedError ? ' is-error' : ''}`}
+                                        aria-label="RSS Feed URL"
+                                        aria-invalid={Boolean(feedError)}
+                                        placeholder="RSS feed URL (https://...)"
+                                        value={newFeed.url}
+                                        onChange={e => {
+                                            setNewFeed({ ...newFeed, url: e.target.value });
+                                            if (feedError) setFeedError('');
+                                        }}
+                                        onKeyDown={e => e.key === 'Enter' && handleAddFeed()}
+                                    />
+                                    <button type="button" className="btn btn-primary btn-sm sp-add-bar__btn" onClick={handleAddFeed}>
+                                        + Add Feed
+                                    </button>
+                                </div>
+                                {feedError && <div role="alert" className="field-error-msg sp-add-bar__error">{feedError}</div>}
+
                                 <div className="sites-list">
                                     {feedsLoading ? (
                                         <div className="search-skeleton-box search-skeleton-box--col">
@@ -1239,7 +1316,7 @@ const SearchPage = ({ initialView = null, onInitialViewConsumed } = {}) => {
                                     ) : (
                                         <>
                                             {feeds.length === 0 && (
-                                                <p className="empty-hint" style={{ padding: '8px 0' }}>No feeds yet — add an RSS URL below</p>
+                                                <p className="empty-hint" style={{ padding: '8px 0' }}>No feeds yet — add an RSS URL above</p>
                                             )}
                                             {feeds.map(feed => (
                                                 <RssFeedRow
@@ -1254,29 +1331,6 @@ const SearchPage = ({ initialView = null, onInitialViewConsumed } = {}) => {
                                         </>
                                     )}
                                 </div>
-
-                                <div className="skills-input-wrapper" style={{ marginTop: '12px' }}>
-                                    <input
-                                        className="field-input"
-                                        placeholder="Category (e.g. Backend)"
-                                        value={newFeed.category}
-                                        onChange={e => setNewFeed({ ...newFeed, category: e.target.value })}
-                                        onKeyDown={e => e.key === 'Enter' && handleAddFeed()}
-                                    />
-                                    <input
-                                        className={`field-input${feedError ? ' field-input--error' : ''}`}
-                                        aria-invalid={Boolean(feedError)}
-                                        placeholder="RSS URL"
-                                        value={newFeed.url}
-                                        onChange={e => {
-                                            setNewFeed({ ...newFeed, url: e.target.value });
-                                            if (feedError) setFeedError('');
-                                        }}
-                                        onKeyDown={e => e.key === 'Enter' && handleAddFeed()}
-                                    />
-                                    <button type="button" className="btn btn-primary btn-sm" onClick={handleAddFeed}>+ Add Feed</button>
-                                </div>
-                                {feedError && <div role="alert" className="field-error-msg">{feedError}</div>}
                             </div>
                         </div>
                     )}

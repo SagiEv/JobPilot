@@ -468,4 +468,136 @@ describe('InterviewInsightsPage application linking', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Close flashcards' }));
         expect(screen.queryByRole('dialog', { name: 'Interview Insights Flashcards' })).not.toBeInTheDocument();
     });
+
+    it('filters companies via the quick search bar and resets when cleared', () => {
+        useInterviews.mockReturnValue({
+            interviews: [
+                { id: 1, company: 'Stripe', stage: 'System Design', date: '2026-06-05', decision: 'passed', keep: ['Clear diagrams'], improve: [], application_id: 101 },
+                { id: 2, company: 'Figma', stage: 'HR Screen', date: '2026-06-01', decision: 'pending', keep: ['Great energy'], improve: ['Ask about roadmap'], application_id: 102 }
+            ],
+            loading: false,
+            addInterview: mockAddInterview,
+            updateInterview: mockUpdateInterview,
+            deleteInterview: mockDeleteInterview,
+            aiReports: [],
+            loadingReports: false,
+            generateAiReport: vi.fn(),
+            isGeneratingReport: false
+        });
+
+        render(<InterviewInsightsPage />);
+
+        const searchInput = screen.getByLabelText('Search interview insights');
+        fireEvent.change(searchInput, { target: { value: 'Figma' } });
+
+        expect(screen.getByText('Showing 1 of 2')).toBeInTheDocument();
+        expect(screen.getByText('Great energy')).toBeInTheDocument();
+        expect(screen.queryByText('Clear diagrams')).not.toBeInTheDocument();
+
+        // Non-matching query shows empty state with Reset filters button
+        fireEvent.change(searchInput, { target: { value: 'NonExistentCo' } });
+        expect(screen.getByText('No matching interview insights')).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }));
+        expect(searchInput).toHaveValue('');
+        expect(screen.getByText('2 companies')).toBeInTheDocument();
+    });
+
+    it('switches active interview dossier from the company directory rail and concatenates all Keep/Improve points across interviews', () => {
+        useInterviews.mockReturnValue({
+            interviews: [
+                { id: 1, company: 'Stripe', stage: 'Technical', date: '2026-06-05', decision: 'passed', keep: ['Strong SQL'], improve: ['Check indexes'], application_id: 101 },
+                { id: 2, company: 'Figma', stage: 'HR Screen', date: '2026-06-01', decision: 'failed', keep: ['Good intro'], improve: ['Clarify role scope'], application_id: 102 }
+            ],
+            loading: false,
+            addInterview: mockAddInterview,
+            updateInterview: mockUpdateInterview,
+            deleteInterview: mockDeleteInterview,
+            aiReports: [],
+            loadingReports: false,
+            generateAiReport: vi.fn(),
+            isGeneratingReport: false
+        });
+
+        render(<InterviewInsightsPage />);
+
+        // Newest (Stripe) is selected by default
+        expect(screen.getByText('Strong SQL')).toBeInTheDocument();
+        expect(screen.queryByText('Clarify role scope')).not.toBeInTheDocument();
+
+        // Click Figma in the left directory rail
+        const figmaRailBtn = screen.getByRole('button', { name: /Figma/i });
+        fireEvent.click(figmaRailBtn);
+        expect(screen.getByText('Clarify role scope')).toBeInTheDocument();
+        expect(screen.queryByText('Strong SQL')).not.toBeInTheDocument();
+
+        // Switch to Keep — shows concatenated Keep points from ALL matching interviews
+        const viewGroup = screen.getByRole('group', { name: 'Filter detail view' });
+        fireEvent.click(viewGroup.querySelectorAll('button')[1]); // Keep
+        expect(screen.getByText('All Keep Doing')).toBeInTheDocument();
+        expect(screen.getByText('Strong SQL')).toBeInTheDocument();
+        expect(screen.getByText('Good intro')).toBeInTheDocument();
+        expect(screen.queryByText('Clarify role scope')).not.toBeInTheDocument();
+        expect(screen.queryByText('Check indexes')).not.toBeInTheDocument();
+
+        // Switch to Improve — shows concatenated Improve points from ALL matching interviews
+        fireEvent.click(viewGroup.querySelectorAll('button')[2]); // Improve
+        expect(screen.getByText('All To Improve')).toBeInTheDocument();
+        expect(screen.getByText('Check indexes')).toBeInTheDocument();
+        expect(screen.getByText('Clarify role scope')).toBeInTheDocument();
+        expect(screen.queryByText('Strong SQL')).not.toBeInTheDocument();
+
+        // Clicking an inline company divider jumps straight to that interview dossier in All mode
+        fireEvent.click(screen.getByRole('button', { name: /Figma/i }));
+        expect(screen.getByRole('heading', { name: 'Figma' })).toBeInTheDocument();
+        expect(screen.getByText('Good intro')).toBeInTheDocument();
+        expect(screen.getByText('Clarify role scope')).toBeInTheDocument();
+    });
+
+    it('supports mobile 1-tap prev/next company stepping and slide-up Companies & Filters drawer', () => {
+        useInterviews.mockReturnValue({
+            interviews: [
+                { id: 1, company: 'Stripe', stage: 'Technical', date: '2026-06-05', decision: 'passed', keep: ['Strong SQL'], improve: [], application_id: 101 },
+                { id: 2, company: 'Figma', stage: 'HR Screen', date: '2026-06-01', decision: 'failed', keep: [], improve: ['Clarify role scope'], application_id: 102 }
+            ],
+            loading: false,
+            addInterview: mockAddInterview,
+            updateInterview: mockUpdateInterview,
+            deleteInterview: mockDeleteInterview,
+            aiReports: [],
+            loadingReports: false,
+            generateAiReport: vi.fn(),
+            isGeneratingReport: false
+        });
+
+        render(<InterviewInsightsPage />);
+
+        // Starts on Stripe (newest); Previous is disabled, Next steps to Figma
+        const prevBtn = screen.getByRole('button', { name: 'Previous company' });
+        const nextBtn = screen.getByRole('button', { name: 'Next company' });
+        expect(prevBtn).toBeDisabled();
+        expect(nextBtn).toBeEnabled();
+
+        fireEvent.click(nextBtn);
+        expect(screen.getByText('Clarify role scope')).toBeInTheDocument();
+        expect(prevBtn).toBeEnabled();
+        expect(nextBtn).toBeDisabled();
+
+        // Open mobile slide-over drawer, filter by outcome, search for Stripe, and pick it
+        fireEvent.click(screen.getByRole('button', { name: 'Switch company' }));
+        const drawer = screen.getByRole('dialog', { name: 'Interviews and filters' });
+        expect(drawer).toBeInTheDocument();
+
+        const outcomeSelect = screen.getByLabelText('Filter outcome in drawer');
+        fireEvent.change(outcomeSelect, { target: { value: 'passed' } });
+
+        const drawerSearch = screen.getByLabelText('Search companies');
+        fireEvent.change(drawerSearch, { target: { value: 'Stripe' } });
+
+        const stripeItem = drawer.querySelector('.insights-drawer-item');
+        fireEvent.click(stripeItem);
+
+        expect(screen.queryByRole('dialog', { name: 'Interviews and filters' })).not.toBeInTheDocument();
+        expect(screen.getByText('Strong SQL')).toBeInTheDocument();
+    });
 });

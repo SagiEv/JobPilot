@@ -560,6 +560,8 @@ const NetworkPage = ({ initialOpenNewModal = false, onInitialOpenNewModalConsume
                             className="btn net-action-btn"
                             data-tour="network-import-btn"
                             htmlFor="net-csv"
+                            title="Import Contacts CSV"
+                            aria-label="Import CSV"
                             aria-busy={isUploadingCsv || undefined}
                             style={{ cursor: isUploadingCsv ? 'default' : 'pointer', ...(isUploadingCsv ? { opacity: 0.7, pointerEvents: 'none' } : {}) }}
                         >
@@ -570,7 +572,22 @@ const NetworkPage = ({ initialOpenNewModal = false, onInitialOpenNewModalConsume
                                 </>
                             ) : (
                                 <>
-                                    <span className="net-action-label-ext">Import </span>CSV
+                                    <svg
+                                        viewBox="0 0 24 24"
+                                        fill="none"
+                                        stroke="currentColor"
+                                        strokeWidth="2"
+                                        strokeLinecap="round"
+                                        strokeLinejoin="round"
+                                        width="14"
+                                        height="14"
+                                        aria-hidden="true"
+                                    >
+                                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                                        <polyline points="17 8 12 3 7 8" />
+                                        <line x1="12" y1="3" x2="12" y2="15" />
+                                    </svg>
+                                    <span>Import<span className="net-action-label-ext"> CSV</span></span>
                                 </>
                             )}
                             <input id="net-csv" type="file" accept=".csv" disabled={isUploadingCsv} onChange={handleCSVUpload} style={{ display: 'none' }} />
