@@ -5,6 +5,7 @@ const {
     extractDirectJobUrl,
     extractLinkedInConfirmation,
     extractGenericApplicationCandidate,
+    isFreshApplicationConfirmation,
 } = require('../../utils/emailApplicationExtractor.util');
 
 describe('emailApplicationExtractor.util', () => {
@@ -207,6 +208,28 @@ describe('emailApplicationExtractor.util', () => {
                 subject: 'PlexAI is hiring',
                 bodyText: 'Alert',
             }, { classifiedStatus: 'Applied', isNoise: true })).toBeNull();
+        });
+    });
+
+    describe('isFreshApplicationConfirmation', () => {
+        it('returns true for Helfy Comeet receipt and LinkedIn confirmation, false for viewed and soft rejections', () => {
+            expect(isFreshApplicationConfirmation({
+                from: 'Helfy <no-reply@helfy.comeet-notifications.com>',
+                subject: 'We Got It: Thanks for applying for Junior AI Full Stack Developer at Helfy',
+                bodyText: "Hi Sagi, Thank you for applying for the Junior AI Full Stack Developer position at Helfy. We've received your application.",
+            }, { classifiedStatus: 'Applied' })).toBe(true);
+
+            expect(isFreshApplicationConfirmation({
+                from: 'LinkedIn <jobs-noreply@linkedin.com>',
+                subject: 'Your application was viewed by 4Cast',
+                bodyText: 'trk=eml-email_jobs_job_application_viewed_01',
+            }, { classifiedStatus: 'Applied' })).toBe(false);
+
+            expect(isFreshApplicationConfirmation({
+                from: 'Jeen.ai <no-reply@jeenai.comeet-notifications.com>',
+                subject: 'Thank you for applying for the Full Stack Engineer position at Jeen.ai',
+                bodyText: 'Thank you for applying. After careful consideration, we decided not to proceed.',
+            }, { classifiedStatus: 'Applied' })).toBe(false);
         });
     });
 });

@@ -616,4 +616,141 @@ describe('Integration: Email Processing Pipeline', () => {
             metadata: expect.objectContaining({ company: '4Cast', role_id: 'Full Stack Engineer', status: 'Rejected' }),
         });
     });
+
+    // ── Test 15: Re-application to previously Rejected old company (Helfy case) ─
+
+    it('should suggest missing app when re-applying via Comeet to a company with an old Rejected application (Helfy)', async () => {
+        sandbox.reset();
+        sandbox.onTable('applications').forSelect({
+            data: [
+                {
+                    id: 319,
+                    company: 'Helfy',
+                    role_id: 'Junior AI Full Stack Developer | R&D | ID: 124',
+                    status: 'Rejected',
+                    date: '2026-07-11T00:00:00.000Z',
+                    last_status_date: '2026-07-11T00:00:00.000Z',
+                    link: 'https://www.comeet.com/jobs/helfy/3A.008/junior-ai-full-stack-developer/D4.A50',
+                },
+            ],
+            error: null,
+        });
+
+        mockMessages.push(createImapMessage(205));
+        registerParsedEmail(205, {
+            from: 'no-reply@helfy.comeet-notifications.com',
+            fromName: 'Helfy',
+            subject: 'We Got It: Thanks for applying for Junior AI Full Stack Developer at Helfy',
+            bodyText: "Hi Sagi,\n\nThank you for applying for the Junior AI Full Stack Developer position at Helfy.\n\nWe've received your application and our Talent Acquisition Team will review it shortly.",
+            date: new Date('2026-12-24T14:36:09.000Z'),
+        });
+
+        sandbox.onTable('email_logs').forSelect({ data: null, error: null });
+        sandbox.onTable('notifications').forSelect({ data: [], error: null });
+        sandbox.onTable('notifications').forInsert({ data: { id: 701, metadata: { company: 'Helfy', role_id: 'Junior AI Full Stack Developer' } }, error: null });
+        sandbox.onTable('email_logs').forInsert({ data: [], error: null });
+        sandbox.onTable('app_settings').forUpdate({ data: null, error: null });
+
+        await pollUserInbox(baseSettings);
+
+        const notifInserts = sandbox.getCallsTo('notifications', 'insert');
+        expect(notifInserts).toHaveLength(1);
+        expect(notifInserts[0].args).toMatchObject({
+            type: 'email_app_suggestion',
+            title: 'Missing Application? Helfy — Junior AI Full Stack Developer',
+            metadata: expect.objectContaining({
+                company: 'Helfy',
+                role_id: 'Junior AI Full Stack Developer',
+                status: 'Applied',
+            }),
+        });
+
+        // Stale application_id 319 should NOT be bound on the new email log
+        const logInserts = sandbox.getCallsTo('email_logs', 'insert');
+        expect(logInserts[0].args[0].application_id).toBeNull();
+    });
+
+    // ── Test 16: LinkedIn re-application when old Rejected app had a Comeet/non-LinkedIn link ─
+
+    it('should auto-create LinkedIn re-application even when an old Rejected non-LinkedIn app exists at the same company', async () => {
+        const scraperUtil = require('../../utils/scraper.util');
+        const scrapeSpy = jest.spyOn(scraperUtil, 'scrapeJobPage').mockResolvedValueOnce({
+            source: 'linkedin_guest',
+            job: {
+                company: 'Helfy',
+                roleTitle: 'Junior AI Full Stack Developer',
+                location: 'Herzliya, Israel',
+                description: 'Fresh LinkedIn posting for Helfy AI Full Stack role.',
+                jobLink: 'https://www.linkedin.com/jobs/view/4510000123/',
+            },
+            warning: null,
+        });
+
+        try {
+            sandbox.reset();
+            sandbox.onTable('applications').forSelect({
+                data: [
+                    {
+                        id: 319,
+                        company: 'Helfy',
+                        role_id: 'Junior AI Full Stack Developer | R&D | ID: 124',
+                        status: 'Rejected',
+                        date: '2026-07-11T00:00:00.000Z',
+                        last_status_date: '2026-07-11T00:00:00.000Z',
+                        link: 'https://www.comeet.com/jobs/helfy/3A.008/junior-ai-full-stack-developer/D4.A50',
+                    },
+                ],
+                error: null,
+            });
+
+            const appliedAt = new Date('2026-12-24T14:40:00.000Z');
+            mockMessages.push(createImapMessage(206));
+            registerParsedEmail(206, {
+                from: 'jobs-noreply@linkedin.com',
+                fromName: 'LinkedIn',
+                subject: 'Sagi, your application was sent to Helfy',
+                bodyText: [
+                    'Your application was sent to Helfy',
+                    '',
+                    'Junior AI Full Stack Developer',
+                    'Helfy',
+                    'Herzliya',
+                    'View job: https://www.linkedin.com/comm/jobs/view/4510000123/?trk=eml-email_application_confirmation_with_nba_01',
+                ].join('\n'),
+                date: appliedAt,
+            });
+
+            sandbox.onTable('email_logs').forSelect({ data: null, error: null });
+            sandbox.onTable('app_settings').forSelect({ data: { timezone: 'Asia/Jerusalem' }, error: null });
+            sandbox.onTable('applications').forSelect({ data: null, error: null }); // findDuplicate
+            sandbox.onTable('applications').forInsert({
+                data: {
+                    id: 640,
+                    company: 'Helfy',
+                    role_id: 'Junior AI Full Stack Developer',
+                    location: 'Herzliya, Israel',
+                    link: 'https://www.linkedin.com/jobs/view/4510000123/',
+                    info: 'Fresh LinkedIn posting for Helfy AI Full Stack role.',
+                    date: appliedAt.toISOString(),
+                    status: 'Applied',
+                    stage: '',
+                },
+                error: null,
+            });
+            sandbox.onTable('application_history').forInsert({ data: [{ id: 1 }], error: null });
+            sandbox.onTable('notifications').forInsert({ data: { id: 702 }, error: null });
+            sandbox.onTable('email_logs').forInsert({ data: [], error: null });
+            sandbox.onTable('app_settings').forUpdate({ data: null, error: null });
+
+            await pollUserInbox(baseSettings);
+
+            expect(sandbox.getCallsTo('applications', 'insert')).toHaveLength(1);
+            const notifInserts = sandbox.getCallsTo('notifications', 'insert');
+            expect(notifInserts).toHaveLength(1);
+            expect(notifInserts[0].args.type).toBe('email_app_created');
+            expect(notifInserts[0].args.application_id).toBe(640);
+        } finally {
+            scrapeSpy.mockRestore();
+        }
+    });
 });
