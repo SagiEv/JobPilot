@@ -999,7 +999,7 @@ const SearchPage = ({ initialView = null, onInitialViewConsumed } = {}) => {
                     {/* ── Sub-Tab 1: Career Sites ─────────────────────── */}
                     {configSection === 'sites' && (
                         <div className="sp-config-panel" role="tabpanel">
-                            <div className="card sp-config-card" data-tour="search-sites" ref={targetSitesCardRef}>
+                            <div className="card sp-config-card sp-config-card--sites" data-tour="search-sites" ref={targetSitesCardRef}>
                                 <div className="sp-engine-header">
                                     <div className="sp-engine-header__title-group">
                                         <div className="card-title" style={{ marginBottom: 0 }}>Career Sites</div>

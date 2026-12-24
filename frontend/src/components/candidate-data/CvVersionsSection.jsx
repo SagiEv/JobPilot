@@ -39,7 +39,7 @@ const CvVersionsSection = ({
     }, []);
 
     return (
-        <div className="card candidate-section-card" data-testid="candidate-cv-section">
+        <div className="card candidate-section-card candidate-cv-card" data-testid="candidate-cv-section">
             <div className="candidate-cv-header">
                 <div className="candidate-cv-header__left">
                     <div className="card-title" style={{ margin: 0 }}>Active CV</div>

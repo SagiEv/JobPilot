@@ -1,11 +1,45 @@
-/* ── CV Editor Top Toolbar ────────────────────────────────────────── */
+/* ── CV Editor Scoped-Scroll Page Shell & Top Toolbar ─────────────── */
+
+.content:has(> .cv-editor-page) {
+  overflow: hidden;
+  min-height: 0;
+}
+
+.cv-editor-page {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  min-height: 0;
+}
 
 .cv-editor-toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 16px;
+  padding: 14px 22px;
+  margin-bottom: 0;
+  flex-shrink: 0;
+  position: relative;
+  z-index: 30;
+  background: var(--bg3);
+  border-bottom: 1px solid var(--border);
+}
+
+.cv-editor-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
+  -webkit-overflow-scrolling: touch;
+  position: relative;
+  z-index: 1;
+}
+
+.cv-editor-grid {
+  padding: 16px 22px 24px;
 }
 
 .cv-editor-toolbar__left {
@@ -265,13 +299,23 @@
 
 /* ── Candidate Data — CV Versions Tab ────────────────────────────── */
 
+.candidate-cv-card {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 0;
+  overflow: hidden;
+}
+
 .candidate-cv-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
   flex-wrap: wrap;
-  margin-bottom: 14px;
+  margin-bottom: 12px;
+  flex-shrink: 0;
 }
 
 .candidate-cv-header__left {
@@ -281,6 +325,13 @@
 }
 
 .candidate-cv-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
+  -webkit-overflow-scrolling: touch;
+  padding-right: 4px;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -675,12 +726,27 @@
   font-style: italic;
 }
 
+@media (max-width: 768px) {
+  .content:has(> .cv-editor-page) {
+    padding-bottom: 0;
+  }
+
+  .cv-editor-toolbar {
+    padding: 10px 14px;
+  }
+
+  .cv-editor-grid {
+    padding: 12px 14px 20px;
+  }
+}
+
 @media (max-width: 640px) {
   .cv-editor-toolbar {
     flex-direction: column;
     align-items: stretch;
     gap: 8px;
-    margin-bottom: 12px;
+    margin-bottom: 0;
+    padding: 10px 14px;
   }
 
   .cv-editor-toolbar__left {

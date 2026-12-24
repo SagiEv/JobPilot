@@ -107,6 +107,7 @@ const PortfolioSection = ({ projects = [], loading, addProject, updateProject, d
                 </button>
             </div>
 
+            <div className="projects-scroll-area">
             {loading ? (
                 <div className="card section-inline-loader">
                     <InlineSpinner size="md" label="Loading portfolio" />
@@ -180,6 +181,7 @@ const PortfolioSection = ({ projects = [], loading, addProject, updateProject, d
                     ))}
                 </div>
             )}
+            </div>
 
             {projectModal.show && (
                 <ModalPortal>

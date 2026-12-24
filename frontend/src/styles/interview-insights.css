@@ -2,8 +2,22 @@
    Interview Insights Header, Filter Toolbar & Card Layout
    ════════════════════════════════════════════════════════════════ */
 
+.content:has(> #sec-interview-insights) {
+  overflow: hidden;
+  min-height: 0;
+}
+
+#sec-interview-insights {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  min-height: 0;
+}
+
 .insights-header {
   margin-bottom: 0;
+  flex-shrink: 0;
 }
 
 .insights-actions {
@@ -30,7 +44,9 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 10px;
-  padding: 14px 22px 16px;
+  padding: 12px 22px 14px;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--border);
 }
 
 .insights-segmented {
@@ -98,7 +114,13 @@
 }
 
 .insights-list {
-  padding: 0 22px 24px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
+  -webkit-overflow-scrolling: touch;
+  padding: 14px 22px 24px;
 }
 
 .insight-card__header {
@@ -1093,6 +1115,10 @@
 }
 
 @media (max-width: 768px) {
+  .content:has(> #sec-interview-insights) {
+    padding-bottom: 0;
+  }
+
   .insights-header {
     padding: 12px 14px 0;
     margin-bottom: 0;
@@ -1153,7 +1179,7 @@
   }
 
   .insights-list {
-    padding: 0 14px 20px;
+    padding: 10px 14px 20px;
   }
 
   .insight-card {

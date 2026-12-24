@@ -478,9 +478,8 @@ const SettingsPage = ({
     // ── Render ────────────────────────────────────────────────────────────────
     return (
         <div className="section settings-page">
-            <div className="settings-grid">
-
-                {/* Compact Header + Tabs Bar */}
+            {/* Pinned Compact Header + Tabs Bar */}
+            <div className="settings-topbar-shell">
                 <div className="settings-topbar">
                     <div className="settings-header">
                         <h1 className="settings-title desktop-only">Settings</h1>
@@ -495,6 +494,10 @@ const SettingsPage = ({
                         <button className={`settings-tab ${activeMainTab === 'about' ? 'active' : ''}`} onClick={() => setActiveMainTab('about')}>About</button>
                     </div>
                 </div>
+            </div>
+
+            <div className="settings-scroll-body">
+            <div className="settings-grid">
 
                 {/* =========================================================================
                     TAB: GENERAL (Compact 2-Column Bento + Bottom Collapsible Tutorial Bar)
@@ -1272,68 +1275,68 @@ const SettingsPage = ({
                             {/* Expanded form */}
                             <div
                                 style={{
-                                    maxHeight: smtpExpanded ? '640px' : '0',
+                                    maxHeight: smtpExpanded ? '900px' : '0',
                                     opacity: smtpExpanded ? 1 : 0,
                                     overflow: 'hidden',
                                     transition: 'max-height 0.25s ease-in-out, opacity 0.25s ease-in-out'
                                 }}
                             >
                                 <div className="token-input-section smtp-compact-section" style={{ borderTopColor: smtpExpanded ? 'var(--border)' : 'transparent', transition: 'border-color 0.25s ease-in-out' }}>
-                                    {/* Compact Enable Auto-Polling bar */}
-                                    <div className="smtp-polling-bar">
-                                        <div className="smtp-polling-bar__text">
-                                            <span className="field-label" style={{ marginBottom: 0 }}>Enable Auto-Polling</span>
-                                            <span className="token-input-hint" style={{ marginTop: 0 }}>
-                                                Automatically polls your inbox on schedule.
-                                            </span>
+                                    {/* Compact grouped automation toggles */}
+                                    <div className="smtp-toggles-group">
+                                        <div className="smtp-toggle-row">
+                                            <div className="smtp-polling-bar__text">
+                                                <span className="field-label" style={{ marginBottom: 0 }}>Enable Auto-Polling</span>
+                                                <span className="token-input-hint" style={{ marginTop: 0 }}>
+                                                    Automatically polls your inbox on schedule.
+                                                </span>
+                                            </div>
+                                            <label className="smtp-toggle" htmlFor="smtp-enabled-toggle">
+                                                <input
+                                                    id="smtp-enabled-toggle"
+                                                    type="checkbox"
+                                                    checked={smtpForm.smtp_enabled}
+                                                    onChange={e => setSmtpField('smtp_enabled', e.target.checked)}
+                                                />
+                                                <span className="smtp-toggle-track" />
+                                            </label>
                                         </div>
-                                        <label className="smtp-toggle" htmlFor="smtp-enabled-toggle">
-                                            <input
-                                                id="smtp-enabled-toggle"
-                                                type="checkbox"
-                                                checked={smtpForm.smtp_enabled}
-                                                onChange={e => setSmtpField('smtp_enabled', e.target.checked)}
-                                            />
-                                            <span className="smtp-toggle-track" />
-                                        </label>
-                                    </div>
 
-                                    {/* Auto-create LinkedIn applications toggle */}
-                                    <div className="smtp-polling-bar">
-                                        <div className="smtp-polling-bar__text">
-                                            <span className="field-label" style={{ marginBottom: 0 }}>Auto-Create LinkedIn Applications</span>
-                                            <span className="token-input-hint" style={{ marginTop: 0 }}>
-                                                Automatically fetch full job details and save new applications from LinkedIn confirmation emails.
-                                            </span>
+                                        <div className="smtp-toggle-row">
+                                            <div className="smtp-polling-bar__text">
+                                                <span className="field-label" style={{ marginBottom: 0 }}>Auto-Create LinkedIn Applications</span>
+                                                <span className="token-input-hint" style={{ marginTop: 0 }}>
+                                                    Auto-fetch job details and save new applications from LinkedIn confirmation emails.
+                                                </span>
+                                            </div>
+                                            <label className="smtp-toggle" htmlFor="smtp-auto-create-linkedin-toggle">
+                                                <input
+                                                    id="smtp-auto-create-linkedin-toggle"
+                                                    type="checkbox"
+                                                    checked={smtpForm.smtp_auto_create_linkedin}
+                                                    onChange={e => setSmtpField('smtp_auto_create_linkedin', e.target.checked)}
+                                                />
+                                                <span className="smtp-toggle-track" />
+                                            </label>
                                         </div>
-                                        <label className="smtp-toggle" htmlFor="smtp-auto-create-linkedin-toggle">
-                                            <input
-                                                id="smtp-auto-create-linkedin-toggle"
-                                                type="checkbox"
-                                                checked={smtpForm.smtp_auto_create_linkedin}
-                                                onChange={e => setSmtpField('smtp_auto_create_linkedin', e.target.checked)}
-                                            />
-                                            <span className="smtp-toggle-track" />
-                                        </label>
-                                    </div>
 
-                                    {/* Suggest missing applications toggle */}
-                                    <div className="smtp-polling-bar">
-                                        <div className="smtp-polling-bar__text">
-                                            <span className="field-label" style={{ marginBottom: 0 }}>Suggest Missing Applications</span>
-                                            <span className="token-input-hint" style={{ marginTop: 0 }}>
-                                                Show a notification to add applications detected in non-LinkedIn or unmatched emails.
-                                            </span>
+                                        <div className="smtp-toggle-row">
+                                            <div className="smtp-polling-bar__text">
+                                                <span className="field-label" style={{ marginBottom: 0 }}>Suggest Missing Applications</span>
+                                                <span className="token-input-hint" style={{ marginTop: 0 }}>
+                                                    Notify to add applications detected in non-LinkedIn or unmatched emails.
+                                                </span>
+                                            </div>
+                                            <label className="smtp-toggle" htmlFor="smtp-suggest-missing-apps-toggle">
+                                                <input
+                                                    id="smtp-suggest-missing-apps-toggle"
+                                                    type="checkbox"
+                                                    checked={smtpForm.smtp_suggest_missing_apps}
+                                                    onChange={e => setSmtpField('smtp_suggest_missing_apps', e.target.checked)}
+                                                />
+                                                <span className="smtp-toggle-track" />
+                                            </label>
                                         </div>
-                                        <label className="smtp-toggle" htmlFor="smtp-suggest-missing-apps-toggle">
-                                            <input
-                                                id="smtp-suggest-missing-apps-toggle"
-                                                type="checkbox"
-                                                checked={smtpForm.smtp_suggest_missing_apps}
-                                                onChange={e => setSmtpField('smtp_suggest_missing_apps', e.target.checked)}
-                                            />
-                                            <span className="smtp-toggle-track" />
-                                        </label>
                                     </div>
 
                                     {/* Compact 2-row Form Grid */}
@@ -1722,6 +1725,7 @@ const SettingsPage = ({
                     </div>
                 )}
 
+            </div>
             </div>
 
             {deleteModalOpen && (

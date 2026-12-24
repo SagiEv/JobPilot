@@ -1,13 +1,21 @@
 /* ════════════════════════════════════════════════════════════════
    Auto Search Page Redesign (SearchPage, ScrapedJobsQueue, NetworkSiteSuggestions)
    ════════════════════════════════════════════════════════════════ */
+.content:has(> .sp-root) {
+  overflow: hidden;
+  min-height: 0;
+}
+
 .sp-root {
-  padding: 16px 22px 32px;
+  height: 100%;
+  padding: 14px 22px 16px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 10px;
   min-width: 0;
+  min-height: 0;
   max-width: 100%;
+  overflow: hidden;
 }
 
 /* ── Unified Slim Topbar ──────────────────────────────────────── */
@@ -17,7 +25,8 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 12px;
-  min-height: 44px;
+  min-height: 40px;
+  flex-shrink: 0;
 }
 
 .sp-topbar__left {
@@ -157,7 +166,12 @@
 /* ── Scraped Jobs Queue ───────────────────────────────────────── */
 .sp-queue-card {
   margin-bottom: 0;
-  padding: 18px 20px;
+  padding: 14px 18px;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
 .sp-queue-toolbar {
@@ -165,10 +179,11 @@
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
-  gap: 12px;
-  padding-bottom: 14px;
+  gap: 10px;
+  padding-bottom: 12px;
   border-bottom: 1px solid var(--border);
-  margin-bottom: 14px;
+  margin-bottom: 10px;
+  flex-shrink: 0;
 }
 
 .sp-queue-filters {
@@ -245,11 +260,22 @@
   flex-wrap: wrap;
   gap: 10px;
   padding: 8px 12px;
-  margin-bottom: 12px;
+  margin-bottom: 10px;
   background: var(--bg2);
   border: 1px solid var(--border);
   border-radius: var(--r);
   transition: background .15s, border-color .15s, padding .15s;
+  flex-shrink: 0;
+}
+
+.sp-queue-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
+  -webkit-overflow-scrolling: touch;
+  padding: 2px 4px 4px 0;
 }
 
 .sp-bulk-bar--idle {
@@ -485,10 +511,13 @@
 
 /* ── Configuration Tab — Pill-Tab Morph Layout ────────────────── */
 .sp-config-layout {
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 10px;
   min-width: 0;
+  overflow: hidden;
 }
 
 .sp-config-morph-bar {
@@ -502,6 +531,7 @@
   border: 1px solid var(--border);
   box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04);
   max-width: 100%;
+  flex-shrink: 0;
 }
 
 .sp-morph-pill {
@@ -563,6 +593,14 @@
 }
 
 .sp-config-panel {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
+  -webkit-overflow-scrolling: touch;
+  padding-right: 4px;
+  padding-bottom: 4px;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -587,8 +625,8 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 10px;
-  padding-bottom: 12px;
-  margin-bottom: 12px;
+  padding-bottom: 9px;
+  margin-bottom: 8px;
   border-bottom: 1px solid var(--border);
 }
 
@@ -631,8 +669,8 @@
 }
 
 .sp-run-history-drawer {
-  margin-top: 14px;
-  padding-top: 12px;
+  margin-top: 10px;
+  padding-top: 9px;
   border-top: 1px dashed var(--border2);
 }
 
@@ -881,16 +919,22 @@
 
 .sp-config-card {
   margin-bottom: 0;
-  padding: 18px 20px;
+  padding: 14px 18px;
   min-width: 0;
   max-width: 100%;
   overflow: hidden;
+  flex-shrink: 0;
 }
 
 .sp-config-card .sites-list {
   min-width: 0;
   max-width: 100%;
   overflow-x: hidden;
+  margin: 6px 0;
+}
+
+.sp-config-card--sites .sites-list {
+  max-height: clamp(110px, calc(100vh - 430px), 220px);
 }
 
 .sp-config-card .site-item {
@@ -976,13 +1020,14 @@
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
-  padding: 9px 14px;
-  margin-bottom: 12px;
+  padding: 8px 14px;
+  margin-bottom: 0;
   border-radius: var(--r);
   background: #fef2f2;
   border: 1px solid #fecaca;
   color: #991b1b;
   font-size: 12.5px;
+  flex-shrink: 0;
 }
 
 .sp-paused-banner__text {
@@ -1076,8 +1121,8 @@
 
 /* ── Network Careers Suggestions ──────────────────────────────── */
 .sp-network-suggestions {
-  margin-top: 14px;
-  padding-top: 12px;
+  margin-top: 10px;
+  padding-top: 9px;
   border-top: 1px dashed var(--border2);
 }
 
@@ -1222,9 +1267,13 @@
 }
 
 @media (max-width: 768px) {
+  .content:has(> .sp-root) {
+    padding-bottom: 0;
+  }
+
   .sp-root {
-    padding: 10px 12px 24px;
-    gap: 10px;
+    padding: 10px 12px 12px;
+    gap: 8px;
   }
 
   .sp-label-ext {

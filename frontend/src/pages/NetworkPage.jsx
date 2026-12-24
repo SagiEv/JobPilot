@@ -655,51 +655,72 @@ const NetworkPage = ({ initialOpenNewModal = false, onInitialOpenNewModalConsume
                 </div>
             )}
 
-            {!loading && contacts.length === 0 && (
-                <EmptyStateGuide
-                    guideId="network"
-                    icon={<UsersIcon size={22} />}
-                    title="Build your referral network"
-                    description="Add friends, former colleagues, or recruiters — or import a LinkedIn Connections CSV. JobPilot automatically highlights referrals in Applications and Auto Search."
-                    primaryAction={{ label: 'Add First Contact', onClick: openAddModal }}
-                    secondaryAction={{
-                        label: 'Upload Contacts CSV',
-                        onClick: () => document.getElementById('net-csv')?.click(),
-                    }}
-                    tourId="network"
-                />
-            )}
-
             {loading ? (
-                <div className="card section-inline-loader">
-                    <InlineSpinner size="md" label="Loading network" />
-                    <span>Loading network…</span>
+                <div className="net-scroll-area">
+                    <div className="card section-inline-loader">
+                        <InlineSpinner size="md" label="Loading network" />
+                        <span>Loading network…</span>
+                    </div>
                 </div>
             ) : showMap ? (
-                <NetworkGraph contacts={contacts} onContactClick={setSelectedContact} />
-            ) : displayedContacts.length === 0 ? (
-                <div className="net-empty">
-                    <p className="net-empty__title">
-                        {contacts.length === 0 ? 'No contacts in your network yet' : 'No contacts match your filters'}
-                    </p>
-                    <p className="net-empty__desc">
-                        {contacts.length === 0
-                            ? 'Add contacts manually or import a CSV to track referrals and company connections.'
-                            : 'Try adjusting your search or relation filter.'}
-                    </p>
-                    {contacts.length === 0 ? (
-                        <button type="button" className="btn btn-primary" onClick={openAddModal}>
-                            + Add Contact
-                        </button>
-                    ) : (
-                        <button type="button" className="btn" onClick={resetFilters}>
-                            Reset filters
-                        </button>
+                <div className="net-map-stage">
+                    {contacts.length === 0 && (
+                        <EmptyStateGuide
+                            guideId="network"
+                            icon={<UsersIcon size={22} />}
+                            title="Build your referral network"
+                            description="Add friends, former colleagues, or recruiters — or import a LinkedIn Connections CSV. JobPilot automatically highlights referrals in Applications and Auto Search."
+                            primaryAction={{ label: 'Add First Contact', onClick: openAddModal }}
+                            secondaryAction={{
+                                label: 'Upload Contacts CSV',
+                                onClick: () => document.getElementById('net-csv')?.click(),
+                            }}
+                            tourId="network"
+                        />
                     )}
+                    <NetworkGraph contacts={contacts} onContactClick={setSelectedContact} />
                 </div>
             ) : (
-                <div className="net-grid">
-                    {displayedContacts.map(contact => renderContactCard(contact))}
+                <div className="net-scroll-area">
+                    {contacts.length === 0 && (
+                        <EmptyStateGuide
+                            guideId="network"
+                            icon={<UsersIcon size={22} />}
+                            title="Build your referral network"
+                            description="Add friends, former colleagues, or recruiters — or import a LinkedIn Connections CSV. JobPilot automatically highlights referrals in Applications and Auto Search."
+                            primaryAction={{ label: 'Add First Contact', onClick: openAddModal }}
+                            secondaryAction={{
+                                label: 'Upload Contacts CSV',
+                                onClick: () => document.getElementById('net-csv')?.click(),
+                            }}
+                            tourId="network"
+                        />
+                    )}
+                    {displayedContacts.length === 0 ? (
+                        <div className="net-empty">
+                            <p className="net-empty__title">
+                                {contacts.length === 0 ? 'No contacts in your network yet' : 'No contacts match your filters'}
+                            </p>
+                            <p className="net-empty__desc">
+                                {contacts.length === 0
+                                    ? 'Add contacts manually or import a CSV to track referrals and company connections.'
+                                    : 'Try adjusting your search or relation filter.'}
+                            </p>
+                            {contacts.length === 0 ? (
+                                <button type="button" className="btn btn-primary" onClick={openAddModal}>
+                                    + Add Contact
+                                </button>
+                            ) : (
+                                <button type="button" className="btn" onClick={resetFilters}>
+                                    Reset filters
+                                </button>
+                            )}
+                        </div>
+                    ) : (
+                        <div className="net-grid">
+                            {displayedContacts.map(contact => renderContactCard(contact))}
+                        </div>
+                    )}
                 </div>
             )}
 
