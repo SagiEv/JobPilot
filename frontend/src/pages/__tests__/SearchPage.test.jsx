@@ -29,9 +29,9 @@ const mockSites = [
 ];
 
 const mockContacts = [
-    { id: 10, name: 'Maya Levi', company: 'JFrog', link: 'https://join.jfrog.com/positions/' },
-    { id: 11, name: 'Tom Cohen', company: 'Wiz', link: 'https://www.wiz.io/careers' },
-    { id: 12, name: 'Noa Tal', company: 'Wiz', link: 'https://www.wiz.io/careers' },
+    { id: 10, name: 'Maya Levi', company: 'JFrog', relation: 'Colleague', email: 'maya@jfrog.com', phone: '+972-50-1234567', linkedin: 'https://linkedin.com/in/mayalevi', link: 'https://join.jfrog.com/positions/' },
+    { id: 11, name: 'Tom Cohen', company: 'Wiz', relation: 'Friend', email: 'tom@wiz.io', link: 'https://www.wiz.io/careers' },
+    { id: 12, name: 'Noa Tal', company: 'Wiz', relation: 'Recruiter', connected_by: 'Tom Cohen', link: 'https://www.wiz.io/careers' },
 ];
 
 describe('SearchPage (Auto Search Overhaul)', () => {
@@ -126,8 +126,8 @@ describe('SearchPage (Auto Search Overhaul)', () => {
     it('shows Network careers suggestions excluding already-added sites and adds on click', async () => {
         render(<SearchPage />);
 
-        // Switch to Sources & Keywords tab
-        fireEvent.click(screen.getByRole('tab', { name: /Sources & Keywords/i }));
+        // Switch to Configure tab (defaults to Career Sites pill)
+        fireEvent.click(screen.getByRole('tab', { name: /Configure/i }));
 
         // JFrog is already in targetSites so only Wiz (1 available) should be suggested
         const toggleBtn = screen.getByRole('button', { name: /Suggested from Your Network/i });
@@ -148,7 +148,7 @@ describe('SearchPage (Auto Search Overhaul)', () => {
 
     it('preserves static Target Sites order when toggling a site', () => {
         render(<SearchPage />);
-        fireEvent.click(screen.getByRole('tab', { name: /Sources & Keywords/i }));
+        fireEvent.click(screen.getByRole('tab', { name: /Configure/i }));
 
         const siteNames = () =>
             Array.from(document.querySelectorAll('.sites-list .site-item strong')).map(el => el.textContent);
@@ -159,7 +159,7 @@ describe('SearchPage (Auto Search Overhaul)', () => {
         expect(siteNames()).toEqual(['JFrog', 'Stripe']);
     });
 
-    it('shows loading spinners in auto-search numeric chips, tab badges, and filter pills while loading', () => {
+    it('shows loading spinners in tab badges, filter pills, and Configure morph pills while loading', () => {
         useSearch.mockReturnValue({
             loading: true,
             searchSettings: {
@@ -203,18 +203,16 @@ describe('SearchPage (Auto Search Overhaul)', () => {
 
         render(<SearchPage />);
 
-        expect(screen.getByRole('status', { name: 'Loading active sites' })).toBeInTheDocument();
-        expect(screen.getByRole('status', { name: 'Loading keywords count' })).toBeInTheDocument();
-        expect(screen.getByRole('status', { name: 'Loading unseen matches' })).toBeInTheDocument();
         expect(screen.getByRole('status', { name: 'Loading job matches count' })).toBeInTheDocument();
-        expect(screen.getByRole('status', { name: 'Loading active sites count' })).toBeInTheDocument();
+        expect(screen.getByRole('status', { name: 'Loading active sources count' })).toBeInTheDocument();
         expect(screen.getByRole('status', { name: 'Loading all jobs count' })).toBeInTheDocument();
         expect(screen.getByRole('status', { name: 'Loading unseen jobs count' })).toBeInTheDocument();
         expect(screen.getByRole('status', { name: 'Loading bookmarked jobs count' })).toBeInTheDocument();
 
-        fireEvent.click(screen.getByRole('tab', { name: /Sources & Keywords/i }));
+        fireEvent.click(screen.getByRole('tab', { name: /Configure/i }));
         expect(screen.getByRole('status', { name: 'Loading target sites count' })).toBeInTheDocument();
         expect(screen.getByRole('status', { name: 'Loading RSS feeds count' })).toBeInTheDocument();
+        expect(screen.getByRole('status', { name: 'Loading keywords count' })).toBeInTheDocument();
     });
 
     it('displays live async search progress on the Run Search button while polling', () => {
@@ -246,10 +244,10 @@ describe('SearchPage (Auto Search Overhaul)', () => {
         expect(btn).toBeDisabled();
     });
 
-    it('opens Sources & Keywords tab when initialView="config" is passed', () => {
+    it('opens Configure tab when initialView="config" is passed', () => {
         const onConsumed = vi.fn();
         render(<SearchPage initialView="config" onInitialViewConsumed={onConsumed} />);
-        expect(screen.getByRole('tab', { name: /Sources & Keywords/i })).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByRole('tab', { name: /Configure/i })).toHaveAttribute('aria-selected', 'true');
         expect(onConsumed).toHaveBeenCalledTimes(1);
     });
 
@@ -354,20 +352,34 @@ describe('SearchPage (Auto Search Overhaul)', () => {
         render(<SearchPage />);
 
         // Visible right away on Queue tab: warning badge on tab + top banner
-        expect(screen.getByText(/⚠ 2 paused/i)).toBeInTheDocument();
+        expect(screen.getByText('⚠ 2')).toBeInTheDocument();
         expect(screen.getByText(/2 sources auto-paused/i)).toBeInTheDocument();
 
-        // Clicking Review → switches to Sources & Keywords tab
+        // Clicking Review → switches to Configure → Career Sites pill (because a site is paused)
         fireEvent.click(screen.getByRole('button', { name: /Review →/i }));
+        expect(screen.getByRole('tab', { name: /Career Sites/i })).toHaveAttribute('aria-selected', 'true');
         expect(screen.getByText('Auto-paused · Blocked')).toBeInTheDocument();
         expect(screen.getByText(/Blocked by site security \(HTTP 403\)/i)).toBeInTheDocument();
+
+        // Retry button re-enables paused site
+        fireEvent.click(screen.getByLabelText('Retry BlockedCorp'));
+        expect(mockToggleSite).toHaveBeenCalledWith(1);
+
+        // Switch morph pill to RSS Alerts to manage feeds cleanly in isolation
+        fireEvent.click(screen.getByRole('tab', { name: /RSS Alerts/i }));
         expect(screen.getByText('Auto-paused · Invalid feed')).toBeInTheDocument();
         expect(screen.getByText(/URL returned an HTML webpage/i)).toBeInTheDocument();
         expect(screen.getByText('AI: Off (Keywords only)')).toBeInTheDocument();
 
-        // Retry button re-enables paused site / feed
-        fireEvent.click(screen.getByLabelText('Retry BlockedCorp'));
-        expect(mockToggleSite).toHaveBeenCalledWith(1);
+        // Clicking RSS AI status pill navigates directly to Settings → AI Integration tab
+        const navSpy = vi.fn();
+        window.addEventListener('jobpilot:navigate', navSpy);
+        fireEvent.click(screen.getByText('AI: Off (Keywords only)'));
+        window.removeEventListener('jobpilot:navigate', navSpy);
+        expect(navSpy).toHaveBeenCalledTimes(1);
+        expect(navSpy.mock.calls[0][0].detail).toEqual({ tab: 'settings', settingsTab: 'ai' });
+
+        // Retry button re-enables paused feed
         fireEvent.click(screen.getByLabelText('Retry News'));
         expect(mockToggleFeed).toHaveBeenCalledWith(11, false);
 
@@ -376,5 +388,42 @@ describe('SearchPage (Auto Search Overhaul)', () => {
         await waitFor(() => {
             expect(mockPollFeeds).toHaveBeenCalledTimes(1);
         });
+    });
+
+    it('opens clickable referral contacts modal from job cards and separates Configure into morph tabs', () => {
+        render(<SearchPage />);
+
+        // Click referral contact badge on JFrog job card
+        const contactButtons = screen.getAllByRole('button', { name: /View network contacts at JFrog/i });
+        expect(contactButtons.length).toBeGreaterThan(0);
+        fireEvent.click(contactButtons[0]);
+
+        // Contact details modal displays full contact info & actions
+        const dialog = screen.getByRole('dialog');
+        expect(dialog).toHaveTextContent('JFrog');
+        expect(dialog).toHaveTextContent('Maya Levi');
+        expect(dialog).toHaveTextContent('Colleague');
+        expect(screen.getByRole('link', { name: /maya@jfrog.com/i })).toHaveAttribute('href', 'mailto:maya@jfrog.com');
+        expect(screen.getByRole('link', { name: /\+972-50-1234567/i })).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: /LinkedIn/i })).toHaveAttribute('href', 'https://linkedin.com/in/mayalevi');
+
+        // Clicking Open Network Edge navigates to Network and closes modal
+        const navSpy = vi.fn();
+        window.addEventListener('jobpilot:navigate', navSpy);
+        fireEvent.click(screen.getByRole('button', { name: /Open Network Edge/i }));
+        window.removeEventListener('jobpilot:navigate', navSpy);
+        expect(navSpy).toHaveBeenCalledTimes(1);
+        expect(navSpy.mock.calls[0][0].detail).toBe('network');
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+        // Switch to Configure and morph across Career Sites -> Keywords & Filters
+        fireEvent.click(screen.getByRole('tab', { name: /Configure/i }));
+        expect(screen.getByLabelText('Search schedule')).toBeInTheDocument();
+        expect(screen.queryByText('Search Keywords')).not.toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('tab', { name: /Keywords & Filters/i }));
+        expect(screen.getByText('Search Keywords')).toBeInTheDocument();
+        expect(screen.getByText('Exclude Keywords')).toBeInTheDocument();
+        expect(screen.queryByLabelText('Search schedule')).not.toBeInTheDocument();
     });
 });

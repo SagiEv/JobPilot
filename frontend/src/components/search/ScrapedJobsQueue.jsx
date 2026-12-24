@@ -17,6 +17,7 @@ const ScrapedJobsQueue = ({
     onBulkRemove,
     onBulkMarkSeen,
     onBulkBookmark,
+    onOpenContacts,
     isBulkRemoving = false,
 }) => {
     const confirm = useConfirm();
@@ -263,7 +264,7 @@ const ScrapedJobsQueue = ({
 
             {/* Bulk Selection Bar */}
             {!loading && displayedJobs.length > 0 && (
-                <div className={`sp-bulk-bar ${visibleSelectedIds.length > 0 ? 'sp-bulk-bar--active' : ''}`}>
+                <div className={`sp-bulk-bar ${visibleSelectedIds.length > 0 ? 'sp-bulk-bar--active' : 'sp-bulk-bar--idle'}`}>
                     <label className="sp-select-all">
                         <input
                             ref={selectAllRef}
@@ -365,7 +366,7 @@ const ScrapedJobsQueue = ({
                                     <div className="sp-job-card__heading">
                                         <h4 className="sp-job-card__title" title={job.title}>
                                             {!job.seen && <span className="sp-unseen-dot" title="Unseen" />}
-                                            {job.title}
+                                            <span className="sp-job-card__title-text">{job.title}</span>
                                         </h4>
                                         <div className="sp-job-card__company-row">
                                             <span className="sp-job-card__company">{job.company}</span>
@@ -381,14 +382,22 @@ const ScrapedJobsQueue = ({
                                             {isRss && job.seniority && (
                                                 <span className="sp-meta-tag">{job.seniority}</span>
                                             )}
-                                            {referralContacts.length > 0 && (
-                                                <span
-                                                    className="sp-referral-badge"
-                                                    title={`Network contact${referralContacts.length > 1 ? 's' : ''}: ${referralContacts.join(', ')}`}
-                                                >
-                                                    <UserIcon size={11} style={{ marginRight: '3px' }} />{referralContacts.length === 1 ? referralContacts[0] : `${referralContacts.length} contacts`}
-                                                </span>
-                                            )}
+                                            {referralContacts.length > 0 && (() => {
+                                                const contactNames = referralContacts.map((c) => (typeof c === 'string' ? c : c.name)).filter(Boolean);
+                                                const label = contactNames.length === 1 ? contactNames[0] : `${referralContacts.length} contacts`;
+                                                return (
+                                                    <button
+                                                        type="button"
+                                                        className="sp-referral-badge sp-referral-badge--btn"
+                                                        onClick={() => onOpenContacts?.(job.company, referralContacts)}
+                                                        title={`View ${contactNames.length > 1 ? 'contacts' : 'contact'}: ${contactNames.join(', ')}`}
+                                                        aria-label={`View network contacts at ${job.company}`}
+                                                    >
+                                                        <UserIcon size={11} />
+                                                        <span>{label}</span>
+                                                    </button>
+                                                );
+                                            })()}
                                         </div>
                                     </div>
                                     <button
