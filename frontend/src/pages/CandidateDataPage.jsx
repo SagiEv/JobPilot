@@ -140,7 +140,7 @@ const CandidateDataPage = ({ initialSubTab = null, onInitialSubTabConsumed }) =>
                         />
                     )}
                     {activeSubTab === 'career' && (
-                        <>
+                        <div className="candidate-tab-scroll">
                             {!profileLoading && !String(profile?.roles || '').trim() && (!profile?.experiences || profile.experiences.length === 0) && (
                                 <EmptyStateGuide
                                     guideId="candidate-career"
@@ -162,7 +162,7 @@ const CandidateDataPage = ({ initialSubTab = null, onInitialSubTabConsumed }) =>
                                 error={profileError}
                                 onProfileChange={handleProfileChange}
                             />
-                        </>
+                        </div>
                     )}
                     {activeSubTab === 'skills' && (
                         <>

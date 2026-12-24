@@ -112,10 +112,20 @@ const Sidebar = ({ activeTab, setActiveTab, backendStatus, isOpen, onClose }) =>
 
     return (
         <div className={`sidebar ${isOpen ? 'mobile-open' : ''}`}>
-            <div className="logo" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <div>
-                    <div className="logo-mark">JobPilot</div>
-                    <div className="logo-sub">Career command center</div>
+            <div className="logo">
+                <div className="logo-brand" onContextMenu={(e) => e.preventDefault()}>
+                    <img
+                        src="/icon.ico"
+                        alt="JobPilot"
+                        className="logo-icon"
+                        draggable={false}
+                        onContextMenu={(e) => e.preventDefault()}
+                        onDragStart={(e) => e.preventDefault()}
+                    />
+                    <div className="logo-text">
+                        <div className="logo-mark">JobPilot</div>
+                        <div className="logo-sub">Career command center</div>
+                    </div>
                 </div>
                 {/* Mobile close button */}
                 <button className="sidebar-close-btn mobile-only" onClick={onClose} aria-label="Close Menu">

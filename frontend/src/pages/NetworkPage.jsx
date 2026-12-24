@@ -560,6 +560,8 @@ const NetworkPage = ({ initialOpenNewModal = false, onInitialOpenNewModalConsume
                             className="btn net-action-btn"
                             data-tour="network-import-btn"
                             htmlFor="net-csv"
+                            title="Import Contacts CSV"
+                            aria-label="Import CSV"
                             aria-busy={isUploadingCsv || undefined}
                             style={{ cursor: isUploadingCsv ? 'default' : 'pointer', ...(isUploadingCsv ? { opacity: 0.7, pointerEvents: 'none' } : {}) }}
                         >
@@ -570,7 +572,22 @@ const NetworkPage = ({ initialOpenNewModal = false, onInitialOpenNewModalConsume
                                 </>
                             ) : (
                                 <>
-                                    <span className="net-action-label-ext">Import </span>CSV
+                                    <svg
+                                        viewBox="0 0 24 24"
+                                        fill="none"
+                                        stroke="currentColor"
+                                        strokeWidth="2"
+                                        strokeLinecap="round"
+                                        strokeLinejoin="round"
+                                        width="14"
+                                        height="14"
+                                        aria-hidden="true"
+                                    >
+                                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                                        <polyline points="17 8 12 3 7 8" />
+                                        <line x1="12" y1="3" x2="12" y2="15" />
+                                    </svg>
+                                    <span>Import<span className="net-action-label-ext"> CSV</span></span>
                                 </>
                             )}
                             <input id="net-csv" type="file" accept=".csv" disabled={isUploadingCsv} onChange={handleCSVUpload} style={{ display: 'none' }} />
@@ -655,51 +672,72 @@ const NetworkPage = ({ initialOpenNewModal = false, onInitialOpenNewModalConsume
                 </div>
             )}
 
-            {!loading && contacts.length === 0 && (
-                <EmptyStateGuide
-                    guideId="network"
-                    icon={<UsersIcon size={22} />}
-                    title="Build your referral network"
-                    description="Add friends, former colleagues, or recruiters — or import a LinkedIn Connections CSV. JobPilot automatically highlights referrals in Applications and Auto Search."
-                    primaryAction={{ label: 'Add First Contact', onClick: openAddModal }}
-                    secondaryAction={{
-                        label: 'Upload Contacts CSV',
-                        onClick: () => document.getElementById('net-csv')?.click(),
-                    }}
-                    tourId="network"
-                />
-            )}
-
             {loading ? (
-                <div className="card section-inline-loader">
-                    <InlineSpinner size="md" label="Loading network" />
-                    <span>Loading network…</span>
+                <div className="net-scroll-area">
+                    <div className="card section-inline-loader">
+                        <InlineSpinner size="md" label="Loading network" />
+                        <span>Loading network…</span>
+                    </div>
                 </div>
             ) : showMap ? (
-                <NetworkGraph contacts={contacts} onContactClick={setSelectedContact} />
-            ) : displayedContacts.length === 0 ? (
-                <div className="net-empty">
-                    <p className="net-empty__title">
-                        {contacts.length === 0 ? 'No contacts in your network yet' : 'No contacts match your filters'}
-                    </p>
-                    <p className="net-empty__desc">
-                        {contacts.length === 0
-                            ? 'Add contacts manually or import a CSV to track referrals and company connections.'
-                            : 'Try adjusting your search or relation filter.'}
-                    </p>
-                    {contacts.length === 0 ? (
-                        <button type="button" className="btn btn-primary" onClick={openAddModal}>
-                            + Add Contact
-                        </button>
-                    ) : (
-                        <button type="button" className="btn" onClick={resetFilters}>
-                            Reset filters
-                        </button>
+                <div className="net-map-stage">
+                    {contacts.length === 0 && (
+                        <EmptyStateGuide
+                            guideId="network"
+                            icon={<UsersIcon size={22} />}
+                            title="Build your referral network"
+                            description="Add friends, former colleagues, or recruiters — or import a LinkedIn Connections CSV. JobPilot automatically highlights referrals in Applications and Auto Search."
+                            primaryAction={{ label: 'Add First Contact', onClick: openAddModal }}
+                            secondaryAction={{
+                                label: 'Upload Contacts CSV',
+                                onClick: () => document.getElementById('net-csv')?.click(),
+                            }}
+                            tourId="network"
+                        />
                     )}
+                    <NetworkGraph contacts={contacts} onContactClick={setSelectedContact} />
                 </div>
             ) : (
-                <div className="net-grid">
-                    {displayedContacts.map(contact => renderContactCard(contact))}
+                <div className="net-scroll-area">
+                    {contacts.length === 0 && (
+                        <EmptyStateGuide
+                            guideId="network"
+                            icon={<UsersIcon size={22} />}
+                            title="Build your referral network"
+                            description="Add friends, former colleagues, or recruiters — or import a LinkedIn Connections CSV. JobPilot automatically highlights referrals in Applications and Auto Search."
+                            primaryAction={{ label: 'Add First Contact', onClick: openAddModal }}
+                            secondaryAction={{
+                                label: 'Upload Contacts CSV',
+                                onClick: () => document.getElementById('net-csv')?.click(),
+                            }}
+                            tourId="network"
+                        />
+                    )}
+                    {displayedContacts.length === 0 ? (
+                        <div className="net-empty">
+                            <p className="net-empty__title">
+                                {contacts.length === 0 ? 'No contacts in your network yet' : 'No contacts match your filters'}
+                            </p>
+                            <p className="net-empty__desc">
+                                {contacts.length === 0
+                                    ? 'Add contacts manually or import a CSV to track referrals and company connections.'
+                                    : 'Try adjusting your search or relation filter.'}
+                            </p>
+                            {contacts.length === 0 ? (
+                                <button type="button" className="btn btn-primary" onClick={openAddModal}>
+                                    + Add Contact
+                                </button>
+                            ) : (
+                                <button type="button" className="btn" onClick={resetFilters}>
+                                    Reset filters
+                                </button>
+                            )}
+                        </div>
+                    ) : (
+                        <div className="net-grid">
+                            {displayedContacts.map(contact => renderContactCard(contact))}
+                        </div>
+                    )}
                 </div>
             )}
 

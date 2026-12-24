@@ -313,6 +313,7 @@ const ScrapedJobsQueue = ({
             )}
 
             {/* Queue Grid / States */}
+            <div className="sp-queue-scroll">
             {loading ? (
                 <div className="sp-queue-empty" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
                     <InlineSpinner size="sm" label="Loading scraped jobs" />
@@ -455,6 +456,7 @@ const ScrapedJobsQueue = ({
                     })}
                 </div>
             )}
+            </div>
         </div>
     );
 };

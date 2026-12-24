@@ -390,7 +390,7 @@ const TailorPage = () => {
                             className="tailor-drop-compact"
                             onClick={() => refs.fileInputRef.current?.click()}
                         >
-                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>{cvFile ? <><FileTextIcon size={14} /> {cvFile.name}</> : 'Drop or click to upload PDF'}</span>
+                            <span className="tailor-drop-compact__name">{cvFile ? <><FileTextIcon size={14} /> <span className="tailor-drop-compact__text">{cvFile.name}</span></> : 'Drop or click to upload PDF'}</span>
                             {cvFile && (
                                 <button
                                     type="button"

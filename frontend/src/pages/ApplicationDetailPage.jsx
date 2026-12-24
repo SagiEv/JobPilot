@@ -362,61 +362,56 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
 
             {/* ── Hero header ── */}
             <div className="adp-hero">
-                <CompanyAvatar name={app.COMPANY} />
-                <div className="adp-hero-text">
-                    <h1 className="adp-company">{app.COMPANY}</h1>
-                    {app.ROLE_ID && (
-                        <p className="adp-role">{app.ROLE_ID}</p>
-                    )}
+                <div className="adp-hero-identity">
+                    <CompanyAvatar name={app.COMPANY} />
+                    <div className="adp-hero-text">
+                        <h1 className="adp-company">{app.COMPANY}</h1>
+                        {app.ROLE_ID && (
+                            <p className="adp-role">{app.ROLE_ID}</p>
+                        )}
+                    </div>
                 </div>
                 <div className="adp-hero-status">
                     {!isEditing ? (
-                        <div className="adp-status-display" style={{ display: 'flex', flexDirection: 'column', gap: '8px', alignItems: 'flex-end' }}>
-                            <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                        <div className="adp-status-display">
+                            <div className="adp-status-badges">
                                 <span className={`badge ${statusBadgeClass(app.STATUS)} adp-badge-lg`}>
                                     {app.STATUS || 'Applied'}
                                 </span>
                                 {app.STAGE && (
-                                    <span className="badge adp-badge-lg" style={{ background: 'var(--bg-card-alt)', color: 'var(--text-main)', border: '1px solid var(--border-color)' }}>
+                                    <span className="badge adp-badge-lg adp-stage-badge">
                                         {app.STAGE}
                                     </span>
                                 )}
+                            </div>
+                            <div className="adp-status-actions">
                                 {!isArchivedStatus(app.STATUS) && (
                                     <button
+                                        type="button"
                                         title="Quick Reject"
+                                        className="adp-btn-quick-reject"
                                         onClick={() => setIsRejectModalOpen(true)}
-                                        style={{
-                                            background: 'var(--danger-c)',
-                                            border: 'none',
-                                            color: '#fff',
-                                            cursor: 'pointer',
-                                            fontSize: '12px',
-                                            width: '24px',
-                                            height: '24px',
-                                            borderRadius: '4px',
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            justifyContent: 'center',
-                                            lineHeight: 1,
-                                            padding: 0
-                                        }}
                                     >
                                         ✕
                                     </button>
                                 )}
+                                <button
+                                    type="button"
+                                    className="adp-btn-edit"
+                                    onClick={() => {
+                                        setTempStatus(app.STATUS);
+                                        setTempStage(app.STAGE);
+                                        setTempDate(getTodayInTimezone(settings?.timezone));
+                                        setIsEditing(true);
+                                    }}
+                                >
+                                    <EditIcon size={13} /> Update
+                                </button>
                             </div>
-                            <button className="adp-btn-edit" style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }} onClick={() => {
-                                setTempStatus(app.STATUS);
-                                setTempStage(app.STAGE);
-                                setTempDate(getTodayInTimezone(settings?.timezone));
-                                setIsEditing(true);
-                            }}>
-                                <EditIcon size={13} /> Update
-                            </button>
                         </div>
                     ) : (
-                        <div className="adp-status-edit" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                            <div style={{ display: 'flex', gap: '8px' }}>
+                        <div className="adp-status-edit">
+                            <div className="adp-status-edit-fields">
                                 <select
                                     className="adp-select"
                                     value={ALL_STATUSES.find(opt => opt.label.toLowerCase() === tempStatus?.toLowerCase())?.label || tempStatus || 'Applied'}
@@ -453,7 +448,7 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
                                     style={{ width: '150px', margin: 0 }}
                                 />
                             </div>
-                            <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
+                            <div className="adp-status-edit-actions">
                                 <button className="btn btn-primary btn-sm" onClick={handleConfirm}>Confirm</button>
                                 <button className="btn btn-sm" onClick={handleCancel}>Cancel</button>
                             </div>

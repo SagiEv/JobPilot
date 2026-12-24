@@ -460,8 +460,8 @@ const CVEditorPage = () => {
     );
 
     return (
-        <div className="section profile-grid">
-            <div className="toolbar profile-span cv-editor-toolbar">
+        <div className="section cv-editor-page">
+            <div className="toolbar cv-editor-toolbar">
                 <div className="cv-editor-toolbar__left">
                     <h2 className="section-title desktop-only" style={{ margin: 0 }}>CV Editor</h2>
                     <div data-tour="cv-version-dropdown">
@@ -547,6 +547,8 @@ const CVEditorPage = () => {
                 </div>
             </div>
 
+            <div className="cv-editor-scroll">
+            <div className="profile-grid cv-editor-grid">
             {!isCvLoading && isActiveCvEmpty && (
                 <div className="profile-span">
                     <EmptyStateGuide
@@ -728,6 +730,8 @@ const CVEditorPage = () => {
                     })}
                 </>
             )}
+            </div>
+            </div>
 
             <NewCvVersionModal
                 isOpen={showNewVersionModal}

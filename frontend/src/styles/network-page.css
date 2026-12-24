@@ -2,13 +2,24 @@
    Network Edge — Unified Web & Mobile Layout, CRM Contact Cards & Map
    ════════════════════════════════════════════════════════════════ */
 
-.net-page {
-  padding-bottom: 28px;
+.content:has(> .net-page) {
+  overflow: hidden;
+  min-height: 0;
+}
+
+.section.net-page {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  min-height: 0;
+  padding-bottom: 0;
 }
 
 /* ── Header & Actions ── */
-.net-header {
+.page-header.net-header {
   margin-bottom: 0;
+  flex-shrink: 0;
 }
 
 .net-header__actions {
@@ -84,7 +95,9 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 10px;
-  padding: 14px 22px 16px;
+  padding: 12px 22px 14px;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--border);
 }
 
 .net-search-wrap {
@@ -199,12 +212,22 @@
   border-color: rgba(26, 108, 245, 0.35);
 }
 
-/* ── Contact Cards Grid ── */
+/* ── Scoped Scroll Area & Contact Cards Grid ── */
+.net-scroll-area {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
+  -webkit-overflow-scrolling: touch;
+  padding: 14px 22px 24px;
+}
+
 .net-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(275px, 1fr));
   gap: 14px;
-  padding: 0 22px 24px;
+  padding: 2px 0 4px;
 }
 
 .net-card {
@@ -475,7 +498,7 @@
 
 /* ── Empty State ── */
 .net-empty {
-  margin: 12px 22px 24px;
+  margin: 4px 0 12px;
   padding: 44px 20px;
   background: var(--bg);
   border: 1px dashed var(--border2);
@@ -502,15 +525,25 @@
 }
 
 /* ── Network Map Container ── */
+.net-map-stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 12px 22px 20px;
+  overflow: hidden;
+}
+
 .net-map-card {
-  margin: 14px 22px 24px;
+  margin: 0;
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 14px;
   overflow: hidden;
   position: relative;
-  height: calc(100vh - 190px);
-  min-height: 460px;
+  flex: 1;
+  min-height: 0;
+  height: 100%;
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.03);
 }
 
@@ -684,10 +717,18 @@
     font-size: 11.5px;
   }
 
+  .content:has(> .net-page) {
+    padding-bottom: 0;
+  }
+
+  .net-scroll-area {
+    padding: 10px 14px 20px;
+  }
+
   .net-grid {
     grid-template-columns: 1fr;
     gap: 10px;
-    padding: 0 14px 20px;
+    padding: 0;
   }
 
   .net-card {
@@ -733,15 +774,18 @@
   }
 
   .net-empty {
-    margin: 8px 14px 18px;
+    margin: 4px 0 12px;
     padding: 32px 16px;
   }
 
+  .net-map-stage {
+    padding: 10px 14px 14px;
+  }
+
   .net-map-card {
-    margin: 10px 14px 18px;
-    height: calc(100vh - 165px);
-    height: calc(100dvh - 165px);
-    min-height: 360px;
+    margin: 0;
+    height: 100%;
+    min-height: 0;
   }
 
   .net-map-switcher {

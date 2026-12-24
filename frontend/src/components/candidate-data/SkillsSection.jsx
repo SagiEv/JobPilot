@@ -85,6 +85,7 @@ const SkillsSection = ({ skills = [], loading, addSkill, deleteSkill }) => {
                 {skillError && <div role="alert" className="field-error-msg">{skillError}</div>}
             </div>
 
+            <div className="skills-matrix-scroll">
             <div className="skills-matrix-grid">
                 {SKILL_CATEGORIES.map((cat) => {
                     const slug = CATEGORY_THEME_SLUG[cat] || 'other';
@@ -128,6 +129,7 @@ const SkillsSection = ({ skills = [], loading, addSkill, deleteSkill }) => {
                     </div>
                     );
                 })}
+            </div>
             </div>
         </div>
     );
