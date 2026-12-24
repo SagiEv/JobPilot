@@ -204,13 +204,16 @@ function extractDirectJobUrl(textOrHtml) {
     return '';
 }
 
-function isValidExtractedCompany(name) {
+const GENERIC_COMPANY_PREFIX_BLOCKLIST =
+    /^(?:your|my|important|thank|thanks|re|fwd|dear|hi|hello)\b|^(?:the|new|job)$|^(?:the\s+(?:team|company|role|position|job|hiring|recruiting|talent)|new\s+(?:role|position|job|opportunity|opening|graduate)|job\s+(?:application|opportunity|opening|alert|offer))\b/i;
+
+function isValidExtractedCompany(name, { trustedSource = false } = {}) {
     const cleaned = stripEmojisAndTrailingPunct(name);
     if (!cleaned || cleaned.length < 2 || cleaned.length > 100) return false;
     if (!/[a-zA-Z\u0590-\u05FF]/.test(cleaned)) return false;
     const lower = cleaned.toLowerCase();
     if (BANNED_COMPANY_NAMES.has(lower)) return false;
-    if (/^(?:your|my|the|job|new|important|thank|thanks|re|fwd|dear|hi|hello)\b/i.test(lower)) return false;
+    if (!trustedSource && GENERIC_COMPANY_PREFIX_BLOCKLIST.test(lower)) return false;
     return true;
 }
 
@@ -309,11 +312,22 @@ function extractCompanyFromText(subject, bodyText) {
     const subj = cleanWhitespace(subject);
     const body = decodeEntities(bodyText || '');
 
-    const subjectPatterns = [
+    const trustedSubjectPatterns = [
         /your application was sent to\s+([^.!?\n]+)/i,
         /your application was viewed by\s+([^.!?\n]+)/i,
         /your application to\s+.+?\s+at\s+([^.!?\n,]+)/i,
         /you applied to\s+.+?\s+at\s+([^.!?\n,]+)/i,
+    ];
+
+    for (const re of trustedSubjectPatterns) {
+        const m = subj.match(re);
+        if (m?.[1]) {
+            const cleaned = stripEmojisAndTrailingPunct(m[1]).replace(/\s+(?:role|position|job)$/i, '').trim();
+            if (isValidExtractedCompany(cleaned, { trustedSource: true })) return cleaned;
+        }
+    }
+
+    const subjectPatterns = [
         /thank(?:s| you)\s+for\s+applying\s+to\s+(?:the\s+.+?\s+(?:role|position)\s+at\s+)?([^.!?\n,@]+?)(?:\s*[-–—|]|$)/i,
         /thank(?:s| you)\s+for\s+applying\s+(?:for|to)\s+.+?\s+(?:at|@)\s+([^.!?\n,]+)/i,
         /your application to\s+([^.!?\n,–—\-|]+?)\s*[–—\-|]/i,
@@ -331,9 +345,20 @@ function extractCompanyFromText(subject, bodyText) {
         }
     }
 
-    const bodyPatterns = [
+    const trustedBodyPatterns = [
         /your update from\s+([^.!?\n\-–—]+)/i,
         /your application was sent to\s+([^.!?\n]+)/i,
+    ];
+
+    for (const re of trustedBodyPatterns) {
+        const m = body.match(re);
+        if (m?.[1]) {
+            const cleaned = stripEmojisAndTrailingPunct(m[1]);
+            if (isValidExtractedCompany(cleaned, { trustedSource: true })) return cleaned;
+        }
+    }
+
+    const bodyPatterns = [
         /applying for (?:a |the )?(?:.+?\s+)?(?:position|role)\s+(?:here\s+)?(?:at|@)\s+([^.!?\n,]+)/i,
         /thank(?:s| you)\s+(?:so much\s+)?for (?:your interest in|applying to)\s+(?:joining\s+)?([^.!?\n,]+?)(?:\s+(?:and|for|to|[-–—])|$)/i,
         /לקריירה ב([^\n.!?,]+)/,
@@ -481,7 +506,7 @@ function extractLinkedInConfirmation(email = {}) {
         }
     }
 
-    if (!isValidExtractedCompany(company)) return null;
+    if (!isValidExtractedCompany(company, { trustedSource: true })) return null;
 
     const dateIso = receivedAt instanceof Date
         ? receivedAt.toISOString()
@@ -537,7 +562,7 @@ function extractGenericApplicationCandidate(email = {}, classification = {}) {
     // "ServiceNow", "Plus500"), otherwise subject/body text, otherwise ATS subdomain / domain.
     // For LinkedIn/aggregators, displayCompany & domainCompany are empty so textCompany wins.
     const company = textCompany || displayCompany || domainCompany;
-    if (!isValidExtractedCompany(company)) return null;
+    if (!isValidExtractedCompany(company, { trustedSource: true })) return null;
 
     const roleTitle = extractRoleFromText(subject, bodyText, company);
     const directLink = extractDirectJobUrl(`${bodyText}\n${rawHtml}`);

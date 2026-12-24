@@ -1348,5 +1348,57 @@ Noa Maman`;
             }, []);
             expect(elbit.classifiedStatus).toBe('Applied');
         });
+
+        test('trusts LinkedIn structured company names starting with "New"/"The"/"Job" and never matches NBA footer companies', () => {
+            expect(extractCompanyFromSubject('Sagi, your application was sent to New Finance', '')).toBe('new finance');
+            expect(extractCompanyFromSubject('Sagi, your application was sent to The Vault', '')).toBe('the vault');
+            expect(extractCompanyFromSubject('Your application was viewed by Jobgether', '')).toBe('jobgether');
+            expect(extractCompanyFromSubject('Your application to Software Engineer at New Relic', '')).toBe('new relic');
+
+            // Generic non-LinkedIn noise phrases are still rejected
+            expect(extractCompanyFromSubject('Important information about your application', '')).toBe('');
+            expect(extractCompanyFromSubject('Your application for the position has been received', '')).toBe('');
+
+            // Regression: "New Finance" LinkedIn confirmation with "Elbit" + "Intern" in the NBA footer
+            // must NOT match the user's existing Elbit application at 25% confidence.
+            const apps = [
+                {
+                    id: 626,
+                    company: 'Elbit',
+                    role_id: 'Product Manager / System Engineer',
+                    status: 'Applied',
+                    date: '2026-12-23T15:18:56.04+00:00',
+                    link: 'https://elbit-fr.hunterhrms.com/job?jid=20080',
+                },
+            ];
+            const res = classifyEmail({
+                from: 'LinkedIn <jobs-noreply@linkedin.com>',
+                subject: 'Sagi, your application was sent to New Finance',
+                bodySnippet: [
+                    'Your application was sent to New Finance',
+                    'Junior Software Engineer',
+                    'New Finance',
+                    'Tel Aviv District, Israel',
+                    'View job: https://www.linkedin.com/comm/jobs/view/4504210931/?trk=eml-email_application_confirmation_with_nba_01',
+                    'Similar jobs for you:',
+                    'Software Engineer Intern at Elbit',
+                ].join('\n'),
+            }, apps);
+
+            expect(res.applicationId).toBeNull();
+            expect(res.matchedCompany).toBeNull();
+            expect(res.confidence).toBe(0);
+            expect(res.classifiedStatus).toBe('Applied');
+
+            // Even if a LinkedIn email lacks a structured subject pattern, full-body NBA footer text
+            // must not produce a false company match.
+            const unstructuredLi = classifyEmail({
+                from: 'LinkedIn <jobs-noreply@linkedin.com>',
+                subject: 'Application confirmation',
+                bodySnippet: 'Recommended jobs for you: Software Engineer Intern at Elbit',
+            }, apps);
+            expect(unstructuredLi.applicationId).toBeNull();
+            expect(unstructuredLi.confidence).toBe(0);
+        });
     });
 });

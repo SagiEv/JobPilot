@@ -81,6 +81,66 @@ describe('emailApplicationExtractor.util', () => {
             expect(res.roleTitle).toBe('Full Stack Engineer');
         });
 
+        it('trusts LinkedIn company names starting with "New", "The", or "Job" (e.g. New Finance, The Vault, Jobgether)', () => {
+            const newFinance = extractLinkedInConfirmation({
+                from: 'LinkedIn <jobs-noreply@linkedin.com>',
+                subject: 'Sagi, your application was sent to New Finance',
+                bodyText: [
+                    'Your application was sent to New Finance',
+                    '',
+                    'Junior Software Engineer',
+                    'New Finance',
+                    'Tel Aviv District, Israel',
+                    'View job: https://www.linkedin.com/comm/jobs/view/4504210931/?trk=eml-email_application_confirmation_with_nba_01',
+                ].join('\n'),
+                receivedAt: '2026-12-24T16:59:25.000Z',
+            });
+            expect(newFinance).toMatchObject({
+                isLinkedInConfirmation: true,
+                company: 'New Finance',
+                roleTitle: 'Junior Software Engineer',
+                location: 'Tel Aviv District, Israel',
+                jobId: '4504210931',
+                link: 'https://www.linkedin.com/jobs/view/4504210931/',
+            });
+
+            const theVault = extractLinkedInConfirmation({
+                from: 'LinkedIn <jobs-noreply@linkedin.com>',
+                subject: 'Sagi, your application was sent to The Vault',
+                bodyText: [
+                    'Your application was sent to The Vault',
+                    'Junior Full Stack Developer',
+                    'The Vault',
+                    'Tel Aviv, Israel',
+                    'View job: https://www.linkedin.com/comm/jobs/view/4504207991/?trk=eml-email_application_confirmation_with_nba_01',
+                ].join('\n'),
+                receivedAt: '2026-12-24T17:19:30.000Z',
+            });
+            expect(theVault).toMatchObject({
+                company: 'The Vault',
+                roleTitle: 'Junior Full Stack Developer',
+                jobId: '4504207991',
+            });
+
+            const jobgether = extractLinkedInConfirmation({
+                from: 'LinkedIn <jobs-noreply@linkedin.com>',
+                subject: 'Sagi, your application was sent to Jobgether',
+                bodyText: [
+                    'Your application was sent to Jobgether',
+                    'Backend Engineer',
+                    'Jobgether',
+                    'Remote',
+                    'View job: https://www.linkedin.com/comm/jobs/view/4504999999/?trk=eml-email_application_confirmation_with_nba_01',
+                ].join('\n'),
+                receivedAt: '2026-12-24T18:00:00.000Z',
+            });
+            expect(jobgether).toMatchObject({
+                company: 'Jobgether',
+                roleTitle: 'Backend Engineer',
+                jobId: '4504999999',
+            });
+        });
+
         it('returns null for LinkedIn viewed and rejected emails', () => {
             expect(extractLinkedInConfirmation({
                 from: 'LinkedIn <jobs-noreply@linkedin.com>',
