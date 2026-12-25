@@ -10,6 +10,7 @@ const {
 } = require('../utils/jobFilter.util');
 const { evaluateSourceHealth, isSourceDue } = require('../utils/sourceHealth.util');
 const AppError = require('../utils/AppError');
+const logger = require('../utils/logger');
 
 const RETENTION_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const SCRAPED_JOBS_RETENTION_DAYS = Number(process.env.SCRAPED_JOBS_RETENTION_DAYS ?? 30);
@@ -40,7 +41,7 @@ const loadUserKnownUrlSet = async (userId) => {
             if (c) knownSet.add(c);
         }
     } catch (err) {
-        console.warn(`[Scraper] Could not preload known URLs for user ${userId}:`, err.message);
+        logger.warn({ userId, err: err.message }, '[Scraper] Could not preload known URLs for user');
     }
     return knownSet;
 };
@@ -73,9 +74,9 @@ const scrapeAndSaveForUser = async (
         const cached = cycleCache.get(cacheKey);
         scrapedResult = Array.isArray(cached) ? { links: cached, error: null, jinaRateLimited: false } : cached;
         fromCache = true;
-        console.log(`[Scraper] Reusing cached links for ${site.name} (user ${userId})`);
+        logger.info({ userId, siteName: site.name }, '[Scraper] Reusing cached links');
     } else {
-        console.log(`[Scraper] Scraping site ${site.name} for user ${userId}`);
+        logger.info({ userId, siteName: site.name }, '[Scraper] Scraping site');
         const skipJina = Boolean(cycleHealth && cycleHealth.jinaOutageCount >= 2);
         const raw = await scrapeCareerLinks(site.url, { skipJina });
         scrapedResult = {
@@ -111,7 +112,7 @@ const scrapeAndSaveForUser = async (
             autoPaused: health.autoPaused,
             error: health.patch.last_error,
         });
-        console.log(`[Scraper] No links found for ${site.name} (status=${health.patch.last_status}${health.autoPaused ? ', auto-paused' : ''})`);
+        logger.info({ userId, siteName: site.name, status: health.patch.last_status, autoPaused: health.autoPaused }, '[Scraper] No links found');
         return 0;
     }
 
@@ -122,7 +123,7 @@ const scrapeAndSaveForUser = async (
         try {
             await scrapedJobsRepo.pruneClosedTombstones(userId, site.id, allLiveCanonicalUrls);
         } catch (pruneErr) {
-            console.warn(`[Scraper] Closed tombstone prune warning for ${site.name}:`, pruneErr.message);
+            logger.warn({ userId, siteName: site.name, err: pruneErr.message }, '[Scraper] Closed tombstone prune warning');
         }
     }
 
@@ -130,7 +131,7 @@ const scrapeAndSaveForUser = async (
     const excludeKeywords = settings.exclude_keywords || settings.excludeKeywords || [];
 
     const filteredLinks = filterByKeywords(allLinks, keywords, excludeKeywords);
-    console.log(`[Scraper] Site ${site.name}: found ${allLinks.length}${fromCache ? ' (cached)' : ''}, filtered to ${filteredLinks.length}`);
+    logger.info({ userId, siteName: site.name, totalLinks: allLinks.length, filteredLinks: filteredLinks.length, fromCache }, '[Scraper] Filtered career links');
 
     const userKnownSet = knownUrls || await loadUserKnownUrlSet(userId);
     const seenInBatch = new Set();
@@ -282,11 +283,9 @@ const runDailyRetentionCleanup = async () => {
             const jobService = require('./job.service');
             await jobService.deleteOlderThan(AI_JOBS_RETENTION_DAYS);
         }
-        console.log(
-            `🧹 [Retention] Pruned email_logs (>${EMAIL_LOGS_RETENTION_DAYS}d) and ai_jobs (>${AI_JOBS_RETENTION_DAYS}d)`
-        );
+        logger.info({ emailLogsRetentionDays: EMAIL_LOGS_RETENTION_DAYS, aiJobsRetentionDays: AI_JOBS_RETENTION_DAYS }, '[Retention] Pruned email_logs and ai_jobs');
     } catch (err) {
-        console.error('[Retention] Daily cleanup warning:', err.message);
+        logger.error({ err: err.message }, '[Retention] Daily cleanup warning');
     }
 };
 
@@ -321,7 +320,7 @@ const runScheduledScrapeCycle = async () => {
     const now = new Date();
     const dueUsers = (users || []).filter((user) => isUserDueForScrape(user, now));
 
-    console.log(`[Search Cron] Found ${dueUsers.length} users due for scrape`);
+    logger.info({ dueUsers: dueUsers.length }, '[Search Cron] Found users due for scrape');
 
     // Shared per-cycle URL cache & Jina health state so multiple users tracking the same career page
     // trigger only ONE outbound scrape (Jina pacing is coordinated in scraper.util.js).
@@ -331,7 +330,7 @@ const runScheduledScrapeCycle = async () => {
     // 3. Process each due user
     for (const user of dueUsers) {
         try {
-            console.log(`[Search Cron] Processing user ${user.user_id}`);
+            logger.info({ userId: user.user_id }, '[Search Cron] Processing user');
 
             const sites = await scrapedJobsRepo.findEnabledSites(user.user_id);
             const dueSites = (sites || [])
@@ -359,9 +358,9 @@ const runScheduledScrapeCycle = async () => {
             }
 
             await scrapedJobsRepo.markUserScraped(user.user_id);
-            console.log(`[Search Cron] Finished user ${user.user_id} - found ${totalFound} jobs`);
+            logger.info({ userId: user.user_id, totalFound }, '[Search Cron] Finished user');
         } catch (err) {
-            console.error(`[Search Cron] Error processing user ${user.user_id}:`, err.message);
+            logger.error({ userId: user.user_id, err: err.message }, '[Search Cron] Error processing user');
         }
     }
 };

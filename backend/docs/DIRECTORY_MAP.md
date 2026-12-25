@@ -37,9 +37,21 @@ Thin HTTP adapters extracting `req.user.id`, `req.params`, `req.query`, `req.bod
 | `roleCheck.js` | Optional role-based authorization middleware. |
 | `validate.js` | Runs Zod schemas against `req.body` / `req.query` / `req.params` and throws `AppError(400)` with formatted `details`. |
 
-### `schemas/` (7 files)
+### `schemas/` (11 files)
 Zod request-validation schemas consumed by `middleware/validate.js`:
-- `applicationSchemas.js`, `contactSchemas.js`, `experienceSchemas.js`, `interviewSchemas.js`, `settingsSchemas.js`, `skillSchemas.js`, `userSchemas.js`.
+| File | Purpose |
+|---|---|
+| `applicationSchemas.js` | Validation for application create, update, and bulk-create payloads. |
+| `applicationHistorySchemas.js` | Validation for adding manual notes (`POST /api/applications/:id/history/note`). |
+| `contactSchemas.js` | Validation for Network Edge contact create, update, and bulk import. |
+| `eventSchemas.js` | Validation for calendar event create & update (`POST/PUT /api/events`), including status (`scheduled`/`canceled`) and cancellation reason. |
+| `experienceSchemas.js` | Validation for portfolio projects and free-text experience notes. |
+| `interviewSchemas.js` | Validation for Interview Insights create/update (company, stage, keep/improve bullets). |
+| `rssSchemas.js` | Validation for RSS feed create/update (`POST/PUT /api/rss-feeds/feeds`) and job seen/bookmark patches. |
+| `searchSettingsSchemas.js` | Validation for Auto Job Search settings, career sites CRUD, scraped job patches, and bulk delete IDs. |
+| `settingsSchemas.js` | Validation for user settings, timezone, AI keys/routing, and IMAP config. |
+| `skillSchemas.js` | Validation for candidate skills create/update. |
+| `userSchemas.js` | Validation for `signup`, `login`, `refresh`, `forgot-password`, and strict `DELETE` account confirmation. |
 
 ---
 

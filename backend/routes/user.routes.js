@@ -6,7 +6,13 @@ const { authenticate } = require('../middleware/auth');
 const { validate } = require('../middleware/validate');
 const { createRateLimiter, getClientIp } = require('../middleware/rateLimit');
 const { asyncHandler } = require('../middleware/asyncHandler');
-const { signupSchema, forgotPasswordSchema, deleteAccountSchema } = require('../schemas/userSchemas');
+const {
+    signupSchema,
+    loginSchema,
+    refreshTokenSchema,
+    forgotPasswordSchema,
+    deleteAccountSchema,
+} = require('../schemas/userSchemas');
 
 const FORGOT_PASSWORD_LIMIT_MESSAGE = 'Too many password reset requests. Please wait a few minutes and try again.';
 const DELETE_ACCOUNT_LIMIT_MESSAGE = 'Too many account deletion attempts. Please wait a few minutes and try again.';
@@ -26,8 +32,8 @@ const forgotPasswordIpLimiter = createRateLimiter({
 
 // Public Routes
 router.post('/signup', validate(signupSchema), asyncHandler(userController.signup));
-router.post('/login', asyncHandler(userController.login));
-router.post('/refresh', asyncHandler(userController.refreshToken));
+router.post('/login', validate(loginSchema), asyncHandler(userController.login));
+router.post('/refresh', validate(refreshTokenSchema), asyncHandler(userController.refreshToken));
 router.post(
     '/forgot-password',
     validate(forgotPasswordSchema),

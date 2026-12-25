@@ -1,5 +1,6 @@
 const AppError = require('../utils/AppError');
 const jobsRepo = require('../repositories/jobs.repository');
+const logger = require('../utils/logger');
 
 // Lightweight in-memory live progress store (0 extra DB writes during processing)
 const PROGRESS_TTL_MS = 10 * 60 * 1000;
@@ -51,7 +52,7 @@ async function createJob(userId, type, client) {
     const { data, error } = await jobsRepo.create(userId, type, client);
         
     if (error) {
-        console.error('Error creating job:', error);
+        logger.error({ err: error, userId, type }, 'Error creating job');
         throw new AppError('Failed to create background job', 400);
     }
     
@@ -72,7 +73,7 @@ async function completeJob(jobId, resultData, client) {
     });
         
     if (error) {
-        console.error(`Error completing job ${jobId}:`, error);
+        logger.error({ err: error, jobId }, 'Error completing job');
     }
 }
 
@@ -110,7 +111,7 @@ async function failJob(jobId, errorData, client) {
     });
         
     if (error) {
-        console.error(`Error failing job ${jobId}:`, error);
+        logger.error({ err: error, jobId }, 'Error failing job');
     }
 }
 

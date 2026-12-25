@@ -3,6 +3,7 @@
 const fs = require('fs');
 const puppeteer = require('puppeteer');
 const AppError = require('../../utils/AppError');
+const logger = require('../../utils/logger');
 const { mapToJsonResume } = require('./jsonresumeMapper');
 const { reorderSections } = require('./jsonresumeSectionOrder');
 const { applyThemePatches } = require('./jsonresumeThemePatches');
@@ -265,7 +266,7 @@ async function closeWarmBrowser() {
 
 const previewCvJsonResume = async (personalInfo, cvData, themeId) => {
     if (!themeId || !THEME_PACKAGES[themeId]) {
-        console.warn(`[cv.jsonresume] Unknown themeId "${themeId}", falling back to "${DEFAULT_THEME}"`);
+        logger.warn({ themeId, fallbackTheme: DEFAULT_THEME }, '[cv.jsonresume] Unknown themeId, falling back to default');
         themeId = DEFAULT_THEME;
     }
 

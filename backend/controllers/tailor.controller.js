@@ -1,6 +1,7 @@
 const tailorService = require('../services/tailor.service');
 const jobService = require('../services/job.service');
 const AppError = require('../utils/AppError');
+const logger = require('../utils/logger');
 
 exports.tailorCv = async (req, res) => {
     const userId = req.user.id;
@@ -30,7 +31,7 @@ exports.tailorCv = async (req, res) => {
         req.supabase,
         pipeline_mode,
         cv_version_id || null
-    ).catch(err => console.error("Async tailoring background error:", err));
+    ).catch((err) => logger.error({ err, userId, jobId }, 'Async tailoring background error'));
 };
 
 exports.fetchJobFromUrl = async (req, res) => {

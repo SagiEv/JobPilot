@@ -1,5 +1,6 @@
 const contactRepository = require('../repositories/contacts.repository');
 const AppError = require('../utils/AppError');
+const logger = require('../utils/logger');
 
 const getAllContacts = async (userId, supabaseClient) => {
     const { data, error } = await contactRepository.findAll(userId, supabaseClient);
@@ -46,7 +47,7 @@ const deleteContact = async (userId, id, supabaseClient) => {
 const bulkCreateContacts = async (userId, contacts, supabaseClient) => {
     const { data, error } = await contactRepository.bulkInsert(userId, contacts, supabaseClient);
     if (error) {
-        console.error("Bulk Insert Error (Contacts):", error);
+        logger.error({ err: error, userId }, 'Bulk insert contacts failed');
         throw error;
     }
     return { success: true, count: data ? data.length : 0 };
