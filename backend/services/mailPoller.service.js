@@ -15,12 +15,14 @@ const {
     extractDirectJobUrl,
     extractLinkedInConfirmation,
     extractGenericApplicationCandidate,
+    extractRoleFromText,
     isFreshApplicationConfirmation,
 } = require('../utils/emailApplicationExtractor.util');
 const {
     findMatchingApplication,
     isDuplicateSuggestion,
     isStaleOrTerminalForFreshConfirmation,
+    isDistinctRoleForFreshConfirmation,
 } = require('../utils/applicationMatcher.util');
 
 const AUTO_UPDATE_THRESHOLD = 0.7;
@@ -358,23 +360,32 @@ async function pollUserInbox(settings) {
                     };
 
                     // Guard against fresh re-application confirmations (e.g. re-applying months later
-                    // to a previously Rejected company) being silently swallowed by a stale match.
+                    // to a previously Rejected company, or applying to a distinct role at the same company)
+                    // being silently swallowed by an existing match.
                     const emailPayload = { from, subject, bodyText, rawHtml, receivedAt };
                     let effectiveApplicationId = result.applicationId;
                     if (effectiveApplicationId && isFreshApplicationConfirmation(emailPayload, result)) {
                         const matchedApp = allApplications.find((a) => a.id === effectiveApplicationId);
                         const liLink = extractLinkedInJobId(bodyText) || extractLinkedInJobId(rawHtml);
                         const directLink = liLink?.canonicalUrl || extractDirectJobUrl(`${bodyText}\n${rawHtml}`);
-                        if (
-                            matchedApp &&
-                            isStaleOrTerminalForFreshConfirmation(matchedApp, receivedAt, {
-                                jobId: liLink?.jobId || null,
-                                link: directLink,
-                            })
-                        ) {
-                            console.log(
-                                `[MAIL POLLER] Unbinding fresh confirmation from stale/terminal app ${matchedApp.id} (${matchedApp.company}, status: ${matchedApp.status}, date: ${matchedApp.date}) so discovery can run`
-                            );
+                        const isStaleOrTerminal = matchedApp && isStaleOrTerminalForFreshConfirmation(matchedApp, receivedAt, {
+                            jobId: liLink?.jobId || null,
+                            link: directLink,
+                        });
+                        const extractedRole = matchedApp && !isStaleOrTerminal
+                            ? extractRoleFromText(subject, bodyText, matchedApp.company || result.matchedCompany || '')
+                            : '';
+                        const isDistinctRole = matchedApp && !isStaleOrTerminal && isDistinctRoleForFreshConfirmation(matchedApp, receivedAt, {
+                            extractedRole,
+                            hasDisambiguator: Boolean(result.hasDisambiguator),
+                            jobId: liLink?.jobId || null,
+                            link: directLink,
+                        });
+                        if (isStaleOrTerminal || isDistinctRole) {
+                            const reason = isStaleOrTerminal
+                                ? `stale/terminal app ${matchedApp.id} (${matchedApp.company}, status: ${matchedApp.status}, date: ${matchedApp.date})`
+                                : `distinct role "${extractedRole}" vs app ${matchedApp.id} (${matchedApp.company} — ${matchedApp.role_id || matchedApp.position})`;
+                            console.log(`[MAIL POLLER] Unbinding fresh confirmation from ${reason} so discovery can run`);
                             effectiveApplicationId = null;
                             logEntry.application_id = null;
                             logEntry.matched_company = null;

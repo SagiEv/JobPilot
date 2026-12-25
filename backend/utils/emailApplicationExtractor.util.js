@@ -217,6 +217,45 @@ function isValidExtractedCompany(name, { trustedSource = false } = {}) {
     return true;
 }
 
+const COMPANY_LEGAL_SUFFIXES = /\b(inc|ltd|llc|gmbh|corp|co|company|group|holdings|plc|ag|sa|srl|bv)\b\.?/gi;
+
+const COMPANY_INDUSTRY_SUFFIXES = new Set([
+    'technologies', 'technology', 'security', 'systems', 'solutions', 'software',
+    'labs', 'consulting', 'networks', 'analytics', 'digital', 'israel',
+    'insurance', 'media', 'interactive', 'ventures', 'capital', 'robotics',
+    'games', 'gaming', 'health', 'financial', 'investment', 'house', 'it', 'tech', 'ai',
+]);
+
+function isSameCompanyName(candidateRole, company) {
+    if (!candidateRole || !company) return false;
+    const norm = (s) =>
+        String(s)
+            .toLowerCase()
+            .replace(/\.(ai|io|com|net|org|co)\b/gi, '')
+            .replace(COMPANY_LEGAL_SUFFIXES, '')
+            .replace(/[^a-z0-9\u0590-\u05ff\s]/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim();
+    const core = (normStr) => {
+        const tokens = normStr.split(' ').filter(Boolean);
+        const filtered = tokens.filter((t) => !COMPANY_INDUSTRY_SUFFIXES.has(t));
+        return filtered.length > 0 ? filtered.join(' ') : normStr;
+    };
+
+    const normRole = norm(candidateRole);
+    const normComp = norm(company);
+    if (!normRole || !normComp) return false;
+    if (normRole === normComp) return true;
+
+    const coreRole = core(normRole);
+    const coreComp = core(normComp);
+    if (coreRole && coreComp && coreComp.length > 4 && coreRole === coreComp) {
+        return true;
+    }
+
+    return normRole.replace(/\s+/g, '') === normComp.replace(/\s+/g, '');
+}
+
 function cleanExtractedRole(rawRole, company = '') {
     let role = stripEmojisAndTrailingPunct(rawRole);
     if (!role) return '';
@@ -234,7 +273,7 @@ function cleanExtractedRole(rawRole, company = '') {
 
     if (!role || role.length < 2 || role.length > 160) return '';
     if (GENERIC_ROLE_VALUES.has(role.toLowerCase())) return '';
-    if (company && role.toLowerCase() === company.toLowerCase()) return '';
+    if (company && isSameCompanyName(role, company)) return '';
     if (!/[a-zA-Z\u0590-\u05FF]/.test(role)) return '';
     return role;
 }
@@ -383,7 +422,8 @@ function extractRoleFromText(subject, bodyText, company = '') {
     const subjectPatterns = [
         /^your application to\s+(.+?)\s+at\s+.+$/i,
         /^you applied to\s+(.+?)\s+at\s+.+$/i,
-        /(?:we got it\s*[-–—:!]*\s*)?thank(?:s| you)\s+for\s+applying\s+(?:for|to)\s+(?:the\s+)?(.+?)(?:\s+(?:position|role|job))?(?:\s+(?:here\s+)?(?:at|@)\s+.+)?$/i,
+        /(?:we got it\s*[-–—:!]*\s*)?thank(?:s| you)\s+for\s+applying\s+for\s+(?:the\s+)?(.+?)(?:\s+(?:position|role|job))?(?:\s+(?:here\s+)?(?:at|@)\s+.+)?$/i,
+        /(?:we got it\s*[-–—:!]*\s*)?thank(?:s| you)\s+for\s+applying\s+to\s+(?:the\s+(.+?)(?:\s+(?:position|role|job))?(?:\s+(?:here\s+)?(?:at|@)\s+.+)?|(.+?)(?:\s+(?:position|role|job)(?:\s+(?:here\s+)?(?:at|@)\s+.+)?|\s+(?:here\s+)?(?:at|@)\s+.+))$/i,
         /^your application to\s+[^–—\-|]+?\s*[–—\-|]\s*(.+)$/i,
         /^your application for\s+(.+?)\s+(?:at|@)\s+.+$/i,
         /next steps for your job application\s*:\s*(.+?)\s+(?:at|@)\s+.+$/i,
@@ -392,14 +432,16 @@ function extractRoleFromText(subject, bodyText, company = '') {
 
     for (const re of subjectPatterns) {
         const m = subj.match(re);
-        if (m?.[1]) {
-            const candidate = cleanExtractedRole(m[1], company);
+        const rawMatch = m?.[1] || m?.[2];
+        if (rawMatch) {
+            const candidate = cleanExtractedRole(rawMatch, company);
             if (candidate) return candidate;
         }
     }
 
     const bodyPatterns = [
         /(?:applying|applied|received your application|submitted your (?:application|resume)|interest in [^\n.!?]{2,60}? and)\s+(?:for|to)\s+(?:the\s+)?(?:position of\s+)?([^\n.!?,]{3,140}?)(?:\s+(?:position|role|opportunity|here at|at|@)\b|[.!?\n])/i,
+        /interest in [^\n.!?]{2,60}?\s+and\s+(?:the\s+)?(?!your\b|our\b|this\b|that\b|other\b|future\b)([^\n.!?,]{3,140}?)\s+(?:position|role|opportunity)\b/i,
         /(?:for the\s+)([^\n.!?,]{3,140}?)\s+(?:position|role)\b/i,
     ];
 

@@ -4,6 +4,8 @@ const {
     findMatchingApplication,
     isDuplicateSuggestion,
     isStaleOrTerminalForFreshConfirmation,
+    isDistinctRoleForFreshConfirmation,
+    computeRoleSimilarity,
     computeJdShingleSimilarity,
 } = require('../../utils/applicationMatcher.util');
 
@@ -273,6 +275,87 @@ describe('applicationMatcher.util', () => {
                 description: oldHelfy.info,
             }, [oldHelfy]);
             expect(match).toBeNull();
+        });
+    });
+
+    describe('Distinct-Role Fresh Confirmation Guard (EY multi-role case)', () => {
+        const eyFullStack = {
+            id: 588,
+            company: 'EY',
+            role_id: 'Full Stack AI Engineer',
+            status: 'Applied',
+            date: '2026-12-22T12:02:36.979Z',
+            link: 'https://www.linkedin.com/jobs/view/4503185339',
+        };
+
+        it('returns true when an active company app has a clearly different role outside the 2h grace window', () => {
+            expect(
+                isDistinctRoleForFreshConfirmation(eyFullStack, '2026-12-25T11:40:53.000Z', {
+                    extractedRole: 'Forward Deployed AI Engineer',
+                    hasDisambiguator: false,
+                })
+            ).toBe(true);
+        });
+
+        it('returns false when classifier already matched via role/job-ID disambiguator', () => {
+            expect(
+                isDistinctRoleForFreshConfirmation(eyFullStack, '2026-12-25T11:40:53.000Z', {
+                    extractedRole: 'Forward Deployed AI Engineer',
+                    hasDisambiguator: true,
+                })
+            ).toBe(false);
+        });
+
+        it('returns false within the 2h LinkedIn+ATS grace window (and 24h for legacy date-only rows)', () => {
+            expect(
+                isDistinctRoleForFreshConfirmation(eyFullStack, '2026-12-22T12:15:00.000Z', {
+                    extractedRole: 'Forward Deployed AI Engineer',
+                    hasDisambiguator: false,
+                })
+            ).toBe(false);
+
+            const legacyMidnightApp = {
+                ...eyFullStack,
+                date: '2026-12-25T00:00:00.000Z',
+            };
+            expect(
+                isDistinctRoleForFreshConfirmation(legacyMidnightApp, '2026-12-25T14:00:00.000Z', {
+                    extractedRole: 'Forward Deployed AI Engineer',
+                    hasDisambiguator: false,
+                })
+            ).toBe(false);
+        });
+
+        it('returns false when existing role is purely generic/shorthand or matches via abbreviation normalization', () => {
+            expect(
+                isDistinctRoleForFreshConfirmation(
+                    { ...eyFullStack, role_id: 'SWE' },
+                    '2026-12-25T11:40:53.000Z',
+                    { extractedRole: 'Forward Deployed AI Engineer', hasDisambiguator: false }
+                )
+            ).toBe(false);
+
+            expect(
+                isDistinctRoleForFreshConfirmation(
+                    { ...eyFullStack, role_id: 'Fullstack Dev' },
+                    '2026-12-25T11:40:53.000Z',
+                    { extractedRole: 'Full Stack Developer', hasDisambiguator: false }
+                )
+            ).toBe(false);
+
+            expect(computeRoleSimilarity('Fullstack Dev', 'Full Stack Developer').matched).toBe(true);
+            expect(computeRoleSimilarity('BE Engineer', 'Backend Software Engineer').matched).toBe(true);
+        });
+
+        it('returns false when LinkedIn job ID or canonical URL matches the existing application', () => {
+            expect(
+                isDistinctRoleForFreshConfirmation(eyFullStack, '2026-12-25T11:40:53.000Z', {
+                    extractedRole: 'Forward Deployed AI Engineer',
+                    hasDisambiguator: false,
+                    jobId: '4503185339',
+                    link: 'https://www.linkedin.com/jobs/view/4503185339/',
+                })
+            ).toBe(false);
         });
     });
 });

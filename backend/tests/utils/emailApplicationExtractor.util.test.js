@@ -5,6 +5,7 @@ const {
     extractDirectJobUrl,
     extractLinkedInConfirmation,
     extractGenericApplicationCandidate,
+    extractRoleFromText,
     isFreshApplicationConfirmation,
 } = require('../../utils/emailApplicationExtractor.util');
 
@@ -218,6 +219,55 @@ describe('emailApplicationExtractor.util', () => {
             }, { classifiedStatus: 'Applied' });
             expect(snow.company).toBe('ServiceNow');
             expect(snow.roleTitle).toBe('Applications Dev Engineer');
+        });
+
+        it('extracts role from SuccessFactors "interest in <Company> and the <Role> role" emails (EY)', () => {
+            const ey = extractGenericApplicationCandidate({
+                from: 'EY Talent Acquisition <TalentAttractionandAcquisition@ey.com>',
+                subject: 'Thank you for applying to EY',
+                bodyText: 'Dear Sagi Evroni,\n\nThank you for your interest in EY and the Forward Deployed AI Engineer role.\n\nWe are reviewing your skills and experience.',
+                receivedAt: '2026-12-25T11:40:53.000Z',
+            }, { classifiedStatus: 'Applied' });
+
+            expect(ey).toMatchObject({
+                company: 'EY',
+                roleTitle: 'Forward Deployed AI Engineer',
+                detectedStatus: 'Applied',
+                suggestedStatus: 'Applied',
+            });
+        });
+
+        it('does not mistake company names with suffixes for role titles on "Thank you for applying to <Company>" subjects', () => {
+            const checkpoint = extractGenericApplicationCandidate({
+                from: 'Check Point Careers <careers@checkpoint.com>',
+                subject: 'Thank you for applying to Check Point Software Technologies!',
+                bodyText: 'Thank you for your application. Our recruiting team will review your profile.',
+                receivedAt: '2026-12-22T14:00:00.000Z',
+            }, { classifiedStatus: 'Applied' });
+
+            expect(checkpoint).toMatchObject({
+                company: 'Check Point',
+                roleTitle: '',
+            });
+            expect(
+                extractRoleFromText(
+                    'Thank you for applying to Check Point Software Technologies!',
+                    '',
+                    'Check Point Software'
+                )
+            ).toBe('');
+
+            // Explicit role with "applying to the <Role> Role at <Company>" still extracts cleanly
+            const intuit = extractGenericApplicationCandidate({
+                from: 'Intuit Talent <noreply@intuit.com>',
+                subject: 'Application Received! Thanks for applying to the BackEnd Engineer intern - Trust & Safety Role at Intuit',
+                bodyText: 'Thank you for applying.',
+                receivedAt: '2026-12-24T12:00:00.000Z',
+            }, { classifiedStatus: 'Applied' });
+            expect(intuit).toMatchObject({
+                company: 'Intuit',
+                roleTitle: 'BackEnd Engineer intern - Trust & Safety',
+            });
         });
 
         it('extracts Hebrew company from HunterHRMS and returns null for anonymous AdamTotal emails', () => {

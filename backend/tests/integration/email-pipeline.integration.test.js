@@ -1090,4 +1090,117 @@ describe('Integration: Email Processing Pipeline', () => {
             aiTriggerSpy.mockRestore();
         }
     });
+
+    // ── Test 20: Multi-role application at the same company emits suggestion (EY case) ─
+
+    it('should unbind and emit email_app_suggestion when applying to a distinct role at an already-active company (EY)', async () => {
+        sandbox.reset();
+        sandbox.onTable('applications').forSelect({
+            data: [
+                {
+                    id: 588,
+                    company: 'EY',
+                    role_id: 'Full Stack AI Engineer',
+                    status: 'Applied',
+                    date: '2026-12-22T12:02:36.979Z',
+                    last_status_date: '2026-12-22T12:02:36.979Z',
+                    link: 'https://www.linkedin.com/jobs/view/4503185339',
+                },
+            ],
+            error: null,
+        });
+
+        mockMessages.push(createImapMessage(220));
+        registerParsedEmail(220, {
+            from: 'TalentAttractionandAcquisition@ey.com',
+            fromName: 'EY Talent Acquisition',
+            subject: 'Thank you for applying to EY',
+            bodyText: 'Dear Sagi Evroni,\n\nThank you for your interest in EY and the Forward Deployed AI Engineer role.\n\nWe are reviewing your skills and experience.',
+            date: new Date('2026-12-25T11:40:53.000Z'),
+        });
+
+        sandbox.onTable('email_logs').forSelect({ data: null, error: null });
+        sandbox.onTable('notifications').forSelect({ data: [], error: null });
+        sandbox.onTable('notifications').forInsert({
+            data: { id: 820, metadata: { company: 'EY', role_id: 'Forward Deployed AI Engineer' } },
+            error: null,
+        });
+        sandbox.onTable('email_logs').forInsert({ data: [], error: null });
+        sandbox.onTable('app_settings').forUpdate({ data: null, error: null });
+
+        await pollUserInbox(baseSettings);
+
+        const notifInserts = sandbox.getCallsTo('notifications', 'insert');
+        expect(notifInserts).toHaveLength(1);
+        expect(notifInserts[0].args).toMatchObject({
+            type: 'email_app_suggestion',
+            title: 'Missing Application? EY — Forward Deployed AI Engineer',
+            metadata: expect.objectContaining({
+                company: 'EY',
+                role_id: 'Forward Deployed AI Engineer',
+                status: 'Applied',
+            }),
+        });
+
+        const logInserts = sandbox.getCallsTo('email_logs', 'insert');
+        expect(logInserts[0].args[0].application_id).toBeNull();
+    });
+
+    // ── Test 21: Guard against false unbind (company-name subject & 2h ATS pair window) ─
+
+    it('should NOT emit false suggestion for company-name subjects (Check Point) or ATS confirmations within the 2h grace window', async () => {
+        sandbox.reset();
+        sandbox.onTable('applications').forSelect({
+            data: [
+                {
+                    id: 625,
+                    company: 'Check Point Software',
+                    role_id: 'Software Developer Intern',
+                    status: 'Applied',
+                    date: '2026-12-20T10:00:00.000Z',
+                    last_status_date: '2026-12-20T10:00:00.000Z',
+                    link: '',
+                },
+                {
+                    id: 626,
+                    company: 'NovaCloud',
+                    role_id: 'Backend Platform Engineer',
+                    status: 'Applied',
+                    date: '2026-12-25T10:00:00.000Z',
+                    last_status_date: '2026-12-25T10:00:00.000Z',
+                    link: '',
+                },
+            ],
+            error: null,
+        });
+
+        mockMessages.push(createImapMessage(221), createImapMessage(222));
+        registerParsedEmail(221, {
+            from: 'careers@checkpoint.com',
+            fromName: 'Check Point',
+            subject: 'Thank you for applying to Check Point Software Technologies!',
+            bodyText: 'Thank you for applying for the Software Developer Intern role.',
+            date: new Date('2026-12-22T14:00:00.000Z'),
+        });
+        // ATS reply 15 min later with a different internal requisition title
+        registerParsedEmail(222, {
+            from: 'careers@novacloud.com',
+            fromName: 'NovaCloud Recruiting',
+            subject: 'Thank you for applying to NovaCloud',
+            bodyText: 'Thank you for your interest in NovaCloud and the R&D Core Member role.',
+            date: new Date('2026-12-25T10:15:00.000Z'),
+        });
+
+        sandbox.onTable('email_logs').forSelect({ data: null, error: null });
+        sandbox.onTable('email_logs').forSelect({ data: null, error: null });
+        sandbox.onTable('email_logs').forInsert({ data: [], error: null });
+        sandbox.onTable('app_settings').forUpdate({ data: null, error: null });
+
+        await pollUserInbox(baseSettings);
+
+        expect(sandbox.getCallsTo('notifications', 'insert')).toHaveLength(0);
+        const logInserts = sandbox.getCallsTo('email_logs', 'insert');
+        expect(logInserts[0].args[0].application_id).toBe(625);
+        expect(logInserts[0].args[1].application_id).toBe(626);
+    });
 });
