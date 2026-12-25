@@ -28,6 +28,14 @@ export function useProfile() {
 
     const updateProfileMutation = useMutation({
         mutationFn: ({ updatedProfile }) => apiClient.put('/api/profile', updatedProfile),
+        onSuccess: (response) => {
+            const savedId = response?.data?.id;
+            if (savedId !== undefined && savedId !== null) {
+                queryClient.setQueryData(QUERY_KEYS.PROFILE, (prev = {}) => (
+                    prev?.id ? prev : { ...prev, id: savedId }
+                ));
+            }
+        },
         onError: (err, vars) => {
             if (vars?.previousProfile !== undefined) {
                 queryClient.setQueryData(QUERY_KEYS.PROFILE, vars.previousProfile);

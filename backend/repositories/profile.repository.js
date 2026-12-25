@@ -5,6 +5,9 @@ const findFirstProfile = async (userId, client) => {
 };
 
 const updateProfile = async (userId, updateData, client) => {
+    if (!updateData || Object.keys(updateData).length === 0) {
+        return await findFirstProfile(userId, client);
+    }
     return await client
         .from('profile')
         .update(updateData)
@@ -14,9 +17,13 @@ const updateProfile = async (userId, updateData, client) => {
 };
 
 const createProfile = async (userId, updateData, client) => {
+    const existing = await findFirstProfile(userId, client);
+    if (existing?.data?.id) {
+        return await updateProfile(userId, updateData, client);
+    }
     return await client
         .from('profile')
-        .insert({ id: userId, user_id: userId, ...updateData })
+        .insert({ user_id: userId, ...updateData })
         .select()
         .single();
 };
@@ -34,7 +41,7 @@ const syncUserExperiences = async (userId, experiences, client) => {
     if (experiences && experiences.length > 0) {
         const rows = experiences.map(exp => ({
             user_id: userId,
-            role_id: exp.role_id,
+            role_id: exp.role_id || null,
             status: exp.status,
             years: exp.years || null,
             start_date: exp.start_date || null,
