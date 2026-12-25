@@ -44,9 +44,7 @@ const deleteAccountLimiter = createRateLimiter({
 });
 
 // Protected Routes
-router.get('/profile', authenticate, (req, res) => {
-    res.json({ user: req.user });
-});
+router.get('/profile', authenticate, userController.getCurrentUser);
 
 router.delete(
     '/account',

@@ -1,12 +1,12 @@
 'use strict';
 
 jest.mock('../../repositories/user.repository.js');
-jest.mock('../../middleware/auth', () => ({
+jest.mock('../../utils/authSession.util', () => ({
     verifyLiveSession: jest.fn(),
     evictTokenFromAuthCache: jest.fn(),
 }));
 const userRepository = require('../../repositories/user.repository.js');
-const { verifyLiveSession, evictTokenFromAuthCache } = require('../../middleware/auth');
+const { verifyLiveSession, evictTokenFromAuthCache } = require('../../utils/authSession.util');
 const userService = require('../../services/user.service');
 
 describe('user.service', () => {

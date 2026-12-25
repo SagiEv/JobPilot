@@ -16,6 +16,7 @@ const {
     filterByKeywords,
     matchesKeyword,
     scrapeAndSaveForUser,
+    isUserDueForScrape,
 } = require('../../services/searchScraper.service');
 
 const JFROG_CAREERS_URL = 'https://join.jfrog.com/positions/';
@@ -306,6 +307,21 @@ describe('JFrog Career Scraping & Keyword Filtering', () => {
             const results = await Promise.all([first, queuedNormal, queuedHigh]);
             expect(results).toEqual([1, 2, 3]);
             expect(order).toEqual(['first-normal', 'high-interactive', 'second-normal']);
+        });
+    });
+
+    describe('isUserDueForScrape', () => {
+        const now = new Date('2026-12-25T12:00:00Z');
+
+        it('respects Manual only, never-scraped, daily, weekly, 2 weeks, and monthly cadences', () => {
+            expect(isUserDueForScrape({ schedule_frequency: 'Manual only', last_scraped_at: null }, now)).toBe(false);
+            expect(isUserDueForScrape({ schedule_frequency: 'daily', last_scraped_at: null }, now)).toBe(true);
+            expect(isUserDueForScrape({ schedule_frequency: 'daily', last_scraped_at: '2026-12-25T06:00:00Z' }, now)).toBe(false);
+            expect(isUserDueForScrape({ schedule_frequency: 'daily', last_scraped_at: '2026-12-24T11:00:00Z' }, now)).toBe(true);
+            expect(isUserDueForScrape({ schedule_frequency: 'weekly', last_scraped_at: '2026-12-20T12:00:00Z' }, now)).toBe(false);
+            expect(isUserDueForScrape({ schedule_frequency: 'weekly', last_scraped_at: '2026-12-18T11:00:00Z' }, now)).toBe(true);
+            expect(isUserDueForScrape({ schedule_frequency: '2 weeks', last_scraped_at: '2026-12-10T12:00:00Z' }, now)).toBe(true);
+            expect(isUserDueForScrape({ schedule_frequency: 'monthly', last_scraped_at: '2026-11-20T12:00:00Z' }, now)).toBe(true);
         });
     });
 });
