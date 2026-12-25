@@ -20,7 +20,7 @@ export const APPLICATION_STATUSES = [
 ];
 
 export const INTERVIEW_STAGES = [
-    'Recruiter / HR Screen',
+    'HR Interview',
     'Introduction Interview',
     'Online Test',
     'Home Assignment',
@@ -33,4 +33,14 @@ export const INTERVIEW_STAGES = [
     'Team Matching',
     'Reference Check',
     'Background Check',
+];
+
+// Preserved for backward-compatible validation & display of historical rows
+export const LEGACY_INTERVIEW_STAGES = [
+    'Recruiter / HR Screen',
+];
+
+export const ALL_INTERVIEW_STAGES = [
+    ...INTERVIEW_STAGES,
+    ...LEGACY_INTERVIEW_STAGES,
 ];

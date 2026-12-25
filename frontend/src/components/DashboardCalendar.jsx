@@ -15,7 +15,16 @@ const MONTH_NAMES = [
 
 const WEEKDAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 
-const DashboardCalendar = memo(({ events = [], timezone, todayStr, onAddEventClick }) => {
+const DashboardCalendar = memo(({
+    events = [],
+    timezone,
+    todayStr,
+    onAddEventClick,
+    onRescheduleEvent,
+    onCancelEvent,
+    onDeleteEvent,
+    onLinkApplication,
+}) => {
     const [currentDate, setCurrentDate] = useState(() => new Date());
     const [hoveredDay, setHoveredDay] = useState(null);
     const [pinnedDay, setPinnedDay] = useState(null);
@@ -293,7 +302,9 @@ const DashboardCalendar = memo(({ events = [], timezone, todayStr, onAddEventCli
                 </div>
                 {activeDayEvents.map((ev, idx) => {
                     const isInterview = ev.type === 'interview';
+                    const isCanceled = ev.status === 'canceled';
                     const linkedAppId = ev.application_id ? Number(ev.application_id) : null;
+                    const cancelReason = ev.cancelReason || ev.cancel_reason || '';
 
                     return (
                         <div
@@ -301,27 +312,56 @@ const DashboardCalendar = memo(({ events = [], timezone, todayStr, onAddEventCli
                             style={{
                                 borderBottom: idx < activeDayEvents.length - 1 ? '1px solid rgba(255,255,255,0.1)' : 'none',
                                 paddingBottom: idx < activeDayEvents.length - 1 ? '0.6rem' : 0,
+                                opacity: isCanceled ? 0.8 : 1,
                             }}
                         >
-                            <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.4rem', marginBottom: '0.3rem' }}>
+                            <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.4rem', marginBottom: '0.3rem', flexWrap: 'wrap' }}>
                                 <span style={{
                                     fontSize: '0.7rem',
                                     padding: '1px 6px',
                                     borderRadius: '999px',
-                                    backgroundColor: isInterview ? '#0f6e56' : '#3b4a6b',
+                                    backgroundColor: isCanceled ? '#64748b' : (isInterview ? '#0f6e56' : '#3b4a6b'),
                                     color: '#fff',
                                     textTransform: 'capitalize',
                                     flexShrink: 0,
                                     marginTop: '2px'
                                 }}>{ev.type || 'event'}</span>
-                                <span style={{ fontWeight: 600, fontSize: '0.84rem', lineHeight: 1.35, whiteSpace: 'normal', wordBreak: 'break-word', flex: 1 }}>
+                                {isCanceled && (
+                                    <span style={{
+                                        fontSize: '0.68rem',
+                                        padding: '1px 6px',
+                                        borderRadius: '999px',
+                                        backgroundColor: 'rgba(239, 68, 68, 0.22)',
+                                        color: '#fca5a5',
+                                        fontWeight: 700,
+                                        textTransform: 'uppercase',
+                                        letterSpacing: '0.03em',
+                                        flexShrink: 0,
+                                        marginTop: '2px',
+                                    }}>Canceled</span>
+                                )}
+                                <span style={{
+                                    fontWeight: 600,
+                                    fontSize: '0.84rem',
+                                    lineHeight: 1.35,
+                                    whiteSpace: 'normal',
+                                    wordBreak: 'break-word',
+                                    flex: 1,
+                                    textDecoration: isCanceled ? 'line-through' : 'none',
+                                    color: isCanceled ? '#cbd5e1' : '#f0f0f0',
+                                }}>
                                     {ev.title || ev.company || 'Event'}
                                 </span>
                             </div>
                             {ev.company && isInterview && (
                                 <div style={{ color: '#cbd5e1', marginBottom: '0.2rem', wordBreak: 'break-word', display: 'flex', alignItems: 'center', gap: '5px' }}><BuildingIcon size={12} /> {ev.company}</div>
                             )}
-                            <div style={{ color: '#68d391', display: 'flex', alignItems: 'center', gap: '5px' }}><ClockIcon size={12} /> {formatTimeInTimezone(ev.date, timezone)}</div>
+                            <div style={{ color: isCanceled ? '#94a3b8' : '#68d391', display: 'flex', alignItems: 'center', gap: '5px' }}><ClockIcon size={12} /> {formatTimeInTimezone(ev.date, timezone)}</div>
+                            {isCanceled && cancelReason && (
+                                <div style={{ color: '#fca5a5', fontSize: '0.75rem', marginTop: '0.25rem', lineHeight: 1.35 }}>
+                                    Reason: {cancelReason}
+                                </div>
+                            )}
                             {ev.details && (
                                 <div style={{ color: '#cbd5e1', marginTop: '0.25rem', whiteSpace: 'pre-wrap', wordBreak: 'break-word', lineHeight: 1.4, display: 'flex', alignItems: 'flex-start', gap: '5px' }}>
                                     <FileTextIcon size={12} style={{ marginTop: '3px' }} />
@@ -333,53 +373,156 @@ const DashboardCalendar = memo(({ events = [], timezone, todayStr, onAddEventCli
                                     <UserIcon size={12} /> {Array.isArray(ev.interviewers) ? ev.interviewers.join(', ') : ev.interviewers}
                                 </div>
                             )}
-                            {isInterview && (
-                                <div
-                                    style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem', marginTop: '0.55rem' }}
-                                    onClick={(e) => e.stopPropagation()}
-                                >
+                            <div
+                                style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', marginTop: '0.55rem' }}
+                                onClick={(e) => e.stopPropagation()}
+                            >
+                                {isInterview && (
+                                    <>
+                                        {linkedAppId ? (
+                                            <button
+                                                type="button"
+                                                className="btn btn-sm"
+                                                title="Open application's details page"
+                                                onClick={() => {
+                                                    closeCalendarPopover();
+                                                    window.dispatchEvent(new CustomEvent('jobpilot:navigate', {
+                                                        detail: { tab: 'applications', appId: linkedAppId }
+                                                    }));
+                                                }}
+                                                style={{
+                                                    backgroundColor: '#fff',
+                                                    color: '#1a1a2e',
+                                                    border: 'none',
+                                                    fontSize: '0.73rem',
+                                                    padding: '4px 8px',
+                                                    fontWeight: 600,
+                                                    cursor: 'pointer'
+                                                }}
+                                            >
+                                                See Application Details
+                                            </button>
+                                        ) : onLinkApplication ? (
+                                            <button
+                                                type="button"
+                                                className="btn btn-sm"
+                                                title="Link this interview to a tracked application"
+                                                onClick={() => {
+                                                    closeCalendarPopover();
+                                                    onLinkApplication(ev);
+                                                }}
+                                                style={{
+                                                    backgroundColor: '#fff',
+                                                    color: '#1a6cf5',
+                                                    border: 'none',
+                                                    fontSize: '0.73rem',
+                                                    padding: '4px 8px',
+                                                    fontWeight: 600,
+                                                    cursor: 'pointer'
+                                                }}
+                                            >
+                                                Link to Application
+                                            </button>
+                                        ) : (
+                                            <button
+                                                type="button"
+                                                className="btn btn-sm"
+                                                disabled
+                                                title="No linked application"
+                                                style={{
+                                                    backgroundColor: 'rgba(255,255,255,0.12)',
+                                                    color: '#94a3b8',
+                                                    border: 'none',
+                                                    fontSize: '0.73rem',
+                                                    padding: '4px 8px',
+                                                    fontWeight: 600,
+                                                    cursor: 'not-allowed'
+                                                }}
+                                            >
+                                                See Application Details
+                                            </button>
+                                        )}
+                                        {!isCanceled && (
+                                            <button
+                                                type="button"
+                                                className="btn btn-sm btn-primary"
+                                                onClick={() => {
+                                                    closeCalendarPopover();
+                                                    window.dispatchEvent(new CustomEvent('jobpilot:navigate', {
+                                                        detail: 'interview'
+                                                    }));
+                                                }}
+                                                style={{
+                                                    fontSize: '0.73rem',
+                                                    padding: '4px 8px'
+                                                }}
+                                            >
+                                                Prepare
+                                            </button>
+                                        )}
+                                    </>
+                                )}
+                                {onRescheduleEvent && (
                                     <button
                                         type="button"
                                         className="btn btn-sm"
-                                        disabled={!linkedAppId}
-                                        title={linkedAppId ? "Open application's details page" : 'No linked application'}
                                         onClick={() => {
-                                            if (!linkedAppId) return;
                                             closeCalendarPopover();
-                                            window.dispatchEvent(new CustomEvent('jobpilot:navigate', {
-                                                detail: { tab: 'applications', appId: linkedAppId }
-                                            }));
+                                            onRescheduleEvent(ev);
                                         }}
                                         style={{
-                                            backgroundColor: linkedAppId ? '#fff' : 'rgba(255,255,255,0.12)',
-                                            color: linkedAppId ? '#1a1a2e' : '#94a3b8',
-                                            border: 'none',
-                                            fontSize: '0.74rem',
-                                            padding: '4px 9px',
+                                            backgroundColor: 'rgba(255,255,255,0.14)',
+                                            color: '#f8fafc',
+                                            border: '1px solid rgba(255,255,255,0.18)',
+                                            fontSize: '0.73rem',
+                                            padding: '4px 8px',
                                             fontWeight: 600,
-                                            cursor: linkedAppId ? 'pointer' : 'not-allowed'
                                         }}
                                     >
-                                        See Application Details
+                                        Reschedule
                                     </button>
+                                )}
+                                {!isCanceled && onCancelEvent && (
                                     <button
                                         type="button"
-                                        className="btn btn-sm btn-primary"
+                                        className="btn btn-sm"
                                         onClick={() => {
                                             closeCalendarPopover();
-                                            window.dispatchEvent(new CustomEvent('jobpilot:navigate', {
-                                                detail: 'interview'
-                                            }));
+                                            onCancelEvent(ev);
                                         }}
                                         style={{
-                                            fontSize: '0.74rem',
-                                            padding: '4px 9px'
+                                            backgroundColor: 'rgba(239, 68, 68, 0.18)',
+                                            color: '#fca5a5',
+                                            border: '1px solid rgba(239, 68, 68, 0.35)',
+                                            fontSize: '0.73rem',
+                                            padding: '4px 8px',
+                                            fontWeight: 600,
                                         }}
                                     >
-                                        Prepare
+                                        Cancel
                                     </button>
-                                </div>
-                            )}
+                                )}
+                                {isCanceled && onDeleteEvent && (
+                                    <button
+                                        type="button"
+                                        className="btn btn-sm"
+                                        onClick={() => {
+                                            closeCalendarPopover();
+                                            onDeleteEvent(ev);
+                                        }}
+                                        style={{
+                                            backgroundColor: 'rgba(239, 68, 68, 0.18)',
+                                            color: '#fca5a5',
+                                            border: '1px solid rgba(239, 68, 68, 0.35)',
+                                            fontSize: '0.73rem',
+                                            padding: '4px 8px',
+                                            fontWeight: 600,
+                                        }}
+                                    >
+                                        Delete
+                                    </button>
+                                )}
+                            </div>
                         </div>
                     );
                 })}
@@ -415,7 +558,9 @@ const DashboardCalendar = memo(({ events = [], timezone, todayStr, onAddEventCli
                         const day = i + 1;
                         const dateStr = `${monthPrefix}${String(day).padStart(2, '0')}`;
                         const isToday = dateStr === todayStr;
-                        const hasEvent = eventsByDate.has(dateStr);
+                        const dayEvents = eventsByDate.get(dateStr) || [];
+                        const hasEvent = dayEvents.length > 0;
+                        const allCanceled = hasEvent && dayEvents.every((ev) => ev.status === 'canceled');
                         const isPinned = pinnedDay === dateStr;
                         const isHovered = hoveredDay === dateStr;
 
@@ -457,7 +602,7 @@ const DashboardCalendar = memo(({ events = [], timezone, todayStr, onAddEventCli
                                     style={{
                                         padding: '0.1rem',
                                         borderRadius: isToday ? '50%' : '4px',
-                                        backgroundColor: hasEvent ? '#0f6e56' : 'transparent',
+                                        backgroundColor: hasEvent ? (allCanceled ? '#94a3b8' : '#0f6e56') : 'transparent',
                                         color: hasEvent ? '#fff' : (isToday ? '#0f6e56' : '#333'),
                                         fontWeight: hasEvent || isToday ? 'bold' : 'normal',
                                         border: isToday ? (hasEvent ? '2px solid #fff' : '2px solid #0f6e56') : '2px solid transparent',

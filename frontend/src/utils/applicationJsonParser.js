@@ -1,4 +1,4 @@
-import { APPLICATION_STATUSES, INTERVIEW_STAGES } from './constants';
+import { APPLICATION_STATUSES, ALL_INTERVIEW_STAGES } from './constants';
 import { normalizeMultilineText } from './textNormalizer';
 
 export const UNSUPPORTED_PASTE_MESSAGE =
@@ -147,7 +147,7 @@ export const parseApplicationJson = (rawText) => {
     }
 
     const rawStage = extractValue(lowerMap, FIELD_ALIASES.STAGE);
-    const matchedStage = matchEnumValue(rawStage, INTERVIEW_STAGES);
+    const matchedStage = matchEnumValue(rawStage, ALL_INTERVIEW_STAGES);
     if (matchedStage) {
         fields.STAGE = matchedStage;
         matchedCount += 1;

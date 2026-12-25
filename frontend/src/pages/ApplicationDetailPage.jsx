@@ -1,10 +1,12 @@
-import React, { useState, useMemo, useEffect, useContext } from 'react';
+import React, { useState, useMemo, useEffect, useContext, useRef } from 'react';
 import { QueryClientContext } from '@tanstack/react-query';
 import RejectModal from '../components/RejectModal';
+import { RescheduleEventModal, CancelEventModal } from '../components/EventActionModals';
 import LocalizedDateInput from '../components/LocalizedDateInput';
 import { useToast } from '../components/ToastProvider';
 import { statusBadgeClass, formatDate, getTodayInTimezone, calculateCalendarDaysDiff, isActiveStatus, isArchivedStatus, getTextDirection } from '../utils/helpers';
 import { normalizeMultilineText } from '../utils/textNormalizer';
+import { buildApplicationProgress } from '../utils/applicationProgress';
 import { useSettings } from '../hooks/useSettings';
 import { useApplicationHistory } from '../hooks/useApplicationHistory';
 import { useEvents } from '../hooks/useEvents';
@@ -75,6 +77,11 @@ const IconLink = () => (
         <path d="M11 5h4v4M15 5l-6 6M9 6H5a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h7a2 2 0 0 0 2-2v-4" />
     </svg>
 );
+const IconChevronDown = ({ size = 16 }) => (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" width={size} height={size} aria-hidden="true">
+        <polyline points="6 9 12 15 18 9" />
+    </svg>
+);
 
 
 // ── Company initial avatar ────────────────────────────────────────────────────
@@ -92,62 +99,144 @@ function CompanyAvatar({ name }) {
     );
 }
 
-// ── Status stepper ────────────────────────────────────────────────────────────
-function StatusStepper({ current }) {
-    const isRejected = current?.toLowerCase() === 'rejected';
-    const isWithdrawn = current?.toLowerCase() === 'withdrawn';
-    const isIgnored = current?.toLowerCase() === 'ignored';
-    const currentIdx = STATUS_PIPELINE.findIndex(
-        s => s.label.toLowerCase() === current?.toLowerCase()
-    );
+const STEP_ICONS = {
+    applied: <ClipboardIcon size={13} />,
+    screening: <PhoneIcon size={13} />,
+    assessment: <FileTextIcon size={13} />,
+    interviewing: <LaptopIcon size={13} />,
+    offer: <AwardIcon size={13} />,
+    hired: <TrophyIcon size={13} />,
+    rejected: '✕',
+    withdrawn: <UndoIcon size={15} />,
+    ignored: <GhostIcon size={16} />,
+};
 
-    if (isRejected || isWithdrawn || isIgnored) {
-        let label = 'Rejected';
-        let icon = '✕';
-        if (isWithdrawn) {
-            label = 'Withdrawn';
-            icon = <UndoIcon size={15} />;
-        } else if (isIgnored) {
-            label = 'Ignored';
-            icon = <GhostIcon size={16} />;
+function getStepTooltip(step, timezone) {
+    const formattedDate = step.date ? formatDate(step.date, timezone) : '';
+    const rounds = step.interviewRounds || [];
+    const stageTrail = step.stages?.length > 0 ? step.stages.join(' → ') : '';
+    if (step.state === 'bypassed') return `${step.label} · Skipped / not logged`;
+    if (step.state === 'unreached') return `${step.label} · Not reached`;
+    if (step.state === 'future') {
+        if (rounds.length > 0) {
+            const summary = rounds
+                .map((r) => `${r.date ? `${formatDate(r.date, timezone)} ` : ''}${r.label}`)
+                .join(' → ');
+            return `${step.label} · ${summary}`;
         }
-
-        return (
-            <div className="adp-stepper">
-                {STATUS_PIPELINE.map((s, i) => (
-                    <React.Fragment key={s.label}>
-                        <div className="adp-step adp-step--skipped">
-                            <div className="adp-step-dot">✕</div>
-                            <span>{s.label}</span>
-                        </div>
-                        {i < STATUS_PIPELINE.length - 1 && <div className="adp-step-line adp-step-line--skipped" />}
-                    </React.Fragment>
-                ))}
-                <div className="adp-step-line adp-step-line--skipped" />
-                <div className="adp-step adp-step--rejected">
-                    <div className="adp-step-dot">{icon}</div>
-                    <span>{label}</span>
-                </div>
-            </div>
-        );
+        return step.label;
     }
+    const parts = [step.label];
+    if (rounds.length > 0) {
+        parts.push(
+            rounds
+                .map((r) => `${r.date ? `${formatDate(r.date, timezone)} ` : ''}${r.label}${r.upcoming ? ' (Upcoming)' : ''}`)
+                .join(' → ')
+        );
+    } else if (stageTrail) {
+        parts.push(stageTrail);
+    }
+    if (formattedDate && rounds.length === 0) parts.push(formattedDate);
+    return parts.join(' · ');
+}
 
+function getStepSubLabel(step) {
+    const completed = step.completedInterviewCount || 0;
+    const upcoming = step.upcomingInterviewCount || 0;
+    if (completed > 0 && upcoming > 0) {
+        return `${completed} ${completed === 1 ? 'interview' : 'interviews'} · ${upcoming} upcoming`;
+    }
+    if (completed > 0) {
+        return `${completed} ${completed === 1 ? 'interview' : 'interviews'}`;
+    }
+    if (upcoming > 0) {
+        return `${upcoming} scheduled`;
+    }
+    if (step.stages?.length > 0 && (step.state === 'done' || step.state === 'active')) {
+        return step.stages.length === 1
+            ? step.stages[0]
+            : `${step.stages[step.stages.length - 1]} +${step.stages.length - 1}`;
+    }
+    return '';
+}
+
+// ── Status stepper ────────────────────────────────────────────────────────────
+function StatusStepper({ steps = [], timezone }) {
     return (
         <div className="adp-stepper">
-            {STATUS_PIPELINE.map((s, i) => {
-                const done = i < currentIdx;
-                const active = i === currentIdx;
-                const future = i > currentIdx;
+            {steps.map((step) => {
+                const icon = step.state === 'done' ? '✓' : (STEP_ICONS[step.key] || null);
+                const lineClass = step.connectorToNext && step.connectorToNext !== 'future'
+                    ? ` adp-step-line--${step.connectorToNext}`
+                    : '';
+                const subLabel = getStepSubLabel(step);
+                const rounds = step.interviewRounds || [];
+                const completedCount = step.completedInterviewCount || 0;
+                const hasPopover =
+                    rounds.length > 0 ||
+                    (step.stages?.length > 0 && (step.state === 'done' || step.state === 'active'));
+
                 return (
-                    <React.Fragment key={s.label}>
-                        <div className={`adp-step ${done ? 'adp-step--done' : ''} ${active ? 'adp-step--active' : ''} ${future ? 'adp-step--future' : ''}`}>
-                            <div className="adp-step-dot">
-                                {done ? '✓' : s.icon}
+                    <React.Fragment key={step.key}>
+                        <div
+                            className={`adp-step adp-step--${step.state}${hasPopover ? ' adp-step--has-popover' : ''}`}
+                            data-step-key={step.key}
+                            data-step-state={step.state}
+                            tabIndex={hasPopover ? 0 : undefined}
+                            title={getStepTooltip(step, timezone)}
+                        >
+                            <div className="adp-step-dot-wrap">
+                                <div className="adp-step-dot">{icon}</div>
+                                {completedCount > 0 && (
+                                    <span
+                                        className="adp-step-count-badge"
+                                        data-testid="adp-interview-count-badge"
+                                        aria-label={`${completedCount} ${completedCount === 1 ? 'interview' : 'interviews'}`}
+                                    >
+                                        {completedCount}
+                                    </span>
+                                )}
                             </div>
-                            <span>{s.label}</span>
+                            <span>{step.label}</span>
+                            {subLabel && (
+                                <small className="adp-step-sub" data-testid="adp-interview-stages-sub">
+                                    {subLabel}
+                                </small>
+                            )}
+                            {hasPopover && (
+                                <div className="adp-step-popover" role="tooltip" data-testid="adp-interview-popover">
+                                    <div className="adp-step-popover__header">
+                                        {rounds.length > 0
+                                            ? `Interviews (${rounds.length})`
+                                            : `Interview Stages (${step.stages.length})`}
+                                    </div>
+                                    {rounds.length > 0 ? (
+                                        <ul className="adp-step-popover__list">
+                                            {rounds.map((r) => (
+                                                <li key={r.id} className="adp-step-popover__item">
+                                                    <span className="adp-step-popover__date">
+                                                        {r.date ? formatDate(r.date, timezone) : '—'}
+                                                    </span>
+                                                    <span className="adp-step-popover__title" dir={getTextDirection(r.label)}>
+                                                        {r.label}
+                                                    </span>
+                                                    {r.upcoming && (
+                                                        <span className="adp-upcoming-pill">Upcoming</span>
+                                                    )}
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    ) : null}
+                                    {step.stages?.length > 0 && (
+                                        <div className="adp-step-popover__stages">
+                                            Stages: {step.stages.join(' → ')}
+                                        </div>
+                                    )}
+                                </div>
+                            )}
                         </div>
-                        {i < STATUS_PIPELINE.length - 1 && (
-                            <div className={`adp-step-line ${done ? 'adp-step-line--done' : ''}`} />
+                        {step.connectorToNext !== null && (
+                            <div className={`adp-step-line${lineClass}`} />
                         )}
                     </React.Fragment>
                 );
@@ -161,9 +250,12 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
     const { addToast } = useToast();
     const { settings } = useSettings();
     const [isActivityLogOpen, setIsActivityLogOpen] = useState(false);
-    const { history, isLoading: historyLoading, addNote } = useApplicationHistory(app.id, { enabled: isActivityLogOpen });
-    const { events } = useEvents();
+    const { history, isLoading: historyLoading, addNote } = useApplicationHistory(app.id, { enabled: true });
+    const { events, updateEvent } = useEvents();
     const { interviews = [] } = useInterviews();
+    const [reschedulingEvent, setReschedulingEvent] = useState(null);
+    const [cancelingEvent, setCancelingEvent] = useState(null);
+    const [isMutatingEvent, setIsMutatingEvent] = useState(false);
     const linkedInsights = useMemo(
         () => (interviews || [])
             .filter(i => i.application_id != null && Number(i.application_id) === Number(app.id))
@@ -240,8 +332,70 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
     const [newNote, setNewNote] = useState('');
     const [noteError, setNoteError] = useState('');
     const [withWho, setWithWho] = useState('');
+    const noteTextareaRef = useRef(null);
     const [retroRejectError, setRetroRejectError] = useState('');
     const [expandedEvents, setExpandedEvents] = useState({});
+
+    const combinedHistory = useMemo(() => {
+        const appEvents = (events || [])
+            .filter(e => e.application_id != null && Number(e.application_id) === Number(app.id))
+            .map(e => {
+                const isCanceled = e.status === 'canceled';
+                return {
+                    id: `event-${e.id}`,
+                    event_type: e.type === 'interview'
+                        ? (isCanceled ? 'Interview Canceled' : 'Interview Scheduled')
+                        : (isCanceled ? 'Event Canceled' : 'Event'),
+                    event_date: e.date,
+                    notes: e.details,
+                    with_who: Array.isArray(e.interviewers) ? e.interviewers.join(', ') : e.interviewers,
+                    title: e.title,
+                    isEvent: true,
+                    type: e.type,
+                    eventStatus: e.status || 'scheduled',
+                    cancelReason: e.cancelReason || e.cancel_reason || '',
+                    rawEvent: e,
+                };
+            });
+        return [...(history || []), ...appEvents].sort((a, b) => new Date(b.event_date) - new Date(a.event_date));
+    }, [history, events, app.id]);
+
+    const handleConfirmRescheduleEvent = async (patch) => {
+        if (!reschedulingEvent || !updateEvent || isMutatingEvent) return;
+        setIsMutatingEvent(true);
+        try {
+            await updateEvent(reschedulingEvent.id, patch);
+            addToast?.(`Rescheduled "${reschedulingEvent.title || 'event'}"`, 'success');
+            setReschedulingEvent(null);
+        } catch (err) {
+            addToast?.(err?.response?.data?.error || err?.message || 'Failed to reschedule event', 'error');
+        } finally {
+            setIsMutatingEvent(false);
+        }
+    };
+
+    const handleConfirmCancelEvent = async ({ status, cancelReason, nextAppStatus }) => {
+        if (!cancelingEvent || !updateEvent || isMutatingEvent) return;
+        setIsMutatingEvent(true);
+        try {
+            await updateEvent(cancelingEvent.id, { status, cancelReason });
+            if (nextAppStatus && nextAppStatus !== 'keep') {
+                onUpdate(app.id, nextAppStatus, app.STAGE, getTodayInTimezone(settings?.timezone));
+            }
+            addToast?.(`${cancelingEvent.type === 'interview' ? 'Interview' : 'Event'} marked as canceled`, 'info');
+            setCancelingEvent(null);
+        } catch (err) {
+            addToast?.(err?.response?.data?.error || err?.message || 'Failed to cancel event', 'error');
+        } finally {
+            setIsMutatingEvent(false);
+        }
+    };
+
+    const syncNoteTextareaHeight = (el) => {
+        if (!el) return;
+        el.style.height = 'auto';
+        el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+    };
 
     // Lazy-fetch full job description (`info`) only when omitted on archived rows
     const queryClient = useContext(QueryClientContext);
@@ -308,7 +462,33 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
         await addNote(normalizedNote, withWho.trim());
         setNewNote('');
         setWithWho('');
+        if (noteTextareaRef.current) {
+            noteTextareaRef.current.style.height = '';
+        }
     };
+
+    const handleNoteComposerKeyDown = (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+            handleAddNote(e);
+        }
+    };
+
+    const isMacPlatform = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navigator.platform || '');
+
+    const effectiveStatus = isEditing ? (tempStatus || app.STATUS || 'Applied') : (app.STATUS || 'Applied');
+    const effectiveStage = isEditing ? (tempStage || '') : (app.STAGE || '');
+    const applicationProgress = useMemo(
+        () => buildApplicationProgress({
+            currentStatus: effectiveStatus,
+            currentStage: effectiveStage,
+            history,
+            events,
+            interviews,
+            appId: app.id,
+            appliedDate: app.APPLIED_DATE || app.DATE,
+        }),
+        [effectiveStatus, effectiveStage, history, events, interviews, app.id, app.APPLIED_DATE, app.DATE]
+    );
 
     const jobLink = app.LINK
         ? (app.LINK.startsWith('http') ? app.LINK : `https://${app.LINK}`)
@@ -435,6 +615,9 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
                                         onChange={e => setTempStage(e.target.value)}
                                     >
                                         <option value="">- No Stage -</option>
+                                        {tempStage && !STAGES.includes(tempStage) && (
+                                            <option value={tempStage}>{tempStage}</option>
+                                        )}
                                         {STAGES.map(s => (
                                             <option key={s} value={s}>{s}</option>
                                         ))}
@@ -457,35 +640,39 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
                 </div>
             </div>
 
-            {/* ── HR Screen Notes (outside hero for stable layout) ── */}
-            {isEditing && tempStage === 'Recruiter / HR Screen' && (
-                <div style={{ padding: '16px', background: 'var(--bg)', borderRadius: 'var(--r-lg)', border: '1px solid var(--border)', marginBottom: '14px', boxShadow: '0 1px 6px rgba(0,0,0,.05)' }}>
-                    <h4 style={{ margin: '0 0 10px 0', fontSize: '13px', color: 'var(--text-main)' }}>HR Screen Notes (Optional)</h4>
-                    <div style={{ display: 'flex', gap: '10px' }}>
-                        <input
-                            type="text"
-                            className="field-input"
-                            placeholder="Recruiter Name"
-                            value={tempWithWho}
-                            onChange={e => setTempWithWho(e.target.value)}
-                            style={{ margin: 0, fontSize: '12px', padding: '8px', flex: '0 0 200px' }}
-                        />
-                        <textarea
-                            className="textarea"
-                            placeholder="Topics discussed, salary expectations, next steps..."
-                            value={tempNotes}
-                            onChange={e => setTempNotes(e.target.value)}
-                            dir={getTextDirection(tempNotes)}
-                            style={{ minHeight: '44px', margin: 0, fontSize: '12px', padding: '8px', flex: 1, textAlign: getTextDirection(tempNotes) === 'rtl' ? 'right' : 'left' }}
-                        />
+            {/* ── Screening / HR Notes (outside hero for stable layout) ── */}
+            {isEditing && (
+                tempStatus?.toLowerCase() === 'screening' ||
+                tempStage === 'HR Interview' ||
+                tempStage === 'Recruiter / HR Screen'
+            ) && (
+                    <div style={{ padding: '16px', background: 'var(--bg)', borderRadius: 'var(--r-lg)', border: '1px solid var(--border)', marginBottom: '14px', boxShadow: '0 1px 6px rgba(0,0,0,.05)' }}>
+                        <h4 style={{ margin: '0 0 10px 0', fontSize: '13px', color: 'var(--t1)' }}>Screening / HR Notes (Optional)</h4>
+                        <div style={{ display: 'flex', gap: '10px' }}>
+                            <input
+                                type="text"
+                                className="field-input"
+                                placeholder="Recruiter Name"
+                                value={tempWithWho}
+                                onChange={e => setTempWithWho(e.target.value)}
+                                style={{ margin: 0, fontSize: '12px', padding: '8px', flex: '0 0 200px' }}
+                            />
+                            <textarea
+                                className="textarea"
+                                placeholder="Topics discussed, salary expectations, next steps..."
+                                value={tempNotes}
+                                onChange={e => setTempNotes(e.target.value)}
+                                dir={getTextDirection(tempNotes)}
+                                style={{ minHeight: '44px', margin: 0, fontSize: '12px', padding: '8px', flex: 1, textAlign: getTextDirection(tempNotes) === 'rtl' ? 'right' : 'left' }}
+                            />
+                        </div>
                     </div>
-                </div>
-            )}
+                )}
 
             {/* ── Progress stepper ── */}
             <div className="adp-stepper-card">
                 <p className="adp-stepper-label">Application Progress</p>
-                <StatusStepper current={isEditing ? (tempStatus || app.STATUS || 'Applied') : (app.STATUS || 'Applied')} />
+                <StatusStepper steps={applicationProgress.steps} timezone={settings?.timezone} />
             </div>
 
             {/* ── Stat chips row ── */}
@@ -552,52 +739,52 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
                 </div>
             )}
 
-            <div style={{ marginTop: '20px' }}>
+            <div className="adp-activity-wrap">
                 {/* ── Activity Log ── */}
-                <div className="card" style={{ display: 'flex', flexDirection: 'column', marginBottom: isActivityLogOpen ? '20px' : '0', transition: 'margin 0.2s' }}>
-                    <div
-                        style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer', paddingBottom: isActivityLogOpen ? '10px' : '0', borderBottom: isActivityLogOpen ? '1px solid var(--border-color)' : 'none' }}
-                        onClick={() => setIsActivityLogOpen(!isActivityLogOpen)}
+                <div className="card adp-activity-card">
+                    <button
+                        type="button"
+                        className="adp-activity-header"
+                        aria-expanded={isActivityLogOpen}
+                        onClick={() => setIsActivityLogOpen(prev => !prev)}
                     >
-                        <h2 className="section-title" style={{ margin: 0, fontSize: '14px' }}>Activity Log</h2>
-                        <span style={{ transform: isActivityLogOpen ? 'rotate(180deg)' : 'rotate(0deg)', transition: 'transform 0.2s', color: 'var(--text-muted)' }}>▼</span>
-                    </div>
+                        <div className="adp-activity-header__left">
+                            <h2 className="section-title adp-activity-header__title">Activity Log</h2>
+                            {!historyLoading && combinedHistory.length > 0 && (
+                                <span className="adp-activity-header__count" aria-label={`${combinedHistory.length} activity entries`}>
+                                    {combinedHistory.length}
+                                </span>
+                            )}
+                        </div>
+                        <span className={`adp-activity-chevron${isActivityLogOpen ? ' is-open' : ''}`}>
+                            <IconChevronDown size={16} />
+                        </span>
+                    </button>
 
-                    {isActivityLogOpen && (
-                        <div style={{ marginTop: '15px', display: 'flex', flexDirection: 'column', flex: 1 }}>
-                            <div className="activity-timeline" style={{ flex: 1, overflowY: 'auto', paddingRight: '10px', maxHeight: '400px' }}>
-                                {historyLoading ? (
-                                    <div className="section-inline-loader section-inline-loader--compact">
-                                        <InlineSpinner size="xs" label="Loading history" />
-                                        <span>Loading history…</span>
-                                    </div>
-                                ) : (() => {
-                                    const appEvents = (events || []).filter(e => e.application_id === app.id).map(e => ({
-                                        id: `event-${e.id}`,
-                                        event_type: e.type === 'interview' ? 'Interview Scheduled' : 'Event',
-                                        event_date: e.date,
-                                        notes: e.details,
-                                        with_who: Array.isArray(e.interviewers) ? e.interviewers.join(', ') : e.interviewers,
-                                        title: e.title,
-                                        isEvent: true,
-                                        type: e.type
-                                    }));
-                                    const rawHistoryList = history;
-                                    const combinedHistory = [...rawHistoryList, ...appEvents].sort((a, b) => new Date(b.event_date) - new Date(a.event_date));
-
-                                    if (combinedHistory.length === 0) {
-                                        return <p style={{ opacity: 0.5, fontSize: '12px' }}>No activity logged yet.</p>;
-                                    }
-
-                                    return (
-                                        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    <div
+                        className={`adp-activity-collapse${isActivityLogOpen ? ' is-open' : ''}`}
+                        aria-hidden={!isActivityLogOpen}
+                    >
+                        <div className="adp-activity-collapse__inner">
+                            <div className="adp-activity-body">
+                                <div className="activity-timeline adp-activity-timeline">
+                                    {historyLoading ? (
+                                        <div className="section-inline-loader section-inline-loader--compact">
+                                            <InlineSpinner size="xs" label="Loading history" />
+                                            <span>Loading history…</span>
+                                        </div>
+                                    ) : combinedHistory.length === 0 ? (
+                                        <p className="adp-activity-empty">No activity logged yet.</p>
+                                    ) : (
+                                        <div className="adp-timeline-list">
                                             {combinedHistory.map((evt, idx) => {
                                                 const prevEvt = combinedHistory[idx + 1];
                                                 const diffDays = prevEvt
                                                     ? Math.abs(calculateCalendarDaysDiff(evt.event_date, prevEvt.event_date, settings?.timezone))
                                                     : 0;
 
-                                                // Handling interview details state
+                                                const isNoteEvt = evt.event_type === 'Note';
+                                                const isCanceledEvt = evt.isEvent && evt.eventStatus === 'canceled';
                                                 const isLinkedInsightEvt = evt.interview_id != null;
                                                 const isMostRecentInterview = evt.event_type === 'Interview Scheduled' && idx === combinedHistory.findIndex(e => e.event_type === 'Interview Scheduled');
                                                 const displayTitle = evt.event_type === 'Application Added' || evt.event_type === 'Initial Import'
@@ -611,77 +798,122 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
                                                 const displayWithWho = (evt.with_who && !(isLinkedInsightEvt && (evt.with_who === evt.interviews?.company || evt.with_who === app.COMPANY)))
                                                     ? evt.with_who
                                                     : null;
-                                                const hasDetails = Boolean(displayNotes || displayWithWho);
-                                                const isExpanded = expandedEvents[evt.id] !== undefined ? expandedEvents[evt.id] : (isMostRecentInterview || evt.event_type === 'Note');
+                                                const noteSubject = isNoteEvt && displayWithWho ? displayWithWho : null;
+                                                const showInterviewer = !isNoteEvt && Boolean(displayWithWho);
+                                                const hasDetails = Boolean(displayNotes || showInterviewer || (isCanceledEvt && evt.cancelReason));
+                                                const isExpanded = expandedEvents[evt.id] !== undefined ? expandedEvents[evt.id] : (isMostRecentInterview || isNoteEvt || (isCanceledEvt && Boolean(evt.cancelReason)));
 
                                                 const diffDaysFromToday = calculateCalendarDaysDiff(evt.event_date, new Date(), settings?.timezone);
-                                                const isFuture = diffDaysFromToday > 0;
+                                                const isFuture = !isCanceledEvt && diffDaysFromToday > 0;
 
                                                 return (
-                                                    <div key={evt.id} style={{ display: 'flex', gap: '10px' }}>
-                                                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                                                            <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: isFuture ? 'var(--bg)' : 'var(--accent)', border: isFuture ? '2px solid var(--accent)' : 'none', marginTop: '4px' }} />
-                                                            {idx < combinedHistory.length - 1 && <div style={{ width: '2px', flex: 1, background: 'transparent', borderLeft: `2px ${isFuture ? 'dashed' : 'solid'} var(--border-color)`, margin: '4px 0' }} />}
+                                                    <div key={evt.id} className={`adp-timeline-item${isCanceledEvt ? ' adp-timeline-item--canceled' : ''}`}>
+                                                        <div className="adp-timeline-rail">
+                                                            <div className={`adp-timeline-dot${isFuture ? ' adp-timeline-dot--future' : ''}${isCanceledEvt ? ' adp-timeline-dot--canceled' : ''}`} />
+                                                            {idx < combinedHistory.length - 1 && (
+                                                                <div className={`adp-timeline-line${isFuture ? ' adp-timeline-line--future' : ''}`} />
+                                                            )}
                                                         </div>
-                                                        <div style={{ flex: 1, paddingBottom: '12px' }}>
-                                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                                                                <div style={{ flex: 1 }}>
+                                                        <div className="adp-timeline-content">
+                                                            <div className="adp-timeline-row">
+                                                                <div className="adp-timeline-main">
                                                                     <div
-                                                                        style={{ fontWeight: '600', fontSize: '12px', color: 'var(--text-main)', cursor: hasDetails ? 'pointer' : 'default', display: 'flex', alignItems: 'center', gap: '4px' }}
+                                                                        className={`adp-timeline-title${hasDetails ? ' adp-timeline-title--clickable' : ''}`}
                                                                         onClick={() => hasDetails && toggleEvent(evt.id)}
                                                                     >
-                                                                        {displayTitle} {evt.title ? `- ${evt.title}` : ''} {evt.interviews?.stage ? `- ${evt.interviews.stage}` : ''}
-                                                                        {isFuture && <span style={{ marginLeft: '6px', padding: '2px 6px', background: 'rgba(139, 92, 246, 0.15)', color: 'var(--accent)', fontSize: '9px', borderRadius: '4px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Upcoming</span>}
+                                                                        {noteSubject ? (
+                                                                            <>
+                                                                                <span className="adp-note-pill">Note</span>
+                                                                                <span dir={getTextDirection(noteSubject)}>{noteSubject}</span>
+                                                                            </>
+                                                                        ) : (
+                                                                            <span className={isCanceledEvt ? 'adp-timeline-title-struck' : undefined}>
+                                                                                {displayTitle}
+                                                                                {evt.title ? ` - ${evt.title}` : ''}
+                                                                                {evt.interviews?.stage ? ` - ${evt.interviews.stage}` : ''}
+                                                                            </span>
+                                                                        )}
+                                                                        {isCanceledEvt && <span className="adp-canceled-pill">Canceled</span>}
+                                                                        {isFuture && <span className="adp-upcoming-pill">Upcoming</span>}
                                                                         {hasDetails && (
-                                                                            <span style={{ fontSize: '9px', color: 'var(--text-muted)', transform: isExpanded ? 'rotate(180deg)' : 'rotate(0deg)', transition: 'transform 0.2s' }}>▼</span>
+                                                                            <span className={`adp-timeline-chevron${isExpanded ? ' is-open' : ''}`}>
+                                                                                <IconChevronDown size={13} />
+                                                                            </span>
+                                                                        )}
+                                                                        {evt.isEvent && evt.rawEvent && updateEvent && (
+                                                                            <span
+                                                                                className="adp-timeline-evt-actions"
+                                                                                onClick={(e) => e.stopPropagation()}
+                                                                            >
+                                                                                <button
+                                                                                    type="button"
+                                                                                    className="adp-timeline-evt-btn"
+                                                                                    onClick={() => setReschedulingEvent(evt.rawEvent)}
+                                                                                >
+                                                                                    Reschedule
+                                                                                </button>
+                                                                                {!isCanceledEvt && (
+                                                                                    <button
+                                                                                        type="button"
+                                                                                        className="adp-timeline-evt-btn adp-timeline-evt-btn--danger"
+                                                                                        onClick={() => setCancelingEvent(evt.rawEvent)}
+                                                                                    >
+                                                                                        Cancel
+                                                                                    </button>
+                                                                                )}
+                                                                            </span>
                                                                         )}
                                                                     </div>
-                                                                    <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>
-                                                                        {evt.new_status && <span>Status: {evt.new_status} </span>}
-                                                                        {evt.new_stage && <span>• Stage: {evt.new_stage}</span>}
-                                                                    </div>
-                                                                    {isExpanded && hasDetails && (
-                                                                        <div style={{ marginTop: '4px' }}>
-                                                                            {displayNotes && (() => {
-                                                                                const noteDir = getTextDirection(displayNotes);
-                                                                                return (
-                                                                                    <div
-                                                                                        dir={noteDir}
-                                                                                        style={{
-                                                                                            fontSize: '11px',
-                                                                                            padding: '6px 8px',
-                                                                                            background: 'var(--bg-card-alt)',
-                                                                                            borderRadius: '6px',
-                                                                                            border: '1px solid var(--border-color)',
-                                                                                            marginBottom: '4px',
-                                                                                            whiteSpace: 'pre-wrap',
-                                                                                            wordBreak: 'break-word',
-                                                                                            textAlign: noteDir === 'rtl' ? 'right' : 'left',
-                                                                                            lineHeight: '1.5'
-                                                                                        }}
-                                                                                    >
-                                                                                        {displayNotes}
-                                                                                    </div>
-                                                                                );
-                                                                            })()}
-                                                                            {displayWithWho && (
-                                                                                <div style={{ fontSize: '11px', color: 'var(--accent)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                                                                                    <UserIcon size={11} /> Interviewer(s): {displayWithWho}
+                                                                    {(evt.new_status || evt.new_stage) && (
+                                                                        <div className="adp-timeline-sub">
+                                                                            {evt.new_status && <span>Status: {evt.new_status} </span>}
+                                                                            {evt.new_stage && <span>• Stage: {evt.new_stage}</span>}
+                                                                        </div>
+                                                                    )}
+                                                                    {hasDetails && (
+                                                                        <div className={`adp-timeline-details-collapse${isExpanded ? ' is-open' : ''}`}>
+                                                                            <div className="adp-timeline-details-collapse__inner">
+                                                                                <div className="adp-timeline-details">
+                                                                                    {isCanceledEvt && evt.cancelReason && (
+                                                                                        <div className="adp-timeline-cancel-reason" dir={getTextDirection(evt.cancelReason)}>
+                                                                                            <strong>Canceled:</strong> {evt.cancelReason}
+                                                                                        </div>
+                                                                                    )}
+                                                                                    {displayNotes && (() => {
+                                                                                        const noteDir = getTextDirection(displayNotes);
+                                                                                        return (
+                                                                                            <div
+                                                                                                dir={noteDir}
+                                                                                                className="adp-timeline-note-box"
+                                                                                                style={{
+                                                                                                    whiteSpace: 'pre-wrap',
+                                                                                                    textAlign: noteDir === 'rtl' ? 'right' : 'left',
+                                                                                                }}
+                                                                                            >
+                                                                                                {displayNotes}
+                                                                                            </div>
+                                                                                        );
+                                                                                    })()}
+                                                                                    {showInterviewer && (
+                                                                                        <div className="adp-timeline-who">
+                                                                                            <UserIcon size={11} /> Interviewer(s): {displayWithWho}
+                                                                                        </div>
+                                                                                    )}
                                                                                 </div>
-                                                                            )}
+                                                                            </div>
                                                                         </div>
                                                                     )}
                                                                 </div>
-                                                                <div style={{ textAlign: 'right', minWidth: '100px' }}>
-                                                                    <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
+                                                                <div className="adp-timeline-date-col">
+                                                                    <div className="adp-timeline-date">
                                                                         {formatDate(evt.event_date, settings?.timezone)}
                                                                     </div>
                                                                     {isFuture ? (
-                                                                        <div style={{ fontSize: '10px', color: 'var(--accent)', marginTop: '4px', fontWeight: '500' }}>
+                                                                        <div className="adp-timeline-delta adp-timeline-delta--future">
                                                                             {diffDaysFromToday === 1 ? 'Tomorrow' : `In ${diffDaysFromToday} days`}
                                                                         </div>
                                                                     ) : (diffDays > 0 && (
-                                                                        <div style={{ fontSize: '10px', color: '#888', marginTop: '4px' }}>
+                                                                        <div className="adp-timeline-delta">
                                                                             {diffDays} {diffDays === 1 ? 'day' : 'days'} later
                                                                         </div>
                                                                     ))}
@@ -692,57 +924,59 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
                                                 );
                                             })}
                                         </div>
-                                    );
-                                })()}
-                            </div>
-                            <form onSubmit={handleAddNote} noValidate style={{ marginTop: '20px', borderTop: '1px solid var(--border-color)', paddingTop: '15px' }}>
-                                <div style={{ display: 'flex', gap: '10px', marginBottom: '10px', alignItems: 'flex-start' }}>
-                                    <div style={{ flex: 2 }}>
+                                    )}
+                                </div>
+
+                                <form onSubmit={handleAddNote} noValidate className="adp-note-form">
+                                    <div className={`adp-note-composer${noteError ? ' adp-note-composer--error' : ''}`}>
+                                        <input
+                                            type="text"
+                                            className="adp-note-composer__subject"
+                                            placeholder="Subject or title (optional)"
+                                            aria-label="Note subject or title"
+                                            value={withWho}
+                                            onChange={e => setWithWho(e.target.value)}
+                                            onKeyDown={handleNoteComposerKeyDown}
+                                            dir={getTextDirection(withWho)}
+                                            style={{ textAlign: getTextDirection(withWho) === 'rtl' ? 'right' : 'left' }}
+                                        />
                                         <textarea
-                                            className={`textarea${noteError ? ' textarea--error' : ''}`}
+                                            ref={noteTextareaRef}
+                                            className="adp-note-composer__textarea"
                                             aria-invalid={Boolean(noteError)}
                                             placeholder="Add a note..."
                                             value={newNote}
                                             onChange={e => {
                                                 setNewNote(e.target.value);
+                                                syncNoteTextareaHeight(e.target);
                                                 if (noteError) setNoteError('');
                                             }}
-                                            onKeyDown={(e) => {
-                                                if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-                                                    handleAddNote(e);
-                                                }
-                                            }}
+                                            onKeyDown={handleNoteComposerKeyDown}
                                             rows={2}
                                             dir={getTextDirection(newNote)}
-                                            style={{
-                                                width: '100%',
-                                                margin: 0,
-                                                minHeight: '52px',
-                                                fontSize: '12px',
-                                                padding: '6px 8px',
-                                                textAlign: getTextDirection(newNote) === 'rtl' ? 'right' : 'left',
-                                                lineHeight: '1.5'
-                                            }}
+                                            style={{ textAlign: getTextDirection(newNote) === 'rtl' ? 'right' : 'left' }}
                                             required
                                         />
-                                        {noteError && <div role="alert" className="field-error-msg">{noteError}</div>}
+                                        <div className="adp-note-composer__footer">
+                                            <span className="adp-note-composer__hint">
+                                                <kbd>{isMacPlatform ? '⌘' : 'Ctrl'}</kbd>
+                                                <span>+</span>
+                                                <kbd>Enter</kbd>
+                                                <span>to save</span>
+                                            </span>
+                                            <button
+                                                type="submit"
+                                                className={`btn btn-primary btn-sm adp-note-composer__submit${!newNote.trim() ? ' is-idle' : ''}`}
+                                            >
+                                                Add Note
+                                            </button>
+                                        </div>
                                     </div>
-                                    <input
-                                        type="text"
-                                        className="field-input"
-                                        placeholder="With who? (optional)"
-                                        value={withWho}
-                                        onChange={e => setWithWho(e.target.value)}
-                                        dir={getTextDirection(withWho)}
-                                        style={{ flex: 1, margin: 0, fontSize: '12px', padding: '6px' }}
-                                    />
-                                </div>
-                                <button type="submit" className="btn btn-primary btn-sm">
-                                    Add Note
-                                </button>
-                            </form>
+                                    {noteError && <div role="alert" className="field-error-msg">{noteError}</div>}
+                                </form>
+                            </div>
                         </div>
-                    )}
+                    </div>
                 </div>
             </div>
 
@@ -899,6 +1133,27 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
                         </form>
                     </div>
                 </div>
+            )}
+
+            {reschedulingEvent && (
+                <RescheduleEventModal
+                    event={reschedulingEvent}
+                    timezone={settings?.timezone}
+                    isSubmitting={isMutatingEvent}
+                    onConfirm={handleConfirmRescheduleEvent}
+                    onClose={() => setReschedulingEvent(null)}
+                />
+            )}
+
+            {cancelingEvent && (
+                <CancelEventModal
+                    event={cancelingEvent}
+                    timezone={settings?.timezone}
+                    allowAppStatusUpdate
+                    isSubmitting={isMutatingEvent}
+                    onConfirm={handleConfirmCancelEvent}
+                    onClose={() => setCancelingEvent(null)}
+                />
             )}
 
             <RejectModal

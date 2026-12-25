@@ -229,9 +229,9 @@ describe('TailorPage', () => {
         expect(screen.getByText('Tailored Output Preview')).toBeInTheDocument();
     });
 
-    it('allows switching Profile CV versions on TailorPage and displays Temporary badge', () => {
+    it('allows switching My CVs versions on TailorPage and displays Temporary badge', () => {
         render(<TailorPage />);
-        const cvSelect = screen.getByLabelText('Profile CV Version');
+        const cvSelect = screen.getByLabelText('My CV Version');
         expect(cvSelect).toHaveValue('v1');
         fireEvent.change(cvSelect, { target: { value: 'v2' } });
         expect(mockSetSelectedCvVersionId).toHaveBeenCalledWith('v2');

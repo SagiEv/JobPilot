@@ -135,14 +135,18 @@ const TailorPage = () => {
     };
 
     const hasResult = Boolean(output && !isProcessing);
+    const hasHeaderActions = Boolean((recentRuns && recentRuns.length > 0) || hasResult);
     const canSaveVersion = !isVersionsFallback && typeof createVersion === 'function';
 
     return (
-        <div className="section" id="sec-tailor">
-            {/* Compact Header */}
-            <div className="tailor-header">
-                <h2 className="section-title desktop-only">Tailor Your CV</h2>
-                <div className="tailor-header__actions">
+        <div className="section page-shell" id="sec-tailor">
+            {/* Pinned Compact Header */}
+            <div className={`page-topbar-shell tailor-header-shell${hasHeaderActions ? '' : ' desktop-only'}`}>
+                <div className="page-topbar tailor-header">
+                    <div className="page-topbar__heading desktop-only">
+                        <h2 className="section-title">Tailor Your CV</h2>
+                    </div>
+                    <div className="page-topbar__actions tailor-header__actions">
                     {recentRuns && recentRuns.length > 0 && (
                         <div className="tailor-recent-wrap">
                             <button
@@ -215,8 +219,10 @@ const TailorPage = () => {
                         </button>
                     )}
                 </div>
+                </div>
             </div>
 
+            <div className="page-scroll-body tailor-scroll-body">
             <AiCandidateNudge compact />
 
             <div className="tailor-compact-grid">
@@ -344,7 +350,7 @@ const TailorPage = () => {
                             className={`tailor-seg-btn ${useProfileCv ? 'active' : ''}`}
                             onClick={() => actions.setUseProfileCv(true)}
                         >
-                            Profile CV
+                            My CVs
                         </button>
                         <button
                             type="button"
@@ -362,7 +368,7 @@ const TailorPage = () => {
                             {cvVersions && cvVersions.length > 0 ? (
                                 <select
                                     className="tailor-cv-version-select"
-                                    aria-label="Profile CV Version"
+                                    aria-label="My CV Version"
                                     value={selectedCvVersion?.id || ''}
                                     onChange={(e) => actions.setSelectedCvVersionId(e.target.value)}
                                 >
@@ -373,7 +379,7 @@ const TailorPage = () => {
                                     ))}
                                 </select>
                             ) : (
-                                <span>✓ Using active Profile CV</span>
+                                <span>✓ Using Default CV</span>
                             )}
                             <button
                                 type="button"
@@ -689,6 +695,7 @@ const TailorPage = () => {
                         </div>
                     )}
                 </div>
+            </div>
             </div>
 
             <TailoredCvModal

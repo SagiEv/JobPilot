@@ -383,4 +383,207 @@ describe('ApplicationDetailPage', () => {
         expect(onHydrateInfo).toHaveBeenCalledWith(77, 'Hydrated archived JD content');
         getSpy.mockRestore();
     });
+
+    it('animates Activity Log accordion open/close state via aria-expanded and is-open class', () => {
+        const { container } = render(
+            <ApplicationDetailPage app={mockApp} onBack={mockOnBack} onUpdate={mockOnUpdate} />
+        );
+
+        const toggleBtn = screen.getByRole('button', { name: /Activity Log/i });
+        const collapseEl = container.querySelector('.adp-activity-collapse');
+
+        expect(toggleBtn).toHaveAttribute('aria-expanded', 'false');
+        expect(collapseEl).not.toHaveClass('is-open');
+        expect(collapseEl).toHaveAttribute('aria-hidden', 'true');
+
+        fireEvent.click(toggleBtn);
+        expect(toggleBtn).toHaveAttribute('aria-expanded', 'true');
+        expect(collapseEl).toHaveClass('is-open');
+        expect(collapseEl).toHaveAttribute('aria-hidden', 'false');
+
+        fireEvent.click(toggleBtn);
+        expect(toggleBtn).toHaveAttribute('aria-expanded', 'false');
+        expect(collapseEl).not.toHaveClass('is-open');
+    });
+
+    it('submits optional note subject and displays Note subject in timeline headline without Interviewer label', () => {
+        useApplicationHistory.mockReturnValue({
+            history: [
+                {
+                    id: 'note-subject-1',
+                    event_type: 'Note',
+                    event_date: '2026-06-10',
+                    notes: 'Expected salary 18000',
+                    with_who: 'Application Form Answers',
+                },
+            ],
+            isLoading: false,
+            addNote: mockAddNote,
+        });
+
+        render(<ApplicationDetailPage app={mockApp} onBack={mockOnBack} onUpdate={mockOnUpdate} />);
+        fireEvent.click(screen.getByRole('button', { name: /Activity Log/i }));
+
+        expect(screen.getByText('Application Form Answers')).toBeInTheDocument();
+        expect(screen.queryByText(/Interviewer\(s\): Application Form Answers/)).not.toBeInTheDocument();
+
+        const subjectInput = screen.getByPlaceholderText('Subject or title (optional)');
+        const noteInput = screen.getByPlaceholderText('Add a note...');
+        fireEvent.change(subjectInput, { target: { value: 'HR Call — Dana' } });
+        fireEvent.change(noteInput, { target: { value: 'Next step is tech screen' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Add Note' }));
+
+        expect(mockAddNote).toHaveBeenCalledWith('Next step is tech screen', 'HR Call — Dana');
+    });
+
+    it('renders Application Progress stepper matching Activity Log (Screening + Assessment -> Withdrawn, remaining unreached)', () => {
+        useApplicationHistory.mockReturnValue({
+            history: [
+                { id: 1, event_type: 'Application Added', new_status: 'Applied', event_date: '2026-12-01' },
+                { id: 2, event_type: 'Status Change', old_status: 'Applied', new_status: 'Screening', event_date: '2026-12-03' },
+                { id: 3, event_type: 'Status Change', old_status: 'Screening', new_status: 'Assessment', event_date: '2026-12-05' },
+                { id: 4, event_type: 'Status Change', old_status: 'Assessment', new_status: 'Withdrawn', event_date: '2026-12-08' },
+            ],
+            isLoading: false,
+            addNote: mockAddNote,
+        });
+
+        const withdrawnApp = { ...mockApp, STATUS: 'Withdrawn' };
+        const { container } = render(
+            <ApplicationDetailPage app={withdrawnApp} onBack={mockOnBack} onUpdate={mockOnUpdate} />
+        );
+
+        const stepEls = Array.from(container.querySelectorAll('.adp-step'));
+        expect(stepEls.map((el) => `${el.getAttribute('data-step-key')}:${el.getAttribute('data-step-state')}`)).toEqual([
+            'applied:done',
+            'screening:done',
+            'assessment:done',
+            'withdrawn:withdrawn',
+            'interviewing:unreached',
+            'offer:unreached',
+            'hired:unreached',
+        ]);
+    });
+
+    it('marks skipped stages as bypassed when jumping directly from Applied to Interviewing', () => {
+        useApplicationHistory.mockReturnValue({
+            history: [
+                { id: 1, event_type: 'Application Added', new_status: 'Applied', event_date: '2026-12-01' },
+                { id: 2, event_type: 'Status Change', old_status: 'Applied', new_status: 'Interviewing', event_date: '2026-12-04' },
+            ],
+            isLoading: false,
+            addNote: mockAddNote,
+        });
+
+        const interviewingApp = { ...mockApp, STATUS: 'Interviewing' };
+        const { container } = render(
+            <ApplicationDetailPage app={interviewingApp} onBack={mockOnBack} onUpdate={mockOnUpdate} />
+        );
+
+        const stepEls = Array.from(container.querySelectorAll('.adp-step'));
+        expect(stepEls.map((el) => `${el.getAttribute('data-step-key')}:${el.getAttribute('data-step-state')}`)).toEqual([
+            'applied:done',
+            'screening:bypassed',
+            'assessment:bypassed',
+            'interviewing:active',
+            'offer:future',
+            'hired:future',
+        ]);
+    });
+
+    it('renders chronological out-of-order steps and Interviewing sub-stage trail with legacy stage fallback', () => {
+        useApplicationHistory.mockReturnValue({
+            history: [
+                { id: 1, event_type: 'Application Added', new_status: 'Applied', event_date: '2026-12-01' },
+                { id: 2, event_type: 'Status & Stage Change', old_status: 'Applied', new_status: 'Interviewing', new_stage: 'HR Interview', event_date: '2026-12-03' },
+                { id: 3, event_type: 'Stage Change', old_stage: 'HR Interview', new_stage: 'Technical Interview', event_date: '2026-12-05' },
+                { id: 4, event_type: 'Status Change', old_status: 'Interviewing', new_status: 'Assessment', event_date: '2026-12-07' },
+            ],
+            isLoading: false,
+            addNote: mockAddNote,
+        });
+
+        const outOfOrderApp = { ...mockApp, STATUS: 'Assessment', STAGE: '' };
+        const { container, rerender } = render(
+            <ApplicationDetailPage app={outOfOrderApp} onBack={mockOnBack} onUpdate={mockOnUpdate} />
+        );
+
+        const stepEls = Array.from(container.querySelectorAll('.adp-step'));
+        expect(stepEls.map((el) => `${el.getAttribute('data-step-key')}:${el.getAttribute('data-step-state')}`)).toEqual([
+            'applied:done',
+            'interviewing:done',
+            'assessment:active',
+            'offer:future',
+            'hired:future',
+        ]);
+        expect(screen.getByTestId('adp-interview-stages-sub')).toHaveTextContent('Technical Interview +1');
+        expect(container.querySelector('[data-step-key="interviewing"]')).toHaveAttribute(
+            'title',
+            expect.stringContaining('HR Interview → Technical Interview')
+        );
+
+        // Verify legacy 'Recruiter / HR Screen' stage remains selectable in Edit mode alongside 'HR Interview'
+        const legacyStageApp = { ...mockApp, STATUS: 'Interviewing', STAGE: 'Recruiter / HR Screen' };
+        rerender(<ApplicationDetailPage app={legacyStageApp} onBack={mockOnBack} onUpdate={mockOnUpdate} />);
+        fireEvent.click(screen.getByRole('button', { name: /Update/i }));
+        expect(screen.getByDisplayValue('Recruiter / HR Screen')).toBeInTheDocument();
+        expect(screen.getByRole('option', { name: 'HR Interview' })).toBeInTheDocument();
+    });
+
+    it('displays Dashboard-scheduled interview count badge and chronological popover breakdown on Interviewing step', () => {
+        useApplicationHistory.mockReturnValue({
+            history: [
+                { id: 1, event_type: 'Application Added', new_status: 'Applied', event_date: '2026-07-10' },
+                { id: 2, event_type: 'Status & Stage Change', old_status: 'Applied', new_status: 'Interviewing', new_stage: 'Technical Interview', event_date: '2026-08-12' },
+                { id: 3, event_type: 'Status Change', old_status: 'Interviewing', new_status: 'Rejected', event_date: '2026-09-09' },
+            ],
+            isLoading: false,
+            addNote: mockAddNote,
+        });
+        useEvents.mockReturnValue({
+            events: [
+                { id: 10, application_id: 1, type: 'interview', title: 'Technical Interview', date: '2026-08-23T10:00:00Z' },
+                { id: 11, application_id: 1, type: 'interview', title: 'Frontal Tech Interview', date: '2026-08-25T10:00:00Z' },
+                { id: 12, application_id: 1, type: 'interview', title: 'Zoom tech interview', date: '2026-09-02T11:00:00Z' },
+            ],
+        });
+
+        const rejectedApp = { ...mockApp, id: 1, STATUS: 'Rejected', STAGE: 'Technical Interview' };
+        render(<ApplicationDetailPage app={rejectedApp} onBack={mockOnBack} onUpdate={mockOnUpdate} />);
+
+        expect(screen.getByTestId('adp-interview-count-badge')).toHaveTextContent('3');
+        expect(screen.getByTestId('adp-interview-stages-sub')).toHaveTextContent('3 interviews');
+        const popover = screen.getByTestId('adp-interview-popover');
+        expect(popover).toHaveTextContent('Interviews (3)');
+        expect(popover).toHaveTextContent('Frontal Tech Interview');
+        expect(popover).toHaveTextContent('Zoom tech interview');
+    });
+
+    it('allows canceling a linked interview event from Activity Log and optionally marking app Ignored', async () => {
+        const mockUpdateEvent = vi.fn().mockResolvedValue({ id: 55, status: 'canceled' });
+        useEvents.mockReturnValue({
+            events: [
+                { id: 55, application_id: 1, type: 'interview', title: 'Intro Call', company: 'Google', date: '2026-11-22T10:00:00Z', status: 'scheduled' },
+            ],
+            updateEvent: mockUpdateEvent,
+        });
+
+        render(<ApplicationDetailPage app={{ ...mockApp, id: 1, STATUS: 'Screening' }} onBack={mockOnBack} onUpdate={mockOnUpdate} />);
+
+        fireEvent.click(screen.getByRole('button', { name: /Activity Log/i }));
+        fireEvent.click(screen.getByRole('button', { name: /^Cancel$/i }));
+
+        expect(screen.getByRole('dialog', { name: 'Cancel Interview' })).toBeInTheDocument();
+        fireEvent.change(screen.getByLabelText(/Reason/i), { target: { value: 'Company canceled and ghosted' } });
+        fireEvent.click(screen.getByLabelText(/Mark as Ignored/i));
+        fireEvent.click(screen.getByRole('button', { name: 'Cancel Interview' }));
+
+        await waitFor(() => {
+            expect(mockUpdateEvent).toHaveBeenCalledWith(55, {
+                status: 'canceled',
+                cancelReason: 'Company canceled and ghosted',
+            });
+        });
+        expect(mockOnUpdate).toHaveBeenCalledWith(1, 'Ignored', '', expect.any(String));
+    });
 });

@@ -1,16 +1,22 @@
 // Map frontend camelCase fields → DB snake_case columns
 const toDb = (data) => {
-    const { allDay, time, ...rest } = data; // strip 'time' (already merged into date) and map allDay
+    const { allDay, time, cancelReason, ...rest } = data; // strip 'time' (already merged into date) and map camelCase
     const mapped = { ...rest };
     if (allDay !== undefined) mapped.all_day = allDay;
+    if (cancelReason !== undefined) mapped.cancel_reason = cancelReason;
     return mapped;
 };
 
 // Map DB snake_case columns → frontend camelCase fields
 const fromDb = (row) => {
     if (!row) return row;
-    const { all_day, ...rest } = row;
-    return { ...rest, allDay: all_day ?? false };
+    const { all_day, cancel_reason, status, ...rest } = row;
+    return {
+        ...rest,
+        allDay: all_day ?? false,
+        status: status || 'scheduled',
+        cancelReason: cancel_reason || '',
+    };
 };
 
 const findAll = async (userId, client) => {

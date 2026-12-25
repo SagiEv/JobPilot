@@ -18,7 +18,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 14px 22px;
+  padding: 14px var(--page-gutter) 12px;
   margin-bottom: 0;
   flex-shrink: 0;
   position: relative;
@@ -39,7 +39,7 @@
 }
 
 .profile-grid.cv-editor-grid {
-  padding: 16px 22px 24px;
+  padding: 16px var(--page-gutter) 24px;
 }
 
 .cv-editor-toolbar__left {
@@ -738,7 +738,7 @@
 
 @media (max-width: 1120px) {
   .toolbar.cv-editor-toolbar {
-    padding: 10px 14px;
+    padding: 12px var(--page-gutter);
     gap: 8px;
     flex-wrap: wrap;
   }
@@ -748,7 +748,6 @@
   }
 
   .cv-editor-toolbar__left .section-title {
-    font-size: 16px;
     white-space: nowrap;
   }
 

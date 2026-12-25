@@ -510,20 +510,14 @@ const NetworkPage = ({ initialOpenNewModal = false, onInitialOpenNewModalConsume
     };
 
     return (
-        <div className="section net-page">
-            <div className="page-header net-header">
-                <div className="page-header__left desktop-only">
-                    <h2 className="section-title">Network Edge</h2>
-                    <p className="section-subtitle">
-                        {loading ? (
-                            <InlineSpinner size="xs" tone="default" label="Loading network counts" />
-                        ) : (
-                            `${contacts.length} ${contacts.length === 1 ? 'contact' : 'contacts'} · ${uniqueCompaniesCount} ${uniqueCompaniesCount === 1 ? 'company' : 'companies'}`
-                        )}
-                    </p>
-                </div>
+        <div className="section page-shell net-page">
+            <div className="page-topbar-shell net-header-shell">
+                <div className="page-topbar net-header">
+                    <div className="page-topbar__heading desktop-only">
+                        <h2 className="section-title">Network Edge</h2>
+                    </div>
 
-                <div className="page-header__actions net-header__actions">
+                    <div className="page-topbar__actions net-header__actions">
                     <div className="net-view-toggle" role="group" aria-label="Network view mode">
                         <button
                             type="button"
@@ -596,6 +590,7 @@ const NetworkPage = ({ initialOpenNewModal = false, onInitialOpenNewModalConsume
                             + Add<span className="net-action-label-ext"> Contact</span>
                         </button>
                     </div>
+                </div>
                 </div>
             </div>
 

@@ -833,11 +833,12 @@ const SearchPage = ({ initialView = null, onInitialViewConsumed } = {}) => {
     const totalActiveSources = activeSitesCount + activeFeedsCount;
 
     return (
-        <div className="section sp-root" id="sec-search">
+        <div className="section page-shell sp-root" id="sec-search">
             {/* ── Unified Slim Topbar ────────────────────────────── */}
-            <div className="sp-topbar">
-                <div className="sp-topbar__left">
-                    <h2 className="section-title sp-topbar__title desktop-only">Auto Search</h2>
+            <div className="page-topbar-shell sp-topbar-shell">
+                <div className="page-topbar sp-topbar">
+                    <div className="sp-topbar__left">
+                        <h2 className="section-title sp-topbar__title desktop-only">Auto Search</h2>
                     <div className="sp-tabs" role="tablist" aria-label="Auto Search sections">
                         <button
                             type="button"
@@ -914,8 +915,10 @@ const SearchPage = ({ initialView = null, onInitialViewConsumed } = {}) => {
                             : <>▶ Run <span className="sp-label-ext">Search</span></>}
                     </button>
                 </div>
+                </div>
             </div>
 
+            <div className="sp-body">
             {/* ── Auto-Paused Sources Actionable Banner ──────────── */}
             {pausedCount > 0 && (
                 <div className="sp-paused-banner" role="status">
@@ -1413,6 +1416,7 @@ const SearchPage = ({ initialView = null, onInitialViewConsumed } = {}) => {
                     )}
                 </div>
             )}
+            </div>
 
             <CompanyContactsModal
                 company={activeContactsModal?.company}

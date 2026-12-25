@@ -43,10 +43,10 @@ test.describe('CV and Tailoring Journeys', () => {
     await page.getByPlaceholder('https://jobs...').fill('https://example.com/job');
     await page.locator('textarea').first().fill('Looking for a React developer with Playwright experience.');
 
-    // Select "Profile CV" source (segmented radio control)
-    const profileCvRadio = page.getByRole('radio', { name: 'Profile CV' });
-    await profileCvRadio.click();
-    await expect(profileCvRadio).toHaveAttribute('aria-checked', 'true');
+    // Select "My CVs" source (segmented radio control)
+    const myCvsRadio = page.getByRole('radio', { name: 'My CVs' });
+    await myCvsRadio.click();
+    await expect(myCvsRadio).toHaveAttribute('aria-checked', 'true');
 
     // Run AI Tailor
     const runBtn = page.getByRole('button', { name: /Run AI Tailor/i });

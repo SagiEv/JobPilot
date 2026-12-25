@@ -68,9 +68,9 @@ const CandidateDataPage = ({ initialSubTab = null, onInitialSubTabConsumed }) =>
         const chosen = cvVersions.find((v) => v.id === versionId);
         try {
             await setDefaultVersion(versionId);
-            addToast(`Active CV switched to "${chosen?.name || 'selected version'}".`, 'success');
+            addToast(`Default CV set to "${chosen?.name || 'selected version'}".`, 'success');
         } catch (err) {
-            addToast(err.response?.data?.message || 'Failed to change active CV version', 'error');
+            addToast(err.response?.data?.message || 'Failed to change default CV version', 'error');
         }
     };
 
@@ -86,39 +86,41 @@ const CandidateDataPage = ({ initialSubTab = null, onInitialSubTabConsumed }) =>
     ];
 
     return (
-        <div ref={pageRef} className="section candidate-data-page">
-            <div className="page-header">
-                <div className="page-header__left">
-                    <h2 className="section-title desktop-only">Candidate Data</h2>
-                    <p className="section-subtitle">
-                        Your active CV, career goals, skills, and project portfolio — used by AI for role-fit scoring and CV tailoring.
-                    </p>
-                </div>
-            </div>
+        <div ref={pageRef} className="section page-shell candidate-data-page">
+            <div className="page-topbar-shell page-topbar-shell--tabbed candidate-topbar-shell">
+                <div className="page-topbar candidate-topbar">
+                    <div className="page-topbar__heading">
+                        <h2 className="section-title desktop-only">Candidate Data</h2>
+                        <p className="section-subtitle">
+                            Your CVs, career goals, skills, and project portfolio — your Default CV is used by AI for role-fit scoring and CV tailoring.
+                        </p>
+                    </div>
 
-            <div className="candidate-tabs-sticky">
-                <div className="candidate-tabs" role="tablist" aria-label="Candidate Data sections" data-tour="candidate-tabs">
-                    {subTabs.map((tab) => (
-                        <button
-                            key={tab.id}
-                            type="button"
-                            role="tab"
-                            aria-selected={activeSubTab === tab.id}
-                            className={`candidate-tab ${activeSubTab === tab.id ? 'active' : ''}`}
-                            onClick={() => handleSelectSubTab(tab.id)}
-                        >
-                            <span>{tab.label}</span>
-                            {tab.count !== null && (
-                                <span className="candidate-tab__count">
-                                    {tab.loading ? (
-                                        <InlineSpinner size="xs" tone="inherit" label={`Loading ${tab.label} count`} />
-                                    ) : (
-                                        tab.count
+                    <div className="candidate-tabs-wrap">
+                        <div className="candidate-tabs" role="tablist" aria-label="Candidate Data sections" data-tour="candidate-tabs">
+                            {subTabs.map((tab) => (
+                                <button
+                                    key={tab.id}
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={activeSubTab === tab.id}
+                                    className={`candidate-tab ${activeSubTab === tab.id ? 'active' : ''}`}
+                                    onClick={() => handleSelectSubTab(tab.id)}
+                                >
+                                    <span>{tab.label}</span>
+                                    {tab.count !== null && (
+                                        <span className="candidate-tab__count">
+                                            {tab.loading ? (
+                                                <InlineSpinner size="xs" tone="inherit" label={`Loading ${tab.label} count`} />
+                                            ) : (
+                                                tab.count
+                                            )}
+                                        </span>
                                     )}
-                                </span>
-                            )}
-                        </button>
-                    ))}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
                 </div>
             </div>
 

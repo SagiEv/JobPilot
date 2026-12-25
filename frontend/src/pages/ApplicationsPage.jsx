@@ -889,6 +889,9 @@ const ApplicationsPage = ({
                                                             onClick={(e) => e.stopPropagation()}
                                                         >
                                                             <option value="">- No Stage -</option>
+                                                            {app.STAGE && !INTERVIEW_STAGES.includes(app.STAGE) && (
+                                                                <option value={app.STAGE}>{app.STAGE}</option>
+                                                            )}
                                                             {INTERVIEW_STAGES.map(stageOpt => (
                                                                 <option key={stageOpt} value={stageOpt}>{stageOpt}</option>
                                                             ))}

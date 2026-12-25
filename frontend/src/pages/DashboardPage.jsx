@@ -1,4 +1,5 @@
 import { useToast } from '../components/ToastProvider';
+import { useConfirm } from '../components/ConfirmProvider';
 import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { useApplications } from '../hooks/useApplications';
 import { useDailyStats } from '../hooks/useDailyStats';
@@ -15,6 +16,7 @@ import InlineSpinner from '../components/InlineSpinner';
 import ConflictModal from '../components/ConflictModal';
 import ApplicationSearchPicker from '../components/ApplicationSearchPicker';
 import DashboardCalendar from '../components/DashboardCalendar';
+import { RescheduleEventModal, CancelEventModal, LinkEventToApplicationModal } from '../components/EventActionModals';
 import GeneratedMessageModal from '../components/GeneratedMessageModal';
 import ModalPortal from '../components/ModalPortal';
 import LocalizedDateInput from '../components/LocalizedDateInput';
@@ -57,6 +59,7 @@ const stripEmojis = (str) => {
 
 const DashboardPage = () => {
     const { addToast, removeToast } = useToast();
+    const confirm = useConfirm();
     const { settings, saveAiRouting } = useSettings();
     const {
         loading: settingsLoading,
@@ -75,7 +78,11 @@ const DashboardPage = () => {
         dismissGhosting
     } = useApplications();
     const { data: dailyStats, isLoading: dailyStatsLoading } = useDailyStats();
-    const { events, loading: eventsLoading, addEvent } = useEvents();
+    const { events, loading: eventsLoading, addEvent, updateEvent, deleteEvent } = useEvents();
+    const [reschedulingEvent, setReschedulingEvent] = useState(null);
+    const [cancelingEvent, setCancelingEvent] = useState(null);
+    const [linkingEvent, setLinkingEvent] = useState(null);
+    const [isMutatingEvent, setIsMutatingEvent] = useState(false);
     const {
         feeds: rssFeeds,
         jobs: rssJobs,
@@ -242,7 +249,7 @@ const DashboardPage = () => {
 
     // Event Form
     const [eventForm, setEventForm] = useState({ title: '', date: '', time: '', allDay: false, type: 'generic', details: '' });
-    
+
     // Interview Form
     const [interviewForm, setInterviewForm] = useState({
         title: '', company: '', date: '', time: '', type: 'phone', details: '', interviewers: '', application_id: '', application_search: ''
@@ -433,9 +440,80 @@ const DashboardPage = () => {
         const startOfToday = new Date(now);
         startOfToday.setHours(0, 0, 0, 0);
         return (events || [])
-            .filter(e => e.type === 'interview' && new Date(e.date) >= startOfToday)
+            .filter(e => e.type === 'interview' && e.status !== 'canceled' && new Date(e.date) >= startOfToday)
             .sort((a, b) => new Date(a.date) - new Date(b.date));
     }, [events, now]);
+
+    const handleConfirmRescheduleEvent = async (patch) => {
+        if (!reschedulingEvent || isMutatingEvent) return;
+        setIsMutatingEvent(true);
+        try {
+            await updateEvent(reschedulingEvent.id, patch);
+            addToast(`Rescheduled "${reschedulingEvent.title || reschedulingEvent.company || 'event'}"`, 'success');
+            setReschedulingEvent(null);
+        } catch (err) {
+            addToast(extractApiValidationError(err, 'Failed to reschedule event'), 'error');
+        } finally {
+            setIsMutatingEvent(false);
+        }
+    };
+
+    const handleConfirmCancelEvent = async ({ status, cancelReason, nextAppStatus }) => {
+        if (!cancelingEvent || isMutatingEvent) return;
+        setIsMutatingEvent(true);
+        try {
+            await updateEvent(cancelingEvent.id, { status, cancelReason });
+            if (nextAppStatus && nextAppStatus !== 'keep' && cancelingEvent.application_id) {
+                const linkedApp = (applications || []).find((a) => Number(a.id) === Number(cancelingEvent.application_id));
+                await updateApplication(
+                    cancelingEvent.application_id,
+                    nextAppStatus,
+                    linkedApp?.STAGE || '',
+                    getTodayInTimezone(settings?.timezone)
+                );
+            }
+            addToast(
+                `${cancelingEvent.type === 'interview' ? 'Interview' : 'Event'} marked as canceled`,
+                'info'
+            );
+            setCancelingEvent(null);
+        } catch (err) {
+            addToast(extractApiValidationError(err, 'Failed to cancel event'), 'error');
+        } finally {
+            setIsMutatingEvent(false);
+        }
+    };
+
+    const handleDeleteCanceledEvent = async (ev) => {
+        if (!ev?.id || isMutatingEvent) return;
+        if (!(await confirm(`Delete canceled event "${ev.title || ev.company || 'Event'}"?`))) return;
+        setIsMutatingEvent(true);
+        try {
+            await deleteEvent(ev.id);
+            addToast('Event deleted', 'success');
+        } catch (err) {
+            addToast(extractApiValidationError(err, 'Failed to delete event'), 'error');
+        } finally {
+            setIsMutatingEvent(false);
+        }
+    };
+
+    const handleConfirmLinkApplication = async (selectedApp) => {
+        if (!linkingEvent || !selectedApp?.id || isMutatingEvent) return;
+        setIsMutatingEvent(true);
+        try {
+            await updateEvent(linkingEvent.id, { application_id: selectedApp.id });
+            addToast(
+                `Linked "${linkingEvent.title || 'Interview'}" to ${selectedApp.COMPANY}${selectedApp.ROLE_ID ? ` — ${selectedApp.ROLE_ID}` : ''}`,
+                'success'
+            );
+            setLinkingEvent(null);
+        } catch (err) {
+            addToast(extractApiValidationError(err, 'Failed to link interview to application'), 'error');
+        } finally {
+            setIsMutatingEvent(false);
+        }
+    };
 
     const [eventFormErrors, setEventFormErrors] = useState({});
     const [interviewFormErrors, setInterviewFormErrors] = useState({});
@@ -581,7 +659,7 @@ const DashboardPage = () => {
         if (!mailAi.canExecute) {
             return;
         }
-        if(!emailComposer.jobLink && !emailComposer.description) {
+        if (!emailComposer.jobLink && !emailComposer.description) {
             addToast("Please provide a job link or description.", 'warn');
             return;
         }
@@ -597,7 +675,7 @@ const DashboardPage = () => {
             formData.append('githubPortfolio', emailComposer.githubPortfolio);
             formData.append('recipientEmail', emailComposer.recipientEmail);
             formData.append('language', emailComposer.language);
-            if(emailComposer.cvFile) formData.append('cvFile', emailComposer.cvFile);
+            if (emailComposer.cvFile) formData.append('cvFile', emailComposer.cvFile);
 
             const res = await apiClient.post('/api/messages/generate', formData, {
                 headers: { 'Content-Type': 'multipart/form-data' }
@@ -619,7 +697,7 @@ const DashboardPage = () => {
             setMessageHistory((prev) => prependCachedMessage(prev, entry));
             setActiveMessageId(entry.id);
             setIsMessageModalOpen(true);
-        } catch(err) {
+        } catch (err) {
             console.error(err);
             const parsed = reportAiError(err, { fallbackProvider: activeMailProvider });
             setMessageAiError(parsed);
@@ -842,13 +920,13 @@ const DashboardPage = () => {
                                     className={`dashboard-notif-item${isFading ? ' dashboard-notif-item--fading' : ''}`}
                                     onClick={() => { if (!update.read && !isReverted) markRead(update.id); }}
                                     style={{
-                                    display: 'flex', gap: '0.75rem', padding: '0.65rem 0.85rem',
-                                    backgroundColor: bgColor,
-                                    borderRadius: '8px',
-                                    borderLeft: `4px solid ${accentColor}`,
-                                    cursor: update.read ? 'default' : 'pointer',
-                                    alignItems: 'flex-start'
-                                }}>
+                                        display: 'flex', gap: '0.75rem', padding: '0.65rem 0.85rem',
+                                        backgroundColor: bgColor,
+                                        borderRadius: '8px',
+                                        borderLeft: `4px solid ${accentColor}`,
+                                        cursor: update.read ? 'default' : 'pointer',
+                                        alignItems: 'flex-start'
+                                    }}>
                                     <div style={{ flex: 1 }}>
                                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.5rem' }}>
                                             <div style={{ fontSize: '0.95rem', fontWeight: update.read ? 400 : 600, color: '#333', lineHeight: '1.4', display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
@@ -1014,6 +1092,10 @@ const DashboardPage = () => {
                     timezone={settings?.timezone}
                     todayStr={todayStr}
                     onAddEventClick={handleOpenAddEventModal}
+                    onRescheduleEvent={setReschedulingEvent}
+                    onCancelEvent={setCancelingEvent}
+                    onDeleteEvent={handleDeleteCanceledEvent}
+                    onLinkApplication={setLinkingEvent}
                 />
 
                 {/* Upcoming Interviews */}
@@ -1045,90 +1127,119 @@ const DashboardPage = () => {
                     </div>
 
                     <div className="dashboard-card-scroll custom-scrollbar">
-                    {eventsLoading ? (
-                        <div className="section-inline-loader section-inline-loader--compact">
-                            <InlineSpinner size="sm" tone="green" label="Loading interviews" />
-                            <span>Loading interviews…</span>
-                        </div>
-                    ) : upcomingInterviews.length > 0 ? (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
-                            {upcomingInterviews.slice(0, 6).map((interview, idx) => {
-                                const interviewDateObj = new Date(interview.date);
-                                const isSameDay = localDateStr(interviewDateObj) === localDateStr(now);
-                                const hasPassedToday = isSameDay && !isNaN(interviewDateObj.getTime()) && now.getTime() >= interviewDateObj.getTime();
-                                return (
-                                    <div
-                                        key={interview.id ?? idx}
-                                        style={{
-                                            display: 'flex',
-                                            justifyContent: 'space-between',
-                                            alignItems: 'center',
-                                            padding: '0.65rem 0.8rem',
-                                            border: hasPassedToday ? '1px solid rgba(26, 108, 245, 0.35)' : '1px solid #eaeaea',
-                                            backgroundColor: hasPassedToday ? 'rgba(26, 108, 245, 0.04)' : 'transparent',
-                                            borderRadius: '8px',
-                                            gap: '0.5rem'
-                                        }}
-                                    >
-                                        <div style={{ minWidth: 0 }}>
-                                            <div style={{ fontWeight: 600, fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
-                                                <span>{interview.title || interview.company}</span>
+                        {eventsLoading ? (
+                            <div className="section-inline-loader section-inline-loader--compact">
+                                <InlineSpinner size="sm" tone="green" label="Loading interviews" />
+                                <span>Loading interviews…</span>
+                            </div>
+                        ) : upcomingInterviews.length > 0 ? (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+                                {upcomingInterviews.slice(0, 6).map((interview, idx) => {
+                                    const interviewDateObj = new Date(interview.date);
+                                    const isSameDay = localDateStr(interviewDateObj) === localDateStr(now);
+                                    const hasPassedToday = isSameDay && !isNaN(interviewDateObj.getTime()) && now.getTime() >= interviewDateObj.getTime();
+                                    return (
+                                        <div
+                                            key={interview.id ?? idx}
+                                            className="dashboard-interview-row"
+                                            style={{
+                                                display: 'flex',
+                                                justifyContent: 'space-between',
+                                                alignItems: 'center',
+                                                padding: '0.65rem 0.8rem',
+                                                border: hasPassedToday ? '1px solid rgba(26, 108, 245, 0.35)' : '1px solid #eaeaea',
+                                                backgroundColor: hasPassedToday ? 'rgba(26, 108, 245, 0.04)' : 'transparent',
+                                                borderRadius: '8px',
+                                                gap: '0.5rem'
+                                            }}
+                                        >
+                                            <div style={{ minWidth: 0 }}>
+                                                <div style={{ fontWeight: 600, fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                                                    <span>{interview.title || interview.company}</span>
+                                                    {hasPassedToday && (
+                                                        <span style={{
+                                                            fontSize: '0.68rem',
+                                                            fontWeight: 600,
+                                                            padding: '1px 6px',
+                                                            borderRadius: '999px',
+                                                            backgroundColor: 'rgba(26, 108, 245, 0.12)',
+                                                            color: '#1a6cf5'
+                                                        }}>
+                                                            Time passed
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <div style={{ fontSize: '0.82rem', color: '#666' }}>{interview.company} • {interview.type}</div>
                                                 {hasPassedToday && (
-                                                    <span style={{
-                                                        fontSize: '0.68rem',
-                                                        fontWeight: 600,
-                                                        padding: '1px 6px',
-                                                        borderRadius: '999px',
-                                                        backgroundColor: 'rgba(26, 108, 245, 0.12)',
-                                                        color: '#1a6cf5'
-                                                    }}>
-                                                        Time passed
-                                                    </span>
+                                                    <div style={{ fontSize: '0.74rem', color: '#1a6cf5', marginTop: '0.15rem' }}>
+                                                        Done with this interview? Capture your insights while fresh.
+                                                    </div>
                                                 )}
                                             </div>
-                                            <div style={{ fontSize: '0.82rem', color: '#666' }}>{interview.company} • {interview.type}</div>
-                                            {hasPassedToday && (
-                                                <div style={{ fontSize: '0.74rem', color: '#1a6cf5', marginTop: '0.15rem' }}>
-                                                    Done with this interview? Capture your insights while fresh.
-                                                </div>
-                                            )}
-                                        </div>
-                                        <div style={{ textAlign: 'right', display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.15rem', flexShrink: 0 }}>
+                                            <div style={{ textAlign: 'right', display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.15rem', flexShrink: 0 }}>
                                             <div style={{ color: '#0f6e56', fontWeight: 500, fontSize: '0.84rem' }}>{formatDate(interview.date, settings?.timezone)}</div>
                                             <div style={{ fontSize: '0.78rem', color: '#888' }}>{formatTimeInTimezone(interview.date, settings?.timezone)}</div>
-                                            {hasPassedToday ? (
+                                            <div className="dashboard-interview-actions">
+                                                {!interview.application_id && (
+                                                    <button
+                                                        type="button"
+                                                        className="btn btn-sm dashboard-interview-hover-btn"
+                                                        onClick={() => setLinkingEvent(interview)}
+                                                        title="Link this interview to a tracked application"
+                                                    >
+                                                        Link App
+                                                    </button>
+                                                )}
                                                 <button
                                                     type="button"
-                                                    className="btn btn-sm btn-primary"
-                                                    onClick={() => window.dispatchEvent(new CustomEvent('jobpilot:navigate', {
-                                                        detail: {
-                                                            tab: 'interview',
-                                                            newInsightDraft: {
-                                                                application_id: interview.application_id ? Number(interview.application_id) : null,
-                                                                company: interview.company || '',
-                                                                stage: interview.title || '',
-                                                                date: localDateStr(interview.date)
-                                                            }
-                                                        }
-                                                    }))}
-                                                    style={{ marginTop: '2px', padding: '2px 9px', fontSize: '0.76rem', backgroundColor: '#1a6cf5', borderColor: '#1a6cf5' }}
-                                                    title="Fill in interview insights for this interview"
+                                                    className="btn btn-sm dashboard-interview-hover-btn"
+                                                    onClick={() => setReschedulingEvent(interview)}
+                                                    title="Reschedule interview"
                                                 >
-                                                    Fill Insights
+                                                    Reschedule
                                                 </button>
-                                            ) : (
-                                                <button className="btn btn-sm btn-primary" onClick={() => window.dispatchEvent(new CustomEvent('jobpilot:navigate', { detail: 'interview' }))} style={{ marginTop: '2px', padding: '2px 8px', fontSize: '0.76rem' }}>Get Ready</button>
-                                            )}
+                                                <button
+                                                    type="button"
+                                                    className="btn btn-sm dashboard-interview-hover-btn dashboard-interview-hover-btn--danger"
+                                                    onClick={() => setCancelingEvent(interview)}
+                                                    title="Cancel interview"
+                                                >
+                                                    Cancel
+                                                </button>
+                                                {hasPassedToday ? (
+                                                    <button
+                                                        type="button"
+                                                        className="btn btn-sm btn-primary"
+                                                        onClick={() => window.dispatchEvent(new CustomEvent('jobpilot:navigate', {
+                                                            detail: {
+                                                                tab: 'interview',
+                                                                newInsightDraft: {
+                                                                    application_id: interview.application_id ? Number(interview.application_id) : null,
+                                                                    company: interview.company || '',
+                                                                    stage: interview.title || '',
+                                                                    date: localDateStr(interview.date)
+                                                                }
+                                                            }
+                                                        }))}
+                                                        style={{ marginTop: '2px', padding: '2px 9px', fontSize: '0.76rem', backgroundColor: '#1a6cf5', borderColor: '#1a6cf5' }}
+                                                        title="Fill in interview insights for this interview"
+                                                    >
+                                                        Fill Insights
+                                                    </button>
+                                                ) : (
+                                                    <button className="btn btn-sm btn-primary" onClick={() => window.dispatchEvent(new CustomEvent('jobpilot:navigate', { detail: 'interview' }))} style={{ marginTop: '2px', padding: '2px 8px', fontSize: '0.76rem' }}>Get Ready</button>
+                                                )}
+                                            </div>
                                         </div>
                                     </div>
                                 );
                             })}
-                        </div>
-                    ) : (
-                        <div style={{ textAlign: 'center', padding: '2rem 0', color: '#888', fontSize: '0.88rem' }}>
-                            <p style={{ margin: 0 }}>No upcoming interviews scheduled.</p>
-                        </div>
-                    )}
+                            </div>
+                        ) : (
+                            <div style={{ textAlign: 'center', padding: '2rem 0', color: '#888', fontSize: '0.88rem' }}>
+                                <p style={{ margin: 0 }}>No upcoming interviews scheduled.</p>
+                            </div>
+                        )}
                     </div>
                 </div>
             </div>
@@ -1163,7 +1274,7 @@ const DashboardPage = () => {
                         <p style={{ color: '#888', fontSize: '0.82rem', margin: 0 }}>
                             Fresh opportunities via Google Alerts &amp; Career Site Scraping.
                         </p>
-                        
+
                         {mergedJobs.filter(j => j.source === 'scraper').length > 0 && (
                             <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
                                 {selectedJobs.length > 0 && (
@@ -1175,8 +1286,8 @@ const DashboardPage = () => {
                                     </div>
                                 )}
                                 <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.8rem', cursor: 'pointer', color: '#555' }}>
-                                    <input 
-                                        type="checkbox" 
+                                    <input
+                                        type="checkbox"
                                         onChange={handleSelectAllScraped}
                                         checked={selectedJobs.length > 0 && selectedJobs.length === mergedJobs.filter(j => j.source === 'scraper').length}
                                     />
@@ -1226,26 +1337,26 @@ const DashboardPage = () => {
                                 <div key={job.source + '-' + job.id} style={{
                                     display: 'flex', flexDirection: 'column', padding: '1rem', backgroundColor: selectedJobs.includes(job.source + '-' + job.id) ? '#f4fbf9' : '#fcfcfc', border: `1px solid ${selectedJobs.includes(job.source + '-' + job.id) ? '#0f6e56' : '#eaeaea'}`, borderRadius: '8px', transition: 'all 0.2s ease', cursor: 'pointer'
                                 }}
-                                onMouseEnter={e => { e.currentTarget.style.borderColor = '#0f6e56'; e.currentTarget.style.backgroundColor = '#f4fbf9'; }}
-                                onMouseLeave={e => { 
-                                    if (!selectedJobs.includes(job.source + '-' + job.id)) {
-                                        e.currentTarget.style.borderColor = '#eaeaea'; 
-                                        e.currentTarget.style.backgroundColor = '#fcfcfc'; 
-                                    }
-                                }}
-                                onClick={() => window.open(job.url, '_blank')}
+                                    onMouseEnter={e => { e.currentTarget.style.borderColor = '#0f6e56'; e.currentTarget.style.backgroundColor = '#f4fbf9'; }}
+                                    onMouseLeave={e => {
+                                        if (!selectedJobs.includes(job.source + '-' + job.id)) {
+                                            e.currentTarget.style.borderColor = '#eaeaea';
+                                            e.currentTarget.style.backgroundColor = '#fcfcfc';
+                                        }
+                                    }}
+                                    onClick={() => window.open(job.url, '_blank')}
                                 >
                                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.5rem' }}>
                                         <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'flex-start' }}>
                                             {job.source === 'scraper' && (
-                                                <div 
-                                                    onClick={(e) => { e.stopPropagation(); toggleJobSelection(e, job.source + '-' + job.id); }} 
+                                                <div
+                                                    onClick={(e) => { e.stopPropagation(); toggleJobSelection(e, job.source + '-' + job.id); }}
                                                     style={{ padding: '0 8px 8px 0', cursor: 'pointer', display: 'flex', alignItems: 'flex-start' }}
                                                 >
-                                                    <input 
-                                                        type="checkbox" 
+                                                    <input
+                                                        type="checkbox"
                                                         checked={selectedJobs.includes(job.source + '-' + job.id)}
-                                                        onChange={() => {}} 
+                                                        onChange={() => { }}
                                                         style={{ marginTop: '0.2rem', cursor: 'pointer', pointerEvents: 'none' }}
                                                     />
                                                 </div>
@@ -1368,69 +1479,69 @@ const DashboardPage = () => {
                     </div>
 
                     <div className="dashboard-card-scroll custom-scrollbar" style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                    {needsMailAiSetup && (
-                        <div className="integration-setup-banner" style={{ marginBottom: '0.25rem' }} data-testid="quick-message-setup-banner">
-                            <span className="integration-setup-banner__text">
-                                Add an AI API key in Settings to choose a provider and generate personalized messages.
-                            </span>
-                            <button
-                                type="button"
-                                className="integration-setup-banner__cta"
-                                onClick={() => navigateToSettings('ai')}
-                            >
-                                Configure AI Key →
-                            </button>
-                        </div>
-                    )}
+                        {needsMailAiSetup && (
+                            <div className="integration-setup-banner" style={{ marginBottom: '0.25rem' }} data-testid="quick-message-setup-banner">
+                                <span className="integration-setup-banner__text">
+                                    Add an AI API key in Settings to choose a provider and generate personalized messages.
+                                </span>
+                                <button
+                                    type="button"
+                                    className="integration-setup-banner__cta"
+                                    onClick={() => navigateToSettings('ai')}
+                                >
+                                    Configure AI Key →
+                                </button>
+                            </div>
+                        )}
 
-                    {(messageAiError || activeMailHealth) && !needsMailAiSetup && (() => {
-                        const switchTarget = messageAiError?.suggestedProvider || (mailAi.isInvalid ? mailAi.alternativeProvider : null);
-                        const isInvalidBanner = messageAiError?.code === 'INVALID_API_KEY' || activeMailHealth?.status === 'invalid';
-                        return (
-                            <div
-                                className={`ai-health-banner ${isInvalidBanner ? 'ai-health-banner--error' : 'ai-health-banner--warn'}`}
-                                style={{ marginBottom: '0.25rem' }}
-                                role="alert"
-                            >
-                                <span>{messageAiError?.message || activeMailHealth?.message}</span>
-                                <div className="ai-health-banner__actions">
-                                    {switchTarget && (
+                        {(messageAiError || activeMailHealth) && !needsMailAiSetup && (() => {
+                            const switchTarget = messageAiError?.suggestedProvider || (mailAi.isInvalid ? mailAi.alternativeProvider : null);
+                            const isInvalidBanner = messageAiError?.code === 'INVALID_API_KEY' || activeMailHealth?.status === 'invalid';
+                            return (
+                                <div
+                                    className={`ai-health-banner ${isInvalidBanner ? 'ai-health-banner--error' : 'ai-health-banner--warn'}`}
+                                    style={{ marginBottom: '0.25rem' }}
+                                    role="alert"
+                                >
+                                    <span>{messageAiError?.message || activeMailHealth?.message}</span>
+                                    <div className="ai-health-banner__actions">
+                                        {switchTarget && (
+                                            <button
+                                                type="button"
+                                                className="btn btn-sm"
+                                                onClick={async () => {
+                                                    await saveAiRouting({
+                                                        ...settings?.ai_routing,
+                                                        mailCreator: { provider: switchTarget, model: '' },
+                                                    });
+                                                    setMessageAiError(null);
+                                                }}
+                                            >
+                                                Switch to {prettyProviderName(switchTarget)}
+                                            </button>
+                                        )}
                                         <button
                                             type="button"
                                             className="btn btn-sm"
-                                            onClick={async () => {
-                                                await saveAiRouting({
-                                                    ...settings?.ai_routing,
-                                                    mailCreator: { provider: switchTarget, model: '' },
-                                                });
-                                                setMessageAiError(null);
-                                            }}
+                                            onClick={() => navigateToSettings('ai', messageAiError?.provider || activeMailProvider)}
                                         >
-                                            Switch to {prettyProviderName(switchTarget)}
+                                            {isInvalidBanner ? 'Update Key in Settings' : 'Open Settings'}
                                         </button>
-                                    )}
-                                    <button
-                                        type="button"
-                                        className="btn btn-sm"
-                                        onClick={() => navigateToSettings('ai', messageAiError?.provider || activeMailProvider)}
-                                    >
-                                        {isInvalidBanner ? 'Update Key in Settings' : 'Open Settings'}
-                                    </button>
+                                    </div>
                                 </div>
-                            </div>
-                        );
-                    })()}
-                    
+                            );
+                        })()}
+
                         <div style={{ display: 'flex', gap: '0.85rem', alignItems: 'center', flexWrap: 'wrap' }}>
                             <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.84rem', cursor: 'pointer' }}>
-                                <input type="radio" name="purpose" value="referral" checked={emailComposer.purpose === 'referral'} onChange={() => setEmailComposer({...emailComposer, purpose: 'referral'})} /> Ask for Referral
+                                <input type="radio" name="purpose" value="referral" checked={emailComposer.purpose === 'referral'} onChange={() => setEmailComposer({ ...emailComposer, purpose: 'referral' })} /> Ask for Referral
                             </label>
                             <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.84rem', cursor: 'pointer' }}>
-                                <input type="radio" name="purpose" value="application" checked={emailComposer.purpose === 'application'} onChange={() => setEmailComposer({...emailComposer, purpose: 'application'})} /> Application Message
+                                <input type="radio" name="purpose" value="application" checked={emailComposer.purpose === 'application'} onChange={() => setEmailComposer({ ...emailComposer, purpose: 'application' })} /> Application Message
                             </label>
                             <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
                                 <span style={{ fontSize: '0.8rem', color: '#555' }}>Lang:</span>
-                                <select className="field-input" style={{ padding: '0.18rem 0.45rem', height: 'auto', width: 'auto', fontSize: '0.82rem' }} value={emailComposer.language} onChange={e => setEmailComposer({...emailComposer, language: e.target.value})}>
+                                <select className="field-input" style={{ padding: '0.18rem 0.45rem', height: 'auto', width: 'auto', fontSize: '0.82rem' }} value={emailComposer.language} onChange={e => setEmailComposer({ ...emailComposer, language: e.target.value })}>
                                     <option value="En">English</option>
                                     <option value="He">Hebrew</option>
                                 </select>
@@ -1438,12 +1549,12 @@ const DashboardPage = () => {
                         </div>
 
                         <div className="dashboard-msg-grid">
-                            <input type="text" className="field-input" placeholder="Job Link" value={emailComposer.jobLink} onChange={e => setEmailComposer({...emailComposer, jobLink: e.target.value})} />
+                            <input type="text" className="field-input" placeholder="Job Link" value={emailComposer.jobLink} onChange={e => setEmailComposer({ ...emailComposer, jobLink: e.target.value })} />
                             <div>
-                                <input 
-                                    type="text" 
-                                    list="app-search-list" 
-                                    placeholder="Or select application..." 
+                                <input
+                                    type="text"
+                                    list="app-search-list"
+                                    placeholder="Or select application..."
                                     className="field-input"
                                     onChange={(e) => {
                                         const selected = applications.find(a => `${a.COMPANY || 'Unknown'} - ${a.ROLE_ID || a.TITLE || 'Unknown'}` === e.target.value);
@@ -1453,7 +1564,7 @@ const DashboardPage = () => {
                                                 jobLink: selected.LINK || prev.jobLink,
                                                 description: selected.INFO || selected.DESCRIPTION || prev.description,
                                             }));
-                                            e.target.value = ''; 
+                                            e.target.value = '';
                                         }
                                     }}
                                 />
@@ -1466,12 +1577,12 @@ const DashboardPage = () => {
                         </div>
 
                         <div className="dashboard-msg-grid">
-                            <input type="text" className="field-input" placeholder="Recipient Full Name" value={emailComposer.addresseeName} onChange={e => setEmailComposer({...emailComposer, addresseeName: e.target.value})} />
-                            <input type="email" className="field-input" placeholder="Recipient Email" value={emailComposer.recipientEmail} onChange={e => setEmailComposer({...emailComposer, recipientEmail: e.target.value})} />
+                            <input type="text" className="field-input" placeholder="Recipient Full Name" value={emailComposer.addresseeName} onChange={e => setEmailComposer({ ...emailComposer, addresseeName: e.target.value })} />
+                            <input type="email" className="field-input" placeholder="Recipient Email" value={emailComposer.recipientEmail} onChange={e => setEmailComposer({ ...emailComposer, recipientEmail: e.target.value })} />
                         </div>
 
                         <div className="dashboard-msg-grid">
-                            <input type="text" className="field-input" placeholder="GitHub Portfolio (Optional)" value={emailComposer.githubPortfolio} onChange={e => setEmailComposer({...emailComposer, githubPortfolio: e.target.value})} />
+                            <input type="text" className="field-input" placeholder="GitHub Portfolio (Optional)" value={emailComposer.githubPortfolio} onChange={e => setEmailComposer({ ...emailComposer, githubPortfolio: e.target.value })} />
                             <input
                                 type="file"
                                 className="field-input"
@@ -1479,11 +1590,11 @@ const DashboardPage = () => {
                                 title="Upload CV (Optional — defaults to your Candidate Data CV)"
                                 aria-label="Upload CV (Optional)"
                                 style={{ padding: '4px 8px', fontSize: '0.8rem' }}
-                                onChange={e => setEmailComposer({...emailComposer, cvFile: e.target.files[0]})}
+                                onChange={e => setEmailComposer({ ...emailComposer, cvFile: e.target.files[0] })}
                             />
                         </div>
 
-                        <textarea className="textarea" placeholder="Job Description (Optional if link provided)" value={emailComposer.description} onChange={e => setEmailComposer({...emailComposer, description: e.target.value})} style={{ minHeight: '56px', flex: 1 }}></textarea>
+                        <textarea className="textarea" placeholder="Job Description (Optional if link provided)" value={emailComposer.description} onChange={e => setEmailComposer({ ...emailComposer, description: e.target.value })} style={{ minHeight: '56px', flex: 1 }}></textarea>
 
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', marginTop: 'auto', paddingTop: '2px' }}>
                             <span style={{ fontSize: '0.75rem', color: '#0f6e56', display: 'inline-flex', alignItems: 'center', flexWrap: 'wrap', gap: '3px' }}>
@@ -1543,66 +1654,53 @@ const DashboardPage = () => {
             {/* Add Event Modal */}
             {isEventModalOpen && (
                 <ModalPortal>
-                <div className="modal-overlay" onClick={() => setIsEventModalOpen(false)}>
-                    <div className="modal" onClick={e => e.stopPropagation()}>
-                        <div className="modal-header">
-                            <h2>Add Event</h2>
-                            <button className="modal-close" onClick={() => setIsEventModalOpen(false)}>✕</button>
-                        </div>
-                        <form onSubmit={handleEventSubmit} noValidate>
-                            <div className="modal-body">
-                                <div className="modal-section">
-                                    <label>Event Title *</label>
-                                    <input
-                                        className={`field-input${eventFormErrors.title ? ' field-input--error' : ''}`}
-                                        aria-invalid={Boolean(eventFormErrors.title)}
-                                        required
-                                        value={eventForm.title}
-                                        onChange={e => {
-                                            setEventForm({...eventForm, title: e.target.value});
-                                            if (eventFormErrors.title) setEventFormErrors(prev => ({ ...prev, title: null }));
-                                        }}
-                                    />
-                                    {eventFormErrors.title && <div role="alert" className="field-error-msg">{eventFormErrors.title}</div>}
-                                </div>
-                                <div className="modal-section">
-                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
-                                        <label style={{ margin: 0 }}>Date {eventForm.allDay ? '' : '& Time'} *</label>
-                                        <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.85rem', color: '#555', cursor: 'pointer', fontWeight: 'normal' }}>
-                                            <div
-                                                onClick={() => setEventForm(prev => ({ ...prev, allDay: !prev.allDay, time: '' }))}
-                                                style={{
-                                                    width: '36px', height: '20px', borderRadius: '999px', position: 'relative', cursor: 'pointer',
-                                                    backgroundColor: eventForm.allDay ? '#0f6e56' : '#ccc',
-                                                    transition: 'background-color 0.2s ease'
-                                                }}
-                                            >
-                                                <div style={{
-                                                    position: 'absolute', top: '2px',
-                                                    left: eventForm.allDay ? '18px' : '2px',
-                                                    width: '16px', height: '16px', borderRadius: '50%',
-                                                    backgroundColor: '#fff',
-                                                    transition: 'left 0.2s ease',
-                                                    boxShadow: '0 1px 3px rgba(0,0,0,0.2)'
-                                                }} />
-                                            </div>
-                                            All Day
-                                        </label>
-                                    </div>
-                                    {eventForm.allDay ? (
-                                        <LocalizedDateInput
-                                            id="event-date"
-                                            value={eventForm.date}
-                                            onChange={val => {
-                                                setEventForm({ ...eventForm, date: val });
-                                                if (eventFormErrors.date) setEventFormErrors(prev => ({ ...prev, date: null }));
-                                            }}
-                                            timezone={settings?.timezone}
-                                            ariaLabel="Event Date"
+                    <div className="modal-overlay" onClick={() => setIsEventModalOpen(false)}>
+                        <div className="modal" onClick={e => e.stopPropagation()}>
+                            <div className="modal-header">
+                                <h2>Add Event</h2>
+                                <button className="modal-close" onClick={() => setIsEventModalOpen(false)}>✕</button>
+                            </div>
+                            <form onSubmit={handleEventSubmit} noValidate>
+                                <div className="modal-body">
+                                    <div className="modal-section">
+                                        <label>Event Title *</label>
+                                        <input
+                                            className={`field-input${eventFormErrors.title ? ' field-input--error' : ''}`}
+                                            aria-invalid={Boolean(eventFormErrors.title)}
                                             required
+                                            value={eventForm.title}
+                                            onChange={e => {
+                                                setEventForm({ ...eventForm, title: e.target.value });
+                                                if (eventFormErrors.title) setEventFormErrors(prev => ({ ...prev, title: null }));
+                                            }}
                                         />
-                                    ) : (
-                                        <div style={{ display: 'flex', gap: '0.75rem' }}>
+                                        {eventFormErrors.title && <div role="alert" className="field-error-msg">{eventFormErrors.title}</div>}
+                                    </div>
+                                    <div className="modal-section">
+                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
+                                            <label style={{ margin: 0 }}>Date {eventForm.allDay ? '' : '& Time'} *</label>
+                                            <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.85rem', color: '#555', cursor: 'pointer', fontWeight: 'normal' }}>
+                                                <div
+                                                    onClick={() => setEventForm(prev => ({ ...prev, allDay: !prev.allDay, time: '' }))}
+                                                    style={{
+                                                        width: '36px', height: '20px', borderRadius: '999px', position: 'relative', cursor: 'pointer',
+                                                        backgroundColor: eventForm.allDay ? '#0f6e56' : '#ccc',
+                                                        transition: 'background-color 0.2s ease'
+                                                    }}
+                                                >
+                                                    <div style={{
+                                                        position: 'absolute', top: '2px',
+                                                        left: eventForm.allDay ? '18px' : '2px',
+                                                        width: '16px', height: '16px', borderRadius: '50%',
+                                                        backgroundColor: '#fff',
+                                                        transition: 'left 0.2s ease',
+                                                        boxShadow: '0 1px 3px rgba(0,0,0,0.2)'
+                                                    }} />
+                                                </div>
+                                                All Day
+                                            </label>
+                                        </div>
+                                        {eventForm.allDay ? (
                                             <LocalizedDateInput
                                                 id="event-date"
                                                 value={eventForm.date}
@@ -1613,182 +1711,195 @@ const DashboardPage = () => {
                                                 timezone={settings?.timezone}
                                                 ariaLabel="Event Date"
                                                 required
-                                                style={{ flex: 1 }}
                                             />
-                                            <input
-                                                type="text"
-                                                inputMode="numeric"
-                                                list="dashboard-time-slots"
-                                                className={`field-input${eventFormErrors.time ? ' field-input--error' : ''}`}
-                                                aria-invalid={Boolean(eventFormErrors.time)}
-                                                value={eventForm.time}
-                                                onChange={e => {
-                                                    setEventForm({ ...eventForm, time: e.target.value });
-                                                    if (eventFormErrors.time) setEventFormErrors(prev => ({ ...prev, time: null }));
-                                                }}
-                                                pattern="^([01]?\d|2[0-3]):[0-5]\d$"
-                                                title="Enter time in 24-hour HH:mm format (e.g. 14:30)"
-                                                style={{ flex: 1 }}
-                                                placeholder="HH:mm (optional)"
-                                                dir="ltr"
-                                            />
-                                        </div>
-                                    )}
-                                    {(eventFormErrors.date || eventFormErrors.time) && (
-                                        <div role="alert" className="field-error-msg">{eventFormErrors.date || eventFormErrors.time}</div>
-                                    )}
+                                        ) : (
+                                            <div style={{ display: 'flex', gap: '0.75rem' }}>
+                                                <LocalizedDateInput
+                                                    id="event-date"
+                                                    value={eventForm.date}
+                                                    onChange={val => {
+                                                        setEventForm({ ...eventForm, date: val });
+                                                        if (eventFormErrors.date) setEventFormErrors(prev => ({ ...prev, date: null }));
+                                                    }}
+                                                    timezone={settings?.timezone}
+                                                    ariaLabel="Event Date"
+                                                    required
+                                                    style={{ flex: 1 }}
+                                                />
+                                                <input
+                                                    type="text"
+                                                    inputMode="numeric"
+                                                    list="dashboard-time-slots"
+                                                    className={`field-input${eventFormErrors.time ? ' field-input--error' : ''}`}
+                                                    aria-invalid={Boolean(eventFormErrors.time)}
+                                                    value={eventForm.time}
+                                                    onChange={e => {
+                                                        setEventForm({ ...eventForm, time: e.target.value });
+                                                        if (eventFormErrors.time) setEventFormErrors(prev => ({ ...prev, time: null }));
+                                                    }}
+                                                    pattern="^([01]?\d|2[0-3]):[0-5]\d$"
+                                                    title="Enter time in 24-hour HH:mm format (e.g. 14:30)"
+                                                    style={{ flex: 1 }}
+                                                    placeholder="HH:mm (optional)"
+                                                    dir="ltr"
+                                                />
+                                            </div>
+                                        )}
+                                        {(eventFormErrors.date || eventFormErrors.time) && (
+                                            <div role="alert" className="field-error-msg">{eventFormErrors.date || eventFormErrors.time}</div>
+                                        )}
+                                    </div>
+                                    <div className="modal-section">
+                                        <label>Details</label>
+                                        <textarea className="textarea" value={eventForm.details} onChange={e => setEventForm({ ...eventForm, details: e.target.value })}></textarea>
+                                    </div>
                                 </div>
-                                <div className="modal-section">
-                                    <label>Details</label>
-                                    <textarea className="textarea" value={eventForm.details} onChange={e => setEventForm({...eventForm, details: e.target.value})}></textarea>
+                                <div className="modal-footer">
+                                    <button type="button" className="btn" onClick={() => setIsEventModalOpen(false)}>Cancel</button>
+                                    <button type="submit" className="btn btn-primary">Save Event</button>
                                 </div>
-                            </div>
-                            <div className="modal-footer">
-                                <button type="button" className="btn" onClick={() => setIsEventModalOpen(false)}>Cancel</button>
-                                <button type="submit" className="btn btn-primary">Save Event</button>
-                            </div>
-                        </form>
+                            </form>
+                        </div>
                     </div>
-                </div>
                 </ModalPortal>
             )}
 
             {/* Add Interview Modal */}
             {isInterviewModalOpen && (
                 <ModalPortal>
-                <div className="modal-overlay" onClick={() => setIsInterviewModalOpen(false)}>
-                    <div className="modal modal--wide" onClick={e => e.stopPropagation()}>
-                        <div className="modal-header">
-                            <h2>Schedule Interview</h2>
-                            <button className="modal-close" onClick={() => setIsInterviewModalOpen(false)}>✕</button>
-                        </div>
-                        <form onSubmit={handleInterviewSubmit} noValidate>
-                            <div className="modal-body">
-                                <div className="modal-grid-2">
-                                    <div className="modal-col">
-                                        <div className="modal-section">
-                                            <label>Interview Title *</label>
-                                            <input
-                                                className={`field-input${interviewFormErrors.title ? ' field-input--error' : ''}`}
-                                                aria-invalid={Boolean(interviewFormErrors.title)}
-                                                required
-                                                value={interviewForm.title}
-                                                onChange={e => {
-                                                    setInterviewForm({...interviewForm, title: e.target.value});
-                                                    if (interviewFormErrors.title) setInterviewFormErrors(prev => ({ ...prev, title: null }));
-                                                }}
-                                                placeholder="e.g. First Round Technical"
-                                            />
-                                            {interviewFormErrors.title && <div role="alert" className="field-error-msg">{interviewFormErrors.title}</div>}
-                                        </div>
-                                        <div className="modal-section">
-                                            <label>Company *</label>
-                                            <input
-                                                className={`field-input${interviewFormErrors.company ? ' field-input--error' : ''}`}
-                                                aria-invalid={Boolean(interviewFormErrors.company)}
-                                                required
-                                                value={interviewForm.company}
-                                                onChange={e => {
-                                                    setInterviewForm({...interviewForm, company: e.target.value});
-                                                    if (interviewFormErrors.company) setInterviewFormErrors(prev => ({ ...prev, company: null }));
-                                                }}
-                                            />
-                                            {interviewFormErrors.company && <div role="alert" className="field-error-msg">{interviewFormErrors.company}</div>}
-                                        </div>
-                                        <div className="modal-section">
-                                            <label htmlFor="interview-date">Date &amp; Time *</label>
-                                            <div style={{ display: 'flex', gap: '0.5rem' }}>
-                                                <LocalizedDateInput
-                                                    id="interview-date"
-                                                    value={interviewForm.date}
-                                                    onChange={val => {
-                                                        setInterviewForm({ ...interviewForm, date: val });
-                                                        if (interviewFormErrors.date) setInterviewFormErrors(prev => ({ ...prev, date: null }));
-                                                    }}
-                                                    timezone={settings?.timezone}
-                                                    ariaLabel="Interview Date"
-                                                    required
-                                                    style={{ flex: 1.3 }}
-                                                />
+                    <div className="modal-overlay" onClick={() => setIsInterviewModalOpen(false)}>
+                        <div className="modal modal--wide" onClick={e => e.stopPropagation()}>
+                            <div className="modal-header">
+                                <h2>Schedule Interview</h2>
+                                <button className="modal-close" onClick={() => setIsInterviewModalOpen(false)}>✕</button>
+                            </div>
+                            <form onSubmit={handleInterviewSubmit} noValidate>
+                                <div className="modal-body">
+                                    <div className="modal-grid-2">
+                                        <div className="modal-col">
+                                            <div className="modal-section">
+                                                <label>Interview Title *</label>
                                                 <input
-                                                    id="interview-time"
-                                                    type="text"
-                                                    inputMode="numeric"
-                                                    list="dashboard-time-slots"
-                                                    className={`field-input${interviewFormErrors.time ? ' field-input--error' : ''}`}
-                                                    aria-invalid={Boolean(interviewFormErrors.time)}
+                                                    className={`field-input${interviewFormErrors.title ? ' field-input--error' : ''}`}
+                                                    aria-invalid={Boolean(interviewFormErrors.title)}
                                                     required
-                                                    value={interviewForm.time}
+                                                    value={interviewForm.title}
                                                     onChange={e => {
-                                                        setInterviewForm({ ...interviewForm, time: e.target.value });
-                                                        if (interviewFormErrors.time) setInterviewFormErrors(prev => ({ ...prev, time: null }));
+                                                        setInterviewForm({ ...interviewForm, title: e.target.value });
+                                                        if (interviewFormErrors.title) setInterviewFormErrors(prev => ({ ...prev, title: null }));
                                                     }}
-                                                    pattern="^([01]?\d|2[0-3]):[0-5]\d$"
-                                                    title="Enter time in 24-hour HH:mm format (e.g. 14:30)"
-                                                    placeholder="HH:mm"
-                                                    aria-label="Interview Time"
-                                                    style={{ flex: 0.7 }}
-                                                    dir="ltr"
+                                                    placeholder="e.g. First Round Technical"
                                                 />
+                                                {interviewFormErrors.title && <div role="alert" className="field-error-msg">{interviewFormErrors.title}</div>}
                                             </div>
-                                            {(interviewFormErrors.date || interviewFormErrors.time) && (
-                                                <div role="alert" className="field-error-msg">{interviewFormErrors.date || interviewFormErrors.time}</div>
-                                            )}
+                                            <div className="modal-section">
+                                                <label>Company *</label>
+                                                <input
+                                                    className={`field-input${interviewFormErrors.company ? ' field-input--error' : ''}`}
+                                                    aria-invalid={Boolean(interviewFormErrors.company)}
+                                                    required
+                                                    value={interviewForm.company}
+                                                    onChange={e => {
+                                                        setInterviewForm({ ...interviewForm, company: e.target.value });
+                                                        if (interviewFormErrors.company) setInterviewFormErrors(prev => ({ ...prev, company: null }));
+                                                    }}
+                                                />
+                                                {interviewFormErrors.company && <div role="alert" className="field-error-msg">{interviewFormErrors.company}</div>}
+                                            </div>
+                                            <div className="modal-section">
+                                                <label htmlFor="interview-date">Date &amp; Time *</label>
+                                                <div style={{ display: 'flex', gap: '0.5rem' }}>
+                                                    <LocalizedDateInput
+                                                        id="interview-date"
+                                                        value={interviewForm.date}
+                                                        onChange={val => {
+                                                            setInterviewForm({ ...interviewForm, date: val });
+                                                            if (interviewFormErrors.date) setInterviewFormErrors(prev => ({ ...prev, date: null }));
+                                                        }}
+                                                        timezone={settings?.timezone}
+                                                        ariaLabel="Interview Date"
+                                                        required
+                                                        style={{ flex: 1.3 }}
+                                                    />
+                                                    <input
+                                                        id="interview-time"
+                                                        type="text"
+                                                        inputMode="numeric"
+                                                        list="dashboard-time-slots"
+                                                        className={`field-input${interviewFormErrors.time ? ' field-input--error' : ''}`}
+                                                        aria-invalid={Boolean(interviewFormErrors.time)}
+                                                        required
+                                                        value={interviewForm.time}
+                                                        onChange={e => {
+                                                            setInterviewForm({ ...interviewForm, time: e.target.value });
+                                                            if (interviewFormErrors.time) setInterviewFormErrors(prev => ({ ...prev, time: null }));
+                                                        }}
+                                                        pattern="^([01]?\d|2[0-3]):[0-5]\d$"
+                                                        title="Enter time in 24-hour HH:mm format (e.g. 14:30)"
+                                                        placeholder="HH:mm"
+                                                        aria-label="Interview Time"
+                                                        style={{ flex: 0.7 }}
+                                                        dir="ltr"
+                                                    />
+                                                </div>
+                                                {(interviewFormErrors.date || interviewFormErrors.time) && (
+                                                    <div role="alert" className="field-error-msg">{interviewFormErrors.date || interviewFormErrors.time}</div>
+                                                )}
+                                            </div>
+                                        </div>
+                                        <div className="modal-col">
+                                            <div className="modal-section">
+                                                <label>Type</label>
+                                                <select className="field-input" value={interviewForm.type} onChange={e => setInterviewForm({ ...interviewForm, type: e.target.value })}>
+                                                    <option value="phone">Phone Screen</option>
+                                                    <option value="technical">Technical</option>
+                                                    <option value="behavioral">Behavioral</option>
+                                                    <option value="onsite">On-site</option>
+                                                </select>
+                                            </div>
+                                            <div className="modal-section">
+                                                <label>Interviewers <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional, comma separated)</span></label>
+                                                <input className="field-input" value={interviewForm.interviewers} onChange={e => setInterviewForm({ ...interviewForm, interviewers: e.target.value })} placeholder="e.g. John Doe, Jane Smith" />
+                                            </div>
+                                            <div className="modal-section">
+                                                <label>Link to Application <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></label>
+                                                <input
+                                                    type="text"
+                                                    list="add-interview-app-list"
+                                                    placeholder="Search application..."
+                                                    className="field-input"
+                                                    value={interviewForm.application_search || ''}
+                                                    onChange={(e) => {
+                                                        const val = e.target.value;
+                                                        const selected = applications.find(a => `${a.COMPANY} - ${a.ROLE_ID}` === val);
+                                                        setInterviewForm({
+                                                            ...interviewForm,
+                                                            application_search: val,
+                                                            application_id: selected ? selected.id : '',
+                                                            company: selected ? selected.COMPANY : interviewForm.company
+                                                        });
+                                                    }}
+                                                />
+                                                <datalist id="add-interview-app-list">
+                                                    {applications.map(app => (
+                                                        <option key={app.id} value={`${app.COMPANY} - ${app.ROLE_ID}`} />
+                                                    ))}
+                                                </datalist>
+                                            </div>
                                         </div>
                                     </div>
-                                    <div className="modal-col">
-                                        <div className="modal-section">
-                                            <label>Type</label>
-                                            <select className="field-input" value={interviewForm.type} onChange={e => setInterviewForm({...interviewForm, type: e.target.value})}>
-                                                <option value="phone">Phone Screen</option>
-                                                <option value="technical">Technical</option>
-                                                <option value="behavioral">Behavioral</option>
-                                                <option value="onsite">On-site</option>
-                                            </select>
-                                        </div>
-                                        <div className="modal-section">
-                                            <label>Interviewers <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional, comma separated)</span></label>
-                                            <input className="field-input" value={interviewForm.interviewers} onChange={e => setInterviewForm({...interviewForm, interviewers: e.target.value})} placeholder="e.g. John Doe, Jane Smith" />
-                                        </div>
-                                        <div className="modal-section">
-                                            <label>Link to Application <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></label>
-                                            <input 
-                                                type="text" 
-                                                list="add-interview-app-list" 
-                                                placeholder="Search application..." 
-                                                className="field-input"
-                                                value={interviewForm.application_search || ''}
-                                                onChange={(e) => {
-                                                    const val = e.target.value;
-                                                    const selected = applications.find(a => `${a.COMPANY} - ${a.ROLE_ID}` === val);
-                                                    setInterviewForm({
-                                                        ...interviewForm,
-                                                        application_search: val,
-                                                        application_id: selected ? selected.id : '',
-                                                        company: selected ? selected.COMPANY : interviewForm.company
-                                                    });
-                                                }}
-                                            />
-                                            <datalist id="add-interview-app-list">
-                                                {applications.map(app => (
-                                                    <option key={app.id} value={`${app.COMPANY} - ${app.ROLE_ID}`} />
-                                                ))}
-                                            </datalist>
-                                        </div>
+                                    <div className="modal-section" style={{ marginTop: '10px' }}>
+                                        <label>Details <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></label>
+                                        <textarea className="textarea" style={{ minHeight: '64px' }} value={interviewForm.details} onChange={e => setInterviewForm({ ...interviewForm, details: e.target.value })}></textarea>
                                     </div>
                                 </div>
-                                <div className="modal-section" style={{ marginTop: '10px' }}>
-                                    <label>Details <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></label>
-                                    <textarea className="textarea" style={{ minHeight: '64px' }} value={interviewForm.details} onChange={e => setInterviewForm({...interviewForm, details: e.target.value})}></textarea>
+                                <div className="modal-footer">
+                                    <button type="button" className="btn" onClick={() => setIsInterviewModalOpen(false)}>Cancel</button>
+                                    <button type="submit" className="btn btn-primary">Save Interview</button>
                                 </div>
-                            </div>
-                            <div className="modal-footer">
-                                <button type="button" className="btn" onClick={() => setIsInterviewModalOpen(false)}>Cancel</button>
-                                <button type="submit" className="btn btn-primary">Save Interview</button>
-                            </div>
-                        </form>
+                            </form>
+                        </div>
                     </div>
-                </div>
                 </ModalPortal>
             )}
             {/* Mobile Speed-Dial FAB (Option B) */}
@@ -1845,6 +1956,39 @@ const DashboardPage = () => {
                     </button>
                 </div>
             </ModalPortal>
+
+            {reschedulingEvent && (
+                <RescheduleEventModal
+                    event={reschedulingEvent}
+                    timezone={settings?.timezone}
+                    isSubmitting={isMutatingEvent}
+                    onConfirm={handleConfirmRescheduleEvent}
+                    onClose={() => setReschedulingEvent(null)}
+                />
+            )}
+
+            {cancelingEvent && (
+                <CancelEventModal
+                    event={cancelingEvent}
+                    timezone={settings?.timezone}
+                    allowAppStatusUpdate
+                    isSubmitting={isMutatingEvent}
+                    onConfirm={handleConfirmCancelEvent}
+                    onClose={() => setCancelingEvent(null)}
+                />
+            )}
+
+            {linkingEvent && (
+                <LinkEventToApplicationModal
+                    event={linkingEvent}
+                    applications={applications}
+                    appsLoading={appsLoading}
+                    timezone={settings?.timezone}
+                    isSubmitting={isMutatingEvent}
+                    onConfirm={handleConfirmLinkApplication}
+                    onClose={() => setLinkingEvent(null)}
+                />
+            )}
 
             <datalist id="dashboard-time-slots">
                 {TIME_SLOTS_24H.map((slot) => (

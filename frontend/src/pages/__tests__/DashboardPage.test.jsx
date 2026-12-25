@@ -607,4 +607,55 @@ describe('DashboardPage quick application search', () => {
             window.removeEventListener('jobpilot:navigate', onNav);
         }
     });
+
+    it('shows Link to Application for unlinked calendar interviews and links via modal', async () => {
+        const mockUpdateEvent = vi.fn().mockResolvedValue({ id: 404, application_id: 1 });
+        const today = new Date();
+        const dayNum = today.getDate();
+        const todayIso = new Date(Date.UTC(today.getFullYear(), today.getMonth(), dayNum, 10, 0, 0)).toISOString();
+
+        useEvents.mockReturnValue({
+            events: [
+                {
+                    id: 404,
+                    type: 'interview',
+                    title: 'Intro with Hiring Manager',
+                    company: 'Stripe',
+                    date: todayIso,
+                    application_id: null,
+                    status: 'scheduled',
+                },
+            ],
+            loading: false,
+            addEvent: vi.fn(),
+            updateEvent: mockUpdateEvent,
+            deleteEvent: vi.fn(),
+        });
+
+        render(
+            <AiHealthProvider>
+                <DashboardPage />
+            </AiHealthProvider>
+        );
+
+        const calendarCard = screen.getByText('Upcoming Events').closest('.dashboard-calendar-card');
+        const dayCell = within(calendarCard).getByText(String(dayNum));
+        fireEvent.mouseEnter(dayCell.parentElement);
+
+        const popover = screen.getByRole('dialog');
+        const linkBtn = within(popover).getByRole('button', { name: 'Link to Application' });
+        expect(within(popover).queryByRole('button', { name: 'See Application Details' })).not.toBeInTheDocument();
+
+        fireEvent.click(linkBtn);
+
+        const linkModal = screen.getByRole('dialog', { name: 'Link Interview to Application' });
+        // Suggested match chip appears for Stripe
+        fireEvent.click(within(linkModal).getByRole('button', { name: /Stripe — Backend Engineer/i }));
+
+        await act(async () => {
+            fireEvent.click(within(linkModal).getByRole('button', { name: 'Link to Application' }));
+        });
+
+        expect(mockUpdateEvent).toHaveBeenCalledWith(404, { application_id: 1 });
+    });
 });
