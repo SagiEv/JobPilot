@@ -71,17 +71,8 @@ const extractZipEntry = (buffer, targetName) => {
     return null;
 };
 
-/**
- * Extracts plain text from a Word (.docx) buffer preserving paragraph breaks and bullet markers.
- */
-const parseDocxBuffer = async (buffer) => {
-    const xmlBuf = extractZipEntry(buffer, 'word/document.xml');
-    if (!xmlBuf) {
-        throw new Error('Invalid DOCX archive: word/document.xml not found.');
-    }
-
-    const xml = xmlBuf.toString('utf8');
-    const paragraphs = xml.match(/<w:p\b[^>]*>[\s\S]*?<\/w:p>/g) || [];
+const extractLinesFromDocxXml = (xml = '') => {
+    const paragraphs = String(xml || '').match(/<w:p\b[^>]*>[\s\S]*?<\/w:p>/g) || [];
     const lines = [];
 
     for (const p of paragraphs) {
@@ -114,7 +105,42 @@ const parseDocxBuffer = async (buffer) => {
         }
     }
 
-    return { text: lines.join('\n') };
+    return lines;
+};
+
+/**
+ * Extracts plain text from a Word (.docx) buffer preserving paragraph breaks, bullet markers,
+ * and header/footer contact blocks (word/header1..3.xml, word/footer1..3.xml).
+ */
+const parseDocxBuffer = async (buffer) => {
+    const xmlBuf = extractZipEntry(buffer, 'word/document.xml');
+    if (!xmlBuf) {
+        throw new Error('Invalid DOCX archive: word/document.xml not found.');
+    }
+
+    const headerLines = [];
+    for (const headerName of ['word/header1.xml', 'word/header2.xml', 'word/header3.xml']) {
+        try {
+            const hBuf = extractZipEntry(buffer, headerName);
+            if (hBuf) headerLines.push(...extractLinesFromDocxXml(hBuf.toString('utf8')));
+        } catch {
+            // Optional header entry
+        }
+    }
+
+    const bodyLines = extractLinesFromDocxXml(xmlBuf.toString('utf8'));
+
+    const footerLines = [];
+    for (const footerName of ['word/footer1.xml', 'word/footer2.xml', 'word/footer3.xml']) {
+        try {
+            const fBuf = extractZipEntry(buffer, footerName);
+            if (fBuf) footerLines.push(...extractLinesFromDocxXml(fBuf.toString('utf8')));
+        } catch {
+            // Optional footer entry
+        }
+    }
+
+    return { text: [...headerLines, ...bodyLines, ...footerLines].join('\n') };
 };
 
 const {
@@ -137,61 +163,100 @@ const isPageNoiseLine = (line = '') => {
     return PAGE_NOISE_PATTERNS.some((re) => re.test(trimmed));
 };
 
-const NON_NAME_HEADER_RE = /\b(resume|curriculum\s+vitae|cv|summary|profile|objective|skills?|experience|education|projects?|contact|portfolio|engineer|developer|manager|analyst|architect|designer|intern|student|specialist|consultant|lead|director|senior|junior|full[\s-]?stack|backend|frontend|devops|qa|data|software|product)\b/i;
+const NON_NAME_HEADER_RE = /\b(resume|curriculum\s+vitae|cv|summary|profile|objective|skills?|expertise|experience|education|projects?|contact|portfolio|languages?|additional|engineer|developer|manager|analyst|architect|designer|intern|student|specialist|consultant|lead|director|senior|junior|full[\s-]?stack|backend|frontend|devops|qa|data|software|product)\b/i;
+
+const INLINE_CONTACT_SUFFIX_RE = /\s+(?:phone|tel|mobile|cell|email|e-mail|linkedin|github|portfolio|website|address)\s*:.*$/i;
+
+const cleanNameCandidateLine = (line = '') => {
+    let candidate = String(line || '').trim();
+    // Strip trailing inline contact labels (e.g. "OREN SAVICH   Phone: +972 50-9112342")
+    candidate = candidate.replace(INLINE_CONTACT_SUFFIX_RE, '').trim();
+    // Strip inline emails, URLs, or phone numbers appended to a banner line
+    candidate = candidate
+        .replace(/\b[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}\b/gi, '')
+        .replace(/(?:https?:\/\/|www\.)\S+/gi, '')
+        .replace(/(?:\+?\d{1,3}[\s.-]?)?(?:\(?\d{2,4}\)?[\s.-]?)\d{3,4}[\s.-]?\d{3,4}/g, '')
+        .trim();
+    // Handle "Jane Doe | Software Engineer" or "Jane Doe — Backend Developer"
+    return candidate.split(/\s*[|•—–]\s*|\s+-\s+/)[0].replace(/[,:;|]+$/, '').trim();
+};
+
+const isValidCandidateName = (primarySegment = '') => {
+    if (!primarySegment) return null;
+    if (/@|https?:\/\/|linkedin\.com|github\.com|\d/i.test(primarySegment)) return null;
+    const tokens = primarySegment.split(/\s+/).filter(Boolean);
+    if (tokens.length < 2 || tokens.length > 4) return null;
+    if (!/^[\p{L}][\p{L}\s'.-]{2,59}$/u.test(primarySegment)) return null;
+    if (NON_NAME_HEADER_RE.test(primarySegment)) return null;
+
+    const check = validateEntityName(primarySegment, {
+        label: 'Full Name',
+        required: true,
+        minLen: 2,
+        maxLen: 120,
+        requireLetter: true,
+    });
+    return check.valid ? check.value : null;
+};
 
 const extractCandidateFullName = (rawText = '') => {
-    const lines = String(rawText || '')
+    const allLines = String(rawText || '')
         .replace(/\f/g, '\n')
         .replace(/\r\n/g, '\n')
         .split('\n')
         .map((l) => l.trim())
-        .filter((l) => l && !isPageNoiseLine(l))
-        .slice(0, 6);
+        .filter((l) => l && !isPageNoiseLine(l));
 
-    for (const line of lines) {
-        if (/@|https?:\/\/|linkedin\.com|github\.com|\d/i.test(line)) continue;
-        // Handle "Jane Doe | Software Engineer" or "Jane Doe — Backend Developer"
-        const primarySegment = line.split(/\s*[|•—–]\s*|\s+-\s+/)[0].trim();
-        const tokens = primarySegment.split(/\s+/).filter(Boolean);
-        if (tokens.length < 2 || tokens.length > 4) continue;
-        if (!/^[\p{L}][\p{L}\s'.-]{2,59}$/u.test(primarySegment)) continue;
-        if (NON_NAME_HEADER_RE.test(primarySegment)) continue;
+    // Check top lines first, then trailing lines (floating PDF header boxes can be emitted last)
+    const candidateLines = [
+        ...allLines.slice(0, 12),
+        ...(allLines.length > 12 ? allLines.slice(-6) : []),
+    ];
 
-        const check = validateEntityName(primarySegment, {
-            label: 'Full Name',
-            required: true,
-            minLen: 2,
-            maxLen: 120,
-            requireLetter: true,
-        });
-        if (check.valid) return check.value;
+    for (const line of candidateLines) {
+        if (/^(?:phone|tel|mobile|email|e-mail|linkedin|github|portfolio|website|address)\s*:/i.test(line)) {
+            continue;
+        }
+        const primarySegment = cleanNameCandidateLine(line);
+        const valid = isValidCandidateName(primarySegment);
+        if (valid) return valid;
     }
     return null;
 };
 
 /**
- * Extracts optional contact/personal info hints from raw CV text (for pre-filling empty profile fields).
+ * Extracts optional contact/personal info hints from raw CV text & optional PDF link annotations.
  */
-const extractPersonalInfoHints = (rawText = '') => {
+const extractPersonalInfoHints = (rawText = '', extraLinks = []) => {
     const text = String(rawText || '');
+    const linkBlob = Array.isArray(extraLinks) && extraLinks.length > 0
+        ? `\n${extraLinks.filter(Boolean).join('\n')}`
+        : '';
+    const combinedText = `${text}${linkBlob}`;
     const hints = {};
 
     const detectedName = extractCandidateFullName(text);
     if (detectedName) hints.name = detectedName;
 
-    const emailMatch = text.match(/\b([a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,})\b/i);
+    // Normalize minor PDF span spaces around "@" before matching emails
+    const emailSearchText = combinedText.replace(/([a-z0-9._%+-])\s*@\s*([a-z0-9.-]+\.[a-z]{2,})/gi, '$1@$2');
+    const emailMatch = emailSearchText.match(/\b([a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,})\b/i);
     if (emailMatch) {
         const emailCheck = validateOptionalEmail(emailMatch[1].trim());
         if (emailCheck.valid && emailCheck.value) hints.email = emailCheck.value;
     }
 
-    const phoneMatch = text.match(/(?:\+?\d{1,3}[\s.-]?)?(?:\(?\d{2,4}\)?[\s.-]?)\d{3,4}[\s.-]?\d{3,4}/);
-    if (phoneMatch) {
-        const phoneCheck = validateOptionalPhone(phoneMatch[0].trim());
+    // Prefer explicitly labeled phone numbers (e.g. "Phone: +972 50-9112342"), then fallback to general scan
+    const labeledPhoneMatch = text.match(/(?:phone|tel|mobile|cell)\s*[:\-]?\s*([+\d][\d\s().\-]{6,22}\d)/i);
+    const phoneCandidate = labeledPhoneMatch?.[1]
+        || text.match(/(?:\+?\d{1,3}[\s.-]?)?(?:\(?\d{2,4}\)?[\s.-]?)\d{3,4}[\s.-]?\d{3,4}/)?.[0];
+    if (phoneCandidate) {
+        const phoneCheck = validateOptionalPhone(phoneCandidate.trim());
         if (phoneCheck.valid && phoneCheck.value) hints.phone = phoneCheck.value;
     }
 
-    const linkedinMatch = text.match(/(?:https?:\/\/)?(?:www\.)?linkedin\.com\/in\/[a-z0-9\-_%]+/i);
+    const compactUrls = combinedText.replace(/(linkedin\.com|github\.com)\s*\/\s*/gi, '$1/');
+    const linkedinMatch = compactUrls.match(/(?:https?:\/\/)?(?:www\.)?linkedin\.com\/in\/[a-z0-9\-_%]+/i);
     if (linkedinMatch) {
         const raw = linkedinMatch[0].replace(/[.,;)]+$/, '');
         const normalized = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
@@ -199,7 +264,7 @@ const extractPersonalInfoHints = (rawText = '') => {
         if (urlCheck.valid && urlCheck.value) hints.linkedin = urlCheck.value;
     }
 
-    const githubMatch = text.match(/(?:https?:\/\/)?(?:www\.)?github\.com\/[a-z0-9\-_]+/i);
+    const githubMatch = compactUrls.match(/(?:https?:\/\/)?(?:www\.)?github\.com\/[a-z0-9\-_]+/i);
     if (githubMatch) {
         const raw = githubMatch[0].replace(/[.,;)]+$/, '');
         const normalized = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
@@ -221,7 +286,26 @@ const parsePdfBuffer = async (buffer) => {
     if (pdfParseRaw.PDFParse) {
         const parser = new pdfParseRaw.PDFParse({ data: buffer });
         try {
-            return await parser.getText();
+            const textResult = await parser.getText();
+            let links = [];
+            if (typeof parser.getLinks === 'function') {
+                try {
+                    const linkRes = await parser.getLinks();
+                    const rawLinks = Array.isArray(linkRes)
+                        ? linkRes
+                        : Array.isArray(linkRes?.links)
+                            ? linkRes.links
+                            : Array.isArray(linkRes?.pages)
+                                ? linkRes.pages.flatMap((p) => p?.links || [])
+                                : [];
+                    links = rawLinks
+                        .map((item) => (typeof item === 'string' ? item : item?.url || item?.href || ''))
+                        .filter(Boolean);
+                } catch {
+                    // Best-effort link extraction
+                }
+            }
+            return { ...(textResult || {}), links };
         } finally {
             if (typeof parser.destroy === 'function') await parser.destroy();
         }
@@ -239,16 +323,31 @@ const escapeHtml = (str = '') =>
 
 const SECTION_HEADER_PATTERNS = [
     { key: 'summary', re: /^(?:professional\s+|executive\s+)?(?:summary|profile|objective|about(?:\s+me)?)\s*:?$/i },
-    { key: 'technicalSkills', re: /^(?:technical\s+skills|skills|core\s+(?:skills|competencies)|technologies|tech\s+stack|skills\s*&\s*technologies)\s*:?$/i },
+    { key: 'technicalSkills', re: /^(?:technical\s+skills|skills|core\s+(?:skills|competencies|expertise)|areas?\s+of\s+expertise|expertise|technologies|tech\s+stack|technical\s+proficiencies|proficiencies|competencies|skills\s*(?:&|and)\s*(?:technologies|expertise)|tools\s*(?:&|and)\s*technologies)\s*:?$/i },
     { key: 'experience', re: /^(?:work\s+|professional\s+|relevant\s+)?(?:experience|employment(?:\s+history)?|career\s+history)\s*:?$/i },
     { key: 'projects', re: /^(?:key\s+|selected\s+|personal\s+|notable\s+|technical\s+)?projects\s*:?$/i },
-    { key: 'education', re: /^(?:education|academic\s+background|education\s*&\s*training)\s*:?$/i },
-    { key: 'additionalInformation', re: /^(?:additional\s+info(?:rmation)?|certifications?|languages?|awards?|honors?|volunteering|military\s+service|publications?)\s*:?$/i },
+    { key: 'education', re: /^(?:education|academic\s+background|education\s*(?:&|and)\s*training)\s*:?$/i },
+    { key: 'additionalInformation', re: /^(?:additional\s+info(?:rmation)?|certifications?|languages?|awards?|honors?|volunteering|military\s+service|army\s+service|publications?|interests?)\s*:?$/i },
 ];
 
-const linesToQuillHtml = (lines = []) => {
+const ENTRY_HEADING_SECTIONS = new Set(['experience', 'education', 'projects']);
+const INLINE_DATE_RANGE_RE = /\b(?:\d{1,2}\/)?(?:19|20)\d{2}\s*(?:[–—\-]|\bto\b)\s*(?:(?:\d{1,2}\/)?(?:19|20)\d{2}|present|current|now|ongoing)\b/i;
+const YEAR_IN_PARENS_RE = /\((?:[A-Za-z]+\.?\s+)?(?:19|20)\d{2}(?:\s*(?:[–—\-]|\bto\b)\s*(?:[A-Za-z]+\.?\s+)?(?:(?:19|20)\d{2}|present|current|now))?\)/i;
+const BULLET_LINE_RE = /^(?:[•●▪◦\-*]|\d+\.)\s+(.+)$/;
+
+const looksLikeEntryHeading = (line, nextNonEmptyLine, prevWasBulletOrStart) => {
+    if (!line || line.length > 140) return false;
+    if (INLINE_DATE_RANGE_RE.test(line) || YEAR_IN_PARENS_RE.test(line)) return true;
+    if (prevWasBulletOrStart && nextNonEmptyLine && BULLET_LINE_RE.test(nextNonEmptyLine) && !/[!?]$/.test(line)) {
+        return true;
+    }
+    return false;
+};
+
+const linesToQuillHtml = (lines = [], sectionKey = null) => {
     const html = [];
     let bullets = [];
+    const autoBoldHeadings = ENTRY_HEADING_SECTIONS.has(sectionKey);
 
     const flushBullets = () => {
         if (bullets.length > 0) {
@@ -257,18 +356,34 @@ const linesToQuillHtml = (lines = []) => {
         }
     };
 
-    for (const raw of lines) {
-        const line = raw.trim();
+    const trimmedLines = lines.map((l) => String(l || '').trim());
+    let prevWasBulletOrStart = true;
+
+    for (let i = 0; i < trimmedLines.length; i += 1) {
+        const line = trimmedLines[i];
         if (!line) {
             flushBullets();
             continue;
         }
-        const bulletMatch = line.match(/^(?:[•●▪◦\-*]|\d+\.)\s+(.+)$/);
+        const bulletMatch = line.match(BULLET_LINE_RE);
         if (bulletMatch) {
             bullets.push(bulletMatch[1].trim());
+            prevWasBulletOrStart = true;
         } else {
             flushBullets();
-            html.push(`<p>${escapeHtml(line)}</p>`);
+            let nextNonEmpty = '';
+            for (let j = i + 1; j < trimmedLines.length; j += 1) {
+                if (trimmedLines[j]) {
+                    nextNonEmpty = trimmedLines[j];
+                    break;
+                }
+            }
+            if (autoBoldHeadings && looksLikeEntryHeading(line, nextNonEmpty, prevWasBulletOrStart)) {
+                html.push(`<p><strong>${escapeHtml(line)}</strong></p>`);
+            } else {
+                html.push(`<p>${escapeHtml(line)}</p>`);
+            }
+            prevWasBulletOrStart = false;
         }
     }
     flushBullets();
@@ -337,7 +452,7 @@ const parsePdfTextToCvData = (rawText = '') => {
     }
 
     for (const key of Object.keys(cvData)) {
-        cvData[key] = linesToQuillHtml(buckets[key]);
+        cvData[key] = linesToQuillHtml(buckets[key], key);
     }
 
     return cvData;

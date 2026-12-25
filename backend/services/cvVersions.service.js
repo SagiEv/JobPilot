@@ -29,6 +29,19 @@ const EMPTY_CV_DATA = () => ({
     additionalInformation: '',
 });
 
+const isCvDataEmpty = (cvData) => {
+    if (!cvData || typeof cvData !== 'object') return true;
+    const contentKeys = ['summary', 'technicalSkills', 'education', 'projects', 'experience', 'additionalInformation'];
+    return !contentKeys.some(
+        (key) => typeof cvData[key] === 'string' && cvData[key].replace(/<[^>]+>/g, '').replace(/&nbsp;/gi, ' ').trim().length > 0
+    );
+};
+
+const isUntouchedEmptyPlaceholder = (version) => {
+    if (!version || version._fallback) return false;
+    return version.source === 'manual' && isCvDataEmpty(version.cvData);
+};
+
 const sanitizeVersionName = (name, fallback = 'Main_CV.pdf') => {
     const cleaned = String(name || '')
         .trim()
@@ -101,6 +114,8 @@ const mirrorDefaultToProfile = async (userId, name, cvData, client) => {
         const { data: existing } = await profileRepo.findFirstProfile(userId, client);
         if (existing) {
             await profileRepo.updateProfile(userId, { cv: name, cv_data: cvData }, client);
+        } else if (typeof profileRepo.createProfile === 'function') {
+            await profileRepo.createProfile(userId, { cv: name, cv_data: cvData }, client);
         }
     } catch (err) {
         console.warn('[cvVersions] Failed to mirror default version to profile:', err.message);
@@ -336,11 +351,13 @@ const importCvFileVersion = async (userId, file, options = {}, client) => {
     const format = validateCvFileBuffer(file);
 
     let parsedText = '';
+    let parsedLinks = [];
     try {
         const parsed = format === 'docx'
             ? await parseDocxBuffer(file.buffer)
             : await parsePdfBuffer(file.buffer);
         parsedText = parsed?.text || '';
+        parsedLinks = Array.isArray(parsed?.links) ? parsed.links : [];
     } catch (_err) {
         const label = format === 'docx' ? 'DOCX' : 'PDF';
         throw new AppError(`Failed to parse uploaded ${label} file. Please ensure it is a valid ${label}.`, 400);
@@ -348,9 +365,18 @@ const importCvFileVersion = async (userId, file, options = {}, client) => {
 
     validateExtractedCvText(parsedText);
     const cvData = parsePdfTextToCvData(parsedText);
-    const personalInfoHints = extractPersonalInfoHints(parsedText);
+    const personalInfoHints = extractPersonalInfoHints(parsedText, parsedLinks);
     const fallbackName = format === 'docx' ? 'Imported_CV.docx' : 'Imported_CV.pdf';
     const defaultName = sanitizeVersionName(options.name || file.originalname, fallbackName);
+
+    let effectiveReplaceId = options.replaceVersionId || null;
+    let effectiveSetAsDefault = options.setAsDefault === true || options.setAsDefault === 'true';
+    if (!effectiveReplaceId && effectiveSetAsDefault) {
+        const existing = await listVersions(userId, client);
+        if (existing.length === 1 && isUntouchedEmptyPlaceholder(existing[0])) {
+            effectiveReplaceId = existing[0].id;
+        }
+    }
 
     const created = await createVersion(
         userId,
@@ -359,8 +385,8 @@ const importCvFileVersion = async (userId, file, options = {}, client) => {
             mode: 'imported',
             cvData,
             source: 'imported',
-            setAsDefault: options.setAsDefault === true || options.setAsDefault === 'true',
-            replaceVersionId: options.replaceVersionId || null,
+            setAsDefault: effectiveSetAsDefault,
+            replaceVersionId: effectiveReplaceId,
         },
         client
     );
@@ -381,17 +407,28 @@ const importPdfVersion = async (userId, file, options = {}, client) => {
     validatePdfBuffer(file);
 
     let parsedText = '';
+    let parsedLinks = [];
     try {
         const pdfData = await parsePdfBuffer(file.buffer);
         parsedText = pdfData?.text || '';
+        parsedLinks = Array.isArray(pdfData?.links) ? pdfData.links : [];
     } catch (_err) {
         throw new AppError('Failed to parse uploaded PDF file. Please ensure it is a valid PDF.', 400);
     }
 
     validateExtractedCvText(parsedText);
     const cvData = parsePdfTextToCvData(parsedText);
-    const personalInfoHints = extractPersonalInfoHints(parsedText);
+    const personalInfoHints = extractPersonalInfoHints(parsedText, parsedLinks);
     const defaultName = sanitizeVersionName(options.name || file.originalname, 'Imported_CV.pdf');
+
+    let effectiveReplaceId = options.replaceVersionId || null;
+    let effectiveSetAsDefault = options.setAsDefault === true || options.setAsDefault === 'true';
+    if (!effectiveReplaceId && effectiveSetAsDefault) {
+        const existing = await listVersions(userId, client);
+        if (existing.length === 1 && isUntouchedEmptyPlaceholder(existing[0])) {
+            effectiveReplaceId = existing[0].id;
+        }
+    }
 
     const created = await createVersion(
         userId,
@@ -400,8 +437,8 @@ const importPdfVersion = async (userId, file, options = {}, client) => {
             mode: 'imported',
             cvData,
             source: 'imported',
-            setAsDefault: options.setAsDefault === true || options.setAsDefault === 'true',
-            replaceVersionId: options.replaceVersionId || null,
+            setAsDefault: effectiveSetAsDefault,
+            replaceVersionId: effectiveReplaceId,
         },
         client
     );

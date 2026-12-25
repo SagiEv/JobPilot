@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { render, screen, fireEvent, act, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ToastProvider } from '../../ToastProvider';
 import { AiHealthProvider } from '../../AiHealthProvider';
@@ -282,10 +282,10 @@ describe('Onboarding & Tutorial components', () => {
         });
 
         expect(screen.getByTestId('spotlight-tour')).toBeInTheDocument();
-        expect(screen.getByText(/Add a New Application/i)).toBeInTheDocument();
+        expect(screen.getByText(/Filter by Pipeline Stage/i)).toBeInTheDocument();
 
         fireEvent.click(screen.getByRole('button', { name: /Next/i }));
-        expect(screen.getByText(/Import from CSV or Excel/i)).toBeInTheDocument();
+        expect(screen.getByText(/Instant Search/i)).toBeInTheDocument();
 
         fireEvent.click(screen.getByRole('button', { name: /^Skip$/i }));
         expect(screen.queryByTestId('spotlight-tour')).not.toBeInTheDocument();
@@ -310,5 +310,49 @@ describe('Onboarding & Tutorial components', () => {
 
         fireEvent.click(screen.getByRole('menuitem', { name: /Quick Setup Wizard/i }));
         expect(screen.getByTestId('quick-setup-wizard')).toBeInTheDocument();
+    });
+
+    it('keeps QuickSetupWizard open after uploading a CV and shows CvImportReview for validation', async () => {
+        mockImportCvFile.mockResolvedValueOnce({
+            id: 'cv-new',
+            name: 'Oren_CV.pdf',
+            source: 'imported',
+            personalInfoHints: { name: 'Oren Savich', email: 'oren@example.com' },
+            cvData: {
+                summary: '<p>Experienced data analyst</p>',
+                experience: '<p><strong>Tango Me - 05/2022 to 10/2022</strong></p><ul><li>Analyzed data</li></ul>',
+            },
+        });
+
+        const { rerender } = render(
+            <TestWrapper>
+                <QuickSetupWizard />
+            </TestWrapper>
+        );
+
+        // Wizard auto-opens for brand-new user on Step 1
+        expect(screen.getByTestId('quick-setup-wizard')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: /Next/i }));
+
+        // Step 2: Upload a CV file
+        const fileInput = document.querySelector('input[type="file"][accept*=".pdf"]');
+        const file = new window.File(['%PDF-1.4 sample'], 'Oren_CV.pdf', { type: 'application/pdf' });
+        await act(async () => {
+            fireEvent.change(fileInput, { target: { files: [file] } });
+        });
+
+        // Simulate data becoming populated (e.g. apps/CV refetch) right after upload
+        mockAppsState.applications = [{ id: 99, COMPANY: 'Tango Me' }];
+        rerender(
+            <TestWrapper>
+                <QuickSetupWizard />
+            </TestWrapper>
+        );
+
+        // Wizard MUST stay open and display inline CV review instead of closing
+        expect(screen.getByTestId('quick-setup-wizard')).toBeInTheDocument();
+        const reviewBox = screen.getByTestId('cv-import-review');
+        expect(reviewBox).toBeInTheDocument();
+        expect(within(reviewBox).getByText(/Oren_CV\.pdf/i)).toBeInTheDocument();
     });
 });

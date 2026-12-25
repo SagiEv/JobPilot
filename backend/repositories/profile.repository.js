@@ -16,7 +16,7 @@ const updateProfile = async (userId, updateData, client) => {
 const createProfile = async (userId, updateData, client) => {
     return await client
         .from('profile')
-        .insert({ user_id: userId, ...updateData })
+        .insert({ id: userId, user_id: userId, ...updateData })
         .select()
         .single();
 };

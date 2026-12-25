@@ -258,8 +258,8 @@ const AnalyticsPage = () => {
                     <EmptyStateGuide
                         guideId="analytics"
                         icon={<BarChartIcon size={24} />}
-                        title="Your job-search analytics will appear here"
-                        description="Once you add or import a few applications, this page automatically tracks response rates, interview conversion funnels, weekly pace, and referral impact."
+                        title="No application data to analyze yet"
+                        description="Add or import applications to populate the KPIs, conversion funnel, monthly volume, interview cycle times, and referral impact metrics below."
                         primaryAction={{
                             label: 'Go to Applications →',
                             onClick: () => window.dispatchEvent(new CustomEvent('jobpilot:navigate', { detail: 'applications' })),
@@ -304,7 +304,7 @@ const AnalyticsPage = () => {
                     />
                 </div>
 
-                <div className="an-kpi-row an-kpi-row--secondary">
+                <div className="an-kpi-row an-kpi-row--secondary" data-tour="analytics-secondary-kpis">
                     <KpiCard
                         icon={<ClockIcon size={18} />}
                         label="Time to 1st Interview"
@@ -667,7 +667,7 @@ const AnalyticsPage = () => {
                 </div>
 
                 {/* ── Monthly bar chart ─────────────────────────────────── */}
-                <div className="an-chart-header">
+                <div className="an-chart-header" data-tour="analytics-monthly-chart">
                     <h3 className="subsection-title" style={{ margin: 0 }}>Monthly Volume</h3>
                     <div className="an-chart-legend">
                         <span className="an-legend-item">
@@ -774,7 +774,7 @@ const AnalyticsPage = () => {
                 {(appLoading || an.fitStats.hasFitData) && (
                     <>
                         <h3 className="subsection-title">Job Fit Insights</h3>
-                        <div className="an-kpi-row an-kpi-row--secondary">
+                        <div className="an-kpi-row an-kpi-row--secondary" data-tour="analytics-fit-insights">
                             <KpiCard
                                 className="an-kpi-card--span-mobile"
                                 icon={<TargetIcon size={18} />}
@@ -838,7 +838,7 @@ const AnalyticsPage = () => {
 
                 {/* ── Referral Impact ────────────────────────────────────── */}
                 {(appLoading || applications.length > 0) && (
-                    <div className="an-referral-section">
+                    <div className="an-referral-section" data-tour="analytics-referral">
                         <h3 className="subsection-title an-referral-title">Referral Impact</h3>
 
                         <div className="an-kpi-row an-kpi-row--secondary an-kpi-row--referral">

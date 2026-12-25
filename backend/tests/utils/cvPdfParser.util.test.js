@@ -55,4 +55,40 @@ Page 1 of 1
         expect(hints.name).toBe('Jane Doe');
         expect(hints.email).toBe('jane@corp.io');
     });
+
+    it('extracts banner personal info, maps Expertise to technicalSkills, and auto-bolds experience/education headings', () => {
+        const bannerResume = `OREN SAVICH   Phone: +972 50-9112342
+LinkedIn: www.linkedin.com/in/oren-savich
+Email: orensavich@gmail.com
+Summary
+Passionate technology professional with Python, Java, and C++.
+Experience
+Tango Me - 05/2022 to 10/2022
+FinOps Fraud Prevention Analyst, Tel Aviv
+• Analyzed payments data to find trends.
+Education
+Reichman University - Computer Science student - 10/2022 to 07/2025.
+• Studying towards a B.Sc. in Computer Science.
+Expertise
+• Java
+• Python + Flask
+• SQL
+Languages
+Hebrew – Mother tongue
+English - High proficiency
+`;
+        const hints = extractPersonalInfoHints(bannerResume);
+        expect(hints.name).toBe('OREN SAVICH');
+        expect(hints.phone).toBe('+972 50-9112342');
+        expect(hints.email).toBe('orensavich@gmail.com');
+        expect(hints.linkedin).toBe('https://www.linkedin.com/in/oren-savich');
+
+        const cvData = parsePdfTextToCvData(bannerResume);
+        expect(cvData.technicalSkills).toContain('<li>Java</li>');
+        expect(cvData.technicalSkills).toContain('<li>Python + Flask</li>');
+        expect(cvData.education).not.toContain('Python + Flask');
+        expect(cvData.experience).toContain('<strong>Tango Me - 05/2022 to 10/2022</strong>');
+        expect(cvData.education).toContain('<strong>Reichman University - Computer Science student - 10/2022 to 07/2025.</strong>');
+        expect(cvData.additionalInformation).toContain('Hebrew – Mother tongue');
+    });
 });

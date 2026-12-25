@@ -107,6 +107,7 @@ export const OnboardingProvider = ({ children, activeTab = 'dashboard', isAuthen
     const [prevServerState, setPrevServerState] = useState(null);
     const [prevAuthenticated, setPrevAuthenticated] = useState(isAuthenticated);
     const [wizardOverride, setWizardOverride] = useState(null); // null | true | false
+    const [wizardLatchedOpen, setWizardLatchedOpen] = useState(false);
     const [wizardSnoozedSession, setWizardSnoozedSession] = useState(() => readSessionFlag(SESSION_WIZARD_SNOOZE_KEY));
     const [activeTour, setActiveTour] = useState(null); // { tourId, stepIndex }
     const [snoozedPrompts, setSnoozedPrompts] = useState(() => readSessionSet(SESSION_PROMPT_SNOOZE_KEY));
@@ -129,6 +130,7 @@ export const OnboardingProvider = ({ children, activeTab = 'dashboard', isAuthen
         if (!isAuthenticated) {
             setLocalState(DEFAULT_STATE);
             setWizardOverride(null);
+            setWizardLatchedOpen(false);
             setActiveTour(null);
             setPrevServerState(null);
         } else {
@@ -173,7 +175,25 @@ export const OnboardingProvider = ({ children, activeTab = 'dashboard', isAuthen
     const looksLikeExistingUser =
         applications.length > 0 || hasExistingCv || hasAnyAiKey || isEmailConfigured;
 
-    // Quietly grandfather existing accounts in storage/DB once data settles
+    const autoShouldOpenWizard = useMemo(() => {
+        if (!isDataReady || isAutomatedBrowser()) return false;
+        const status = localState.wizardStatus || 'not_started';
+        if (status === 'completed' || status === 'skipped') return false;
+        if (status === 'remind_later') return !wizardSnoozedSession;
+        return !looksLikeExistingUser;
+    }, [isDataReady, localState.wizardStatus, wizardSnoozedSession, looksLikeExistingUser]);
+
+    // Latch the wizard open once it auto-opens so uploading a CV / CSV / AI key mid-wizard
+    // never unmounts the wizard or prematurely grandfathers the user.
+    if (isAuthenticated && wizardOverride === null && autoShouldOpenWizard && !wizardLatchedOpen) {
+        setWizardLatchedOpen(true);
+    }
+
+    const isWizardOpen = isAuthenticated && (
+        wizardOverride !== null ? wizardOverride : (wizardLatchedOpen || autoShouldOpenWizard)
+    );
+
+    // Quietly grandfather existing accounts in storage/DB once data settles (never while wizard is active)
     useEffect(() => {
         if (!isAuthenticated) {
             grandfatheredRef.current = false;
@@ -183,6 +203,8 @@ export const OnboardingProvider = ({ children, activeTab = 'dashboard', isAuthen
             grandfatheredRef.current ||
             !isDataReady ||
             isAutomatedBrowser() ||
+            isWizardOpen ||
+            wizardLatchedOpen ||
             localState.wizardStatus !== 'not_started' ||
             !looksLikeExistingUser
         ) {
@@ -198,17 +220,7 @@ export const OnboardingProvider = ({ children, activeTab = 'dashboard', isAuthen
         if (typeof saveOnboardingState === 'function') {
             saveOnboardingState(next).catch(() => {});
         }
-    }, [isAuthenticated, isDataReady, localState, looksLikeExistingUser, saveOnboardingState]);
-
-    const autoShouldOpenWizard = useMemo(() => {
-        if (!isDataReady || isAutomatedBrowser()) return false;
-        const status = localState.wizardStatus || 'not_started';
-        if (status === 'completed' || status === 'skipped') return false;
-        if (status === 'remind_later') return !wizardSnoozedSession;
-        return !looksLikeExistingUser;
-    }, [isDataReady, localState.wizardStatus, wizardSnoozedSession, looksLikeExistingUser]);
-
-    const isWizardOpen = isAuthenticated && (wizardOverride !== null ? wizardOverride : autoShouldOpenWizard);
+    }, [isAuthenticated, isDataReady, isWizardOpen, wizardLatchedOpen, localState, looksLikeExistingUser, saveOnboardingState]);
 
     // Wizard controls
     const openWizard = useCallback(() => {
@@ -217,11 +229,13 @@ export const OnboardingProvider = ({ children, activeTab = 'dashboard', isAuthen
     }, []);
 
     const closeWizard = useCallback(() => {
+        setWizardLatchedOpen(false);
         setWizardOverride(false);
     }, []);
 
     const completeWizard = useCallback(
         ({ startPageTour = false } = {}) => {
+            setWizardLatchedOpen(false);
             setWizardOverride(false);
             persistState({ wizardStatus: 'completed' });
             if (startPageTour) {
@@ -235,11 +249,13 @@ export const OnboardingProvider = ({ children, activeTab = 'dashboard', isAuthen
     );
 
     const skipWizard = useCallback(() => {
+        setWizardLatchedOpen(false);
         setWizardOverride(false);
         persistState({ wizardStatus: 'skipped' });
     }, [persistState]);
 
     const remindLaterWizard = useCallback(() => {
+        setWizardLatchedOpen(false);
         setWizardOverride(false);
         setWizardSnoozedSession(true);
         writeSessionFlag(SESSION_WIZARD_SNOOZE_KEY, true);
@@ -436,6 +452,7 @@ export const OnboardingProvider = ({ children, activeTab = 'dashboard', isAuthen
             // ignore
         }
         setWizardSnoozedSession(false);
+        setWizardLatchedOpen(false);
         setWizardOverride(null);
         setSnoozedPrompts([]);
         grandfatheredRef.current = false;

@@ -496,6 +496,21 @@ const SearchPage = ({ initialView = null, onInitialViewConsumed } = {}) => {
     const [showRunHistory, setShowRunHistory] = useState(false);
     const [activeContactsModal, setActiveContactsModal] = useState(null); // { company, contacts }
 
+    useEffect(() => {
+        const onTourAction = (e) => {
+            const detail = e?.detail;
+            if (detail?.page !== 'search') return;
+            if (VALID_SEARCH_VIEWS.includes(detail.view)) {
+                setActiveView(detail.view);
+            }
+            if (detail.configSection && ['sites', 'rss', 'keywords'].includes(detail.configSection)) {
+                setConfigSection(detail.configSection);
+            }
+        };
+        window.addEventListener('jobpilot:tour-action', onTourAction);
+        return () => window.removeEventListener('jobpilot:tour-action', onTourAction);
+    }, []);
+
     const targetSitesCardRef = useRef(null);
     const rssFeedsCardRef = useRef(null);
 
@@ -843,6 +858,7 @@ const SearchPage = ({ initialView = null, onInitialViewConsumed } = {}) => {
                         <button
                             type="button"
                             role="tab"
+                            data-tour="search-matches-tab"
                             aria-selected={activeView === 'queue'}
                             className={`sp-tab ${activeView === 'queue' ? 'sp-tab--active' : ''}`}
                             onClick={() => setActiveView('queue')}
@@ -938,16 +954,16 @@ const SearchPage = ({ initialView = null, onInitialViewConsumed } = {}) => {
                 </div>
             )}
 
-            {!loading && searchSettings.targetSites.length === 0 && feeds.length === 0 && searchSettings.keywords.length === 0 && (
+            {activeView === 'queue' && !loading && searchSettings.targetSites.length === 0 && feeds.length === 0 && searchSettings.keywords.length === 0 && (
                 <EmptyStateGuide
                     guideId="search"
                     icon={<SearchIcon size={24} />}
                     title="Set up your automated job radar"
                     description="Open Configure to add company career pages (or import suggestions from your Network), Google Alerts RSS feeds, and shared keywords — then run an instant search."
-                    primaryAction={activeView !== 'config' ? {
+                    primaryAction={{
                         label: 'Open Configure',
                         onClick: () => setActiveView('config'),
-                    } : null}
+                    }}
                     tourId="search"
                 />
             )}
@@ -1039,6 +1055,15 @@ const SearchPage = ({ initialView = null, onInitialViewConsumed } = {}) => {
                     {/* ── Sub-Tab 1: Career Sites ─────────────────────── */}
                     {configSection === 'sites' && (
                         <div className="sp-config-panel" role="tabpanel">
+                            {!loading && searchSettings.targetSites.length === 0 && (
+                                <EmptyStateGuide
+                                    guideId="search-config-sites"
+                                    compact
+                                    icon={<SearchIcon size={20} />}
+                                    title="Add company career sites to monitor"
+                                    description="Paste the careers page URL of companies you want to track (works best with Greenhouse, Lever, Comeet, Ashby, or direct /careers pages) — or import companies from your Network Edge contacts below. Pick a Schedule (Daily/Weekly) or click Run Search anytime."
+                                />
+                            )}
                             <div className="card sp-config-card sp-config-card--sites" data-tour="search-sites" ref={targetSitesCardRef}>
                                 <div className="sp-engine-header">
                                     <div className="sp-engine-header__title-group">
@@ -1212,7 +1237,20 @@ const SearchPage = ({ initialView = null, onInitialViewConsumed } = {}) => {
                     {/* ── Sub-Tab 2: Google Alerts RSS ────────────────── */}
                     {configSection === 'rss' && (
                         <div className="sp-config-panel" role="tabpanel">
-                            <div className="card sp-config-card" ref={rssFeedsCardRef}>
+                            {!feedsLoading && feeds.length === 0 && (
+                                <EmptyStateGuide
+                                    guideId="search-config-rss"
+                                    compact
+                                    icon={<SearchIcon size={20} />}
+                                    title="Track new job postings automatically with RSS Alerts"
+                                    description="Create free Google Alerts delivered as RSS targeting open job boards (e.g. site:boards.greenhouse.io &quot;backend&quot; or site:jobs.lever.co &quot;software engineer&quot; — avoid LinkedIn) or paste any direct job-board RSS feed URL, then click Poll Now to test it."
+                                    primaryAction={!showRssHelp ? {
+                                        label: 'Show RSS Setup Steps',
+                                        onClick: () => setShowRssHelp(true),
+                                    } : null}
+                                />
+                            )}
+                            <div className="card sp-config-card" data-tour="search-rss-card" ref={rssFeedsCardRef}>
                                 <div className="sp-engine-header">
                                     <div className="sp-engine-header__title-group">
                                         <div className="card-title" style={{ marginBottom: 0 }}>Google Alerts RSS</div>
@@ -1341,6 +1379,15 @@ const SearchPage = ({ initialView = null, onInitialViewConsumed } = {}) => {
                     {/* ── Sub-Tab 3: Shared Keywords & Filters ────────── */}
                     {configSection === 'keywords' && (
                         <div className="sp-config-panel" role="tabpanel">
+                            {!loading && searchSettings.keywords.length === 0 && searchSettings.excludeKeywords.length === 0 && (
+                                <EmptyStateGuide
+                                    guideId="search-config-keywords"
+                                    compact
+                                    icon={<SearchIcon size={20} />}
+                                    title="Filter both Career Sites & RSS Alerts with shared keywords"
+                                    description="Add Search Keywords for roles or tech stacks you want (a job matches if it contains any keyword; leave empty to collect all roles), and add Exclude Keywords to automatically skip unwanted seniority or tracks (e.g. Senior, Staff, Manager, Intern)."
+                                />
+                            )}
                             <div className="sp-shared-note">
                                 Shared rules — applied automatically to both <strong>Career Sites</strong> and <strong>RSS Alerts</strong>.
                             </div>

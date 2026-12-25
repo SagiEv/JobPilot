@@ -174,4 +174,52 @@ describe('cvVersions.service', () => {
             {}
         );
     });
+
+    it('replaces an untouched empty Main_CV.pdf placeholder in-place when importing first CV as default', async () => {
+        const placeholder = makeRow('v-placeholder', 'Main_CV.pdf', true, {
+            summary: '',
+            technicalSkills: '',
+            education: '',
+            projects: '',
+            experience: '',
+            additionalInformation: '',
+        });
+        cvVersionsRepo.findAllByUser.mockResolvedValue({ data: [placeholder], error: null });
+        cvVersionsRepo.findById.mockResolvedValue({ data: placeholder, error: null });
+        cvVersionsRepo.updateById.mockResolvedValue({
+            data: {
+                ...placeholder,
+                name: 'Oren_CV.pdf',
+                source: 'imported',
+                cv_data: { summary: '<p>Engineer</p>' },
+            },
+            error: null,
+        });
+        cvPdfParser.parsePdfBuffer.mockResolvedValue({
+            text: 'Oren Savich\nSummary\nExperienced Software Engineer.\nSkills\nJava, Python',
+        });
+        cvPdfParser.parsePdfTextToCvData.mockReturnValue({
+            summary: '<p>Engineer</p>',
+        });
+        cvPdfParser.extractPersonalInfoHints.mockReturnValue({});
+        profileRepo.findFirstProfile.mockResolvedValue({ data: { id: 'u1' } });
+        profileRepo.updateProfile.mockResolvedValue({ data: { id: 'u1' }, error: null });
+
+        const imported = await service.importCvFileVersion(
+            'u1',
+            { buffer: Buffer.from('%PDF-1.4\nbody'), originalname: 'Oren_CV.pdf', mimetype: 'application/pdf' },
+            { setAsDefault: true },
+            {}
+        );
+
+        expect(imported.id).toBe('v-placeholder');
+        expect(imported.name).toBe('Oren_CV.pdf');
+        expect(cvVersionsRepo.create).not.toHaveBeenCalled();
+        expect(cvVersionsRepo.updateById).toHaveBeenCalledWith(
+            'u1',
+            'v-placeholder',
+            expect.objectContaining({ name: 'Oren_CV.pdf', source: 'imported' }),
+            {}
+        );
+    });
 });
