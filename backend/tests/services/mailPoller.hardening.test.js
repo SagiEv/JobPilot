@@ -255,4 +255,60 @@ describe('Phase 2 Hardening — IMAP Poller & Retention Cleanup', () => {
         expect(updateSpy).not.toHaveBeenCalled();
         updateSpy.mockRestore();
     });
+
+    it('pollUserInbox passes { uid: true } on incremental UID range fetches so deleted-message mailboxes do not skip emails', async () => {
+        const fakeClient = {
+            connect: jest.fn().mockResolvedValue(undefined),
+            getMailboxLock: jest.fn().mockResolvedValue({ release: jest.fn() }),
+            fetch: jest.fn(async function* () {
+                yield { uid: 1770, size: 1024, source: Buffer.from('msg-1770'), envelope: {} };
+                yield { uid: 1771, size: 1024, source: Buffer.from('msg-1771'), envelope: {} };
+            }),
+            logout: jest.fn().mockResolvedValue(undefined),
+        };
+        ImapFlow.mockImplementation(() => fakeClient);
+        emailLogsRepo.findByMessageId.mockResolvedValue({ data: null });
+        simpleParser
+            .mockResolvedValueOnce({
+                messageId: 'solaredge-1770',
+                from: { value: [{ address: 'no-reply@joinus.solaredge.com', name: 'SolarEdge' }] },
+                subject: 'SolarEdgeThanks for Applying',
+                text: 'Dear Sagi, Thank you for applying for the Junior C# Software Developer role at SolarEdge.',
+                date: new Date('2026-12-25T11:55:11Z'),
+            })
+            .mockResolvedValueOnce({
+                messageId: 'li-alert-1771',
+                from: { value: [{ address: 'jobalerts-noreply@linkedin.com', name: 'LinkedIn Job Alerts' }] },
+                subject: 'Talent Integration Full Stack Engineer',
+                text: 'Talent Integration is hiring',
+                date: new Date('2026-12-25T12:14:05Z'),
+            });
+        applicationRepo.findAll.mockResolvedValue({
+            data: [{ id: 1, company: 'EY', role_id: 'Full Stack AI Engineer', status: 'Applied' }],
+        });
+
+        await pollUserInbox({
+            user_id: 'user-1',
+            smtp_email: 'u@example.com',
+            smtp_host: 'imap.example.com',
+            smtp_port: 993,
+            smtp_password_encrypted: 'enc',
+            smtp_last_uid: '1769',
+            smtp_suggest_missing_apps: false,
+            smtp_auto_create_linkedin: false,
+        });
+
+        expect(fakeClient.fetch).toHaveBeenCalledWith(
+            '1770:*',
+            { uid: true, size: true, envelope: true, source: true },
+            { uid: true }
+        );
+        expect(emailLogsRepo.bulkInsert).toHaveBeenCalledTimes(1);
+        expect(emailLogsRepo.bulkInsert.mock.calls[0][0]).toEqual([
+            expect.objectContaining({ message_id: 'solaredge-1770' }),
+        ]);
+        expect(adminSupabase._chain.update).toHaveBeenCalledWith(
+            expect.objectContaining({ smtp_last_uid: '1771' })
+        );
+    });
 });
