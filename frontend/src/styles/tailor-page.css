@@ -87,6 +87,44 @@
   flex-shrink: 0;
 }
 
+.tailor-snapjob-hint {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 8px;
+  padding: 6px 9px;
+  border-radius: 7px;
+  background: #f0f7ff;
+  border: 1px solid #dbeafe;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: #334155;
+}
+
+.tailor-snapjob-hint__icon {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  flex-shrink: 0;
+  object-fit: cover;
+}
+
+.tailor-snapjob-hint__link {
+  color: #1d4ed8;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.tailor-snapjob-hint__link:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 768px) {
+  .tailor-snapjob-hint {
+    display: none;
+  }
+}
+
 /* Metadata pill bar extracted from JSON paste or URL scrape */
 .tailor-meta-bar {
   display: flex;

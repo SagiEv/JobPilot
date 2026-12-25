@@ -369,6 +369,104 @@ describe('notifications.service', () => {
                 expect.anything()
             );
         });
+
+        it('is idempotent when accepting an already auto-resolved suggestion for the same application', async () => {
+            notificationsRepo.findById.mockResolvedValue({
+                data: {
+                    id: 62,
+                    user_id: 'user-1',
+                    type: 'email_app_suggestion',
+                    application_id: 637,
+                    metadata: {
+                        company: 'SolarEdge',
+                        role_id: 'Junior C# Software Developer',
+                        suggestion_status: 'accepted',
+                        accepted_application_id: 637,
+                        auto_resolved_on_manual_add: true,
+                    },
+                },
+                error: null,
+            });
+
+            const res = await notificationsService.acceptSuggestion('user-1', 62, { applicationId: 637 }, {});
+            expect(res).toEqual({ success: true, notificationId: 62, applicationId: 637, status: 'accepted' });
+            expect(notificationsRepo.update).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('resolveMatchingSuggestionsForApplications', () => {
+        it('auto-resolves matching pending email_app_suggestion notifications on manual application add and leaves unrelated ones untouched', async () => {
+            notificationsRepo.findRecentByType.mockResolvedValue({
+                data: [
+                    {
+                        id: 70,
+                        user_id: 'user-1',
+                        type: 'email_app_suggestion',
+                        read: false,
+                        reverted: false,
+                        created_at: '2026-12-25T12:44:53.000Z',
+                        metadata: {
+                            company: 'SolarEdge',
+                            role_id: 'Junior C# Software Developer',
+                            date: '2026-12-25T11:55:11.000Z',
+                            message_id: '<msg-solaredge>',
+                            suggestion_status: 'pending',
+                        },
+                    },
+                    {
+                        id: 71,
+                        user_id: 'user-1',
+                        type: 'email_app_suggestion',
+                        read: false,
+                        reverted: false,
+                        created_at: '2026-12-25T12:45:00.000Z',
+                        metadata: {
+                            company: 'Check Point',
+                            role_id: 'Backend Engineer',
+                            date: '2026-12-25T12:00:00.000Z',
+                            suggestion_status: 'pending',
+                        },
+                    },
+                ],
+                error: null,
+            });
+            notificationsRepo.update.mockResolvedValue({ data: { id: 70 }, error: null });
+            emailLogsRepo.updateApplicationByMessageId.mockResolvedValue({ data: [], error: null });
+
+            const createdApp = {
+                id: 637,
+                company: 'SolarEdge',
+                role_id: 'Junior C# Software Developer',
+                date: '2026-12-25T13:00:00.000Z',
+                status: 'Applied',
+            };
+
+            const res = await notificationsService.resolveMatchingSuggestionsForApplications('user-1', createdApp, {});
+            expect(res).toEqual({ resolvedIds: [70] });
+            expect(notificationsRepo.update).toHaveBeenCalledTimes(1);
+            expect(notificationsRepo.update).toHaveBeenCalledWith(
+                'user-1',
+                70,
+                expect.objectContaining({
+                    read: true,
+                    application_id: 637,
+                    metadata: expect.objectContaining({
+                        suggestion_status: 'accepted',
+                        accepted_application_id: 637,
+                        auto_resolved_on_manual_add: true,
+                    }),
+                }),
+                expect.anything()
+            );
+            expect(emailLogsRepo.updateApplicationByMessageId).toHaveBeenCalledWith(
+                'user-1',
+                '<msg-solaredge>',
+                637,
+                'SolarEdge',
+                'Junior C# Software Developer',
+                expect.anything()
+            );
+        });
     });
 });
 

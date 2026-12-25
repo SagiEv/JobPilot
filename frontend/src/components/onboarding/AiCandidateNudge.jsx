@@ -32,7 +32,7 @@ const AiCandidateNudge = ({ compact = false }) => {
                 <div className="onb-ai-nudge__text">
                     <strong>Make your AI results smarter:</strong> Your AI integration is active, but your{' '}
                     <strong>Candidate Data</strong> is still missing{' '}
-                    <span>{missingCandidateAreas.join(', ')}</span>. AI uses this profile for Role-Fit scoring and CV Tailoring.
+                    <span>{missingCandidateAreas.join(', ')}</span>. AI uses this profile for Role-Fit scoring, CV Tailoring, and Mail Creation.
                 </div>
             </div>
             <div className="onb-ai-nudge__actions">

@@ -164,6 +164,8 @@ export function useApplications() {
             queryClient.invalidateQueries({ queryKey: QUERY_KEYS.APPLICATIONS });
             queryClient.invalidateQueries({ queryKey: QUERY_KEYS.DAILY_STATS, refetchType: 'all' });
             queryClient.invalidateQueries({ queryKey: QUERY_KEYS.ANALYTICS_METRICS });
+            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.NOTIFICATIONS });
+            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.NOTIFICATIONS_UNREAD });
             const company = createdApp?.company || newApp?.COMPANY || 'Application';
             addToast?.(`Added application for ${company}`, 'success');
         }
@@ -177,6 +179,8 @@ export function useApplications() {
             queryClient.invalidateQueries({ queryKey: QUERY_KEYS.APPLICATIONS });
             queryClient.invalidateQueries({ queryKey: QUERY_KEYS.DAILY_STATS, refetchType: 'all' });
             queryClient.invalidateQueries({ queryKey: QUERY_KEYS.ANALYTICS_METRICS });
+            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.NOTIFICATIONS });
+            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.NOTIFICATIONS_UNREAD });
         }
     });
 

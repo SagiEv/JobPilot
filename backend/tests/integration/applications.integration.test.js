@@ -118,6 +118,65 @@ describe('Integration: Applications API ↔ Database', () => {
             const historyCalls = sandbox.getCallsTo('application_history', 'insert');
             expect(historyCalls.length).toBeGreaterThanOrEqual(1);
         });
+
+        it('should auto-resolve matching pending email_app_suggestion notification when application is added manually', async () => {
+            const newApp = buildApplication({
+                id: 42,
+                company: 'SolarEdge',
+                position: undefined,
+                role_id: 'Junior C# Software Developer',
+                date: '2026-12-25T12:30:00.000Z',
+                created_at: '2026-12-25T12:30:00.000Z',
+                status: 'Applied',
+            });
+
+            sandbox.onTable('applications').forInsert({ data: newApp, error: null });
+            sandbox.onTable('application_history').forInsert({ data: { id: 2 }, error: null });
+            sandbox.onTable('notifications').forSelect({
+                data: [
+                    {
+                        id: 'notif-solaredge',
+                        user_id: 'user-uuid-123',
+                        type: 'email_app_suggestion',
+                        read: false,
+                        reverted: false,
+                        created_at: '2026-12-25T12:00:00.000Z',
+                        metadata: {
+                            company: 'SolarEdge',
+                            role_id: 'Junior C# Software Developer',
+                            date: '2026-12-25T11:55:11.000Z',
+                            suggestion_status: 'pending',
+                        },
+                    },
+                ],
+                error: null,
+            });
+            sandbox.onTable('notifications').forUpdate({ data: { id: 'notif-solaredge' }, error: null });
+
+            const res = await request(app)
+                .post('/api/applications')
+                .set('Authorization', AUTH_HEADER)
+                .send({
+                    company: 'SolarEdge',
+                    role_id: 'Junior C# Software Developer',
+                    date: '2026-12-25',
+                    status: 'Applied',
+                })
+                .expect(200);
+
+            expect(res.body).toHaveProperty('id', 42);
+            const notifUpdates = sandbox.getCallsTo('notifications', 'update');
+            expect(notifUpdates).toHaveLength(1);
+            expect(notifUpdates[0].args).toMatchObject({
+                read: true,
+                application_id: 42,
+                metadata: expect.objectContaining({
+                    suggestion_status: 'accepted',
+                    accepted_application_id: 42,
+                    auto_resolved_on_manual_add: true,
+                }),
+            });
+        });
     });
 
     // ── PUT /api/applications/:id ─────────────────────────────────────────

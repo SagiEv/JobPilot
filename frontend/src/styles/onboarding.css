@@ -548,6 +548,76 @@
 }
 
 /* ── AI Connected -> Candidate Data Nudge ───────────────────────────────── */
+.onb-candidate-checklist {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.onb-cand-item {
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  padding: 10px 12px;
+  background: var(--bg2);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.onb-cand-item.is-done {
+  border-color: rgba(15, 110, 86, 0.28);
+  background: #f0fdf9;
+}
+
+.onb-cand-item__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.onb-cand-item__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--t1);
+}
+
+.onb-cand-badge {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--bg3);
+  color: var(--t2);
+  white-space: nowrap;
+}
+
+.onb-cand-badge.is-done {
+  background: rgba(15, 110, 86, 0.14);
+  color: var(--success-c);
+}
+
+.onb-cand-item__desc {
+  font-size: 12px;
+  color: var(--t2);
+  line-height: 1.45;
+}
+
+.onb-cand-inline-form {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.onb-cand-inline-form .field-input {
+  flex: 1;
+  font-size: 12.5px;
+  padding: 5px 9px;
+  background: var(--bg);
+}
+
 .onb-ai-nudge {
   display: flex;
   align-items: center;
