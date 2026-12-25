@@ -26,21 +26,24 @@ import { JobProvider } from './components/JobProvider';
 import { ToastProvider } from './components/ToastProvider';
 import { AiHealthProvider } from './components/AiHealthProvider';
 import { ConfirmProvider } from './components/ConfirmProvider';
+import ErrorBoundary from './components/ErrorBoundary';
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
-        <ToastProvider>
-          <AiHealthProvider>
-            <ConfirmProvider>
-              <JobProvider>
-                <App />
-              </JobProvider>
-            </ConfirmProvider>
-          </AiHealthProvider>
-        </ToastProvider>
-      </BrowserRouter>
-    </QueryClientProvider>
+    <ErrorBoundary>
+      <QueryClientProvider client={queryClient}>
+        <BrowserRouter>
+          <ToastProvider>
+            <AiHealthProvider>
+              <ConfirmProvider>
+                <JobProvider>
+                  <App />
+                </JobProvider>
+              </ConfirmProvider>
+            </AiHealthProvider>
+          </ToastProvider>
+        </BrowserRouter>
+      </QueryClientProvider>
+    </ErrorBoundary>
   </React.StrictMode>,
 )

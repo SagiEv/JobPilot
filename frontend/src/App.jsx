@@ -1,6 +1,9 @@
 import { useState, useEffect, lazy, Suspense } from 'react';
 import { useLocation } from 'react-router-dom';
 import Layout from './components/layout/Layout';
+import ErrorBoundary from './components/ErrorBoundary';
+import MaintenanceScreen from './components/MaintenanceScreen';
+import { useToast } from './components/ToastProvider';
 import { OnboardingProvider, useOnboarding } from './components/onboarding/OnboardingProvider';
 import SpotlightTour from './components/onboarding/SpotlightTour';
 
@@ -49,7 +52,7 @@ import TailorPage from './pages/TailorPage';
 import InterviewInsightsPage from './pages/InterviewInsightsPage';
 import AnalyticsPage from './pages/AnalyticsPage';
 import SettingsPage from './pages/SettingsPage';
-import { checkBackendHealth } from './services/apiService';
+import { useBackendHealth } from './hooks/useBackendHealth';
 import { useAuthSession } from './hooks/useAuthSession';
 
 function WorkspaceApp() {
@@ -64,7 +67,11 @@ function WorkspaceApp() {
     const [pendingSettingsProvider, setPendingSettingsProvider] = useState(null);
     const [pendingOpenNewModalTab, setPendingOpenNewModalTab] = useState(null);
     const [pendingNewAppDraft, setPendingNewAppDraft] = useState(null);
-    const [backendStatus, setBackendStatus] = useState('checking');
+    const { addToast } = useToast();
+    const health = useBackendHealth({
+        onRecovered: () => addToast('Connection restored — welcome back!', 'success'),
+    });
+    const backendStatus = health.isMaintenance ? 'disconnected' : health.status;
     const {
         isAuthenticated,
         setIsAuthenticated,
@@ -79,7 +86,7 @@ function WorkspaceApp() {
         if (initialDeepLink.hadParams && window.history?.replaceState) {
             window.history.replaceState(null, '', '/');
         }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     // Reset workspace navigation cleanly on logout so the blurred background
@@ -101,14 +108,7 @@ function WorkspaceApp() {
         }
     }
 
-    // 1. Check Backend Health
-    useEffect(() => {
-        checkBackendHealth()
-            .then(() => setBackendStatus('connected'))
-            .catch(() => setBackendStatus('disconnected'));
-    }, []);
-
-    // 2. Listen for Navigation/Login Events
+    // 1. Listen for Navigation/Login Events
     useEffect(() => {
         const handler = (e) => {
             const detail = e.detail;
@@ -213,48 +213,63 @@ function WorkspaceApp() {
 
     return (
         <OnboardingProvider activeTab={activeTab} isAuthenticated={!showLoginOverlay}>
-        <div style={{ position: 'relative', height: '100%', width: '100%', overflow: 'hidden', backgroundColor: 'var(--bg3)' }}>
-            {/* DASHBOARD LAYER */}
-            <div style={{
-                filter: !showLoginOverlay ? 'none' : 'blur(10px) grayscale(20%)',
-                pointerEvents: !showLoginOverlay ? 'auto' : 'none',
-                transition: showLoginOverlay ? 'filter 0.5s ease, transform 0.5s ease' : 'none',
-                transform: !showLoginOverlay ? 'none' : 'scale(0.98)',
-                height: '100%'
-            }}>
-                <Layout
-                    activeTab={activeTab}
-                    setActiveTab={setActiveTab}
-                    backendStatus={backendStatus}
-                >
-                    {renderContent()}
-                </Layout>
-            </div>
-
-            {!showLoginOverlay && <OnboardingOverlays />}
-
-            {/* LOGIN OVERLAY LAYER */}
-            {showLoginOverlay && (
+            <div style={{ position: 'relative', height: '100%', width: '100%', overflow: 'hidden', backgroundColor: 'var(--bg3)' }}>
+                {/* DASHBOARD LAYER */}
                 <div style={{
-                    position: 'absolute',
-                    top: 0,
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    zIndex: 999,
-                    display: 'flex',
-                    justifyContent: 'center',
-                    alignItems: 'center',
-                    backgroundColor: 'rgba(255, 255, 255, 0.3)', // Glass effect
-                    backdropFilter: 'brightness(0.9)'
+                    filter: !showLoginOverlay ? 'none' : 'blur(10px) grayscale(20%)',
+                    pointerEvents: !showLoginOverlay ? 'auto' : 'none',
+                    transition: showLoginOverlay ? 'filter 0.5s ease, transform 0.5s ease' : 'none',
+                    transform: !showLoginOverlay ? 'none' : 'scale(0.98)',
+                    height: '100%'
                 }}>
-                    <LoginPage
-                        isPasswordRecovery={isPasswordRecovery}
-                        onRecoveryComplete={completePasswordRecovery}
-                    />
+                    <Layout
+                        activeTab={activeTab}
+                        setActiveTab={setActiveTab}
+                        backendStatus={backendStatus}
+                    >
+                        {renderContent()}
+                    </Layout>
                 </div>
-            )}
-        </div>
+
+                {!showLoginOverlay && <OnboardingOverlays />}
+
+                {/* LOGIN OVERLAY LAYER */}
+                {showLoginOverlay && (
+                    <div style={{
+                        position: 'absolute',
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        zIndex: 999,
+                        display: 'flex',
+                        justifyContent: 'center',
+                        alignItems: 'center',
+                        backgroundColor: 'rgba(255, 255, 255, 0.3)', // Glass effect
+                        backdropFilter: 'brightness(0.9)'
+                    }}>
+                        <LoginPage
+                            isPasswordRecovery={isPasswordRecovery}
+                            onRecoveryComplete={completePasswordRecovery}
+                        />
+                    </div>
+                )}
+
+                {/* BACKEND DOWN / MAINTENANCE OVERLAY LAYER */}
+                {health.isMaintenance && (
+                    <MaintenanceScreen
+                        isOffline={health.isOffline}
+                        isRetrying={health.isRetrying}
+                        autoRetryPaused={health.autoRetryPaused}
+                        nextRetryInSec={health.nextRetryInSec}
+                        retryCooldownSec={health.retryCooldownSec}
+                        lastCheckedAt={health.lastCheckedAt}
+                        maintenanceMessage={health.maintenanceMessage}
+                        maintenanceEta={health.maintenanceEta}
+                        onRetry={health.retryNow}
+                    />
+                )}
+            </div>
         </OnboardingProvider>
     );
 }
@@ -265,15 +280,17 @@ function App() {
 
     if (isTutorialsRoute) {
         return (
-            <Suspense
-                fallback={
-                    <div style={{ display: 'flex', height: '100vh', justifyContent: 'center', alignItems: 'center', fontFamily: 'sans-serif' }}>
-                        <p>Loading JobPilot Tutorials…</p>
-                    </div>
-                }
-            >
-                <TutorialsPage />
-            </Suspense>
+            <ErrorBoundary>
+                <Suspense
+                    fallback={
+                        <div style={{ display: 'flex', height: '100vh', justifyContent: 'center', alignItems: 'center', fontFamily: 'sans-serif' }}>
+                            <p>Loading JobPilot Tutorials…</p>
+                        </div>
+                    }
+                >
+                    <TutorialsPage />
+                </Suspense>
+            </ErrorBoundary>
         );
     }
 

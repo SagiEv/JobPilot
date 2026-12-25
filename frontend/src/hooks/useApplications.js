@@ -7,6 +7,7 @@ import { isActiveStatus, isArchivedStatus } from '../utils/helpers';
 import { normalizeMultilineText } from '../utils/textNormalizer';
 import { applyColumnMappingToRows } from '../utils/csvApplicationMapper';
 import { detectCsvDuplicates, buildMergeOverwritePatch } from '../utils/csvDuplicateDetector';
+import { getFriendlyApiError } from '../utils/inputValidation';
 import { getUserScopedKey } from '../utils/userScopedStorage';
 import {
     QUERY_KEYS,
@@ -60,7 +61,7 @@ export function useApplications() {
         addToast?.('Reminder dismissed for this application', 'info');
     };
 
-    const { data: applications = [], isLoading: loading } = useQuery({
+    const { data: applications = [], isLoading: loading, error: queryError, refetch } = useQuery({
         ...applicationsQuery,
         enabled: !!getAccessToken(),
     });
@@ -145,7 +146,7 @@ export function useApplications() {
                     conflictData: err.response.data.conflictData
                 });
             } else {
-                addToast?.(`Failed to update application: ${err.response?.data?.error || err.message || 'Unknown error'}`, 'error');
+                addToast?.(`Failed to update application: ${getFriendlyApiError(err, 'Please try again.')}`, 'error');
             }
         },
         onSettled: (data, error, variables) => {
@@ -269,7 +270,7 @@ export function useApplications() {
             }
             return { status: 'imported', insertedCount: insertRows.length, updatedCount: updatePatches.length };
         } catch (err) {
-            const msg = err.response?.data?.error || err.response?.data?.message || err.message;
+            const msg = getFriendlyApiError(err, 'Please check the file and try again.');
             addToast?.(`Import failed: ${msg}`, 'error');
             return { status: 'error', error: msg };
         }
@@ -371,7 +372,7 @@ export function useApplications() {
                 timezone: result.timezone,
             });
         } catch (err) {
-            const msg = err.response?.data?.error || err.response?.data?.message || err.message;
+            const msg = getFriendlyApiError(err, 'Please check the file and try again.');
             addToast?.(`Import failed: ${msg}`, 'error');
         } finally {
             setIsUploadingCsv(false);
@@ -387,6 +388,8 @@ export function useApplications() {
         applications,
         stats,
         loading,
+        error: queryError ? 'Failed to load applications.' : null,
+        refetch,
         isAdding: addApplicationMutation.isPending,
         isUploadingCsv: isUploadingCsv || bulkAddMutation.isPending,
         isImportingCsv: bulkAddMutation.isPending,

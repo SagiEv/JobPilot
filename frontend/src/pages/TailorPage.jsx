@@ -7,6 +7,7 @@ import { useCvVersions } from '../hooks/useCvVersions';
 import { useTokenEstimate } from '../hooks/useTokenEstimate';
 import ProviderBadge from '../components/ProviderBadge';
 import { useAiHealth, navigateToSettings, prettyProviderName } from '../components/AiHealthProvider';
+import { useToast } from '../components/ToastProvider';
 import InlineSpinner from '../components/InlineSpinner';
 import TailoredCvModal from '../components/TailoredCvModal';
 import SaveTailoredVersionModal from '../components/SaveTailoredVersionModal';
@@ -15,6 +16,7 @@ import SnapJobFallbackCallout, { isDesktopBrowser } from '../components/SnapJobF
 import { FileTextIcon, ZapIcon, EditIcon, AlertTriangleIcon } from '../components/Icons';
 import { SNAPJOB_EXTENSION_URL } from '../utils/constants';
 import { parseJobJson } from '../utils/jobInputNormalizer';
+import { getErrorHelpUrl, getAiErrorHelpUrl } from '../utils/errorHelpLinks';
 import '../styles/tailor-page.css';
 
 const DEEP_PIPELINE_STAGES = [
@@ -32,6 +34,7 @@ const FOCUS_CHIP_LABELS = {
 
 const TailorPage = () => {
     const { settings, saveAiRouting, loading: settingsLoading } = useSettings();
+    const { addToast } = useToast() || {};
     const { hasAnyAiKey, getFeatureAiState } = useIntegrationStatus();
     const { getProviderHealth } = useAiHealth();
     const tailorAi = getFeatureAiState('cvTailoring');
@@ -149,7 +152,7 @@ const TailorPage = () => {
                 ? 'Job URL cannot be blank or spaces only.'
                 : 'Enter a job posting URL first.';
             setUrlInputError(msg);
-            actions.handleFetchJobUrl();
+            addToast?.(msg, 'warn');
             return;
         }
         setUrlInputError('');
@@ -319,8 +322,17 @@ const TailorPage = () => {
                     )}
                     {failedFetchReason && (
                         <>
-                            <div className="app-link-fetch-error" role="alert" style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-                                <AlertTriangleIcon size={13} /> {failedFetchReason}
+                            <div className="app-link-fetch-error" role="alert" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                                <AlertTriangleIcon size={13} />
+                                <span>{failedFetchReason}</span>
+                                <a
+                                    href={getErrorHelpUrl('url-fetch-blocked')}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="error-help-link"
+                                >
+                                    Learn why ↗
+                                </a>
                             </div>
                             <SnapJobFallbackCallout
                                 jobUrl={jobUrl}
@@ -501,6 +513,7 @@ const TailorPage = () => {
                                             await saveAiRouting(newRouting);
                                         } catch (e) {
                                             console.error('Failed to save default mode', e);
+                                            addToast?.('Failed to save default tailoring mode. Please try again.', 'error');
                                         }
                                     }}
                                     style={{ fontSize: '11px', color: '#3b82f6', fontWeight: 700, cursor: 'pointer' }}
@@ -634,7 +647,7 @@ const TailorPage = () => {
                     )}
 
                     {(errorMsg || activeProviderHealth) && (
-                        <div className="tailor-error-banner" style={{ justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap' }}>
+                        <div className="tailor-error-banner" role="alert" style={{ justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap' }}>
                             <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', flex: 1 }}>
                                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ marginTop: '1px', flexShrink: 0 }}>
                                     <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
@@ -649,15 +662,19 @@ const TailorPage = () => {
                                         type="button"
                                         className="btn btn-sm"
                                         onClick={async () => {
-                                            const nextProv = tailorAi.alternativeProvider;
-                                            await saveAiRouting({
-                                                ...settings?.ai_routing,
-                                                cvTailoring: {
-                                                    ...(settings?.ai_routing?.cvTailoring || {}),
-                                                    provider: nextProv,
-                                                    model: '',
-                                                },
-                                            });
+                                            try {
+                                                const nextProv = tailorAi.alternativeProvider;
+                                                await saveAiRouting({
+                                                    ...settings?.ai_routing,
+                                                    cvTailoring: {
+                                                        ...(settings?.ai_routing?.cvTailoring || {}),
+                                                        provider: nextProv,
+                                                        model: '',
+                                                    },
+                                                });
+                                            } catch {
+                                                addToast?.('Failed to switch AI provider. Please try again.', 'error');
+                                            }
                                         }}
                                     >
                                         Switch to {prettyProviderName(tailorAi.alternativeProvider)}
@@ -670,6 +687,14 @@ const TailorPage = () => {
                                 >
                                     {isBlockedInvalid ? 'Update Key in Settings' : 'Open AI Settings'}
                                 </button>
+                                <a
+                                    href={getAiErrorHelpUrl(activeProviderHealth?.status, errorMsg || activeProviderHealth?.message)}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="error-help-link"
+                                >
+                                    Learn why ↗
+                                </a>
                             </div>
                         </div>
                     )}

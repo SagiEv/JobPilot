@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
 import { useToast } from './ToastProvider';
+import { isRawTransportErrorMessage } from '../utils/inputValidation';
 
 const STORAGE_KEY = 'jobpilot_ai_health_v1';
 
@@ -136,7 +137,10 @@ export const parseAiErrorPayload = (input, fallbackProvider = null) => {
     const warnings = Array.isArray(details?.warnings)
         ? details.warnings
         : (Array.isArray(data?.warnings) ? data.warnings : []);
-    const rawMsg = data?.message || data?.error || input?.error_message || input?.message || 'The AI service encountered an error.';
+    const candidateMsg = data?.error || data?.message || input?.error_message || input?.message || '';
+    const rawMsg = (candidateMsg && !isRawTransportErrorMessage(candidateMsg))
+        ? candidateMsg
+        : 'The AI service encountered an error. Please try again.';
 
     // Infer code from message if caller returned an older/plain string error
     let code = rawCode;

@@ -9,6 +9,7 @@ const ExperienceEditor = ({ experiences = [], onChange, status }) => {
     const confirm = useConfirm();
     const localExperiences = experiences.filter(exp => exp.status === status);
     const [showAll, setShowAll] = useState(false);
+    const [invalidDateDrafts, setInvalidDateDrafts] = useState({});
 
     // Calculate the most recent previous experience to display by default
     const mostRecentIndex = useMemo(() => {
@@ -88,8 +89,23 @@ const ExperienceEditor = ({ experiences = [], onChange, status }) => {
         const globalIndex = experiences.indexOf(itemToUpdate);
         
         if (globalIndex > -1) {
+            const draft = invalidDateDrafts[globalIndex] || {};
+            const nextItem = { ...experiences[globalIndex], ...draft, [field]: value };
+            if (status === 'previous' && nextItem.start_date && nextItem.end_date && nextItem.end_date < nextItem.start_date) {
+                setInvalidDateDrafts((prev) => ({
+                    ...prev,
+                    [globalIndex]: { start_date: nextItem.start_date, end_date: nextItem.end_date },
+                }));
+                return;
+            }
+            setInvalidDateDrafts((prev) => {
+                if (!(globalIndex in prev)) return prev;
+                const copy = { ...prev };
+                delete copy[globalIndex];
+                return copy;
+            });
             const updated = [...experiences];
-            updated[globalIndex] = { ...updated[globalIndex], [field]: value };
+            updated[globalIndex] = nextItem;
             onChange(updated);
         }
     };
@@ -218,29 +234,42 @@ const ExperienceEditor = ({ experiences = [], onChange, status }) => {
                             </>
                         ) : (
                             <>
-                                <div style={{ flex: 1, minWidth: '150px' }}>
-                                    <div className="field-label">Start Date</div>
-                                    <input 
-                                        type="date" 
-                                        className="field-input" 
-                                        value={exp.start_date ? exp.start_date.split('T')[0] : ''}
-                                        onChange={(e) => handleUpdate(index, 'start_date', e.target.value || null)}
-                                    />
-                                </div>
-                                <div style={{ flex: 1, minWidth: '150px' }}>
-                                    <div className="field-label">End Date</div>
-                                    <input 
-                                        type="date" 
-                                        className="field-input" 
-                                        value={exp.end_date ? exp.end_date.split('T')[0] : ''}
-                                        onChange={(e) => handleUpdate(index, 'end_date', e.target.value || null)}
-                                    />
-                                </div>
-                                {exp.start_date && exp.end_date && exp.end_date < exp.start_date && (
-                                    <div style={{ flex: '1 1 100%', color: 'red', fontSize: '0.85em' }}>
-                                        End date cannot be before start date.
-                                    </div>
-                                )}
+                                {(() => {
+                                    const gIdx = experiences.indexOf(exp);
+                                    const draft = invalidDateDrafts[gIdx] || {};
+                                    const startVal = draft.start_date !== undefined ? draft.start_date : exp.start_date;
+                                    const endVal = draft.end_date !== undefined ? draft.end_date : exp.end_date;
+                                    const isInvalidRange = Boolean(startVal && endVal && endVal < startVal);
+                                    return (
+                                        <>
+                                            <div style={{ flex: 1, minWidth: '150px' }}>
+                                                <div className="field-label">Start Date</div>
+                                                <input 
+                                                    type="date" 
+                                                    className={`field-input${isInvalidRange ? ' field-input--error' : ''}`}
+                                                    aria-invalid={isInvalidRange}
+                                                    value={startVal ? startVal.split('T')[0] : ''}
+                                                    onChange={(e) => handleUpdate(index, 'start_date', e.target.value || null)}
+                                                />
+                                            </div>
+                                            <div style={{ flex: 1, minWidth: '150px' }}>
+                                                <div className="field-label">End Date</div>
+                                                <input 
+                                                    type="date" 
+                                                    className={`field-input${isInvalidRange ? ' field-input--error' : ''}`}
+                                                    aria-invalid={isInvalidRange}
+                                                    value={endVal ? endVal.split('T')[0] : ''}
+                                                    onChange={(e) => handleUpdate(index, 'end_date', e.target.value || null)}
+                                                />
+                                            </div>
+                                            {isInvalidRange && (
+                                                <div role="alert" className="field-error-msg" style={{ flex: '1 1 100%' }}>
+                                                    End date cannot be before start date.
+                                                </div>
+                                            )}
+                                        </>
+                                    );
+                                })()}
                             </>
                         )}
                     </div>

@@ -11,7 +11,9 @@ import {
     getForwardingFilters,
     downloadGmailFiltersXml,
 } from '../utils/gmailFilterGenerator';
-import { validateOptionalEmail } from '../utils/inputValidation';
+import { validateOptionalEmail, getFriendlyApiError, getFriendlyAuthError } from '../utils/inputValidation';
+import { getErrorHelpUrl } from '../utils/errorHelpLinks';
+import { TIMEZONE_OPTIONS, isIsraelTimezone } from '../utils/helpers';
 import { useToast } from '../components/ToastProvider';
 import { useConfirm } from '../components/ConfirmProvider';
 import { useAiHealth } from '../components/AiHealthProvider';
@@ -266,7 +268,7 @@ const SettingsPage = ({
     const [filterForwardEmailOverride, setFilterForwardEmailOverride] = useState(null);
     const [filterForwardEmailError, setFilterForwardEmailError] = useState('');
     const [filterLabel, setFilterLabel] = useState(DEFAULT_GMAIL_FILTER_LABEL);
-    const [includeHebrewFilters, setIncludeHebrewFilters] = useState(true);
+    const [includeHebrewOverride, setIncludeHebrewOverride] = useState(null);
     const [copiedFilterId, setCopiedFilterId] = useState(null);
 
     // Account & Security state
@@ -307,23 +309,24 @@ const SettingsPage = ({
 
     const [passwordError, setPasswordError] = useState('');
     const [tokenInputErrors, setTokenInputErrors] = useState({});
+    const [smtpErrors, setSmtpErrors] = useState({});
 
     const handleChangePassword = async (e) => {
         e.preventDefault();
         if (!passwordForm.newPassword.trim() || !passwordForm.confirmPassword.trim()) {
             const msg = 'Please fill in both password fields.';
             setPasswordError(msg);
-            return flash('error', msg);
+            return flash('warn', msg);
         }
         if (passwordForm.newPassword !== passwordForm.confirmPassword) {
             const msg = 'Passwords do not match.';
             setPasswordError(msg);
-            return flash('error', msg);
+            return flash('warn', msg);
         }
-        if (passwordForm.newPassword.length < 6) {
-            const msg = 'Password must be at least 6 characters.';
+        if (passwordForm.newPassword.length < 8) {
+            const msg = 'Password must be at least 8 characters.';
             setPasswordError(msg);
-            return flash('error', msg);
+            return flash('warn', msg);
         }
         setPasswordError('');
         setPasswordLoading(true);
@@ -334,7 +337,7 @@ const SettingsPage = ({
             setPasswordForm({ newPassword: '', confirmPassword: '' });
             setPasswordExpanded(false);
         } catch (err) {
-            const msg = err.message || 'Failed to update password.';
+            const msg = getFriendlyAuthError(err, 'Failed to update password.');
             setPasswordError(msg);
             flash('error', msg);
         } finally {
@@ -383,7 +386,7 @@ const SettingsPage = ({
             setDeleteModalOpen(false);
             flash('success', 'Your account and all associated data have been permanently deleted.');
         } catch (err) {
-            const msg = err?.response?.data?.error || err?.response?.data?.message || err?.message || 'Failed to delete account. Please try again.';
+            const msg = getFriendlyApiError(err, 'Failed to delete account. Please try again.');
             setDeleteAccountError(msg);
             setDeletingAccount(false);
         }
@@ -431,23 +434,51 @@ const SettingsPage = ({
     const setSmtpField = (key, value) => {
         setSmtpForm(f => ({ ...f, [key]: value }));
         setSmtpDirty(true);
-        setTestResult(null);
+        setTestResult?.(null);
+        setSmtpErrors(prev => (prev[key] ? { ...prev, [key]: null } : prev));
 
         // Auto-fill host/port when user types an email
         if (key === 'smtp_email') {
             const domain = value.split('@')[1]?.toLowerCase();
             if (domain && PRESETS[domain]) {
                 setSmtpForm(f => ({ ...f, smtp_email: value, ...PRESETS[domain] }));
+                setSmtpErrors(prev => ({ ...prev, smtp_host: null, smtp_port: null }));
             }
         }
     };
 
     const handleSmtpSave = async () => {
+        const errors = {};
+        const trimmedEmail = String(smtpForm.smtp_email || '').trim();
+        const trimmedHost = String(smtpForm.smtp_host || '').trim();
+        const portNum = Number(smtpForm.smtp_port);
+
+        if (trimmedEmail) {
+            const emailCheck = validateOptionalEmail(trimmedEmail, { label: 'Email Address' });
+            if (!emailCheck.valid) errors.smtp_email = emailCheck.error;
+            if (!trimmedHost) {
+                errors.smtp_host = 'IMAP Host is required when an email address is set.';
+            }
+        }
+        if (trimmedHost && (/[\s/:]/.test(trimmedHost) || !trimmedHost.includes('.'))) {
+            errors.smtp_host = 'Enter a valid IMAP hostname (e.g. imap.gmail.com).';
+        }
+        if (smtpForm.smtp_port !== '' && smtpForm.smtp_port != null && (!Number.isInteger(portNum) || portNum < 1 || portNum > 65535)) {
+            errors.smtp_port = 'Port must be a number between 1 and 65535.';
+        }
+
+        if (Object.keys(errors).length > 0) {
+            setSmtpErrors(errors);
+            flash('warn', Object.values(errors)[0]);
+            return;
+        }
+        setSmtpErrors({});
+
         try {
             const payload = {
-                smtp_email:             smtpForm.smtp_email || null,
-                smtp_host:              smtpForm.smtp_host  || null,
-                smtp_port:              Number(smtpForm.smtp_port) || 993,
+                smtp_email:             trimmedEmail || null,
+                smtp_host:              trimmedHost  || null,
+                smtp_port:              portNum || 993,
                 smtp_poll_interval_min: Number(smtpForm.smtp_poll_interval_min) || 15,
                 smtp_enabled:           smtpForm.smtp_enabled,
                 smtp_auto_create_linkedin: Boolean(smtpForm.smtp_auto_create_linkedin),
@@ -458,8 +489,8 @@ const SettingsPage = ({
             setSmtpDirty(false);
             setSmtpForm(f => ({ ...f, smtp_password: '' }));
             flash('success', 'Mail settings saved.');
-        } catch {
-            flash('error', 'Failed to save mail settings.');
+        } catch (err) {
+            flash('error', getFriendlyApiError(err, 'Failed to save mail settings.'));
         }
     };
 
@@ -480,14 +511,18 @@ const SettingsPage = ({
         try {
             const data = await getEmailLogs(30);
             setLogs(data || []);
-        } catch {
+        } catch (err) {
             setLogs([]);
+            flash('error', getFriendlyApiError(err, 'Failed to load email logs.'));
         } finally {
             setLogsLoading(false);
         }
     };
 
     const smtpConnected = !!(settings.smtp_email && settings.smtp_password_set);
+    const defaultIncludeHebrew = isIsraelTimezone(settings.timezone);
+    const includeHebrewFilters =
+        includeHebrewOverride !== null ? includeHebrewOverride : defaultIncludeHebrew;
     const effectiveFilterForwardEmail =
         filterForwardEmailOverride !== null ? filterForwardEmailOverride : (smtpForm.smtp_email || '');
     const forwardingFilters = getForwardingFilters({ includeHebrew: includeHebrewFilters });
@@ -677,17 +712,21 @@ const SettingsPage = ({
                                                 className="field-input settings-timezone-select"
                                                 value={settings.timezone || 'Asia/Jerusalem'}
                                                 onChange={async (e) => {
-                                                    try { await saveTimezone(e.target.value); flash('success', 'Timezone updated.'); }
-                                                    catch { flash('error', 'Failed to update timezone.'); }
+                                                    try {
+                                                        await saveTimezone(e.target.value);
+                                                        setIncludeHebrewOverride(null);
+                                                        flash('success', 'Timezone updated.');
+                                                    } catch {
+                                                        flash('error', 'Failed to update timezone.');
+                                                    }
                                                 }}
                                                 disabled={saving}
                                             >
-                                                <option value="Asia/Jerusalem">Israel Time (Asia/Jerusalem)</option>
-                                                <option value="UTC">UTC</option>
-                                                <option value="America/New_York">Eastern Time (US)</option>
-                                                <option value="America/Los_Angeles">Pacific Time (US)</option>
-                                                <option value="Europe/London">London (GMT/BST)</option>
-                                                <option value="Europe/Paris">Central Europe (CET/CEST)</option>
+                                                {TIMEZONE_OPTIONS.map((opt) => (
+                                                    <option key={opt.value} value={opt.value}>
+                                                        {opt.label}
+                                                    </option>
+                                                ))}
                                             </select>
                                         )}
                                     </div>
@@ -1080,12 +1119,12 @@ const SettingsPage = ({
                                                             ? 'API key cannot be blank or spaces only.'
                                                             : `Please paste your ${config.name} API key first.`;
                                                         setTokenInputErrors(prev => ({ ...prev, [provider]: msg }));
-                                                        return flash('error', msg);
+                                                        return flash('warn', msg);
                                                     }
                                                     if (config.regex && !config.regex.test(token)) {
                                                         const msg = `Invalid ${config.name} token structure. Please check your key.`;
                                                         setTokenInputErrors(prev => ({ ...prev, [provider]: msg }));
-                                                        return flash('error', msg);
+                                                        return flash('warn', msg);
                                                     }
                                                     setTokenInputErrors(prev => ({ ...prev, [provider]: null }));
                                                     try {
@@ -1096,7 +1135,10 @@ const SettingsPage = ({
                                                         setTokenTestResults(prev => ({...prev, [provider]: { success: true }}));
                                                         flash('success', `${config.name} API key saved successfully.`);
                                                     } catch (err) {
-                                                        const msg = err.response?.data?.error || `Failed to save ${config.name} key. Invalid token.`;
+                                                        const msg = getFriendlyApiError(
+                                                            err,
+                                                            `Failed to save ${config.name} key. Please check your key and try again.`
+                                                        );
                                                         setTokenInputErrors(prev => ({ ...prev, [provider]: msg }));
                                                         flash('error', msg); 
                                                     }
@@ -1340,7 +1382,7 @@ const SettingsPage = ({
                             {/* Expanded form */}
                             <div
                                 style={{
-                                    maxHeight: smtpExpanded ? '900px' : '0',
+                                    maxHeight: smtpExpanded ? '1600px' : '0',
                                     opacity: smtpExpanded ? 1 : 0,
                                     overflow: 'hidden',
                                     transition: 'max-height 0.25s ease-in-out, opacity 0.25s ease-in-out'
@@ -1411,38 +1453,44 @@ const SettingsPage = ({
                                                 <label className="field-label" htmlFor="smtp-email">Email Address</label>
                                                 <input
                                                     id="smtp-email"
-                                                    className="field-input"
+                                                    className={`field-input${smtpErrors.smtp_email ? ' field-input--error' : ''}`}
+                                                    aria-invalid={Boolean(smtpErrors.smtp_email)}
                                                     type="email"
                                                     placeholder="you@gmail.com"
                                                     value={smtpForm.smtp_email}
                                                     onChange={e => setSmtpField('smtp_email', e.target.value)}
                                                     autoComplete="off"
                                                 />
+                                                {smtpErrors.smtp_email && <div role="alert" className="field-error-msg">{smtpErrors.smtp_email}</div>}
                                             </div>
 
                                             <div className="smtp-field">
                                                 <label className="field-label" htmlFor="smtp-host">IMAP Host</label>
                                                 <input
                                                     id="smtp-host"
-                                                    className="field-input"
+                                                    className={`field-input${smtpErrors.smtp_host ? ' field-input--error' : ''}`}
+                                                    aria-invalid={Boolean(smtpErrors.smtp_host)}
                                                     type="text"
                                                     placeholder="imap.gmail.com"
                                                     value={smtpForm.smtp_host}
                                                     onChange={e => setSmtpField('smtp_host', e.target.value)}
                                                     autoComplete="off"
                                                 />
+                                                {smtpErrors.smtp_host && <div role="alert" className="field-error-msg">{smtpErrors.smtp_host}</div>}
                                             </div>
 
                                             <div className="smtp-field">
                                                 <label className="field-label" htmlFor="smtp-port">Port</label>
                                                 <input
                                                     id="smtp-port"
-                                                    className="field-input"
+                                                    className={`field-input${smtpErrors.smtp_port ? ' field-input--error' : ''}`}
+                                                    aria-invalid={Boolean(smtpErrors.smtp_port)}
                                                     type="number"
                                                     placeholder="993"
                                                     value={smtpForm.smtp_port}
                                                     onChange={e => setSmtpField('smtp_port', e.target.value)}
                                                 />
+                                                {smtpErrors.smtp_port && <div role="alert" className="field-error-msg">{smtpErrors.smtp_port}</div>}
                                             </div>
                                         </div>
                                         <div className="token-input-hint smtp-row-hint">
@@ -1467,7 +1515,7 @@ const SettingsPage = ({
                                                         value={smtpForm.smtp_password}
                                                         onChange={e => setSmtpField('smtp_password', e.target.value)}
                                                         autoComplete="new-password"
-                                                        style={{ flex: 1 }}
+                                                        style={{ flex: 1, minWidth: 0 }}
                                                     />
                                                     <button type="button" className="btn btn-sm" onClick={() => setShowPassword(v => !v)}>
                                                         {showPassword ? 'Hide' : 'Show'}
@@ -1501,9 +1549,27 @@ const SettingsPage = ({
 
                                     {/* Test result banner */}
                                     {testResult && (
-                                        <div className={`settings-toast ${testResult.success ? 'toast-success' : 'toast-error'}`}
-                                            style={{ marginTop: 10 }}>
-                                            {testResult.success ? <><CheckIcon /> Connection successful!</> : <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}><AlertTriangleIcon size={14} /> {testResult.error}</span>}
+                                        <div
+                                            className={`settings-toast ${testResult.success ? 'toast-success' : 'toast-error'}`}
+                                            role={testResult.success ? 'status' : 'alert'}
+                                            style={{ marginTop: 10 }}
+                                        >
+                                            {testResult.success ? (
+                                                <><CheckIcon /> Connection successful!</>
+                                            ) : (
+                                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                                                    <AlertTriangleIcon size={14} />
+                                                    <span>{testResult.error || 'Connection failed. Please verify your email, host, port, and App Password.'}</span>
+                                                    <a
+                                                        href={getErrorHelpUrl('imap-auth-failed')}
+                                                        target="_blank"
+                                                        rel="noopener noreferrer"
+                                                        className="error-help-link"
+                                                    >
+                                                        Troubleshooting ↗
+                                                    </a>
+                                                </span>
+                                            )}
                                         </div>
                                     )}
 
@@ -1681,7 +1747,7 @@ const SettingsPage = ({
                                             <input
                                                 type="checkbox"
                                                 checked={includeHebrewFilters}
-                                                onChange={(e) => setIncludeHebrewFilters(e.target.checked)}
+                                                onChange={(e) => setIncludeHebrewOverride(e.target.checked)}
                                             />
                                             <span>Include Hebrew recruiter keywords</span>
                                         </label>

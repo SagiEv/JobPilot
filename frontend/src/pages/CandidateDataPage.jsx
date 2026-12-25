@@ -10,6 +10,7 @@ import SkillsSection from '../components/candidate-data/SkillsSection';
 import PortfolioSection from '../components/candidate-data/PortfolioSection';
 import CvVersionsSection from '../components/candidate-data/CvVersionsSection';
 import EmptyStateGuide from '../components/onboarding/EmptyStateGuide';
+import QueryErrorBanner from '../components/QueryErrorBanner';
 
 const VALID_SUB_TABS = ['cv', 'career', 'skills', 'portfolio'];
 
@@ -35,13 +36,15 @@ const CandidateDataPage = ({ initialSubTab = null, onInitialSubTabConsumed }) =>
         handleDownloadJSONResumeCV,
         isGeneratingCV,
     } = useProfile();
-    const { skills, loading: skillsLoading, addSkill, deleteSkill } = useSkills();
-    const { projects, loading: projectsLoading, addProject, updateProject, deleteProject } = useExperience();
+    const { skills, loading: skillsLoading, error: skillsError, refetch: refetchSkills, addSkill, deleteSkill } = useSkills();
+    const { projects, loading: projectsLoading, error: projectsError, refetch: refetchProjects, addProject, updateProject, deleteProject } = useExperience();
     const {
         versions: cvVersions,
         maxVersions: maxCvVersions,
         defaultVersion,
         loading: cvVersionsLoading,
+        error: cvVersionsError,
+        refetch: refetchCvVersions,
         isFallbackMode: isVersionsFallback,
         isMutating: isSwitchingCv,
         setDefaultVersion,
@@ -152,7 +155,14 @@ const CandidateDataPage = ({ initialSubTab = null, onInitialSubTabConsumed }) =>
                 <div className="candidate-tab-panel" role="tabpanel" data-tour="candidate-panel">
                     {activeSubTab === 'cv' && (
                         <>
-                            {!cvVersionsLoading && !profileLoading && !hasPopulatedCv && (
+                            {cvVersionsError && (
+                                <QueryErrorBanner
+                                    compact
+                                    message={cvVersionsError}
+                                    onRetry={refetchCvVersions}
+                                />
+                            )}
+                            {!cvVersionsLoading && !profileLoading && !cvVersionsError && !hasPopulatedCv && (
                                 <EmptyStateGuide
                                     guideId="candidate-cv"
                                     compact
@@ -216,7 +226,14 @@ const CandidateDataPage = ({ initialSubTab = null, onInitialSubTabConsumed }) =>
                     )}
                     {activeSubTab === 'skills' && (
                         <>
-                            {!skillsLoading && skills.length === 0 && (
+                            {skillsError && (
+                                <QueryErrorBanner
+                                    compact
+                                    message={skillsError}
+                                    onRetry={refetchSkills}
+                                />
+                            )}
+                            {!skillsLoading && !skillsError && skills.length === 0 && (
                                 <EmptyStateGuide
                                     guideId="candidate-skills"
                                     compact
@@ -240,7 +257,14 @@ const CandidateDataPage = ({ initialSubTab = null, onInitialSubTabConsumed }) =>
                     )}
                     {activeSubTab === 'portfolio' && (
                         <>
-                            {!projectsLoading && projects.length === 0 && (
+                            {projectsError && (
+                                <QueryErrorBanner
+                                    compact
+                                    message={projectsError}
+                                    onRetry={refetchProjects}
+                                />
+                            )}
+                            {!projectsLoading && !projectsError && projects.length === 0 && (
                                 <EmptyStateGuide
                                     guideId="candidate-portfolio"
                                     compact

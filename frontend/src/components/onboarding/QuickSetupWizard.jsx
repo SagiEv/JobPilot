@@ -11,6 +11,8 @@ import CsvColumnMappingModal from '../CsvColumnMappingModal';
 import CsvImportConflictModal from '../CsvImportConflictModal';
 import CvImportReview from '../CvImportReview';
 import ProviderKeyGuide from './ProviderKeyGuide';
+import { DEFAULT_TIMEZONE, TIMEZONE_OPTIONS, detectBrowserTimezoneOption } from '../../utils/helpers';
+import { getFriendlyApiError } from '../../utils/inputValidation';
 
 const hasPopulatedCvData = (cvData) => {
     if (!cvData || typeof cvData !== 'object') return false;
@@ -43,9 +45,11 @@ const QuickSetupWizard = () => {
         resolveCsvConflict,
         cancelCsvImport,
     } = useApplications();
-    const { settings, saveAiToken, saving: savingSettings } = useSettings();
+    const { settings, saveAiToken, saveTimezone, saving: savingSettings } = useSettings();
 
     const [step, setStep] = useState(0);
+    const [timezoneOverride, setTimezoneOverride] = useState(null);
+    const [timezoneSaved, setTimezoneSaved] = useState(false);
     const [cvUploading, setCvUploading] = useState(false);
     const [importedCvName, setImportedCvName] = useState('');
     const [importedCvResult, setImportedCvResult] = useState(null);
@@ -68,6 +72,25 @@ const QuickSetupWizard = () => {
     const sheetInputRef = useRef(null);
     const [apiKeyError, setApiKeyError] = useState('');
 
+    const selectedTimezone =
+        timezoneOverride ||
+        settings?.timezone ||
+        detectBrowserTimezoneOption() ||
+        DEFAULT_TIMEZONE;
+
+    const handleTimezoneChange = async (e) => {
+        const nextTz = e.target.value;
+        setTimezoneOverride(nextTz);
+        setTimezoneSaved(false);
+        if (typeof saveTimezone !== 'function') return;
+        try {
+            await saveTimezone(nextTz);
+            setTimezoneSaved(true);
+        } catch {
+            addToast('Failed to update timezone.', 'error');
+        }
+    };
+
     if (!onboarding || !onboarding.isWizardOpen) return null;
 
     const handleCvFileChange = async (e) => {
@@ -86,7 +109,7 @@ const QuickSetupWizard = () => {
             setImportedCvResult(created || { name: file.name, cvData: {} });
             addToast(`Imported "${created?.name || file.name}" as your active CV!`, 'success');
         } catch (err) {
-            addToast(err?.response?.data?.message || err?.message || 'Failed to import CV file.', 'error');
+            addToast(getFriendlyApiError(err, 'Failed to import CV file.'), 'error');
         } finally {
             setCvUploading(false);
             if (cvInputRef.current) cvInputRef.current.value = '';
@@ -301,6 +324,35 @@ const QuickSetupWizard = () => {
                                             <li><strong>Candidate Data</strong> — career profile read by AI</li>
                                             <li><strong>Email Auto-Sync</strong> — auto-update statuses via IMAP</li>
                                         </ul>
+                                    </div>
+                                </div>
+
+                                <div className="onb-tz-row" data-testid="wizard-timezone-picker">
+                                    <div className="onb-tz-row__text">
+                                        <label htmlFor="onb-timezone-select" className="onb-tz-row__label">
+                                            Your Timezone
+                                        </label>
+                                        <span className="onb-tz-row__hint">
+                                            Sets date formats, interview reminders, and mail filter language defaults.
+                                        </span>
+                                    </div>
+                                    <div className="onb-tz-row__control">
+                                        <select
+                                            id="onb-timezone-select"
+                                            className="field-input onb-tz-select"
+                                            value={selectedTimezone}
+                                            onChange={handleTimezoneChange}
+                                            disabled={savingSettings}
+                                        >
+                                            {TIMEZONE_OPTIONS.map((opt) => (
+                                                <option key={opt.value} value={opt.value}>
+                                                    {opt.label}
+                                                </option>
+                                            ))}
+                                        </select>
+                                        {timezoneSaved && (
+                                            <span className="onb-tz-saved" role="status">✓ Saved</span>
+                                        )}
                                     </div>
                                 </div>
                             </>

@@ -15,7 +15,11 @@ export const saveApplications = (applications) =>
     apiClient.post('/api/applications/save', { applications }).then(r => r.data);
 
 export const checkHealth = () =>
-    apiClient.get('/api/health').then(r => r.data);
+    apiClient.get('/api/health', {
+        timeout: 5000,
+        _skipMaintenanceTrigger: true,
+        _skipAuthRefresh: true,
+    }).then(r => r.data);
 
 export const fetchJobFromUrl = async (url) => {
     const response = await apiClient.post('/api/tailor/fetch-job', { url });

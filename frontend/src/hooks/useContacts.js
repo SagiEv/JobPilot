@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import apiClient, { getAccessToken } from '../services/apiClient';
 import { uploadCSV } from '../services/dataService';
 import { useToast } from '../components/ToastProvider';
+import { getFriendlyApiError } from '../utils/inputValidation';
 import { QUERY_KEYS, contactsQuery } from '../queries/queryDefinitions';
 
 export function useContacts() {
@@ -75,7 +76,7 @@ export function useContacts() {
 
             addToast?.(`Imported ${normalizedContacts.length} contact${normalizedContacts.length === 1 ? '' : 's'} from CSV`, 'success');
         } catch (error) {
-            const msg = error.response?.data?.error || error.response?.data?.message || error.message;
+            const msg = getFriendlyApiError(error, 'Please check the file and try again.');
             addToast?.(`Import failed: ${msg}`, 'error');
         } finally {
             setIsUploadingCsv(false);
@@ -93,8 +94,17 @@ export function useContacts() {
     };
 
     const deleteContact = async (id) => {
+        const previousContacts = queryClient.getQueryData(QUERY_KEYS.CONTACTS);
         queryClient.setQueryData(QUERY_KEYS.CONTACTS, (old) => old ? old.filter(c => c.id !== id) : []);
-        return deleteContactMutation.mutateAsync(id);
+        try {
+            return await deleteContactMutation.mutateAsync(id);
+        } catch (err) {
+            if (previousContacts) {
+                queryClient.setQueryData(QUERY_KEYS.CONTACTS, previousContacts);
+            }
+            addToast?.(getFriendlyApiError(err, 'Failed to delete contact.'), 'error');
+            throw err;
+        }
     };
 
     return {

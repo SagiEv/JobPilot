@@ -1,9 +1,12 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import apiClient, { getAccessToken } from '../services/apiClient';
 import { QUERY_KEYS, rssFeedsQuery, rssJobsQuery } from '../queries/queryDefinitions';
+import { useToast } from '../components/ToastProvider';
+import { getFriendlyApiError } from '../utils/inputValidation';
 
 export function useRss() {
     const queryClient = useQueryClient();
+    const { addToast } = useToast() || {};
 
     // Fetch Feeds
     const { data: feeds = [], isLoading: feedsLoading } = useQuery({
@@ -75,8 +78,9 @@ export function useRss() {
             );
             return { previousJobs };
         },
-        onError: (_err, _id, ctx) => {
+        onError: (err, _id, ctx) => {
             if (ctx?.previousJobs) queryClient.setQueryData(QUERY_KEYS.RSS_JOBS, ctx.previousJobs);
+            addToast?.(getFriendlyApiError(err, 'Failed to update job status.'), 'error');
         },
         onSettled: () => queryClient.invalidateQueries({ queryKey: QUERY_KEYS.RSS_JOBS }),
     });
@@ -94,8 +98,9 @@ export function useRss() {
             );
             return { previousJobs };
         },
-        onError: (_err, _vars, ctx) => {
+        onError: (err, _vars, ctx) => {
             if (ctx?.previousJobs) queryClient.setQueryData(QUERY_KEYS.RSS_JOBS, ctx.previousJobs);
+            addToast?.(getFriendlyApiError(err, 'Failed to update bookmark.'), 'error');
         },
         onSettled: () => queryClient.invalidateQueries({ queryKey: QUERY_KEYS.RSS_JOBS }),
     });
@@ -112,8 +117,9 @@ export function useRss() {
             );
             return { previousJobs };
         },
-        onError: (_err, _id, ctx) => {
+        onError: (err, _id, ctx) => {
             if (ctx?.previousJobs) queryClient.setQueryData(QUERY_KEYS.RSS_JOBS, ctx.previousJobs);
+            addToast?.(getFriendlyApiError(err, 'Failed to dismiss job.'), 'error');
         },
         onSettled: () => queryClient.invalidateQueries({ queryKey: QUERY_KEYS.RSS_JOBS }),
     });

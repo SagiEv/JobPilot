@@ -3,6 +3,7 @@ import ModalPortal from './ModalPortal';
 import { FileTextIcon } from './Icons';
 import { useToast } from './ToastProvider';
 import { hasDuplicateVersionName, resolveUniqueVersionName } from '../utils/cvVersionName';
+import { getFriendlyApiError } from '../utils/inputValidation';
 
 const NewCvVersionModal = ({
     isOpen,
@@ -98,7 +99,7 @@ const NewCvVersionModal = ({
             onCreated?.(created);
             onClose();
         } catch (err) {
-            const msg = err.response?.data?.message || err.message || 'Failed to save CV version.';
+            const msg = getFriendlyApiError(err, 'Failed to save CV version.');
             addToast(msg, 'error');
         } finally {
             setIsSubmitting(false);

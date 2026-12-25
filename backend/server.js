@@ -25,6 +25,24 @@ app.use(compression({
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
 
+// Optional planned maintenance gate (enable via MAINTENANCE_MODE=true)
+app.use((req, res, next) => {
+  if (String(process.env.MAINTENANCE_MODE || '').toLowerCase() === 'true') {
+    const payload = {
+      status: 'maintenance',
+      maintenance: true,
+      message:
+        process.env.MAINTENANCE_MESSAGE ||
+        'JobPilot is undergoing scheduled maintenance. Please check back shortly.',
+    };
+    if (process.env.MAINTENANCE_ETA) {
+      payload.eta = process.env.MAINTENANCE_ETA;
+    }
+    return res.status(503).set('Retry-After', '60').json(payload);
+  }
+  return next();
+});
+
 // --- Import Routes ---
 const userRoutes = require('./routes/user.routes.js');
 const profileRoutes = require('./routes/profile.routes');

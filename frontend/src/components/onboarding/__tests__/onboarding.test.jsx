@@ -14,6 +14,7 @@ import SidebarHelpMenu from '../SidebarHelpMenu';
 
 const mockSaveOnboardingState = vi.fn().mockResolvedValue({});
 const mockSaveAiToken = vi.fn().mockResolvedValue({});
+const mockSaveTimezone = vi.fn().mockResolvedValue({});
 const mockImportCvFile = vi.fn().mockResolvedValue({ id: 'v1', name: 'Resume.docx' });
 const mockHandleUpload = vi.fn().mockResolvedValue(undefined);
 const mockHandleProfileChange = vi.fn();
@@ -30,6 +31,7 @@ const mockSettingsState = {
     loading: false,
     saving: false,
     saveAiToken: mockSaveAiToken,
+    saveTimezone: mockSaveTimezone,
     saveOnboardingState: mockSaveOnboardingState,
 };
 
@@ -142,6 +144,12 @@ describe('Onboarding & Tutorial components', () => {
         // Wizard auto-opens for brand-new user with zero data
         expect(screen.getByTestId('quick-setup-wizard')).toBeInTheDocument();
         expect(screen.getByText(/Welcome to JobPilot/i)).toBeInTheDocument();
+
+        // Step 1 timezone selector persists selected timezone
+        const tzSelect = screen.getByLabelText(/Your Timezone/i);
+        expect(tzSelect).toBeInTheDocument();
+        fireEvent.change(tzSelect, { target: { value: 'America/New_York' } });
+        expect(mockSaveTimezone).toHaveBeenCalledWith('America/New_York');
 
         // Advance through steps
         fireEvent.click(screen.getByRole('button', { name: /Next/i }));

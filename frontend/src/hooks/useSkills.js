@@ -5,7 +5,7 @@ import { QUERY_KEYS, skillsQuery } from '../queries/queryDefinitions';
 export function useSkills() {
     const queryClient = useQueryClient();
 
-    const { data: skills = [], isLoading: loading } = useQuery({
+    const { data: skills = [], isLoading: loading, error: queryError, refetch } = useQuery({
         ...skillsQuery,
         enabled: !!getAccessToken(),
     });
@@ -38,5 +38,12 @@ export function useSkills() {
         return deleteSkillMutation.mutateAsync(id);
     };
 
-    return { skills, loading, addSkill, deleteSkill };
+    return {
+        skills,
+        loading,
+        error: queryError ? 'Failed to load skills.' : null,
+        refetch,
+        addSkill,
+        deleteSkill,
+    };
 }

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useToast } from './ToastProvider';
 import { hasDuplicateVersionName, resolveUniqueVersionName } from '../utils/cvVersionName';
+import { getFriendlyApiError } from '../utils/inputValidation';
 
 const suggestTailoredVersionName = (personalInfo, jobMetadata, report) => {
     const parts = [
@@ -101,7 +102,7 @@ const SaveTailoredVersionModal = ({
             onSaved?.(saved);
             onClose();
         } catch (err) {
-            const msg = err.response?.data?.message || err.message || 'Failed to save CV version.';
+            const msg = getFriendlyApiError(err, 'Failed to save CV version.');
             addToast(msg, 'error');
         } finally {
             setIsSaving(false);

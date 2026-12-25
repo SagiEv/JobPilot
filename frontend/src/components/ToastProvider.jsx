@@ -95,6 +95,9 @@ export const ToastProvider = ({ children }) => {
                 {toasts.map(toast => (
                     <div
                         key={toast.id}
+                        role="status"
+                        aria-live={toast.type === 'error' ? 'assertive' : 'polite'}
+                        aria-atomic="true"
                         onClick={toast.onClick ? () => {
                             toast.onClick();
                             removeToast(toast.id);

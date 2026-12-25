@@ -5,6 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { authService, handleRedirectSession } from '../services/authService';
 import { prefetchInitialData } from '../services/prefetchService';
 import { generateNoncePair, loadGoogleIdentityScript } from '../utils/googleIdentity';
+import { getFriendlyAuthError } from '../utils/inputValidation';
 
 const GoogleIcon = () => (
     <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true" style={{ marginRight: 10, flexShrink: 0 }}>
@@ -29,7 +30,15 @@ const getInitialAuthUrlError = () => {
     if (errorCode === 'otp_expired' || /expired/i.test(errorDesc || '')) {
         return 'This password reset link has expired or was already used. Please request a new one.';
     }
-    return errorDesc ? decodeURIComponent(errorDesc.replace(/\+/g, ' ')) : 'Authentication link is invalid or expired.';
+    let decoded = '';
+    if (errorDesc) {
+        try {
+            decoded = decodeURIComponent(errorDesc.replace(/\+/g, ' '));
+        } catch {
+            decoded = errorDesc;
+        }
+    }
+    return getFriendlyAuthError(decoded, 'Authentication link is invalid or expired.');
 };
 
 const LoginPage = ({ isPasswordRecovery = false, onRecoveryComplete }) => {
@@ -117,7 +126,7 @@ const LoginPage = ({ isPasswordRecovery = false, onRecoveryComplete }) => {
                             window.dispatchEvent(new CustomEvent('jobpilot:navigate', { detail: 'dashboard' }));
                         } catch (err) {
                             if (!isActive) return;
-                            setError(err?.message || 'Google Sign-In failed. Please try again.');
+                            setError(getFriendlyAuthError(err, 'Google Sign-In failed. Please try again.'));
                             setGisAttempt((n) => n + 1);
                         } finally {
                             if (isActive) {
@@ -205,12 +214,7 @@ const LoginPage = ({ isPasswordRecovery = false, onRecoveryComplete }) => {
                 window.dispatchEvent(new CustomEvent('jobpilot:navigate', { detail: 'dashboard' }));
             }
         } catch (err) {
-            const rawMsg = err.response?.data?.error || err.message || 'Authentication failed';
-            if (!isRegistering && !isForgotPassword && /invalid login credentials/i.test(rawMsg)) {
-                setError('Invalid email or password. If you signed up with Google, use Google Sign-In below.');
-            } else {
-                setError(rawMsg);
-            }
+            setError(getFriendlyAuthError(err, 'Authentication failed. Please try again.'));
         } finally {
             setLoading(false);
         }
@@ -242,7 +246,7 @@ const LoginPage = ({ isPasswordRecovery = false, onRecoveryComplete }) => {
                 window.dispatchEvent(new CustomEvent('jobpilot:navigate', { detail: 'dashboard' }));
             }
         } catch (err) {
-            setError(err?.message || 'Failed to update password. Please request a new reset link.');
+            setError(getFriendlyAuthError(err, 'Failed to update password. Please request a new reset link.'));
         } finally {
             setLoading(false);
         }
@@ -254,7 +258,7 @@ const LoginPage = ({ isPasswordRecovery = false, onRecoveryComplete }) => {
         try {
             await authService.loginWithGoogle(window.location.origin);
         } catch {
-            setError('Google Login failed');
+            setError('Google Sign-In failed. Please try again.');
         }
     };
 
@@ -287,7 +291,7 @@ const LoginPage = ({ isPasswordRecovery = false, onRecoveryComplete }) => {
             {infoMessage && <p role="status" style={styles.info}>{infoMessage}</p>}
 
             {isPasswordRecovery ? (
-                <form onSubmit={handleRecoverySubmit} style={styles.form}>
+                <form onSubmit={handleRecoverySubmit} style={styles.form} noValidate>
                     <input
                         type="password"
                         placeholder="New Password"

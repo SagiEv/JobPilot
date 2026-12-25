@@ -2,6 +2,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import apiClient, { getAccessToken } from '../services/apiClient';
 import { useToast } from '../components/ToastProvider';
 import { normalizeMultilineText } from '../utils/textNormalizer';
+import { getFriendlyApiError } from '../utils/inputValidation';
 
 export function useApplicationHistory(applicationId, { enabled = true } = {}) {
     const queryClient = useQueryClient();
@@ -28,7 +29,7 @@ export function useApplicationHistory(applicationId, { enabled = true } = {}) {
             addToast?.('Note added to activity log', 'success');
         },
         onError: (err) => {
-            addToast?.(`Failed to add note: ${err.response?.data?.error || err.message || 'Unknown error'}`, 'error');
+            addToast?.(`Failed to add note: ${getFriendlyApiError(err, 'Please try again.')}`, 'error');
         }
     });
 

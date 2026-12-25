@@ -13,6 +13,7 @@ import {
     TRANSIENT_FAILED_URL_TTL_MS,
 } from '../utils/jobFetchGuard';
 import { getUserScopedKey } from '../utils/userScopedStorage';
+import { getFriendlyApiError } from '../utils/inputValidation';
 
 const HISTORY_STORAGE_KEY = 'jobpilot_tailor_history_v1';
 const LEGACY_DRAFT_KEY = 'jobpilot_tailored_draft_v1';
@@ -381,11 +382,7 @@ export const useTailor = (
         } catch (err) {
             const statusCode = err.response?.status;
             const errCode = err.response?.data?.code;
-            const msg =
-                err.response?.data?.message ||
-                err.response?.data?.error ||
-                err.message ||
-                'Failed to fetch job description from URL.';
+            const msg = getFriendlyApiError(err, 'Failed to fetch job description from URL.');
             const isPermanentFailure =
                 errCode === 'SITE_NOT_FETCHABLE' ||
                 statusCode === 422 ||
@@ -399,7 +396,6 @@ export const useTailor = (
             );
             setFailedFetchVersion((v) => v + 1);
             addToast(msg, 'error');
-            setErrorMsg(msg);
             return null;
         } finally {
             setIsFetchingJob(false);
@@ -529,13 +525,13 @@ export const useTailor = (
                 setIsProcessing(false);
                 setStatusMessage('');
                 setProgress(null);
-                setErrorMsg('Error: Backend did not return a job ID.');
+                setErrorMsg('Could not start CV tailoring. Please try again.');
             }
         } catch (err) {
             setIsProcessing(false);
             setStatusMessage('');
             setProgress(null);
-            setErrorMsg('Error connecting to the backend: ' + err.message);
+            setErrorMsg(getFriendlyApiError(err, 'Could not start CV tailoring. Please try again.'));
         }
     };
 

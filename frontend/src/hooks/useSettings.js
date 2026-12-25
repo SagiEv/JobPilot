@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import apiClient, { getAccessToken } from '../services/apiClient';
 import { QUERY_KEYS, settingsQuery } from '../queries/queryDefinitions';
+import { getFriendlyApiError } from '../utils/inputValidation';
 
 const DEFAULT_SETTINGS = {
     groq_token_set: false,
@@ -93,7 +94,10 @@ export function useSettings() {
             setTestResult(res.data);
             return res.data;
         } catch (err) {
-            const result = { success: false, error: err.response?.data?.error || err.message };
+            const result = {
+                success: false,
+                error: getFriendlyApiError(err, 'Connection test failed. Please verify your settings and try again.'),
+            };
             setTestResult(result);
             return result;
         } finally {
@@ -111,7 +115,10 @@ export function useSettings() {
             const res = await apiClient.post('/api/settings/test-ai-token', { provider });
             return res.data;
         } catch (err) {
-            return { success: false, error: err.response?.data?.error || err.message };
+            return {
+                success: false,
+                error: getFriendlyApiError(err, 'Key validation failed. Please try again.'),
+            };
         }
     };
 

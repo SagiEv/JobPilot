@@ -25,6 +25,7 @@ import { useSettings } from '../hooks/useSettings';
 import { useIntegrationStatus } from '../hooks/useIntegrationStatus';
 import AiCandidateNudge from '../components/onboarding/AiCandidateNudge';
 import { StarIcon, EyeIcon, BuildingIcon, SparklesIcon } from '../components/Icons';
+import { getAiErrorHelpUrl } from '../utils/errorHelpLinks';
 import {
     MAX_CACHED_MESSAGES,
     readMessageHistory,
@@ -302,8 +303,7 @@ const DashboardPage = () => {
             }
         } catch (err) {
             console.error(err);
-            const errMsg = err.response?.data?.message || err.message || 'Failed to undo revert';
-            addToast(errMsg, 'error');
+            addToast(extractApiValidationError(err, 'Failed to undo revert.'), 'error');
         }
     };
 
@@ -497,8 +497,7 @@ const DashboardPage = () => {
             );
         } catch (err) {
             console.error(err);
-            const errMsg = err.response?.data?.message || err.message || 'Failed to revert status';
-            addToast(errMsg, 'error');
+            addToast(extractApiValidationError(err, 'Failed to revert status.'), 'error');
         }
     };
 
@@ -508,8 +507,7 @@ const DashboardPage = () => {
             addToast('Application suggestion dismissed.', 'info');
         } catch (err) {
             console.error(err);
-            const errMsg = err.response?.data?.message || err.message || 'Failed to dismiss suggestion';
-            addToast(errMsg, 'error');
+            addToast(extractApiValidationError(err, 'Failed to dismiss suggestion.'), 'error');
         }
     };
 
@@ -1298,63 +1296,63 @@ const DashboardPage = () => {
                                                 )}
                                             </div>
                                             <div style={{ textAlign: 'right', display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.15rem', flexShrink: 0 }}>
-                                            <div style={{ color: '#0f6e56', fontWeight: 500, fontSize: '0.84rem' }}>{formatDate(interview.date, settings?.timezone)}</div>
-                                            <div style={{ fontSize: '0.78rem', color: '#888' }}>{formatTimeInTimezone(interview.date, settings?.timezone)}</div>
-                                            <div className="dashboard-interview-actions">
-                                                {!interview.application_id && (
+                                                <div style={{ color: '#0f6e56', fontWeight: 500, fontSize: '0.84rem' }}>{formatDate(interview.date, settings?.timezone)}</div>
+                                                <div style={{ fontSize: '0.78rem', color: '#888' }}>{formatTimeInTimezone(interview.date, settings?.timezone)}</div>
+                                                <div className="dashboard-interview-actions">
+                                                    {!interview.application_id && (
+                                                        <button
+                                                            type="button"
+                                                            className="btn btn-sm dashboard-interview-hover-btn"
+                                                            onClick={() => setLinkingEvent(interview)}
+                                                            title="Link this interview to a tracked application"
+                                                        >
+                                                            Link App
+                                                        </button>
+                                                    )}
                                                     <button
                                                         type="button"
                                                         className="btn btn-sm dashboard-interview-hover-btn"
-                                                        onClick={() => setLinkingEvent(interview)}
-                                                        title="Link this interview to a tracked application"
+                                                        onClick={() => setReschedulingEvent(interview)}
+                                                        title="Reschedule interview"
                                                     >
-                                                        Link App
+                                                        Reschedule
                                                     </button>
-                                                )}
-                                                <button
-                                                    type="button"
-                                                    className="btn btn-sm dashboard-interview-hover-btn"
-                                                    onClick={() => setReschedulingEvent(interview)}
-                                                    title="Reschedule interview"
-                                                >
-                                                    Reschedule
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    className="btn btn-sm dashboard-interview-hover-btn dashboard-interview-hover-btn--danger"
-                                                    onClick={() => setCancelingEvent(interview)}
-                                                    title="Cancel interview"
-                                                >
-                                                    Cancel
-                                                </button>
-                                                {hasPassedToday ? (
                                                     <button
                                                         type="button"
-                                                        className="btn btn-sm btn-primary"
-                                                        onClick={() => window.dispatchEvent(new CustomEvent('jobpilot:navigate', {
-                                                            detail: {
-                                                                tab: 'interview',
-                                                                newInsightDraft: {
-                                                                    application_id: interview.application_id ? Number(interview.application_id) : null,
-                                                                    company: interview.company || '',
-                                                                    stage: interview.title || '',
-                                                                    date: localDateStr(interview.date)
-                                                                }
-                                                            }
-                                                        }))}
-                                                        style={{ marginTop: '2px', padding: '2px 9px', fontSize: '0.76rem', backgroundColor: '#1a6cf5', borderColor: '#1a6cf5' }}
-                                                        title="Fill in interview insights for this interview"
+                                                        className="btn btn-sm dashboard-interview-hover-btn dashboard-interview-hover-btn--danger"
+                                                        onClick={() => setCancelingEvent(interview)}
+                                                        title="Cancel interview"
                                                     >
-                                                        Fill Insights
+                                                        Cancel
                                                     </button>
-                                                ) : (
-                                                    <button className="btn btn-sm btn-primary" onClick={() => window.dispatchEvent(new CustomEvent('jobpilot:navigate', { detail: 'interview' }))} style={{ marginTop: '2px', padding: '2px 8px', fontSize: '0.76rem' }}>Get Ready</button>
-                                                )}
+                                                    {hasPassedToday ? (
+                                                        <button
+                                                            type="button"
+                                                            className="btn btn-sm btn-primary"
+                                                            onClick={() => window.dispatchEvent(new CustomEvent('jobpilot:navigate', {
+                                                                detail: {
+                                                                    tab: 'interview',
+                                                                    newInsightDraft: {
+                                                                        application_id: interview.application_id ? Number(interview.application_id) : null,
+                                                                        company: interview.company || '',
+                                                                        stage: interview.title || '',
+                                                                        date: localDateStr(interview.date)
+                                                                    }
+                                                                }
+                                                            }))}
+                                                            style={{ marginTop: '2px', padding: '2px 9px', fontSize: '0.76rem', backgroundColor: '#1a6cf5', borderColor: '#1a6cf5' }}
+                                                            title="Fill in interview insights for this interview"
+                                                        >
+                                                            Fill Insights
+                                                        </button>
+                                                    ) : (
+                                                        <button className="btn btn-sm btn-primary" onClick={() => window.dispatchEvent(new CustomEvent('jobpilot:navigate', { detail: 'interview' }))} style={{ marginTop: '2px', padding: '2px 8px', fontSize: '0.76rem' }}>Get Ready</button>
+                                                    )}
+                                                </div>
                                             </div>
                                         </div>
-                                    </div>
-                                );
-                            })}
+                                    );
+                                })}
                             </div>
                         ) : (
                             <div style={{ textAlign: 'center', padding: '2rem 0', color: '#888', fontSize: '0.88rem' }}>
@@ -1595,7 +1593,7 @@ const DashboardPage = () => {
                                     Recent ({messageHistory.length}/{MAX_CACHED_MESSAGES})
                                 </button>
                             )}
-                            <ProviderBadge feature="mailCreator" />
+                            <ProviderBadge feature="mailCreator" align="right" />
                         </div>
                     </div>
 
@@ -1631,11 +1629,15 @@ const DashboardPage = () => {
                                                 type="button"
                                                 className="btn btn-sm"
                                                 onClick={async () => {
-                                                    await saveAiRouting({
-                                                        ...settings?.ai_routing,
-                                                        mailCreator: { provider: switchTarget, model: '' },
-                                                    });
-                                                    setMessageAiError(null);
+                                                    try {
+                                                        await saveAiRouting({
+                                                            ...settings?.ai_routing,
+                                                            mailCreator: { provider: switchTarget, model: '' },
+                                                        });
+                                                        setMessageAiError(null);
+                                                    } catch {
+                                                        addToast('Failed to switch AI provider. Please try again.', 'error');
+                                                    }
                                                 }}
                                             >
                                                 Switch to {prettyProviderName(switchTarget)}
@@ -1648,6 +1650,14 @@ const DashboardPage = () => {
                                         >
                                             {isInvalidBanner ? 'Update Key in Settings' : 'Open Settings'}
                                         </button>
+                                        <a
+                                            href={getAiErrorHelpUrl(messageAiError?.code || activeMailHealth?.status, messageAiError?.message || activeMailHealth?.message)}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="error-help-link"
+                                        >
+                                            Learn why ↗
+                                        </a>
                                     </div>
                                 </div>
                             );
