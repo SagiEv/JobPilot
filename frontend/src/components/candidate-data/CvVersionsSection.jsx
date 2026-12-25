@@ -84,7 +84,7 @@ const CvVersionsSection = ({
                                     <div className="candidate-cv-item__title-row">
                                         <span className="candidate-cv-item__name">{v.name}</span>
                                         {isActive && (
-                                            <span className="candidate-cv-active-pill">★ Default · Used for Fit Check</span>
+                                            <span className="candidate-cv-active-pill">★ Default · Used for Fit Check &amp; Mail Creation</span>
                                         )}
                                         {SOURCE_LABELS[v.source] && (
                                             <span className="cv-ver-tag">{SOURCE_LABELS[v.source]}</span>
@@ -117,7 +117,7 @@ const CvVersionsSection = ({
                                         <button
                                             type="button"
                                             className="btn btn-sm"
-                                            title="Use this CV for AI Role-Fit checks and as your default in CV Tailoring"
+                                            title="Use this CV for Role-Fit checks, Mail Creation, and as your default in CV Tailoring"
                                             disabled={isSwitching || isFallbackMode}
                                             onClick={() => onSelectActive(v.id)}
                                         >

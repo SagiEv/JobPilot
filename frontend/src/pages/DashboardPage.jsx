@@ -307,7 +307,128 @@ const DashboardPage = () => {
         }
     };
 
+    const buildUndoConfirmation = useCallback((update) => {
+        const meta = update?.metadata || {};
+        const matchedApp = update?.application_id != null
+            ? (applications || []).find((a) => String(a.id) === String(update.application_id))
+            : null;
+        const isAutoCreated = update?.type === 'email_app_created';
+
+        const previewBoxStyle = {
+            marginTop: '10px',
+            padding: '10px 12px',
+            borderRadius: '8px',
+            backgroundColor: 'var(--bg2, #f6f7f9)',
+            border: '1px solid var(--border, rgba(0,0,0,0.1))',
+            fontSize: '13px',
+            color: 'var(--t1, #111318)',
+        };
+
+        const listStyle = {
+            margin: '6px 0 0 0',
+            paddingLeft: '18px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '4px',
+            color: 'var(--t2, #5a6073)',
+        };
+
+        if (isAutoCreated) {
+            const company = meta.company || matchedApp?.COMPANY || '';
+            const role = meta.role_id || matchedApp?.ROLE_ID || '';
+            const titleFallback = String(update?.title || '')
+                .replace(/^(?:Application Added|Auto-Added):\s*/i, '')
+                .trim();
+            const appLabel = [company, role].filter(Boolean).join(' — ') || titleFallback || 'this application';
+
+            return {
+                message: (
+                    <div>
+                        <div>
+                            Application: <strong>{appLabel}</strong>
+                        </div>
+                        <div style={previewBoxStyle}>
+                            <div style={{ fontWeight: 600 }}>What will happen:</div>
+                            <ul style={listStyle}>
+                                <li><strong>Delete</strong> this auto-added application from your Applications tracker.</li>
+                                <li>Remove this notification from your panel.</li>
+                            </ul>
+                        </div>
+                    </div>
+                ),
+                options: {
+                    title: 'Undo Auto-Added Application?',
+                    buttons: [
+                        { text: 'Cancel', value: false, style: 'secondary' },
+                        { text: 'Remove Application', value: true, style: 'danger' },
+                    ],
+                },
+            };
+        }
+
+        const company =
+            matchedApp?.COMPANY ||
+            meta.company ||
+            String(update?.title || '').replace(/^[^:]+:\s*/, '').trim();
+        const role = matchedApp?.ROLE_ID || meta.role_id || '';
+        const appLabel = [company, role].filter(Boolean).join(' — ') || 'this application';
+        const bodyStatus = String(update?.body || '').match(/Status updated to "([^"]+)"/i)?.[1] || '';
+        const currentStatus = meta.new_status || meta.classified_status || bodyStatus || matchedApp?.STATUS || '';
+        const previousStatus = meta.previous_status || 'Applied';
+        const previousDateFormatted = meta.previous_date
+            ? formatDate(meta.previous_date, settings?.timezone)
+            : '';
+        const clearsRejection =
+            currentStatus.toLowerCase() === 'rejected' &&
+            previousStatus.toLowerCase() !== 'rejected';
+
+        return {
+            message: (
+                <div>
+                    <div>
+                        Application: <strong>{appLabel}</strong>
+                    </div>
+                    <div style={previewBoxStyle}>
+                        <div style={{ fontWeight: 600 }}>What will happen:</div>
+                        <ul style={listStyle}>
+                            <li>
+                                <strong>Status:</strong>{' '}
+                                {currentStatus ? (
+                                    <><strong>{currentStatus}</strong> → <strong>{previousStatus}</strong></>
+                                ) : (
+                                    <>Reverted to <strong>{previousStatus}</strong></>
+                                )}
+                            </li>
+                            {previousDateFormatted && (
+                                <li>
+                                    <strong>Last Updated:</strong> Restored to {previousDateFormatted}
+                                </li>
+                            )}
+                            <li>
+                                <strong>Activity Log:</strong>{' '}
+                                {clearsRejection
+                                    ? 'Removes the auto-detected status update and clears rejection details.'
+                                    : 'Removes the auto-detected status update.'}
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+            ),
+            options: {
+                title: 'Undo Status Update?',
+                buttons: [
+                    { text: 'Cancel', value: false, style: 'secondary' },
+                    { text: 'Revert Status', value: true, style: 'danger' },
+                ],
+            },
+        };
+    }, [applications, settings?.timezone]);
+
     const handleFalseAlarm = async (update) => {
+        const { message, options } = buildUndoConfirmation(update);
+        const confirmed = await confirm(message, options);
+        if (!confirmed) return;
+
         try {
             const res = await revertNotification(update.id);
             const isAutoCreatedUndo = res.action === 'deleted' || update.type === 'email_app_created';

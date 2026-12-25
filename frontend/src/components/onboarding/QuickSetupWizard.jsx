@@ -3,11 +3,19 @@ import { useOnboarding } from './OnboardingProvider';
 import { useCvVersions } from '../../hooks/useCvVersions';
 import { useApplications } from '../../hooks/useApplications';
 import { useSettings } from '../../hooks/useSettings';
+import { useProfile } from '../../hooks/useProfile';
+import { useSkills } from '../../hooks/useSkills';
+import { useExperience } from '../../hooks/useExperience';
 import { useToast } from '../ToastProvider';
 import CsvColumnMappingModal from '../CsvColumnMappingModal';
 import ProviderKeyGuide from './ProviderKeyGuide';
 
-const TOTAL_STEPS = 4;
+const hasPopulatedCvData = (cvData) => {
+    if (!cvData || typeof cvData !== 'object') return false;
+    return Object.values(cvData).some(
+        (val) => typeof val === 'string' && val.replace(/<[^>]+>/g, '').trim().length > 0
+    );
+};
 
 const PROVIDER_META = {
     groq: { label: 'Groq (Free tier)', placeholder: 'gsk_...', regex: /^gsk_.{20,}$/ },
@@ -19,7 +27,10 @@ const PROVIDER_META = {
 const QuickSetupWizard = () => {
     const onboarding = useOnboarding();
     const { addToast } = useToast();
-    const { importCvFile } = useCvVersions();
+    const { versions: cvVersions = [], defaultVersion, importCvFile } = useCvVersions();
+    const { profile = {}, handleProfileChange } = useProfile();
+    const { skills = [], addSkill } = useSkills();
+    const { projects = [] } = useExperience();
     const {
         handleUpload,
         isUploadingCsv,
@@ -40,6 +51,13 @@ const QuickSetupWizard = () => {
     const [apiKeyInput, setApiKeyInput] = useState('');
     const [aiSavedProvider, setAiSavedProvider] = useState('');
     const [enablePagePrompts, setEnablePagePrompts] = useState(true);
+
+    // Inline quick-entry state for Step 5 (Candidate Data)
+    const [targetRolesInput, setTargetRolesInput] = useState(() => String(profile?.roles || ''));
+    const [savedRolesLocally, setSavedRolesLocally] = useState(false);
+    const [skillInput, setSkillInput] = useState('');
+    const [savingSkill, setSavingSkill] = useState(false);
+    const [addedSkillsCount, setAddedSkillsCount] = useState(0);
 
     const cvInputRef = useRef(null);
     const sheetInputRef = useRef(null);
@@ -112,13 +130,44 @@ const QuickSetupWizard = () => {
         }
     };
 
-    const handleFinish = ({ openCandidateData = false, startTour = false } = {}) => {
+    const handleSaveTargetRoles = (e) => {
+        e.preventDefault();
+        const trimmed = targetRolesInput.trim();
+        if (!trimmed) {
+            addToast('Enter at least one target role title first.', 'warn');
+            return;
+        }
+        if (typeof handleProfileChange === 'function') {
+            handleProfileChange('roles', trimmed);
+        }
+        setSavedRolesLocally(true);
+        addToast('Saved target roles to Candidate Data.', 'success');
+    };
+
+    const handleQuickAddSkill = async (e) => {
+        e.preventDefault();
+        const trimmed = skillInput.trim();
+        if (!trimmed || typeof addSkill !== 'function') return;
+        setSavingSkill(true);
+        try {
+            await addSkill(trimmed);
+            setSkillInput('');
+            setAddedSkillsCount((c) => c + 1);
+            addToast(`Added skill "${trimmed}" to Candidate Data.`, 'success');
+        } catch (err) {
+            addToast(err?.response?.data?.message || 'Failed to add skill.', 'error');
+        } finally {
+            setSavingSkill(false);
+        }
+    };
+
+    const handleFinish = ({ openCandidateData = false, candidateSubTab = 'career', startTour = false } = {}) => {
         onboarding.updatePreferences({ showPagePrompts: enablePagePrompts });
         onboarding.completeWizard({ startPageTour: startTour && !openCandidateData });
         if (openCandidateData) {
             window.dispatchEvent(
                 new CustomEvent('jobpilot:navigate', {
-                    detail: { tab: 'candidate-data', subTab: 'career' },
+                    detail: { tab: 'candidate-data', subTab: candidateSubTab },
                 })
             );
         }
@@ -133,11 +182,49 @@ const QuickSetupWizard = () => {
             settings?.claude_token_set
         );
 
+    const showCandidateStep = Boolean(wantsAi || hasAnyKeyNow);
+    const totalSteps = showCandidateStep ? 5 : 4;
+    const currentStep = Math.min(step, totalSteps - 1);
+
+    const hasCvReady = Boolean(
+        importedCvName ||
+        defaultVersion?.name ||
+        cvVersions.length > 0 ||
+        hasPopulatedCvData(defaultVersion?.cvData) ||
+        hasPopulatedCvData(profile?.cvData)
+    );
+    const activeCvLabel =
+        importedCvName ||
+        defaultVersion?.name ||
+        cvVersions[0]?.name ||
+        profile?.cv ||
+        'Active CV';
+
+    const hasCareerGoals = Boolean(
+        savedRolesLocally ||
+        String(profile?.roles || '').trim() ||
+        (Array.isArray(profile?.experiences) && profile.experiences.length > 0)
+    );
+    const totalSkillsCount = Math.max(skills.length, addedSkillsCount);
+    const hasSkills = totalSkillsCount > 0;
+    const hasProjects = projects.length > 0;
+
+    const firstIncompleteSubTab = !hasCvReady
+        ? 'cv'
+        : !hasCareerGoals
+            ? 'career'
+            : !hasSkills
+                ? 'skills'
+                : !hasProjects
+                    ? 'portfolio'
+                    : 'career';
+
     const stepTitles = [
         'Welcome to JobPilot',
         'Load Your Existing CV (PDF or DOCX)',
         'Import Your Applications Sheet (Optional)',
-        'Optional: AI Setup & Candidate Data',
+        'Optional: AI Setup',
+        'Complete Your Candidate Data',
     ];
 
     return (
@@ -152,8 +239,8 @@ const QuickSetupWizard = () => {
                 <div className="onb-wizard">
                     <div className="onb-wizard__header">
                         <div>
-                            <div className="onb-wizard__eyebrow">Quick Setup · Step {step + 1} of {TOTAL_STEPS}</div>
-                            <h2 className="onb-wizard__title">{stepTitles[step]}</h2>
+                            <div className="onb-wizard__eyebrow">Quick Setup · Step {currentStep + 1} of {totalSteps}</div>
+                            <h2 className="onb-wizard__title">{stepTitles[currentStep]}</h2>
                         </div>
                         <button
                             type="button"
@@ -167,18 +254,18 @@ const QuickSetupWizard = () => {
                     </div>
 
                     <div className="onb-wizard__progress" aria-hidden="true">
-                        {Array.from({ length: TOTAL_STEPS }).map((_, idx) => (
+                        {Array.from({ length: totalSteps }).map((_, idx) => (
                             <div
                                 key={idx}
                                 className={`onb-wizard__step-bar ${
-                                    idx < step ? 'is-done' : idx === step ? 'is-active' : ''
+                                    idx < currentStep ? 'is-done' : idx === currentStep ? 'is-active' : ''
                                 }`}
                             />
                         ))}
                     </div>
 
                     <div className="onb-wizard__body">
-                        {step === 0 && (
+                        {currentStep === 0 && (
                             <>
                                 <p className="onb-wizard__lead">
                                     Let&apos;s get your workspace ready in under a minute. Everything here is optional — you can skip any step or replay this guide anytime in <strong>Settings → General</strong>.
@@ -206,7 +293,7 @@ const QuickSetupWizard = () => {
                             </>
                         )}
 
-                        {step === 1 && (
+                        {currentStep === 1 && (
                             <>
                                 <p className="onb-wizard__lead">
                                     Upload your current resume as a <strong>.pdf</strong> or <strong>.docx</strong> file to automatically populate your CV Editor and fill empty contact details.
@@ -261,7 +348,7 @@ const QuickSetupWizard = () => {
                             </>
                         )}
 
-                        {step === 2 && (
+                        {currentStep === 2 && (
                             <>
                                 <p className="onb-wizard__lead">
                                     Already tracking applications in Excel or Google Sheets? Import your <strong>.csv</strong> or <strong>.xlsx</strong> file right now — you&apos;ll be able to verify column mappings before saving.
@@ -321,10 +408,10 @@ const QuickSetupWizard = () => {
                             </>
                         )}
 
-                        {step === 3 && (
+                        {currentStep === 3 && (
                             <>
                                 <p className="onb-wizard__lead">
-                                    JobPilot works completely fine without AI. If you want <strong>CV Tailoring</strong>, <strong>Role-Fit Scoring</strong>, or <strong>Interview AI Analysis</strong>, connect a free or paid API key below.
+                                    JobPilot works completely fine without AI. If you want <strong>CV Tailoring</strong>, <strong>AI Role-Fit Analysis</strong>, <strong>Mail Creation</strong>, or <strong>Interview Insights</strong>, connect a free or paid API key below.
                                 </p>
 
                                 <div className="onb-ai-toggle-row">
@@ -409,21 +496,130 @@ const QuickSetupWizard = () => {
                                         )}
 
                                         <div className="onb-callout">
-                                            <strong>Tip for AI users:</strong> Check out <strong>Candidate Data</strong> (Target Roles, Skills &amp; Portfolio) after setup — AI reads it alongside your CV for accurate Role-Fit scoring and tailoring.
-                                            <div style={{ marginTop: '8px' }}>
-                                                <button
-                                                    type="button"
-                                                    className="btn btn-sm"
-                                                    onClick={() => handleFinish({ openCandidateData: true })}
-                                                >
-                                                    Finish &amp; Review Candidate Data →
-                                                </button>
-                                            </div>
+                                            <strong>Next step:</strong> Fill in your <strong>Candidate Data</strong> (CV, Target Roles, Skills &amp; Portfolio) so built-in Role-Fit scoring and AI tools have accurate context from day one.
                                         </div>
                                     </div>
                                 )}
 
-                                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12.5px', color: 'var(--t2)', cursor: 'pointer', marginTop: '4px' }}>
+                                {!showCandidateStep && (
+                                    <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12.5px', color: 'var(--t2)', cursor: 'pointer', marginTop: '4px' }}>
+                                        <input
+                                            type="checkbox"
+                                            checked={enablePagePrompts}
+                                            onChange={(e) => setEnablePagePrompts(e.target.checked)}
+                                        />
+                                        Offer quick arrow guides when I visit each page for the first time
+                                    </label>
+                                )}
+                            </>
+                        )}
+
+                        {currentStep === 4 && (
+                            <>
+                                <p className="onb-wizard__lead">
+                                    Your <strong>Candidate Data</strong> powers built-in Role-Fit scoring and AI-powered tools across JobPilot. Review what&apos;s ready and fill in quick details below (you can edit everything anytime in <strong>Candidate Data</strong>).
+                                </p>
+
+                                <div className="onb-candidate-checklist" data-testid="wizard-candidate-checklist">
+                                    {/* 1. CV */}
+                                    <div className={`onb-cand-item${hasCvReady ? ' is-done' : ''}`} data-testid="wizard-cand-cv">
+                                        <div className="onb-cand-item__top">
+                                            <div className="onb-cand-item__title">
+                                                <span className={`onb-cand-badge${hasCvReady ? ' is-done' : ''}`}>
+                                                    {hasCvReady ? '✓ Imported' : 'Pending'}
+                                                </span>
+                                                <strong>CV</strong>
+                                            </div>
+                                            {!hasCvReady && (
+                                                <button
+                                                    type="button"
+                                                    className="btn btn-sm"
+                                                    onClick={() => setStep(1)}
+                                                >
+                                                    Upload CV
+                                                </button>
+                                            )}
+                                        </div>
+                                        <div className="onb-cand-item__desc">
+                                            {hasCvReady
+                                                ? <>Already imported: <strong>{activeCvLabel}</strong> (set as your default CV).</>
+                                                : 'Upload a PDF/DOCX CV in Step 2 or build one later in CV Editor.'}
+                                        </div>
+                                    </div>
+
+                                    {/* 2. Career & Goals */}
+                                    <div className={`onb-cand-item${hasCareerGoals ? ' is-done' : ''}`} data-testid="wizard-cand-career">
+                                        <div className="onb-cand-item__top">
+                                            <div className="onb-cand-item__title">
+                                                <span className={`onb-cand-badge${hasCareerGoals ? ' is-done' : ''}`}>
+                                                    {hasCareerGoals ? '✓ Saved' : 'Optional'}
+                                                </span>
+                                                <strong>Career &amp; Target Roles</strong>
+                                            </div>
+                                        </div>
+                                        <form className="onb-cand-inline-form" onSubmit={handleSaveTargetRoles}>
+                                            <input
+                                                type="text"
+                                                className="field-input"
+                                                aria-label="Target Roles"
+                                                placeholder="e.g. Full Stack Engineer, Backend Developer"
+                                                value={targetRolesInput}
+                                                onChange={(e) => setTargetRolesInput(e.target.value)}
+                                            />
+                                            <button type="submit" className="btn btn-sm">
+                                                Save
+                                            </button>
+                                        </form>
+                                    </div>
+
+                                    {/* 3. Skills */}
+                                    <div className={`onb-cand-item${hasSkills ? ' is-done' : ''}`} data-testid="wizard-cand-skills">
+                                        <div className="onb-cand-item__top">
+                                            <div className="onb-cand-item__title">
+                                                <span className={`onb-cand-badge${hasSkills ? ' is-done' : ''}`}>
+                                                    {hasSkills ? `✓ ${totalSkillsCount} added` : 'Optional'}
+                                                </span>
+                                                <strong>Skills</strong>
+                                            </div>
+                                        </div>
+                                        <form className="onb-cand-inline-form" onSubmit={handleQuickAddSkill}>
+                                            <input
+                                                type="text"
+                                                className="field-input"
+                                                aria-label="Add a skill"
+                                                placeholder="e.g. Python, React, PostgreSQL"
+                                                value={skillInput}
+                                                onChange={(e) => setSkillInput(e.target.value)}
+                                            />
+                                            <button
+                                                type="submit"
+                                                className="btn btn-sm"
+                                                disabled={savingSkill || !skillInput.trim()}
+                                            >
+                                                {savingSkill ? 'Adding…' : 'Add'}
+                                            </button>
+                                        </form>
+                                    </div>
+
+                                    {/* 4. Project Portfolio */}
+                                    <div className={`onb-cand-item${hasProjects ? ' is-done' : ''}`} data-testid="wizard-cand-portfolio">
+                                        <div className="onb-cand-item__top">
+                                            <div className="onb-cand-item__title">
+                                                <span className={`onb-cand-badge${hasProjects ? ' is-done' : ''}`}>
+                                                    {hasProjects ? `✓ ${projects.length} added` : 'Optional'}
+                                                </span>
+                                                <strong>Project Portfolio</strong>
+                                            </div>
+                                        </div>
+                                        <div className="onb-cand-item__desc">
+                                            {hasProjects
+                                                ? `${projects.length} project${projects.length === 1 ? '' : 's'} ready in your portfolio.`
+                                                : 'Add key projects & tech stacks in Candidate Data → Portfolio to boost Role-Fit & CV Tailoring.'}
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12.5px', color: 'var(--t2)', cursor: 'pointer', marginTop: '2px' }}>
                                     <input
                                         type="checkbox"
                                         checked={enablePagePrompts}
@@ -454,7 +650,7 @@ const QuickSetupWizard = () => {
                         </div>
 
                         <div className="onb-wizard__footer-right">
-                            {step > 0 && (
+                            {currentStep > 0 && (
                                 <button
                                     type="button"
                                     className="btn btn-sm"
@@ -463,11 +659,11 @@ const QuickSetupWizard = () => {
                                     Back
                                 </button>
                             )}
-                            {step < TOTAL_STEPS - 1 ? (
+                            {currentStep < totalSteps - 1 ? (
                                 <button
                                     type="button"
                                     className="btn btn-primary btn-sm"
-                                    onClick={() => setStep((s) => Math.min(TOTAL_STEPS - 1, s + 1))}
+                                    onClick={() => setStep((s) => Math.min(totalSteps - 1, s + 1))}
                                 >
                                     Next →
                                 </button>
@@ -480,6 +676,15 @@ const QuickSetupWizard = () => {
                                     >
                                         Finish
                                     </button>
+                                    {showCandidateStep && (
+                                        <button
+                                            type="button"
+                                            className="btn btn-sm"
+                                            onClick={() => handleFinish({ openCandidateData: true, candidateSubTab: firstIncompleteSubTab })}
+                                        >
+                                            Open Candidate Data →
+                                        </button>
+                                    )}
                                     <button
                                         type="button"
                                         className="btn btn-primary btn-sm"

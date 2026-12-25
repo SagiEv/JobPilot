@@ -285,6 +285,16 @@ const createApplication = async (userId, data = {}, supabaseClient, options = {}
 
         analyticsCache.invalidate(userId);
 
+        // Best-effort: auto-resolve any pending email_app_suggestion matching this new application
+        try {
+            const notificationsService = require('./notifications.service');
+            if (typeof notificationsService.resolveMatchingSuggestionsForApplications === 'function') {
+                await notificationsService.resolveMatchingSuggestionsForApplications(userId, newApp, supabaseClient);
+            }
+        } catch (err) {
+            logger.warn?.(`Non-fatal: failed to auto-resolve matching suggestions for app ${newApp.id}: ${err.message}`);
+        }
+
         if (
             shouldRunFit &&
             payload.fit_analysis_ai == null &&
@@ -528,6 +538,15 @@ const bulkCreateApplications = async (userId, applications, supabaseClient) => {
                 'Application imported',
                 '', null, app.date || null, supabaseClient
             );
+        }
+
+        try {
+            const notificationsService = require('./notifications.service');
+            if (typeof notificationsService.resolveMatchingSuggestionsForApplications === 'function') {
+                await notificationsService.resolveMatchingSuggestionsForApplications(userId, data, supabaseClient);
+            }
+        } catch (err) {
+            logger.warn?.(`Non-fatal: failed to auto-resolve matching suggestions on bulk import: ${err.message}`);
         }
     }
 

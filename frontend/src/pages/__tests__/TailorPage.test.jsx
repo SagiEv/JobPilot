@@ -27,7 +27,9 @@ describe('TailorPage', () => {
     const mockRunAITailor = vi.fn();
     const mockSetJobUrl = vi.fn();
     const mockSetJobDescription = vi.fn();
+    const mockApplyParsedJobJson = vi.fn();
     const mockHandleJobPaste = vi.fn();
+    const mockHandleJobUrlPaste = vi.fn();
     const mockHandleFetchJobUrl = vi.fn();
     const mockSetPipelineMode = vi.fn();
     const mockSetUseProfileCv = vi.fn();
@@ -103,7 +105,9 @@ describe('TailorPage', () => {
                 runAITailor: mockRunAITailor,
                 setJobUrl: mockSetJobUrl,
                 setJobDescription: mockSetJobDescription,
+                applyParsedJobJson: mockApplyParsedJobJson,
                 handleJobPaste: mockHandleJobPaste,
+                handleJobUrlPaste: mockHandleJobUrlPaste,
                 handleFetchJobUrl: mockHandleFetchJobUrl,
                 clearJobMetadata: vi.fn(),
                 clearJobInput: vi.fn(),
@@ -293,5 +297,55 @@ describe('TailorPage', () => {
         } finally {
             window.sessionStorage.clear();
         }
+    });
+
+    it('shows SnapJob desktop hint on PC browsers and hides it on mobile browsers', () => {
+        const originalUa = navigator.userAgent;
+        try {
+            Object.defineProperty(navigator, 'userAgent', {
+                value: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0.0.0',
+                configurable: true,
+            });
+            const { unmount } = render(<TailorPage />);
+            expect(screen.getByTestId('tailor-snapjob-hint')).toBeInTheDocument();
+            unmount();
+
+            Object.defineProperty(navigator, 'userAgent', {
+                value: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile/15E148',
+                configurable: true,
+            });
+            render(<TailorPage />);
+            expect(screen.queryByTestId('tailor-snapjob-hint')).not.toBeInTheDocument();
+        } finally {
+            Object.defineProperty(navigator, 'userAgent', {
+                value: originalUa,
+                configurable: true,
+            });
+        }
+    });
+
+    it('applies pasted SnapJob JSON containing a jobLink via window paste without triggering URL fetch', () => {
+        render(<TailorPage />);
+        const payload = JSON.stringify({
+            company: 'Wiz',
+            roleTitle: 'Frontend Engineer',
+            jobLink: 'https://boards.greenhouse.io/wiz/jobs/999',
+            description: 'Build cloud security UIs.',
+        });
+
+        const pasteEvent = new window.Event('paste', { bubbles: true, cancelable: true });
+        Object.defineProperty(pasteEvent, 'clipboardData', {
+            value: { getData: () => payload },
+        });
+        window.dispatchEvent(pasteEvent);
+
+        expect(mockApplyParsedJobJson).toHaveBeenCalledWith(
+            expect.objectContaining({
+                company: 'Wiz',
+                roleTitle: 'Frontend Engineer',
+                jobLink: 'https://boards.greenhouse.io/wiz/jobs/999',
+            })
+        );
+        expect(mockHandleFetchJobUrl).not.toHaveBeenCalled();
     });
 });

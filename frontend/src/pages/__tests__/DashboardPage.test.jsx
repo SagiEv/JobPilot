@@ -73,7 +73,7 @@ describe('DashboardPage quick application search', () => {
         useApplicationHistory.mockReturnValue({ history: [], isLoading: false, addNote: vi.fn() });
         useInterviews.mockReturnValue({ interviews: [] });
         useToast.mockReturnValue({ addToast: vi.fn(), removeToast: vi.fn() });
-        useConfirm.mockReturnValue(vi.fn());
+        useConfirm.mockReturnValue(vi.fn().mockResolvedValue(true));
     });
 
     it('renders quick search bar flanked by New Contact (left) and New Application (right) between welcome text and daily stats', () => {
@@ -412,6 +412,9 @@ describe('DashboardPage quick application search', () => {
         });
 
         try {
+            const confirmMock = vi.fn().mockResolvedValue(true);
+            useConfirm.mockReturnValue(confirmMock);
+
             const { container } = render(<DashboardPage />);
             expect(screen.getByText('Interview Scheduled: SafeBreach')).toBeInTheDocument();
             expect(screen.getByRole('button', { name: 'View' })).toBeInTheDocument();
@@ -420,8 +423,16 @@ describe('DashboardPage quick application search', () => {
             await act(async () => {
                 fireEvent.click(screen.getByRole('button', { name: /Undo/i }));
                 await Promise.resolve();
+                await Promise.resolve();
             });
 
+            expect(confirmMock).toHaveBeenCalledTimes(1);
+            expect(confirmMock.mock.calls[0][1]).toMatchObject({
+                title: 'Undo Status Update?',
+                buttons: expect.arrayContaining([
+                    expect.objectContaining({ text: 'Revert Status', value: true, style: 'danger' }),
+                ]),
+            });
             expect(revertMock).toHaveBeenCalledWith(42);
             expect(screen.getByText('✓ Reverted')).toBeInTheDocument();
 
@@ -439,6 +450,57 @@ describe('DashboardPage quick application search', () => {
         } finally {
             vi.useRealTimers();
         }
+    });
+
+    it('cancelling Undo confirmation sends zero revert requests and previews auto-added app deletion cleanly', async () => {
+        const revertMock = vi.fn().mockResolvedValue({ action: 'deleted' });
+        const confirmMock = vi.fn().mockResolvedValue(false);
+        useConfirm.mockReturnValue(confirmMock);
+        useNotifications.mockReturnValue({
+            notifications: [
+                {
+                    id: 99,
+                    application_id: 635,
+                    type: 'email_app_created',
+                    title: 'Application Added: New Finance — Junior Software Engineer',
+                    body: 'Added with status "Applied" based on email from LinkedIn.',
+                    read: false,
+                    reverted: false,
+                    created_at: new Date().toISOString(),
+                    metadata: {
+                        company: 'New Finance',
+                        role_id: 'Junior Software Engineer',
+                    },
+                },
+            ],
+            isLoading: false,
+            markAllRead: vi.fn(),
+            markRead: vi.fn(),
+            revertNotification: revertMock,
+            unrevertNotification: vi.fn(),
+        });
+
+        render(<DashboardPage />);
+
+        await act(async () => {
+            fireEvent.click(screen.getByRole('button', { name: /Undo/i }));
+            await Promise.resolve();
+        });
+
+        expect(confirmMock).toHaveBeenCalledTimes(1);
+        const [previewNode, confirmOpts] = confirmMock.mock.calls[0];
+        expect(confirmOpts).toMatchObject({
+            title: 'Undo Auto-Added Application?',
+            buttons: [
+                { text: 'Cancel', value: false, style: 'secondary' },
+                { text: 'Remove Application', value: true, style: 'danger' },
+            ],
+        });
+
+        const { container: previewContainer } = render(previewNode);
+        expect(previewContainer).toHaveTextContent('New Finance — Junior Software Engineer');
+        expect(previewContainer).toHaveTextContent('Delete this auto-added application from your Applications tracker.');
+        expect(revertMock).not.toHaveBeenCalled();
     });
 
     it('shows search sources setup callout in Role Suggestions when neither sites nor RSS feeds exist and deep-links to Auto Search config', () => {
@@ -601,6 +663,7 @@ describe('DashboardPage quick application search', () => {
 
             await act(async () => {
                 fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+                await Promise.resolve();
             });
             expect(revertMock).toHaveBeenCalledWith(701);
         } finally {

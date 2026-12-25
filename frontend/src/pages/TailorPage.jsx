@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useSettings } from '../hooks/useSettings';
 import { useIntegrationStatus } from '../hooks/useIntegrationStatus';
 import { useTailor } from '../hooks/useTailor';
@@ -11,8 +11,10 @@ import InlineSpinner from '../components/InlineSpinner';
 import TailoredCvModal from '../components/TailoredCvModal';
 import SaveTailoredVersionModal from '../components/SaveTailoredVersionModal';
 import AiCandidateNudge from '../components/onboarding/AiCandidateNudge';
-import SnapJobFallbackCallout from '../components/SnapJobFallbackCallout';
+import SnapJobFallbackCallout, { isDesktopBrowser } from '../components/SnapJobFallbackCallout';
 import { FileTextIcon, ZapIcon, EditIcon, AlertTriangleIcon } from '../components/Icons';
+import { SNAPJOB_EXTENSION_URL } from '../utils/constants';
+import { parseJobJson } from '../utils/jobInputNormalizer';
 import '../styles/tailor-page.css';
 
 const DEEP_PIPELINE_STAGES = [
@@ -120,6 +122,26 @@ const TailorPage = () => {
     const isCalculatingTokens = typeof tokenEstimate === 'number' ? false : Boolean(tokenEstimate?.isCalculating);
 
     const [urlInputError, setUrlInputError] = useState('');
+    const showDesktopSnapJobHint = isDesktopBrowser();
+
+    // Allow Ctrl+V of SnapJob / structured job JSON anywhere on TailorPage (never triggers URL auto-fetch)
+    useEffect(() => {
+        if (isStudioOpen || showQuickSaveModal || isProcessing) return undefined;
+
+        const handleWindowPaste = (e) => {
+            if (e.defaultPrevented) return;
+            const clipboardText =
+                e.clipboardData?.getData('text/plain') || e.clipboardData?.getData('text') || '';
+            const parsed = parseJobJson(clipboardText);
+            if (!parsed) return;
+            e.preventDefault();
+            setUrlInputError('');
+            actions.applyParsedJobJson(parsed);
+        };
+
+        window.addEventListener('paste', handleWindowPaste);
+        return () => window.removeEventListener('paste', handleWindowPaste);
+    }, [isStudioOpen, showQuickSaveModal, isProcessing, actions]);
 
     const handleFetchClick = () => {
         if (!jobUrl.trim()) {
@@ -245,6 +267,10 @@ const TailorPage = () => {
                                 actions.setJobUrl(e.target.value);
                                 if (urlInputError) setUrlInputError('');
                             }}
+                            onPaste={(e) => {
+                                if (urlInputError) setUrlInputError('');
+                                actions.handleJobUrlPaste(e);
+                            }}
                             onKeyDown={(e) => {
                                 if (e.key === 'Enter') {
                                     e.preventDefault();
@@ -267,6 +293,30 @@ const TailorPage = () => {
                             {urlInputError}
                         </div>
                     )}
+                    {!failedFetchReason && showDesktopSnapJobHint && (
+                        <div className="tailor-snapjob-hint" data-testid="tailor-snapjob-hint">
+                            <img
+                                src="/snapjob-icon.png"
+                                alt=""
+                                aria-hidden="true"
+                                width="16"
+                                height="16"
+                                className="tailor-snapjob-hint__icon"
+                            />
+                            <span>
+                                Tip: Capture any job in 1s with{' '}
+                                <a
+                                    href={SNAPJOB_EXTENSION_URL}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="tailor-snapjob-hint__link"
+                                >
+                                    SnapJob Chrome Extension ↗
+                                </a>{' '}
+                                (<kbd className="jp-kbd">Alt</kbd>+<kbd className="jp-kbd">Shift</kbd>+<kbd className="jp-kbd">C</kbd>, then <kbd className="jp-kbd">Ctrl</kbd>+<kbd className="jp-kbd">V</kbd> here).
+                            </span>
+                        </div>
+                    )}
                     {failedFetchReason && (
                         <>
                             <div className="app-link-fetch-error" role="alert" style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
@@ -274,7 +324,7 @@ const TailorPage = () => {
                             </div>
                             <SnapJobFallbackCallout
                                 jobUrl={jobUrl}
-                                pasteTarget="into the job description box"
+                                pasteTarget="anywhere here to auto-fill"
                             />
                         </>
                     )}

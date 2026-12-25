@@ -6,6 +6,7 @@ import { parseJobJson, formatJobInputForAi } from '../utils/jobInputNormalizer';
 import { markdownToTailoredCvData, tailoredCvDataToMarkdown } from '../utils/tailoredCvMapper';
 import {
     normalizeFetchUrl,
+    looksLikeJobUrl,
     getFailedUrlReason,
     recordFailedUrl,
     FAILED_URL_TTL_MS,
@@ -334,6 +335,12 @@ export const useTailor = (
             return null;
         }
 
+        const parsedJson = parseJobJson(targetUrl);
+        if (parsedJson) {
+            applyParsedJobJson(parsedJson);
+            return null;
+        }
+
         const normalizedUrl = normalizeFetchUrl(targetUrl) || targetUrl;
         if (getFailedUrlReason(normalizedUrl)) {
             return null;
@@ -397,7 +404,31 @@ export const useTailor = (
         } finally {
             setIsFetchingJob(false);
         }
-    }, [jobUrl, addToast]);
+    }, [jobUrl, addToast, applyParsedJobJson]);
+
+    const handleJobUrlPaste = useCallback((e) => {
+        const pasted = e.clipboardData?.getData('text/plain') || e.clipboardData?.getData('text') || '';
+        const trimmed = pasted.trim();
+        if (!trimmed) return;
+
+        const parsed = parseJobJson(pasted);
+        if (parsed) {
+            e.preventDefault();
+            applyParsedJobJson(parsed);
+            return;
+        }
+        // Never auto-fetch JSON-like payloads pasted into the URL field
+        if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+            return;
+        }
+
+        const pastedUrl = looksLikeJobUrl(trimmed);
+        if (!pastedUrl) return;
+
+        e.preventDefault();
+        setJobUrl(pastedUrl);
+        handleFetchJobUrl(pastedUrl);
+    }, [applyParsedJobJson, handleFetchJobUrl]);
 
     const handleFileUpload = (e) => {
         const file = e.target.files[0];
@@ -602,7 +633,9 @@ export const useTailor = (
         actions: {
             setJobUrl,
             setJobDescription: handleJobDescriptionChange,
+            applyParsedJobJson,
             handleJobPaste,
+            handleJobUrlPaste,
             clearJobMetadata,
             clearJobInput,
             handleFetchJobUrl,

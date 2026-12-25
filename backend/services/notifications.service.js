@@ -4,6 +4,7 @@ const applicationHistoryRepo = require('../repositories/applicationHistory.repos
 const emailLogsRepo = require('../repositories/emailLogs.repository');
 const applicationHistoryService = require('./applicationHistory.service');
 const applicationsService = require('./applications.service');
+const { findMatchingApplication } = require('../utils/applicationMatcher.util');
 const AppError = require('../utils/AppError');
 
 const isNotificationReverted = (notif) =>
@@ -332,6 +333,20 @@ const acceptSuggestion = async (userId, notificationId, { applicationId } = {}, 
     }
 
     const resolvedAppId = applicationId ? Number(applicationId) : (notif.application_id || null);
+
+    // Idempotent: already auto-resolved when the matching application was created
+    if (
+        notif.metadata?.suggestion_status === 'accepted' &&
+        (!resolvedAppId || Number(notif.application_id || notif.metadata?.accepted_application_id) === resolvedAppId)
+    ) {
+        return {
+            success: true,
+            notificationId,
+            applicationId: resolvedAppId || notif.application_id || null,
+            status: 'accepted',
+        };
+    }
+
     const newMetadata = {
         ...(notif.metadata || {}),
         suggestion_status: 'accepted',
@@ -366,6 +381,91 @@ const acceptSuggestion = async (userId, notificationId, { applicationId } = {}, 
     return { success: true, notificationId, applicationId: resolvedAppId, status: 'accepted' };
 };
 
+/**
+ * Automatically resolve any pending `email_app_suggestion` notifications that match
+ * newly created application(s) (e.g. user manually added a suggested application on
+ * the Applications page or via spreadsheet import rather than clicking the notification).
+ */
+const resolveMatchingSuggestionsForApplications = async (userId, createdApps, supabaseClient) => {
+    const apps = (Array.isArray(createdApps) ? createdApps : [createdApps]).filter((a) => a && a.id);
+    if (
+        !userId ||
+        apps.length === 0 ||
+        !supabaseClient ||
+        typeof notificationsRepo.findRecentByType !== 'function'
+    ) {
+        return { resolvedIds: [] };
+    }
+
+    const { data: recentSuggestions, error } = await notificationsRepo.findRecentByType(
+        userId,
+        'email_app_suggestion',
+        14,
+        supabaseClient
+    );
+    if (error || !Array.isArray(recentSuggestions) || recentSuggestions.length === 0) {
+        return { resolvedIds: [] };
+    }
+
+    const pendingSuggestions = recentSuggestions.filter(
+        (n) => !isNotificationReverted(n) && !isSuggestionResolved(n)
+    );
+    if (pendingSuggestions.length === 0) {
+        return { resolvedIds: [] };
+    }
+
+    const resolvedIds = [];
+    for (const notif of pendingSuggestions) {
+        const meta = notif.metadata || {};
+        const candidate = {
+            company: meta.company || '',
+            roleTitle: meta.role_id || '',
+            jobId: meta.job_id || null,
+            link: meta.link || '',
+            date: meta.date || notif.created_at || new Date().toISOString(),
+        };
+        if (!candidate.company && !candidate.jobId && !candidate.link) continue;
+
+        const match = findMatchingApplication(candidate, apps);
+        if (!match?.app?.id) continue;
+
+        const matchedAppId = Number(match.app.id);
+        const newMetadata = {
+            ...meta,
+            suggestion_status: 'accepted',
+            accepted_at: new Date().toISOString(),
+            accepted_application_id: matchedAppId,
+            auto_resolved_on_manual_add: true,
+        };
+
+        const updateRes = await notificationsRepo.update(userId, notif.id, {
+            read: true,
+            application_id: matchedAppId,
+            metadata: newMetadata,
+        }, supabaseClient);
+
+        if (!updateRes?.error) {
+            resolvedIds.push(notif.id);
+            if (meta.message_id && typeof emailLogsRepo.updateApplicationByMessageId === 'function') {
+                try {
+                    await emailLogsRepo.updateApplicationByMessageId(
+                        userId,
+                        meta.message_id,
+                        matchedAppId,
+                        meta.company,
+                        meta.role_id,
+                        supabaseClient
+                    );
+                } catch {
+                    // Non-fatal: email log may have aged out of retention
+                }
+            }
+        }
+    }
+
+    return { resolvedIds };
+};
+
 module.exports = {
     getNotifications,
     createNotification,
@@ -377,4 +477,5 @@ module.exports = {
     unrevertNotification,
     dismissSuggestion,
     acceptSuggestion,
+    resolveMatchingSuggestionsForApplications,
 };

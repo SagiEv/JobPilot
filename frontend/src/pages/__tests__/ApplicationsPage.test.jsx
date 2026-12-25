@@ -755,6 +755,41 @@ describe('ApplicationsPage Integration Test', () => {
             });
             expect(linkInput).toHaveValue('https://boards.greenhouse.io/wiz/jobs/999');
         });
+
+        it('does NOT trigger auto-fetch when pasting SnapJob JSON with a link into the Job Link input', async () => {
+            let fetchCalls = 0;
+            server.use(
+                http.post(`${API_URL}/api/tailor/fetch-job`, () => {
+                    fetchCalls += 1;
+                    return HttpResponse.json({ job: {} });
+                })
+            );
+
+            renderWithProviders(<ApplicationsPage />);
+            await waitFor(() => {
+                expect(screen.getByText('Google')).toBeInTheDocument();
+            });
+
+            fireEvent.click(screen.getByText('+ New Application'));
+            const linkInput = screen.getByPlaceholderText('https://...');
+
+            const jsonPayload = JSON.stringify({
+                company: 'SolarEdge',
+                roleTitle: 'Junior C# Software Developer',
+                jobLink: 'https://careers.solaredge.com/jobs/123',
+                location: 'Herzliya',
+                description: 'Build C# services for energy platforms.',
+            });
+
+            dispatchPaste(linkInput, jsonPayload);
+
+            await waitFor(() => {
+                expect(screen.getByPlaceholderText('e.g. Google')).toHaveValue('SolarEdge');
+                expect(screen.getByPlaceholderText('e.g. Frontend Engineer')).toHaveValue('Junior C# Software Developer');
+            });
+            expect(linkInput).toHaveValue('https://careers.solaredge.com/jobs/123');
+            expect(fetchCalls).toBe(0);
+        });
     });
 
     it('fetches only GET /api/applications/:id when deep-linked to an uncached initialAppId and upserts it into cache', async () => {

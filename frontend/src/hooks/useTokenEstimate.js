@@ -2,6 +2,23 @@ import { useState, useEffect, useMemo } from 'react';
 import { calculateTokenEstimate } from '../utils/tokenCalculator';
 import { extractTextFromPdf } from '../utils/pdfParser';
 
+const MAX_CACHED_PDFS = 10;
+const pdfTextCache = new Map();
+
+const cachePdfText = (key, text) => {
+    if (pdfTextCache.has(key)) {
+        pdfTextCache.delete(key);
+    } else if (pdfTextCache.size >= MAX_CACHED_PDFS) {
+        const oldestKey = pdfTextCache.keys().next().value;
+        pdfTextCache.delete(oldestKey);
+    }
+    pdfTextCache.set(key, text);
+};
+
+export const clearTokenEstimatePdfCache = () => {
+    pdfTextCache.clear();
+};
+
 export const useTokenEstimate = (
     jobDescription,
     jobUrl,
@@ -20,52 +37,70 @@ export const useTokenEstimate = (
         }
     }, [useProfileCv, cvData]);
 
-    const fileKey = cvFile ? `${cvFile.name}:${cvFile.size}:${cvFile.lastModified}` : '';
-    const requestKey = isSourceLoading
-        ? null
-        : `${jobDescription || ''}|${jobUrl || ''}|${useProfileCv ? 'profile' : 'file'}|${useProfileCv ? cvDataKey : fileKey}`;
+    const fileKey = !useProfileCv && cvFile
+        ? `${cvFile.name}:${cvFile.size}:${cvFile.lastModified}`
+        : '';
 
-    const [result, setResult] = useState({ key: null, tokens: 0 });
+    const cachedPdfText = fileKey && pdfTextCache.has(fileKey) ? pdfTextCache.get(fileKey) : null;
+    const [extractedPdf, setExtractedPdf] = useState({ key: null, text: '' });
 
     useEffect(() => {
-        if (isSourceLoading || requestKey === null) return undefined;
+        if (useProfileCv || !cvFile || !fileKey || pdfTextCache.has(fileKey)) {
+            return undefined;
+        }
 
-        let isMounted = true;
+        let cancelled = false;
 
-        const estimate = async () => {
-            let cvText = '';
-
-            if (useProfileCv && cvDataKey) {
-                cvText = cvDataKey;
-            } else if (!useProfileCv && cvFile) {
-                cvText = await extractTextFromPdf(cvFile);
-            }
-
-            const tokens = calculateTokenEstimate({
-                jobDescription,
-                jobUrl,
-                cvText,
+        extractTextFromPdf(cvFile)
+            .then((text) => {
+                const safeText = typeof text === 'string' ? text : '';
+                cachePdfText(fileKey, safeText);
+                if (!cancelled) {
+                    setExtractedPdf({ key: fileKey, text: safeText });
+                }
+            })
+            .catch(() => {
+                if (!cancelled) {
+                    setExtractedPdf({ key: fileKey, text: '' });
+                }
             });
 
-            if (isMounted) {
-                setResult({ key: requestKey, tokens });
-            }
-        };
-
-        const timeoutId = setTimeout(() => {
-            estimate();
-        }, 500); // 500ms debounce
-
         return () => {
-            isMounted = false;
-            clearTimeout(timeoutId);
+            cancelled = true;
         };
-    }, [jobDescription, jobUrl, cvFile, useProfileCv, cvDataKey, isSourceLoading, requestKey]);
+    }, [useProfileCv, cvFile, fileKey]);
 
-    const isCalculating = isSourceLoading || result.key !== requestKey;
+    const needsPdfExtraction = Boolean(
+        !useProfileCv &&
+        cvFile &&
+        fileKey &&
+        cachedPdfText === null &&
+        extractedPdf.key !== fileKey
+    );
+
+    const isCalculating = Boolean(isSourceLoading || needsPdfExtraction);
+
+    const tokens = useMemo(() => {
+        if (isCalculating) return 0;
+
+        let cvText = '';
+        if (useProfileCv) {
+            cvText = cvDataKey;
+        } else if (fileKey) {
+            cvText = cachedPdfText !== null
+                ? cachedPdfText
+                : (extractedPdf.key === fileKey ? extractedPdf.text : '');
+        }
+
+        return calculateTokenEstimate({
+            jobDescription,
+            jobUrl,
+            cvText,
+        });
+    }, [isCalculating, useProfileCv, cvDataKey, fileKey, cachedPdfText, extractedPdf, jobDescription, jobUrl]);
 
     return {
-        tokens: result.tokens,
+        tokens,
         isCalculating,
     };
 };

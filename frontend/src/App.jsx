@@ -184,13 +184,13 @@ function App() {
 
     return (
         <OnboardingProvider activeTab={activeTab} isAuthenticated={!showLoginOverlay}>
-        <div style={{ position: 'relative', height: '100vh', width: '100vw', overflow: 'hidden' }}>
+        <div style={{ position: 'relative', height: '100%', width: '100%', overflow: 'hidden', backgroundColor: 'var(--bg3)' }}>
             {/* DASHBOARD LAYER */}
             <div style={{
                 filter: !showLoginOverlay ? 'none' : 'blur(10px) grayscale(20%)',
                 pointerEvents: !showLoginOverlay ? 'auto' : 'none',
-                transition: 'filter 0.5s ease, transform 0.5s ease',
-                transform: !showLoginOverlay ? 'scale(1)' : 'scale(0.98)',
+                transition: showLoginOverlay ? 'filter 0.5s ease, transform 0.5s ease' : 'none',
+                transform: !showLoginOverlay ? 'none' : 'scale(0.98)',
                 height: '100%'
             }}>
                 <Layout

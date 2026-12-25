@@ -16,6 +16,8 @@ const mockSaveOnboardingState = vi.fn().mockResolvedValue({});
 const mockSaveAiToken = vi.fn().mockResolvedValue({});
 const mockImportCvFile = vi.fn().mockResolvedValue({ id: 'v1', name: 'Resume.docx' });
 const mockHandleUpload = vi.fn().mockResolvedValue(undefined);
+const mockHandleProfileChange = vi.fn();
+const mockAddSkill = vi.fn().mockResolvedValue({ id: 1, name: 'Python' });
 
 const mockSettingsState = {
     settings: {
@@ -51,7 +53,11 @@ vi.mock('../../../hooks/useApplications', () => ({
 }));
 
 vi.mock('../../../hooks/useProfile', () => ({
-    useProfile: () => ({ profile: { roles: '', experiences: [], cvData: {} }, loading: false }),
+    useProfile: () => ({
+        profile: { roles: '', experiences: [], cvData: {} },
+        loading: false,
+        handleProfileChange: mockHandleProfileChange,
+    }),
 }));
 
 vi.mock('../../../hooks/useCvVersions', () => ({
@@ -64,7 +70,7 @@ vi.mock('../../../hooks/useCvVersions', () => ({
 }));
 
 vi.mock('../../../hooks/useSkills', () => ({
-    useSkills: () => ({ skills: [], loading: false }),
+    useSkills: () => ({ skills: [], loading: false, addSkill: mockAddSkill }),
 }));
 
 vi.mock('../../../hooks/useExperience', () => ({
@@ -145,7 +151,8 @@ describe('Onboarding & Tutorial components', () => {
         expect(screen.getByText(/Import Your Applications Sheet/i)).toBeInTheDocument();
 
         fireEvent.click(screen.getByRole('button', { name: /Next/i }));
-        expect(screen.getByText(/AI Setup & Candidate Data/i)).toBeInTheDocument();
+        expect(screen.getByText(/Optional: AI Setup/i)).toBeInTheDocument();
+        expect(screen.getByText(/Step 4 of 4/i)).toBeInTheDocument();
 
         // Skip tutorial closes wizard and persists skipped status
         fireEvent.click(screen.getByRole('button', { name: /Skip tutorial/i }));
@@ -153,6 +160,59 @@ describe('Onboarding & Tutorial components', () => {
         expect(mockSaveOnboardingState).toHaveBeenCalledWith(
             expect.objectContaining({ wizardStatus: 'skipped' })
         );
+    });
+
+    it('adds Step 5 Candidate Data when AI is enabled and marks CV as already imported', async () => {
+        const { container } = render(
+            <TestWrapper>
+                <QuickSetupWizard />
+            </TestWrapper>
+        );
+
+        // Step 1 -> Step 2 (Import CV)
+        fireEvent.click(screen.getByRole('button', { name: /Next/i }));
+        const cvInput = container.querySelector('input[type="file"]');
+        const file = new window.File(['dummy'], 'Resume.docx', {
+            type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        });
+        await act(async () => {
+            fireEvent.change(cvInput, { target: { files: [file] } });
+        });
+        expect(mockImportCvFile).toHaveBeenCalled();
+
+        // Step 2 -> Step 3 -> Step 4 (AI Setup)
+        fireEvent.click(screen.getByRole('button', { name: /Next/i }));
+        fireEvent.click(screen.getByRole('button', { name: /Next/i }));
+        expect(screen.getByText(/Step 4 of 4/i)).toBeInTheDocument();
+
+        // Toggle AI on -> expands to 5 steps and reveals Next button to Candidate Data
+        fireEvent.click(container.querySelector('#onb-wants-ai-toggle'));
+        expect(screen.getByText(/Step 4 of 5/i)).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: /Next/i }));
+        expect(screen.getByText(/Step 5 of 5/i)).toBeInTheDocument();
+        expect(screen.getByText(/Complete Your Candidate Data/i)).toBeInTheDocument();
+
+        // Imported CV is clearly marked done
+        const cvCard = screen.getByTestId('wizard-cand-cv');
+        expect(cvCard).toHaveTextContent('✓ Imported');
+        expect(cvCard).toHaveTextContent('Resume.docx');
+
+        // Inline Target Roles save works
+        fireEvent.change(screen.getByLabelText('Target Roles'), {
+            target: { value: 'Full Stack Engineer' },
+        });
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+        expect(mockHandleProfileChange).toHaveBeenCalledWith('roles', 'Full Stack Engineer');
+
+        // Inline Skill quick-add works
+        fireEvent.change(screen.getByLabelText('Add a skill'), {
+            target: { value: 'Python' },
+        });
+        await act(async () => {
+            fireEvent.click(screen.getByRole('button', { name: /^Add$/i }));
+        });
+        expect(mockAddSkill).toHaveBeenCalledWith('Python');
     });
 
     it('does not auto-open QuickSetupWizard for existing users with data', () => {

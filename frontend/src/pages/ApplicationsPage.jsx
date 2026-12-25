@@ -390,6 +390,12 @@ const ApplicationsPage = ({
 
     const applyParsedApplication = useCallback((parsed, { openIfClosed = false } = {}) => {
         const fieldLabel = parsed.matchedCount === 1 ? '1 field' : `${parsed.matchedCount} fields`;
+        if (parsed.fields?.LINK) {
+            const normalizedParsedLink = normalizeFetchUrl(parsed.fields.LINK);
+            if (normalizedParsedLink) {
+                lastFetchedUrlRef.current = normalizedParsedLink;
+            }
+        }
         if (openIfClosed) {
             setNewAppForm({ ...createInitialAppForm('', settings?.timezone), ...parsed.fields });
             setCvFileOverride(parsed.cvFile ?? null);
@@ -1117,7 +1123,8 @@ const ApplicationsPage = ({
                                             }}
                                             onPaste={(e) => {
                                                 const pastedText = e.clipboardData?.getData('text/plain') || '';
-                                                if (!pastedText || parseApplicationJson(pastedText)) return;
+                                                const trimmedPaste = pastedText.trim();
+                                                if (!trimmedPaste || trimmedPaste.startsWith('{') || trimmedPaste.startsWith('[') || parseApplicationJson(pastedText)) return;
                                                 const pastedUrl = looksLikeJobUrl(pastedText);
                                                 if (!pastedUrl) return;
                                                 e.preventDefault();

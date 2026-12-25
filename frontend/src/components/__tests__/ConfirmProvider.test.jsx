@@ -83,4 +83,48 @@ describe('ConfirmProvider', () => {
         // Mock should be called with false
         expect(handleResult).toHaveBeenCalledWith(false);
     });
+
+    it('supports custom title, JSX preview message, danger button style, and Escape cancel', async () => {
+        const handleResult = vi.fn();
+        const CustomConfirmHarness = () => {
+            const confirm = useConfirm();
+            return (
+                <button
+                    type="button"
+                    onClick={async () => {
+                        const res = await confirm(
+                            <div data-testid="undo-preview">Delete New Finance</div>,
+                            {
+                                title: 'Undo Auto-Added Application?',
+                                buttons: [
+                                    { text: 'Cancel', value: false, style: 'secondary' },
+                                    { text: 'Remove Application', value: true, style: 'danger' },
+                                ],
+                            }
+                        );
+                        handleResult(res);
+                    }}
+                >
+                    Open Custom
+                </button>
+            );
+        };
+
+        render(
+            <ConfirmProvider>
+                <CustomConfirmHarness />
+            </ConfirmProvider>
+        );
+
+        fireEvent.click(screen.getByRole('button', { name: 'Open Custom' }));
+        expect(screen.getByRole('dialog', { name: 'Undo Auto-Added Application?' })).toBeInTheDocument();
+        expect(screen.getByTestId('undo-preview')).toHaveTextContent('Delete New Finance');
+        expect(screen.getByRole('button', { name: 'Remove Application' })).toBeInTheDocument();
+
+        fireEvent.keyDown(window, { key: 'Escape' });
+        await waitFor(() => {
+            expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        });
+        expect(handleResult).toHaveBeenCalledWith(false);
+    });
 });
