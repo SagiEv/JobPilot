@@ -111,6 +111,22 @@ const SidebarHelpMenu = ({ activeTab = 'dashboard', onNavigate = null }) => {
                             <small>Core Workspace &amp; Power Tools</small>
                         </span>
                     </button>
+
+                    <a
+                        href="/tutorials"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        role="menuitem"
+                        className="sidebar-help-item"
+                        style={{ textDecoration: 'none' }}
+                        onClick={() => setOpen(false)}
+                    >
+                        <span>
+                            <strong>Full Tutorials &amp; FAQ</strong>
+                            <small>Visual guides, examples &amp; Q&amp;A</small>
+                        </span>
+                        <span className="sidebar-help-item__arrow" aria-hidden="true">↗</span>
+                    </a>
                 </div>
             )}
         </div>

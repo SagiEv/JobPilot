@@ -1,9 +1,29 @@
 import { useState, useEffect, lazy, Suspense } from 'react';
+import { useLocation } from 'react-router-dom';
 import Layout from './components/layout/Layout';
 import { OnboardingProvider, useOnboarding } from './components/onboarding/OnboardingProvider';
 import SpotlightTour from './components/onboarding/SpotlightTour';
 
 const QuickSetupWizard = lazy(() => import('./components/onboarding/QuickSetupWizard'));
+const TutorialsPage = lazy(() => import('./pages/TutorialsPage'));
+
+const ALLOWED_DEEP_LINK_TABS = new Set([
+    'dashboard', 'cv-editor', 'candidate-data', 'applications',
+    'network', 'search', 'tailor', 'interview', 'analytics', 'settings'
+]);
+const ALLOWED_SETTINGS_TABS = new Set(['general', 'ai', 'mail', 'extensions', 'about']);
+
+const readInitialDeepLink = () => {
+    if (typeof window === 'undefined') return { tab: 'dashboard', settingsTab: null, hadParams: false };
+    const params = new window.URLSearchParams(window.location.search);
+    const rawTab = params.get('tab');
+    const rawSettingsTab = params.get('settingsTab');
+    const tab = rawTab && ALLOWED_DEEP_LINK_TABS.has(rawTab) ? rawTab : 'dashboard';
+    const settingsTab = tab === 'settings' && rawSettingsTab && ALLOWED_SETTINGS_TABS.has(rawSettingsTab)
+        ? rawSettingsTab
+        : null;
+    return { tab, settingsTab, hadParams: Boolean(rawTab || rawSettingsTab) };
+};
 
 const OnboardingOverlays = () => {
     const onboarding = useOnboarding();
@@ -32,14 +52,15 @@ import SettingsPage from './pages/SettingsPage';
 import { checkBackendHealth } from './services/apiService';
 import { useAuthSession } from './hooks/useAuthSession';
 
-function App() {
-    const [activeTab, setActiveTab] = useState('dashboard');
+function WorkspaceApp() {
+    const initialDeepLink = readInitialDeepLink();
+    const [activeTab, setActiveTab] = useState(initialDeepLink.tab);
     const [pendingAppId, setPendingAppId] = useState(null);
     const [pendingInsightId, setPendingInsightId] = useState(null);
     const [pendingInsightDraft, setPendingInsightDraft] = useState(null);
     const [pendingCandidateSubTab, setPendingCandidateSubTab] = useState(null);
     const [pendingSearchSubTab, setPendingSearchSubTab] = useState(null);
-    const [pendingSettingsTab, setPendingSettingsTab] = useState(null);
+    const [pendingSettingsTab, setPendingSettingsTab] = useState(initialDeepLink.settingsTab);
     const [pendingSettingsProvider, setPendingSettingsProvider] = useState(null);
     const [pendingOpenNewModalTab, setPendingOpenNewModalTab] = useState(null);
     const [pendingNewAppDraft, setPendingNewAppDraft] = useState(null);
@@ -52,6 +73,14 @@ function App() {
         completePasswordRecovery
     } = useAuthSession();
     const showLoginOverlay = !isAuthenticated || isPasswordRecovery;
+
+    // Clean deep-link query params from the URL bar once consumed
+    useEffect(() => {
+        if (initialDeepLink.hadParams && window.history?.replaceState) {
+            window.history.replaceState(null, '', '/');
+        }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     // Reset workspace navigation cleanly on logout so the blurred background
     // and next login always land on Dashboard without a hard page reload.
@@ -228,6 +257,27 @@ function App() {
         </div>
         </OnboardingProvider>
     );
+}
+
+function App() {
+    const location = useLocation();
+    const isTutorialsRoute = location.pathname === '/tutorials' || location.pathname.startsWith('/tutorials/');
+
+    if (isTutorialsRoute) {
+        return (
+            <Suspense
+                fallback={
+                    <div style={{ display: 'flex', height: '100vh', justifyContent: 'center', alignItems: 'center', fontFamily: 'sans-serif' }}>
+                        <p>Loading JobPilot Tutorials…</p>
+                    </div>
+                }
+            >
+                <TutorialsPage />
+            </Suspense>
+        );
+    }
+
+    return <WorkspaceApp />;
 }
 
 export default App;
