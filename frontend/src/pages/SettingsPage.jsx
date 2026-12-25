@@ -1823,6 +1823,25 @@ const SettingsPage = ({
 
                             <div className="settings-service-row settings-compact-row">
                                 <div className="settings-service-info">
+                                    <div className="settings-service-name">Tutorials &amp; User Guide</div>
+                                    <div className="settings-service-desc">Step-by-step guides, interactive feature demos, setup walkthroughs, and troubleshooting Q&amp;A.</div>
+                                </div>
+                                <div className="settings-service-status">
+                                    <a
+                                        href="/tutorials"
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="btn btn-sm"
+                                        style={{ textDecoration: 'none' }}
+                                        data-testid="settings-open-tutorials-link"
+                                    >
+                                        Open Tutorials ↗
+                                    </a>
+                                </div>
+                            </div>
+
+                            <div className="settings-service-row settings-compact-row">
+                                <div className="settings-service-info">
                                     <div className="settings-service-name">Open Source on GitHub</div>
                                     <div className="settings-service-desc">Browse the source code, release notes, and documentation.</div>
                                 </div>

@@ -246,6 +246,15 @@ describe('SettingsPage', () => {
         });
     });
 
+    it('renders the Tutorials & User Guide link in Settings -> About pointing to /tutorials', () => {
+        render(<SettingsPage initialMainTab="about" />);
+
+        const link = screen.getByTestId('settings-open-tutorials-link');
+        expect(link).toHaveAttribute('href', '/tutorials');
+        expect(link).toHaveAttribute('target', '_blank');
+        expect(screen.getByText('Tutorials & User Guide')).toBeInTheDocument();
+    });
+
     it('renders Ready-Made Forwarding Filters in Mail tab with prefilled email, copy query, and XML download', async () => {
         const writeText = vi.fn().mockResolvedValue(undefined);
         Object.assign(navigator, { clipboard: { writeText } });
