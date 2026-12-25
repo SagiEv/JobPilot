@@ -23,5 +23,5 @@ test-results/
 .eslintcache
 lint-results.txt
 
-# Local one-off refactoring scripts
-scripts/
+# Local one-off refactoring scripts (root-only; backend/scripts/ holds tracked ops scripts)
+/scripts/
