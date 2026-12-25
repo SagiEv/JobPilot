@@ -25,8 +25,12 @@ export function useEvents() {
             const { data } = await apiClient.put(`/api/events/${id}`, updatedEvent);
             return data;
         },
-        onSuccess: () => {
+        onSuccess: (updated) => {
             queryClient.invalidateQueries({ queryKey: QUERY_KEYS.EVENTS });
+            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.ANALYTICS_METRICS });
+            if (updated?.application_id) {
+                queryClient.invalidateQueries({ queryKey: QUERY_KEYS.APPLICATION_HISTORY(updated.application_id) });
+            }
         }
     });
 
@@ -36,6 +40,7 @@ export function useEvents() {
         },
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: QUERY_KEYS.EVENTS });
+            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.ANALYTICS_METRICS });
         }
     });
 
@@ -51,12 +56,12 @@ export function useEvents() {
         return deleteEventMutation.mutateAsync(id);
     };
 
-    return { 
-        events, 
-        loading, 
-        addEvent, 
-        updateEvent, 
-        deleteEvent, 
-        refetch 
+    return {
+        events,
+        loading,
+        addEvent,
+        updateEvent,
+        deleteEvent,
+        refetch
     };
 }

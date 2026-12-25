@@ -862,3 +862,176 @@
   height: 0;
   border-top: 2px dashed var(--t3);
 }
+
+/* ════════════════════════════════════════════════════════════════
+   Event Cancel / Reschedule Modals & Hover Controls
+   ════════════════════════════════════════════════════════════════ */
+.adp-timeline-dot--canceled {
+  background: var(--danger-bg);
+  border: 2px solid var(--danger-c);
+}
+
+.adp-timeline-item--canceled .adp-timeline-title {
+  color: var(--t2);
+}
+
+.adp-timeline-title-struck {
+  text-decoration: line-through;
+  color: var(--t2);
+}
+
+.adp-canceled-pill {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--danger-bg);
+  color: var(--danger-c);
+  font-size: 9.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.45px;
+}
+
+.adp-timeline-cancel-reason {
+  font-size: 12px;
+  padding: 6px 10px;
+  border-radius: 7px;
+  background: #fef2f2;
+  border: 1px solid rgba(220, 38, 38, 0.2);
+  color: var(--danger-c);
+}
+
+.adp-timeline-evt-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: 4px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+
+.adp-timeline-item:hover .adp-timeline-evt-actions,
+.adp-timeline-item:focus-within .adp-timeline-evt-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.adp-timeline-evt-btn {
+  border: 1px solid var(--border2);
+  background: var(--bg);
+  color: var(--t2);
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 6px;
+  cursor: pointer;
+  line-height: 1.35;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.adp-timeline-evt-btn:hover {
+  background: var(--bg2);
+  color: var(--t1);
+}
+
+.adp-timeline-evt-btn--danger {
+  color: var(--danger-c);
+  border-color: rgba(163, 45, 45, 0.25);
+  background: var(--danger-bg);
+}
+
+.adp-timeline-evt-btn--danger:hover {
+  background: #f8d4d4;
+  color: #7f1d1d;
+}
+
+.evt-modal-summary {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--bg2);
+  border: 1px solid var(--border);
+}
+
+.evt-modal-summary--warn {
+  background: #fef2f2;
+  border-color: rgba(220, 38, 38, 0.22);
+}
+
+.evt-modal-summary__title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--t1);
+}
+
+.evt-modal-summary__meta {
+  font-size: 12px;
+  color: var(--t2);
+  margin-top: 2px;
+}
+
+.evt-cancel-status-opts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.evt-cancel-status-opt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg2);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--t1);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.evt-cancel-status-opt.is-selected {
+  border-color: var(--accent);
+  background: var(--accent-light);
+  color: var(--accent-dark);
+  font-weight: 600;
+}
+
+.dashboard-interview-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 2px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.dashboard-interview-hover-btn {
+  padding: 2px 7px;
+  font-size: 0.72rem;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease, background 0.15s ease;
+}
+
+.dashboard-interview-row:hover .dashboard-interview-hover-btn,
+.dashboard-interview-row:focus-within .dashboard-interview-hover-btn {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.dashboard-interview-hover-btn--danger {
+  color: var(--danger-c);
+  border-color: rgba(163, 45, 45, 0.25);
+  background: var(--danger-bg);
+}
+
+@media (hover: none), (max-width: 768px) {
+  .adp-timeline-evt-actions,
+  .dashboard-interview-hover-btn {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}

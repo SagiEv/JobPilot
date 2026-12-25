@@ -338,4 +338,31 @@ describe('buildApplicationProgress', () => {
         expect(upcomingStep?.completedInterviewCount).toBe(0);
         expect(upcomingStep?.upcomingInterviewCount).toBe(1);
     });
+
+    it('excludes canceled interview events from interview counts and visited status', () => {
+        const result = buildApplicationProgress({
+            currentStatus: 'Ignored',
+            appId: 88,
+            history: [
+                { id: 1, event_type: 'Application Added', new_status: 'Applied', event_date: '2026-11-15' },
+                { id: 2, event_type: 'Status Change', old_status: 'Applied', new_status: 'Ignored', event_date: '2026-12-20' },
+            ],
+            events: [
+                { id: 30, application_id: 88, type: 'interview', title: 'Intro', date: '2026-11-22T10:00:00Z', status: 'canceled', cancelReason: 'Company canceled' },
+            ],
+            now: new Date('2026-12-25T00:00:00Z'),
+        });
+
+        expect(result.steps.map((s) => `${s.key}:${s.state}`)).toEqual([
+            'applied:done',
+            'ignored:ignored',
+            'screening:unreached',
+            'assessment:unreached',
+            'interviewing:unreached',
+            'offer:unreached',
+            'hired:unreached',
+        ]);
+        expect(result.completedInterviewCount).toBe(0);
+        expect(result.upcomingInterviewCount).toBe(0);
+    });
 });

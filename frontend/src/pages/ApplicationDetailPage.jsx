@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect, useContext, useRef } from 'react';
 import { QueryClientContext } from '@tanstack/react-query';
 import RejectModal from '../components/RejectModal';
+import { RescheduleEventModal, CancelEventModal } from '../components/EventActionModals';
 import LocalizedDateInput from '../components/LocalizedDateInput';
 import { useToast } from '../components/ToastProvider';
 import { statusBadgeClass, formatDate, getTodayInTimezone, calculateCalendarDaysDiff, isActiveStatus, isArchivedStatus, getTextDirection } from '../utils/helpers';
@@ -250,8 +251,11 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
     const { settings } = useSettings();
     const [isActivityLogOpen, setIsActivityLogOpen] = useState(false);
     const { history, isLoading: historyLoading, addNote } = useApplicationHistory(app.id, { enabled: true });
-    const { events } = useEvents();
+    const { events, updateEvent } = useEvents();
     const { interviews = [] } = useInterviews();
+    const [reschedulingEvent, setReschedulingEvent] = useState(null);
+    const [cancelingEvent, setCancelingEvent] = useState(null);
+    const [isMutatingEvent, setIsMutatingEvent] = useState(false);
     const linkedInsights = useMemo(
         () => (interviews || [])
             .filter(i => i.application_id != null && Number(i.application_id) === Number(app.id))
@@ -333,18 +337,59 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
     const [expandedEvents, setExpandedEvents] = useState({});
 
     const combinedHistory = useMemo(() => {
-        const appEvents = (events || []).filter(e => e.application_id === app.id).map(e => ({
-            id: `event-${e.id}`,
-            event_type: e.type === 'interview' ? 'Interview Scheduled' : 'Event',
-            event_date: e.date,
-            notes: e.details,
-            with_who: Array.isArray(e.interviewers) ? e.interviewers.join(', ') : e.interviewers,
-            title: e.title,
-            isEvent: true,
-            type: e.type
-        }));
+        const appEvents = (events || [])
+            .filter(e => e.application_id != null && Number(e.application_id) === Number(app.id))
+            .map(e => {
+                const isCanceled = e.status === 'canceled';
+                return {
+                    id: `event-${e.id}`,
+                    event_type: e.type === 'interview'
+                        ? (isCanceled ? 'Interview Canceled' : 'Interview Scheduled')
+                        : (isCanceled ? 'Event Canceled' : 'Event'),
+                    event_date: e.date,
+                    notes: e.details,
+                    with_who: Array.isArray(e.interviewers) ? e.interviewers.join(', ') : e.interviewers,
+                    title: e.title,
+                    isEvent: true,
+                    type: e.type,
+                    eventStatus: e.status || 'scheduled',
+                    cancelReason: e.cancelReason || e.cancel_reason || '',
+                    rawEvent: e,
+                };
+            });
         return [...(history || []), ...appEvents].sort((a, b) => new Date(b.event_date) - new Date(a.event_date));
     }, [history, events, app.id]);
+
+    const handleConfirmRescheduleEvent = async (patch) => {
+        if (!reschedulingEvent || !updateEvent || isMutatingEvent) return;
+        setIsMutatingEvent(true);
+        try {
+            await updateEvent(reschedulingEvent.id, patch);
+            addToast?.(`Rescheduled "${reschedulingEvent.title || 'event'}"`, 'success');
+            setReschedulingEvent(null);
+        } catch (err) {
+            addToast?.(err?.response?.data?.error || err?.message || 'Failed to reschedule event', 'error');
+        } finally {
+            setIsMutatingEvent(false);
+        }
+    };
+
+    const handleConfirmCancelEvent = async ({ status, cancelReason, nextAppStatus }) => {
+        if (!cancelingEvent || !updateEvent || isMutatingEvent) return;
+        setIsMutatingEvent(true);
+        try {
+            await updateEvent(cancelingEvent.id, { status, cancelReason });
+            if (nextAppStatus && nextAppStatus !== 'keep') {
+                onUpdate(app.id, nextAppStatus, app.STAGE, getTodayInTimezone(settings?.timezone));
+            }
+            addToast?.(`${cancelingEvent.type === 'interview' ? 'Interview' : 'Event'} marked as canceled`, 'info');
+            setCancelingEvent(null);
+        } catch (err) {
+            addToast?.(err?.response?.data?.error || err?.message || 'Failed to cancel event', 'error');
+        } finally {
+            setIsMutatingEvent(false);
+        }
+    };
 
     const syncNoteTextareaHeight = (el) => {
         if (!el) return;
@@ -601,28 +646,28 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
                 tempStage === 'HR Interview' ||
                 tempStage === 'Recruiter / HR Screen'
             ) && (
-                <div style={{ padding: '16px', background: 'var(--bg)', borderRadius: 'var(--r-lg)', border: '1px solid var(--border)', marginBottom: '14px', boxShadow: '0 1px 6px rgba(0,0,0,.05)' }}>
-                    <h4 style={{ margin: '0 0 10px 0', fontSize: '13px', color: 'var(--t1)' }}>Screening / HR Notes (Optional)</h4>
-                    <div style={{ display: 'flex', gap: '10px' }}>
-                        <input
-                            type="text"
-                            className="field-input"
-                            placeholder="Recruiter Name"
-                            value={tempWithWho}
-                            onChange={e => setTempWithWho(e.target.value)}
-                            style={{ margin: 0, fontSize: '12px', padding: '8px', flex: '0 0 200px' }}
-                        />
-                        <textarea
-                            className="textarea"
-                            placeholder="Topics discussed, salary expectations, next steps..."
-                            value={tempNotes}
-                            onChange={e => setTempNotes(e.target.value)}
-                            dir={getTextDirection(tempNotes)}
-                            style={{ minHeight: '44px', margin: 0, fontSize: '12px', padding: '8px', flex: 1, textAlign: getTextDirection(tempNotes) === 'rtl' ? 'right' : 'left' }}
-                        />
+                    <div style={{ padding: '16px', background: 'var(--bg)', borderRadius: 'var(--r-lg)', border: '1px solid var(--border)', marginBottom: '14px', boxShadow: '0 1px 6px rgba(0,0,0,.05)' }}>
+                        <h4 style={{ margin: '0 0 10px 0', fontSize: '13px', color: 'var(--t1)' }}>Screening / HR Notes (Optional)</h4>
+                        <div style={{ display: 'flex', gap: '10px' }}>
+                            <input
+                                type="text"
+                                className="field-input"
+                                placeholder="Recruiter Name"
+                                value={tempWithWho}
+                                onChange={e => setTempWithWho(e.target.value)}
+                                style={{ margin: 0, fontSize: '12px', padding: '8px', flex: '0 0 200px' }}
+                            />
+                            <textarea
+                                className="textarea"
+                                placeholder="Topics discussed, salary expectations, next steps..."
+                                value={tempNotes}
+                                onChange={e => setTempNotes(e.target.value)}
+                                dir={getTextDirection(tempNotes)}
+                                style={{ minHeight: '44px', margin: 0, fontSize: '12px', padding: '8px', flex: 1, textAlign: getTextDirection(tempNotes) === 'rtl' ? 'right' : 'left' }}
+                            />
+                        </div>
                     </div>
-                </div>
-            )}
+                )}
 
             {/* ── Progress stepper ── */}
             <div className="adp-stepper-card">
@@ -739,6 +784,7 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
                                                     : 0;
 
                                                 const isNoteEvt = evt.event_type === 'Note';
+                                                const isCanceledEvt = evt.isEvent && evt.eventStatus === 'canceled';
                                                 const isLinkedInsightEvt = evt.interview_id != null;
                                                 const isMostRecentInterview = evt.event_type === 'Interview Scheduled' && idx === combinedHistory.findIndex(e => e.event_type === 'Interview Scheduled');
                                                 const displayTitle = evt.event_type === 'Application Added' || evt.event_type === 'Initial Import'
@@ -754,16 +800,16 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
                                                     : null;
                                                 const noteSubject = isNoteEvt && displayWithWho ? displayWithWho : null;
                                                 const showInterviewer = !isNoteEvt && Boolean(displayWithWho);
-                                                const hasDetails = Boolean(displayNotes || showInterviewer);
-                                                const isExpanded = expandedEvents[evt.id] !== undefined ? expandedEvents[evt.id] : (isMostRecentInterview || isNoteEvt);
+                                                const hasDetails = Boolean(displayNotes || showInterviewer || (isCanceledEvt && evt.cancelReason));
+                                                const isExpanded = expandedEvents[evt.id] !== undefined ? expandedEvents[evt.id] : (isMostRecentInterview || isNoteEvt || (isCanceledEvt && Boolean(evt.cancelReason)));
 
                                                 const diffDaysFromToday = calculateCalendarDaysDiff(evt.event_date, new Date(), settings?.timezone);
-                                                const isFuture = diffDaysFromToday > 0;
+                                                const isFuture = !isCanceledEvt && diffDaysFromToday > 0;
 
                                                 return (
-                                                    <div key={evt.id} className="adp-timeline-item">
+                                                    <div key={evt.id} className={`adp-timeline-item${isCanceledEvt ? ' adp-timeline-item--canceled' : ''}`}>
                                                         <div className="adp-timeline-rail">
-                                                            <div className={`adp-timeline-dot${isFuture ? ' adp-timeline-dot--future' : ''}`} />
+                                                            <div className={`adp-timeline-dot${isFuture ? ' adp-timeline-dot--future' : ''}${isCanceledEvt ? ' adp-timeline-dot--canceled' : ''}`} />
                                                             {idx < combinedHistory.length - 1 && (
                                                                 <div className={`adp-timeline-line${isFuture ? ' adp-timeline-line--future' : ''}`} />
                                                             )}
@@ -781,16 +827,40 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
                                                                                 <span dir={getTextDirection(noteSubject)}>{noteSubject}</span>
                                                                             </>
                                                                         ) : (
-                                                                            <span>
+                                                                            <span className={isCanceledEvt ? 'adp-timeline-title-struck' : undefined}>
                                                                                 {displayTitle}
                                                                                 {evt.title ? ` - ${evt.title}` : ''}
                                                                                 {evt.interviews?.stage ? ` - ${evt.interviews.stage}` : ''}
                                                                             </span>
                                                                         )}
+                                                                        {isCanceledEvt && <span className="adp-canceled-pill">Canceled</span>}
                                                                         {isFuture && <span className="adp-upcoming-pill">Upcoming</span>}
                                                                         {hasDetails && (
                                                                             <span className={`adp-timeline-chevron${isExpanded ? ' is-open' : ''}`}>
                                                                                 <IconChevronDown size={13} />
+                                                                            </span>
+                                                                        )}
+                                                                        {evt.isEvent && evt.rawEvent && updateEvent && (
+                                                                            <span
+                                                                                className="adp-timeline-evt-actions"
+                                                                                onClick={(e) => e.stopPropagation()}
+                                                                            >
+                                                                                <button
+                                                                                    type="button"
+                                                                                    className="adp-timeline-evt-btn"
+                                                                                    onClick={() => setReschedulingEvent(evt.rawEvent)}
+                                                                                >
+                                                                                    Reschedule
+                                                                                </button>
+                                                                                {!isCanceledEvt && (
+                                                                                    <button
+                                                                                        type="button"
+                                                                                        className="adp-timeline-evt-btn adp-timeline-evt-btn--danger"
+                                                                                        onClick={() => setCancelingEvent(evt.rawEvent)}
+                                                                                    >
+                                                                                        Cancel
+                                                                                    </button>
+                                                                                )}
                                                                             </span>
                                                                         )}
                                                                     </div>
@@ -804,6 +874,11 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
                                                                         <div className={`adp-timeline-details-collapse${isExpanded ? ' is-open' : ''}`}>
                                                                             <div className="adp-timeline-details-collapse__inner">
                                                                                 <div className="adp-timeline-details">
+                                                                                    {isCanceledEvt && evt.cancelReason && (
+                                                                                        <div className="adp-timeline-cancel-reason" dir={getTextDirection(evt.cancelReason)}>
+                                                                                            <strong>Canceled:</strong> {evt.cancelReason}
+                                                                                        </div>
+                                                                                    )}
                                                                                     {displayNotes && (() => {
                                                                                         const noteDir = getTextDirection(displayNotes);
                                                                                         return (
@@ -1058,6 +1133,27 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
                         </form>
                     </div>
                 </div>
+            )}
+
+            {reschedulingEvent && (
+                <RescheduleEventModal
+                    event={reschedulingEvent}
+                    timezone={settings?.timezone}
+                    isSubmitting={isMutatingEvent}
+                    onConfirm={handleConfirmRescheduleEvent}
+                    onClose={() => setReschedulingEvent(null)}
+                />
+            )}
+
+            {cancelingEvent && (
+                <CancelEventModal
+                    event={cancelingEvent}
+                    timezone={settings?.timezone}
+                    allowAppStatusUpdate
+                    isSubmitting={isMutatingEvent}
+                    onConfirm={handleConfirmCancelEvent}
+                    onClose={() => setCancelingEvent(null)}
+                />
             )}
 
             <RejectModal

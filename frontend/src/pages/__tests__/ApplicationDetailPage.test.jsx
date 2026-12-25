@@ -558,4 +558,32 @@ describe('ApplicationDetailPage', () => {
         expect(popover).toHaveTextContent('Frontal Tech Interview');
         expect(popover).toHaveTextContent('Zoom tech interview');
     });
+
+    it('allows canceling a linked interview event from Activity Log and optionally marking app Ignored', async () => {
+        const mockUpdateEvent = vi.fn().mockResolvedValue({ id: 55, status: 'canceled' });
+        useEvents.mockReturnValue({
+            events: [
+                { id: 55, application_id: 1, type: 'interview', title: 'Intro Call', company: 'Google', date: '2026-11-22T10:00:00Z', status: 'scheduled' },
+            ],
+            updateEvent: mockUpdateEvent,
+        });
+
+        render(<ApplicationDetailPage app={{ ...mockApp, id: 1, STATUS: 'Screening' }} onBack={mockOnBack} onUpdate={mockOnUpdate} />);
+
+        fireEvent.click(screen.getByRole('button', { name: /Activity Log/i }));
+        fireEvent.click(screen.getByRole('button', { name: /^Cancel$/i }));
+
+        expect(screen.getByRole('dialog', { name: 'Cancel Interview' })).toBeInTheDocument();
+        fireEvent.change(screen.getByLabelText(/Reason/i), { target: { value: 'Company canceled and ghosted' } });
+        fireEvent.click(screen.getByLabelText(/Mark as Ignored/i));
+        fireEvent.click(screen.getByRole('button', { name: 'Cancel Interview' }));
+
+        await waitFor(() => {
+            expect(mockUpdateEvent).toHaveBeenCalledWith(55, {
+                status: 'canceled',
+                cancelReason: 'Company canceled and ghosted',
+            });
+        });
+        expect(mockOnUpdate).toHaveBeenCalledWith(1, 'Ignored', '', expect.any(String));
+    });
 });

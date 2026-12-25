@@ -181,6 +181,7 @@ export function buildApplicationProgress({
             .filter(
                 (evt) =>
                     evt?.type === 'interview' &&
+                    evt?.status !== 'canceled' &&
                     evt?.application_id != null &&
                     Number(evt.application_id) === numericAppId
             )
