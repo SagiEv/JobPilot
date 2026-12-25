@@ -13,6 +13,13 @@ import EmptyStateGuide from '../components/onboarding/EmptyStateGuide';
 
 const VALID_SUB_TABS = ['cv', 'career', 'skills', 'portfolio'];
 
+const hasPopulatedCvData = (cvData) => {
+    if (!cvData || typeof cvData !== 'object') return false;
+    return Object.values(cvData).some(
+        (val) => typeof val === 'string' && val.replace(/<[^>]+>/g, '').replace(/&nbsp;/gi, ' ').trim().length > 0
+    );
+};
+
 const CandidateDataPage = ({ initialSubTab = null, onInitialSubTabConsumed }) => {
     const normalizedInitial = VALID_SUB_TABS.includes(initialSubTab) ? initialSubTab : 'cv';
     const [activeSubTab, setActiveSubTab] = useState(normalizedInitial);
@@ -52,6 +59,22 @@ const CandidateDataPage = ({ initialSubTab = null, onInitialSubTabConsumed }) =>
             onInitialSubTabConsumed?.();
         }
     }, [initialSubTab, onInitialSubTabConsumed]);
+
+    useEffect(() => {
+        const onTourAction = (e) => {
+            const detail = e?.detail;
+            if (detail?.page === 'candidate-data' && VALID_SUB_TABS.includes(detail.subTab)) {
+                setActiveSubTab(detail.subTab);
+            }
+        };
+        window.addEventListener('jobpilot:tour-action', onTourAction);
+        return () => window.removeEventListener('jobpilot:tour-action', onTourAction);
+    }, []);
+
+    const hasPopulatedCv =
+        hasPopulatedCvData(defaultVersion?.cvData) ||
+        hasPopulatedCvData(profile?.cvData) ||
+        (cvVersions || []).some((v) => hasPopulatedCvData(v.cvData));
 
     const pageRef = useRef(null);
 
@@ -103,6 +126,7 @@ const CandidateDataPage = ({ initialSubTab = null, onInitialSubTabConsumed }) =>
                                     key={tab.id}
                                     type="button"
                                     role="tab"
+                                    data-tour={`candidate-tab-${tab.id}`}
                                     aria-selected={activeSubTab === tab.id}
                                     className={`candidate-tab ${activeSubTab === tab.id ? 'active' : ''}`}
                                     onClick={() => handleSelectSubTab(tab.id)}
@@ -125,21 +149,45 @@ const CandidateDataPage = ({ initialSubTab = null, onInitialSubTabConsumed }) =>
             </div>
 
             <div className="candidate-data-body">
-                <div className="candidate-tab-panel" role="tabpanel">
+                <div className="candidate-tab-panel" role="tabpanel" data-tour="candidate-panel">
                     {activeSubTab === 'cv' && (
-                        <CvVersionsSection
-                            versions={cvVersions}
-                            maxVersions={maxCvVersions}
-                            loading={cvVersionsLoading}
-                            isFallbackMode={isVersionsFallback}
-                            isSwitching={isSwitchingCv}
-                            onSelectActive={handleActiveCvChange}
-                            profile={profile}
-                            onPreviewCV={handlePreviewCV}
-                            onDownloadPdf={handleDownloadJSONResumeCV}
-                            isGeneratingCV={isGeneratingCV}
-                            onPreviewError={handlePreviewError}
-                        />
+                        <>
+                            {!cvVersionsLoading && !profileLoading && !hasPopulatedCv && (
+                                <EmptyStateGuide
+                                    guideId="candidate-cv"
+                                    compact
+                                    icon={
+                                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                                            <polyline points="14 2 14 8 20 8" />
+                                            <line x1="16" y1="13" x2="8" y2="13" />
+                                            <line x1="16" y1="17" x2="8" y2="17" />
+                                        </svg>
+                                    }
+                                    title="Upload or fill in your active CV first"
+                                    description="Your default CV powers Role-Fit scores, Mail Creation, and CV Tailoring. Open CV Editor to upload a PDF/DOCX or build one cleanly with Personal Info, categorized Skills, and bold headings + bullet points for Experience and Education."
+                                    primaryAction={{
+                                        label: 'Open CV Editor →',
+                                        onClick: () =>
+                                            window.dispatchEvent(new CustomEvent('jobpilot:navigate', { detail: 'cv-editor' })),
+                                    }}
+                                    tourId="cv-editor"
+                                />
+                            )}
+                            <CvVersionsSection
+                                versions={cvVersions}
+                                maxVersions={maxCvVersions}
+                                loading={cvVersionsLoading}
+                                isFallbackMode={isVersionsFallback}
+                                isSwitching={isSwitchingCv}
+                                onSelectActive={handleActiveCvChange}
+                                profile={profile}
+                                onPreviewCV={handlePreviewCV}
+                                onDownloadPdf={handleDownloadJSONResumeCV}
+                                isGeneratingCV={isGeneratingCV}
+                                onPreviewError={handlePreviewError}
+                            />
+                        </>
                     )}
                     {activeSubTab === 'career' && (
                         <div className="candidate-tab-scroll">

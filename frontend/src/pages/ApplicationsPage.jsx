@@ -18,6 +18,7 @@ import ConflictModal from '../components/ConflictModal';
 import ContactAutocompleteInput from '../components/ContactAutocompleteInput';
 import LocalizedDateInput from '../components/LocalizedDateInput';
 import CsvColumnMappingModal from '../components/CsvColumnMappingModal';
+import CsvImportConflictModal from '../components/CsvImportConflictModal';
 import EmptyStateGuide from '../components/onboarding/EmptyStateGuide';
 import SnapJobFallbackCallout from '../components/SnapJobFallbackCallout';
 import { ClipboardIcon, AlertTriangleIcon } from '../components/Icons';
@@ -118,7 +119,9 @@ const ApplicationsPage = ({
         isUploadingCsv,
         isImportingCsv,
         pendingCsvImport,
+        pendingCsvConflict,
         confirmCsvImport,
+        resolveCsvConflict,
         cancelCsvImport,
         loading,
         conflict,
@@ -666,11 +669,12 @@ const ApplicationsPage = ({
                     type="text"
                     placeholder="Search company or role..."
                     className="search-input"
+                    data-tour="apps-search"
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
                 />
 
-                <div className="sort-group">
+                <div className="sort-group" data-tour="apps-sort">
                     <select className="sort-select" value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
                         <option value="date">Sort by Date</option>
                         <option value="status">Sort by Status</option>
@@ -748,7 +752,7 @@ const ApplicationsPage = ({
             )}
 
             {/* Table with Inline Update and Details Link */}
-            <div className="tbl-wrap apps-tbl-wrap">
+            <div className="tbl-wrap apps-tbl-wrap" data-tour="apps-table">
                 <div className="apps-tbl-inner">
                     <div className="apps-tbl-head">
                         <table>
@@ -1362,6 +1366,13 @@ const ApplicationsPage = ({
                 isImporting={isImportingCsv}
                 onCancel={cancelCsvImport}
                 onConfirm={confirmCsvImport}
+            />
+
+            {/* CSV / Excel Duplicate & Conflict Resolution Modal */}
+            <CsvImportConflictModal
+                pendingConflict={pendingCsvConflict}
+                isImporting={isImportingCsv}
+                onResolve={resolveCsvConflict}
             />
 
             {/* Reject Application Modal */}

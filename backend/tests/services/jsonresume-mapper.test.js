@@ -210,5 +210,48 @@ describe('jsonresume-mapper', () => {
             expect(result.interests.length).toBeGreaterThanOrEqual(1);
             expect(result.interests[0].name).toBe('Languages');
         });
+
+        it('should group unlabelled language lines into a single Languages entry without repeating Additional Information', () => {
+            const cvData = {
+                additionalInformation: '<p>Hebrew – Mother tongue</p><p>English - High proficiency</p><p>Spanish - Intermediate</p>',
+            };
+            const result = mapToJsonResume({}, cvData);
+            expect(result.interests).toHaveLength(1);
+            expect(result.interests[0].name).toBe('Languages');
+            expect(result.interests[0].keywords).toEqual([
+                'Hebrew – Mother tongue',
+                'English - High proficiency',
+                'Spanish - Intermediate',
+            ]);
+        });
+    });
+
+    describe('plain HTML fallback (imported CVs without bold headings)', () => {
+        it('should render education, work, and bulleted skills even when HTML has no <strong> tags', () => {
+            const cvData = {
+                summary: '<p>Passionate technology professional.</p>',
+                technicalSkills: '<ul><li>Java</li><li>Python + Flask</li><li>SQL</li></ul>',
+                education: '<p>Reichman University - Computer Science student - 10/2022 to 07/2025.</p><ul><li>B.Sc. in Computer Science</li></ul>',
+                experience: '<p>Tango Me - 05/2022 to 10/2022</p><p>FinOps Fraud Prevention Analyst, Tel Aviv</p><ul><li>Developed automated fraud workflows</li></ul>',
+            };
+
+            const result = mapToJsonResume({ name: 'OREN SAVICH' }, cvData);
+
+            expect(result.skills).toEqual([
+                { name: 'Technical Skills', level: '', keywords: ['Java', 'Python + Flask', 'SQL'] },
+            ]);
+            expect(result.education).toHaveLength(1);
+            expect(result.education[0].institution).toBe('Reichman University');
+            expect(result.education[0].startDate).toBe('2022-10');
+            expect(result.education[0].endDate).toBe('2025-07');
+            expect(result.education[0].summary).toContain('B.Sc. in Computer Science');
+
+            expect(result.work).toHaveLength(1);
+            expect(result.work[0].company).toBe('Tango Me');
+            expect(result.work[0].position).toBe('FinOps Fraud Prevention Analyst, Tel Aviv');
+            expect(result.work[0].startDate).toBe('2022-05');
+            expect(result.work[0].endDate).toBe('2022-10');
+            expect(result.work[0].highlights).toContain('Developed automated fraud workflows');
+        });
     });
 });

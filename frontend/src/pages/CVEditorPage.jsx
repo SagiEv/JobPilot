@@ -9,6 +9,7 @@ import EditableCVField from '../components/EditableCVField';
 import CVDesignPreview from '../components/CVDesignPreview';
 import NewCvVersionModal from '../components/NewCvVersionModal';
 import CvVersionDropdown from '../components/CvVersionDropdown';
+import CvImportReview from '../components/CvImportReview';
 import EmptyStateGuide from '../components/onboarding/EmptyStateGuide';
 import { AlertTriangleIcon, DownloadIcon } from '../components/Icons';
 import {
@@ -81,6 +82,7 @@ const CVEditorPage = () => {
     const [showPreviewModal, setShowPreviewModal] = useState(false);
     const [selectedTheme, setSelectedTheme] = useState('claude');
     const [isQuickImporting, setIsQuickImporting] = useState(false);
+    const [importedCvForReview, setImportedCvForReview] = useState(null);
     const [personalErrors, setPersonalErrors] = useState({});
     const quickImportInputRef = useRef(null);
 
@@ -297,6 +299,7 @@ const CVEditorPage = () => {
                 fillEmptyProfile: true,
             });
             if (created?.id) setSelectedVersionId(created.id);
+            if (created) setImportedCvForReview(created);
             addToast(`Imported "${created?.name || file.name}" into your CV Editor.`, 'success');
         } catch (err) {
             addToast(err?.response?.data?.message || err?.message || 'Failed to import CV file.', 'error');
@@ -479,7 +482,7 @@ const CVEditorPage = () => {
                             onOpenNewModal={() => setShowNewVersionModal(true)}
                         />
                     </div>
-                    <div className="cv-layout-toggle" role="group" aria-label="CV Editor layout view">
+                    <div className="cv-layout-toggle" role="group" aria-label="CV Editor layout view" data-tour="cv-layout-toggle">
                         <button
                             type="button"
                             className={`cv-layout-toggle__btn${layoutMode === 'vertical' ? ' is-active' : ''}`}
@@ -539,6 +542,7 @@ const CVEditorPage = () => {
                     </button>
                     <button
                         className="btn"
+                        data-tour="cv-download-btn"
                         onClick={() => handleMakeCV(effectiveCvData, activeCvName)}
                         disabled={isGeneratingCV || isCvLoading}
                     >
@@ -548,7 +552,7 @@ const CVEditorPage = () => {
             </div>
 
             <div className="cv-editor-scroll">
-            <div className="profile-grid cv-editor-grid">
+            <div className="profile-grid cv-editor-grid" data-tour="cv-sections-area">
             {!isCvLoading && isActiveCvEmpty && (
                 <div className="profile-span">
                     <EmptyStateGuide
@@ -561,8 +565,8 @@ const CVEditorPage = () => {
                                 <line x1="16" y1="17" x2="8" y2="17" />
                             </svg>
                         }
-                        title="Load your existing CV or build one right here"
-                        description="Upload a PDF or Word (.docx) resume to auto-populate every section and contact field in seconds, or start typing directly into the cards below."
+                        title="Upload your CV or fill it in for clean ATS & Design exports"
+                        description="Upload a PDF/DOCX to auto-populate every section and review it right away — or type manually: fill Personal Info for the header, group Technical Skills by category (e.g. Languages: Python, Java) or bullets, and format Experience, Education & Projects with bold role/degree headings + dates followed by bullet points."
                         primaryAction={{
                             label: isQuickImporting ? 'Importing…' : 'Upload Resume File',
                             onClick: () => quickImportInputRef.current?.click(),
@@ -743,7 +747,25 @@ const CVEditorPage = () => {
                 onImportPdf={importCvFile || importPdfVersion}
                 onCreated={(created) => {
                     if (created?.id) setSelectedVersionId(created.id);
+                    if (created?.source === 'imported') {
+                        setImportedCvForReview(created);
+                    }
                 }}
+            />
+
+            <CvImportReview
+                importedVersion={importedCvForReview}
+                profile={profile}
+                onSavePersonalInfo={handleProfileChange}
+                onUpdateCvData={async (versionId, nextCvData) => {
+                    await updateVersion({ id: versionId, cvData: nextCvData });
+                    setImportedCvForReview((prev) => (prev ? { ...prev, cvData: nextCvData } : prev));
+                }}
+                onReupload={() => {
+                    setImportedCvForReview(null);
+                    quickImportInputRef.current?.click();
+                }}
+                onClose={() => setImportedCvForReview(null)}
             />
 
             {showPreviewModal && (

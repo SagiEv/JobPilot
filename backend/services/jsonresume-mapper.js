@@ -74,11 +74,91 @@ function normaliseDate(s) {
 }
 
 function parseDateRange(dateStr) {
-    const parts = String(dateStr || '').split(/\s*[–—\-]\s*/);
+    const cleaned = String(dateStr || '').replace(/\.$/, '').trim();
+    const parts = cleaned.split(/\s*(?:[–—\-]|\bto\b)\s*/i).filter(Boolean);
     return {
         start: parts[0] ? normaliseDate(parts[0]) : '',
         end: parts[1] ? normaliseDate(parts[1]) : '',
     };
+}
+
+const INLINE_DATE_PART = '(?:\\d{1,2}\\/(?:19|20)\\d{2}|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\\.?\\s+(?:19|20)\\d{2}|(?:19|20)\\d{2})';
+const INLINE_DATE_END = `(?:${INLINE_DATE_PART}|Present|Current|Now|Ongoing)`;
+const INLINE_DATE_RANGE_RE = new RegExp(`(?:[–—\\-|•,]\\s*)?(${INLINE_DATE_PART})\\s*(?:[–—\\-]|\\bto\\b)\\s*(${INLINE_DATE_END})\\.?\\s*$`, 'i');
+
+function extractTrailingInlineDateRange(raw = '') {
+    const text = String(raw || '').trim();
+    const match = text.match(INLINE_DATE_RANGE_RE);
+    if (!match) return null;
+    const stripped = text.slice(0, match.index).replace(/[\s–—\-|•,]+$/, '').trim();
+    return {
+        text: stripped,
+        start: normaliseDate(match[1]),
+        end: normaliseDate(match[2]),
+    };
+}
+
+/**
+ * Fallback splitter when a section has plain <p> + <ul>/<ol> HTML with no <strong>/<b> headings.
+ * Groups consecutive header/subtitle <p> blocks with their following bullet list into synthetic parts.
+ */
+function splitPlainHtmlIntoParts(html) {
+    const tokens = [];
+    const blockRe = /<(p|ul|ol)\b[^>]*>[\s\S]*?<\/\1>/gi;
+    let m;
+    while ((m = blockRe.exec(String(html || ''))) !== null) {
+        const tag = m[1].toLowerCase();
+        const plain = stripHtml(m[0]).trim();
+        if (!plain) continue;
+        tokens.push({ tag, html: m[0], plain });
+    }
+    if (tokens.length === 0) return [];
+
+    const parts = [];
+    let current = [];
+
+    const flush = () => {
+        if (current.length > 0) {
+            parts.push(current.map((t) => t.html).join(''));
+            current = [];
+        }
+    };
+
+    for (let i = 0; i < tokens.length; i += 1) {
+        const tok = tokens[i];
+        if (tok.tag === 'ul' || tok.tag === 'ol') {
+            current.push(tok);
+            flush();
+            continue;
+        }
+        // tok is <p>
+        const hasInlineDate = Boolean(
+            INLINE_DATE_RANGE_RE.test(tok.plain) ||
+            /\((?:[A-Za-z]+\.?\s+)?(?:19|20)\d{2}/.test(tok.plain)
+        );
+        if (current.length === 0) {
+            current.push(tok);
+        } else if (hasInlineDate) {
+            flush();
+            current.push(tok);
+        } else if (
+            current.length === 1 &&
+            tokens[i + 1] &&
+            (tokens[i + 1].tag === 'ul' || tokens[i + 1].tag === 'ol') &&
+            tok.plain.length <= 100
+        ) {
+            // Second line is role/subtitle right above a bullet list (e.g. Company + Role/Location + bullets)
+            current.push(tok);
+        } else if (current.every((c) => c.tag === 'p') && !tokens[i + 1]) {
+            flush();
+            current.push(tok);
+        } else {
+            flush();
+            current.push(tok);
+        }
+    }
+    flush();
+    return parts;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -134,7 +214,11 @@ function parseSkills(html) {
     }
 
     if (anchors.length === 0) {
-        const kws = text.split(',').map((k) => k.trim()).filter(Boolean);
+        const listItems = parseListItems(html);
+        if (listItems.length > 0) {
+            return [{ name: 'Technical Skills', level: '', keywords: listItems }];
+        }
+        const kws = text.split(/[,•|]/).map((k) => k.trim()).filter(Boolean);
         return kws.length ? [{ name: 'Technical Skills', level: '', keywords: kws }] : [];
     }
 
@@ -189,16 +273,30 @@ function parseDegreeTitle(title) {
 function parseEducation(html) {
     if (!html) return [];
 
-    const parts = String(html).split(/(?=<p[^>]*>\s*<(?:strong|b)\b)/i).filter((p) => p.trim());
+    const hasStrongHeadings = /<p[^>]*>\s*<(?:strong|b)\b/i.test(String(html));
+    const parts = hasStrongHeadings
+        ? String(html).split(/(?=<p[^>]*>\s*<(?:strong|b)\b)/i).filter((p) => p.trim())
+        : splitPlainHtmlIntoParts(html);
     const entries = [];
 
     for (const part of parts) {
         const strongMatch = part.match(/<(?:strong|b)[^>]*>([\s\S]*?)<\/(?:strong|b)>/i);
-        if (!strongMatch) continue;
+        const allParas = [...part.matchAll(/<p[^>]*>([\s\S]*?)<\/p>/gi)];
 
-        let titleRaw = stripHtml(strongMatch[1]).trim();
-        const firstPMatch = part.match(/<p[^>]*>[\s\S]*?<\/(?:strong|b)>([\s\S]*?)<\/p>/i);
-        const afterStrong = firstPMatch ? stripHtml(firstPMatch[1]).trim() : '';
+        let titleRaw = '';
+        let afterStrong = '';
+        if (strongMatch) {
+            titleRaw = stripHtml(strongMatch[1]).trim();
+            const firstPMatch = part.match(/<p[^>]*>[\s\S]*?<\/(?:strong|b)>([\s\S]*?)<\/p>/i);
+            afterStrong = firstPMatch ? stripHtml(firstPMatch[1]).trim() : '';
+        } else if (allParas.length > 0) {
+            titleRaw = stripHtml(allParas[0][1]).trim();
+        } else {
+            const listOnly = parseListItems(part);
+            if (!listOnly.length) continue;
+            titleRaw = listOnly[0];
+        }
+        if (!titleRaw) continue;
 
         let startDate = '';
         let endDate = '';
@@ -208,18 +306,36 @@ function parseEducation(html) {
             startDate = dr.start;
             endDate = dr.end;
         } else {
-            const titleParens = titleRaw.match(/\s*\(([^)]+)\)\s*$/);
-            if (titleParens && /\d{4}/.test(titleParens[1])) {
-                const dr = parseDateRange(titleParens[1]);
-                startDate = dr.start;
-                endDate = dr.end;
-                titleRaw = titleRaw.slice(0, titleParens.index).trim();
+            const inlineAfter = extractTrailingInlineDateRange(afterStrong);
+            const inlineTitle = extractTrailingInlineDateRange(titleRaw);
+            if (inlineAfter && (inlineAfter.start || inlineAfter.end)) {
+                startDate = inlineAfter.start;
+                endDate = inlineAfter.end;
+            } else if (inlineTitle && (inlineTitle.start || inlineTitle.end)) {
+                startDate = inlineTitle.start;
+                endDate = inlineTitle.end;
+                titleRaw = inlineTitle.text || titleRaw;
+            } else {
+                const titleParens = titleRaw.match(/\s*\(([^)]+)\)\s*$/);
+                if (titleParens && /\d{4}/.test(titleParens[1])) {
+                    const dr = parseDateRange(titleParens[1]);
+                    startDate = dr.start;
+                    endDate = dr.end;
+                    titleRaw = titleRaw.slice(0, titleParens.index).trim();
+                }
             }
         }
 
-        const { studyType, area, institution } = parseDegreeTitle(titleRaw);
+        let { studyType, area, institution } = parseDegreeTitle(titleRaw);
+        // Handle "Institution - Program / Degree" format (e.g. "Reichman University - Computer Science student")
+        if (!institution && /\s+[–—\-]\s+/.test(area)) {
+            const dashParts = area.split(/\s+[–—\-]\s+/);
+            if (dashParts.length >= 2) {
+                institution = dashParts[0].trim();
+                area = dashParts.slice(1).join(' – ').trim();
+            }
+        }
 
-        const allParas = [...part.matchAll(/<p[^>]*>([\s\S]*?)<\/p>/gi)];
         let score = '';
         const courses = [];
         const summaryLines = [];
@@ -302,20 +418,35 @@ function splitRoleCompany(fullTitle) {
 }
 
 function parseBlockEntries(html, kind) {
-    const parts = String(html).split(/(?=<p[^>]*>\s*<(?:strong|b)\b)/i).filter((p) => p.trim());
+    const hasStrongHeadings = /<p[^>]*>\s*<(?:strong|b)\b/i.test(String(html));
+    const parts = hasStrongHeadings
+        ? String(html).split(/(?=<p[^>]*>\s*<(?:strong|b)\b)/i).filter((p) => p.trim())
+        : splitPlainHtmlIntoParts(html);
     const results = [];
 
     for (const part of parts) {
         const strongMatch = part.match(/<(?:strong|b)[^>]*>([\s\S]*?)<\/(?:strong|b)>/i);
-        if (!strongMatch) continue;
+        const allParas = [...part.matchAll(/<p[^>]*>([\s\S]*?)<\/p>/gi)];
 
-        let fullTitle = stripHtml(strongMatch[1]).trim();
+        let fullTitle = '';
         let url = '';
-        const titleLink = strongMatch[1].match(/<a[^>]+href=["']([^"']+)["']/i);
-        if (titleLink) url = titleLink[1];
+        let afterStrong = '';
 
-        const firstPMatch = part.match(/<p[^>]*>[\s\S]*?<\/(?:strong|b)>([\s\S]*?)<\/p>/i);
-        const afterStrong = firstPMatch ? firstPMatch[1].trim() : '';
+        if (strongMatch) {
+            fullTitle = stripHtml(strongMatch[1]).trim();
+            const titleLink = strongMatch[1].match(/<a[^>]+href=["']([^"']+)["']/i);
+            if (titleLink) url = titleLink[1];
+            const firstPMatch = part.match(/<p[^>]*>[\s\S]*?<\/(?:strong|b)>([\s\S]*?)<\/p>/i);
+            afterStrong = firstPMatch ? firstPMatch[1].trim() : '';
+        } else if (allParas.length > 0) {
+            fullTitle = stripHtml(allParas[0][1]).trim();
+            const titleLink = allParas[0][1].match(/<a[^>]+href=["']([^"']+)["']/i);
+            if (titleLink) url = titleLink[1];
+        } else {
+            continue;
+        }
+        if (!fullTitle) continue;
+
         const afterStrongPlain = stripHtml(afterStrong);
         const parenText = afterStrongPlain
             .replace(/^[–—\-|:\s]+/, '')
@@ -327,7 +458,6 @@ function parseBlockEntries(html, kind) {
 
         const highlights = parseListItems(part);
 
-        const allParas = [...part.matchAll(/<p[^>]*>([\s\S]*?)<\/p>/gi)];
         const summaryLines = [];
         for (let i = 1; i < allParas.length; i++) {
             const line = stripHtml(allParas[i][1]).trim();
@@ -359,17 +489,30 @@ function parseBlockEntries(html, kind) {
                     startDate = dr.start;
                     endDate = dr.end;
                 } else {
-                    const titleParens = fullTitle.match(/\s*\(([^)]+)\)\s*$/);
-                    if (titleParens && /\d{4}/.test(titleParens[1])) {
-                        const dr = parseDateRange(titleParens[1]);
-                        startDate = dr.start;
-                        endDate = dr.end;
-                        fullTitle = fullTitle.slice(0, titleParens.index).trim();
+                    const inlineTitle = extractTrailingInlineDateRange(fullTitle);
+                    if (inlineTitle && (inlineTitle.start || inlineTitle.end)) {
+                        startDate = inlineTitle.start;
+                        endDate = inlineTitle.end;
+                        fullTitle = inlineTitle.text || fullTitle;
+                    } else {
+                        const titleParens = fullTitle.match(/\s*\(([^)]+)\)\s*$/);
+                        if (titleParens && /\d{4}/.test(titleParens[1])) {
+                            const dr = parseDateRange(titleParens[1]);
+                            startDate = dr.start;
+                            endDate = dr.end;
+                            fullTitle = fullTitle.slice(0, titleParens.index).trim();
+                        }
                     }
                 }
             }
 
-            const { position, name: company } = splitRoleCompany(fullTitle);
+            let { position, name: company } = splitRoleCompany(fullTitle);
+
+            // Handle 2-line work headers: Line 1 = "Company - Dates", Line 2 = "Job Title, Location"
+            if (!company && summaryLines.length > 0 && summaryLines[0].length <= 90 && !/[.!?]$/.test(summaryLines[0])) {
+                company = position;
+                position = summaryLines.shift();
+            }
 
             results.push({
                 name: company,
@@ -386,6 +529,8 @@ function parseBlockEntries(html, kind) {
     return results;
 }
 
+const LANGUAGE_LINE_RE = /\b(mother\s+tongue|native|fluent|proficient|proficiency|intermediate|basic|beginner|bilingual|hebrew|english|spanish|french|german|russian|arabic|mandarin|chinese)\b/i;
+
 function parseInterests(html) {
     if (!html) return [];
 
@@ -397,6 +542,7 @@ function parseInterests(html) {
     if (lines.length === 0) return [];
 
     const interests = [];
+    const unlabelledLines = [];
     const anchorRe = /([A-Z][A-Za-z &\/+]+?)\s*:/g;
 
     for (const line of lines) {
@@ -409,7 +555,7 @@ function parseInterests(html) {
         }
 
         if (anchors.length === 0) {
-            interests.push({ name: 'Additional Information', keywords: [line] });
+            unlabelledLines.push(line);
             continue;
         }
 
@@ -422,6 +568,14 @@ function parseInterests(html) {
                 interests.push({ name: anchors[i].name, keywords });
             }
         }
+    }
+
+    if (unlabelledLines.length > 0) {
+        const allLanguages = unlabelledLines.every((l) => LANGUAGE_LINE_RE.test(l));
+        interests.push({
+            name: allLanguages ? 'Languages' : 'Additional Information',
+            keywords: unlabelledLines,
+        });
     }
 
     return interests;

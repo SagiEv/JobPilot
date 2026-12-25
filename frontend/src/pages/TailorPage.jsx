@@ -470,7 +470,7 @@ const TailorPage = () => {
                         </div>
                     )}
 
-                    <div className="tailor-config-row">
+                    <div className="tailor-config-row" data-tour="tailor-focus-mode">
                         <div className="field-label">Tailoring Focus</div>
                         <select
                             className="field-input"
@@ -542,7 +542,7 @@ const TailorPage = () => {
                 </div>
 
                 {/* Card 3: Compact AI Engine Bar */}
-                <div className="card tailor-engine-card">
+                <div className="card tailor-engine-card" data-tour="tailor-engine">
                     <div className="tailor-engine-top">
                         <div className="tailor-engine-meta">
                             <ProviderBadge feature="cvTailoring" />

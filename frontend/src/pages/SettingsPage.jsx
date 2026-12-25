@@ -506,7 +506,7 @@ const SettingsPage = ({
                     <div className="settings-general-stack">
                         <div className="settings-general-grid">
                             {/* LEFT CARD: Account & Security + Localization */}
-                            <div className="card settings-card settings-compact-card">
+                            <div className="card settings-card settings-compact-card" data-tour="settings-general-account">
                                 <div className="settings-card-eyebrow">Account &amp; Security</div>
 
                                 {authProviders.length > 0 && (
@@ -659,7 +659,7 @@ const SettingsPage = ({
                             </div>
 
                             {/* RIGHT CARD: Data Export */}
-                            <div className="card settings-card settings-compact-card">
+                            <div className="card settings-card settings-compact-card" data-tour="settings-general-export">
                                 <div className="settings-card-eyebrow">Data Export</div>
 
                                 <div className="settings-service-row settings-compact-row">
@@ -756,7 +756,7 @@ const SettingsPage = ({
 
                         {/* BOTTOM COMPACT BAR: Tutorial & Onboarding (Guides collapsed by default) */}
                         {onboarding && (
-                            <div className="card settings-card settings-tutorial-bar" data-testid="settings-tutorial-hub">
+                            <div className="card settings-card settings-tutorial-bar" data-testid="settings-tutorial-hub" data-tour="settings-general-tutorials">
                                 <div className="settings-tutorial-bar__top">
                                     <div className="settings-service-info">
                                         <div className="settings-card-eyebrow" style={{ marginBottom: 4 }}>Tutorial &amp; Onboarding</div>
@@ -1070,7 +1070,7 @@ const SettingsPage = ({
                                 const allKeys = Object.keys(PROVIDER_CONFIGS);
                                 const activeCount = allKeys.filter((p) => settings[`${p}_token_set`]).length;
                                 return (
-                                    <div className="card settings-card settings-ai-summary-card">
+                                    <div className="card settings-card settings-ai-summary-card" data-tour="settings-ai-fallback">
                                         <div className="settings-ai-summary-head">
                                             <span>Provider Status &amp; Automatic Fallback</span>
                                             <span className={`settings-ai-summary-count${activeCount > 0 ? ' is-active' : ''}`}>
@@ -1283,7 +1283,7 @@ const SettingsPage = ({
                             >
                                 <div className="token-input-section smtp-compact-section" style={{ borderTopColor: smtpExpanded ? 'var(--border)' : 'transparent', transition: 'border-color 0.25s ease-in-out' }}>
                                     {/* Compact grouped automation toggles */}
-                                    <div className="smtp-toggles-group">
+                                    <div className="smtp-toggles-group" data-tour="settings-mail-toggles">
                                         <div className="smtp-toggle-row">
                                             <div className="smtp-polling-bar__text">
                                                 <span className="field-label" style={{ marginBottom: 0 }}>Enable Auto-Polling</span>

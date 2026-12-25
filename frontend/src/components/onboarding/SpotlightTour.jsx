@@ -137,23 +137,34 @@ const SpotlightTour = () => {
     const tourDef = activeTour ? TOURS[activeTour.tourId] : null;
     const step = tourDef?.steps?.[activeTour?.stepIndex] || null;
     const targetSelector = step?.target || null;
+    const fallbackSelector = step?.fallbackTarget || null;
+    const stepAction = step?.action || null;
     const pagePromptTour = !activeTour ? onboarding?.pagePromptTour : null;
 
-    const measureTarget = useCallback(() => {
-        if (!targetSelector || typeof document === 'undefined') {
-            setTargetRect(null);
-            return;
+    const findTargetElement = useCallback(() => {
+        if (typeof document === 'undefined') return null;
+        const primary = targetSelector ? document.querySelector(targetSelector) : null;
+        if (primary) {
+            const pr = primary.getBoundingClientRect();
+            if (pr.width > 0 || pr.height > 0) return primary;
         }
-        const el = document.querySelector(targetSelector);
+        if (fallbackSelector) {
+            const fb = document.querySelector(fallbackSelector);
+            if (fb) {
+                const fr = fb.getBoundingClientRect();
+                if (fr.width > 0 || fr.height > 0) return fb;
+            }
+        }
+        return null;
+    }, [targetSelector, fallbackSelector]);
+
+    const measureTarget = useCallback(() => {
+        const el = findTargetElement();
         if (!el) {
             setTargetRect(null);
             return;
         }
         const r = el.getBoundingClientRect();
-        if (r.width === 0 && r.height === 0) {
-            setTargetRect(null);
-            return;
-        }
         setTargetRect({
             top: r.top,
             left: r.left,
@@ -162,27 +173,31 @@ const SpotlightTour = () => {
             width: r.width,
             height: r.height,
         });
-    }, [targetSelector]);
+    }, [findTargetElement]);
 
-    // Scroll target into view when step changes & retry briefly after tab transition
+    // Dispatch optional tour-action (e.g. switch sub-tab), scroll target into view & retry briefly
     useEffect(() => {
         if (!targetSelector) {
             return undefined;
         }
 
+        if (stepAction && typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('jobpilot:tour-action', { detail: stepAction }));
+        }
+
         let cancelled = false;
         const locate = (shouldScroll) => {
             if (cancelled) return;
-            const el = document.querySelector(targetSelector);
+            const el = findTargetElement();
             if (el && shouldScroll && typeof el.scrollIntoView === 'function') {
                 el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
             }
             measureTarget();
         };
 
-        const t0 = setTimeout(() => locate(true), 0);
-        const t1 = setTimeout(() => locate(true), 120);
-        const t2 = setTimeout(() => locate(false), 380);
+        const t0 = setTimeout(() => locate(true), stepAction ? 60 : 0);
+        const t1 = setTimeout(() => locate(true), 160);
+        const t2 = setTimeout(() => locate(false), 400);
 
         const onUpdate = () => measureTarget();
         window.addEventListener('resize', onUpdate);
@@ -195,7 +210,7 @@ const SpotlightTour = () => {
             window.removeEventListener('resize', onUpdate);
             window.removeEventListener('scroll', onUpdate, true);
         };
-    }, [targetSelector, measureTarget]);
+    }, [targetSelector, fallbackSelector, stepAction, findTargetElement, measureTarget]);
 
     const effectiveTargetRect = targetSelector ? targetRect : null;
 

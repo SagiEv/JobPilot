@@ -76,7 +76,9 @@ const remove = async (req, res) => {
 
 const bulkCreate = async (req, res) => {
     const userId = req.user.id;
-    const result = await applicationService.bulkCreateApplications(userId, req.body.applications, req.supabase);
+    const apps = Array.isArray(req.body?.applications) ? req.body.applications : [];
+    const updates = Array.isArray(req.body?.updates) ? req.body.updates : [];
+    const result = await applicationService.bulkCreateApplications(userId, apps, req.supabase, updates);
     res.json(result);
 };
 

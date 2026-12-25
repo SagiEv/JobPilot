@@ -518,7 +518,7 @@ const NetworkPage = ({ initialOpenNewModal = false, onInitialOpenNewModalConsume
                     </div>
 
                     <div className="page-topbar__actions net-header__actions">
-                    <div className="net-view-toggle" role="group" aria-label="Network view mode">
+                    <div className="net-view-toggle" role="group" aria-label="Network view mode" data-tour="network-view-toggle">
                         <button
                             type="button"
                             className={`net-view-btn${!showMap ? ' is-active' : ''}`}
@@ -595,7 +595,7 @@ const NetworkPage = ({ initialOpenNewModal = false, onInitialOpenNewModalConsume
             </div>
 
             {!showMap && (
-                <div className="net-toolbar">
+                <div className="net-toolbar" data-tour="network-toolbar">
                     <div className="net-search-wrap">
                         <span className="net-search-icon" aria-hidden="true">
                             <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" fill="currentColor" viewBox="0 0 16 16">
@@ -693,7 +693,7 @@ const NetworkPage = ({ initialOpenNewModal = false, onInitialOpenNewModalConsume
                     <NetworkGraph contacts={contacts} onContactClick={setSelectedContact} />
                 </div>
             ) : (
-                <div className="net-scroll-area">
+                <div className="net-scroll-area" data-tour="network-list">
                     {contacts.length === 0 && (
                         <EmptyStateGuide
                             guideId="network"

@@ -95,7 +95,15 @@ const deleteUserAccount = async (userId, token) => {
         // 2. Atomic deletion of auth.users (+ ON DELETE CASCADE across all 22 user-owned tables)
         const { error: deleteErr } = await userRepository.deleteAuthUser(liveUser.id);
         if (deleteErr) {
-            logger.error({ userId: liveUser.id, error: deleteErr.message }, '[AUTH] Failed to delete auth user');
+            logger.error(
+                {
+                    userId: liveUser.id,
+                    error: deleteErr.message,
+                    status: deleteErr.status,
+                    code: deleteErr.code,
+                },
+                '[AUTH] Failed to delete auth user'
+            );
             throw new AppError('Failed to delete account. No data was permanently removed — please try again.', 500, 'ACCOUNT_DELETE_FAILED');
         }
 

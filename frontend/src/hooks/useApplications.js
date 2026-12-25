@@ -6,6 +6,7 @@ import { useToast } from '../components/ToastProvider';
 import { isActiveStatus, isArchivedStatus } from '../utils/helpers';
 import { normalizeMultilineText } from '../utils/textNormalizer';
 import { applyColumnMappingToRows } from '../utils/csvApplicationMapper';
+import { detectCsvDuplicates, buildMergeOverwritePatch } from '../utils/csvDuplicateDetector';
 import { getUserScopedKey } from '../utils/userScopedStorage';
 import {
     QUERY_KEYS,
@@ -41,6 +42,7 @@ export function useApplications() {
     const [isUploadingCsv, setIsUploadingCsv] = useState(false);
     const [conflict, setConflict] = useState(null);
     const [pendingCsvImport, setPendingCsvImport] = useState(null);
+    const [pendingCsvConflict, setPendingCsvConflict] = useState(null);
     const [dismissedGhostings, setDismissedGhostings] = useState(() => {
         try {
             return JSON.parse(localStorage.getItem(getUserScopedKey('dismissedGhostings')) || '{}');
@@ -172,8 +174,15 @@ export function useApplications() {
     });
 
     const bulkAddMutation = useMutation({
-        mutationFn: async (dbData) => {
-            await apiClient.post('/api/applications/bulk', { applications: dbData });
+        mutationFn: async (payload) => {
+            const body = Array.isArray(payload)
+                ? { applications: payload }
+                : {
+                    applications: payload?.applications || [],
+                    updates: payload?.updates || [],
+                };
+            const { data } = await apiClient.post('/api/applications/bulk', body);
+            return data;
         },
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: QUERY_KEYS.APPLICATIONS });
@@ -238,21 +247,82 @@ export function useApplications() {
         offer: applications.filter(a => a.STATUS?.toLowerCase().includes('offer')).length
     }), [applications]);
 
-    const confirmCsvImport = async (normalizedRows) => {
+    const commitCsvImport = async ({ insertRows = [], updatePatches = [] }) => {
         try {
-            const dbData = normalizedRows.map(toDb);
-            await bulkAddMutation.mutateAsync(dbData);
+            const dbData = insertRows.map(toDb);
+            await bulkAddMutation.mutateAsync({ applications: dbData, updates: updatePatches });
 
             setPendingCsvImport(null);
-            addToast?.(`Imported ${normalizedRows.length} application${normalizedRows.length === 1 ? '' : 's'} from spreadsheet`, 'success');
+            setPendingCsvConflict(null);
+
+            const parts = [];
+            if (insertRows.length > 0) {
+                parts.push(`added ${insertRows.length} new application${insertRows.length === 1 ? '' : 's'}`);
+            }
+            if (updatePatches.length > 0) {
+                parts.push(`updated ${updatePatches.length} existing application${updatePatches.length === 1 ? '' : 's'}`);
+            }
+            if (parts.length > 0) {
+                addToast?.(`Spreadsheet import complete: ${parts.join(' and ')}`, 'success');
+            } else {
+                addToast?.('No changes were needed from the spreadsheet.', 'info');
+            }
+            return { status: 'imported', insertedCount: insertRows.length, updatedCount: updatePatches.length };
         } catch (err) {
             const msg = err.response?.data?.error || err.response?.data?.message || err.message;
             addToast?.(`Import failed: ${msg}`, 'error');
+            return { status: 'error', error: msg };
         }
+    };
+
+    const confirmCsvImport = async (normalizedRows, meta = {}) => {
+        const effectiveTz = meta.timezone || pendingCsvImport?.timezone;
+        const filename = meta.filename || pendingCsvImport?.filename || '';
+        const analysis = detectCsvDuplicates(normalizedRows, applications, effectiveTz);
+
+        if (analysis.hasConflicts) {
+            setPendingCsvImport(null);
+            setPendingCsvConflict({
+                filename,
+                normalizedRows,
+                analysis,
+                timezone: effectiveTz,
+            });
+            return { status: 'conflict', analysis };
+        }
+
+        return await commitCsvImport({ insertRows: normalizedRows, updatePatches: [] });
+    };
+
+    const resolveCsvConflict = async (mode) => {
+        if (!pendingCsvConflict) return { status: 'idle' };
+        if (mode === 'abort') {
+            setPendingCsvConflict(null);
+            addToast?.('Spreadsheet import cancelled.', 'info');
+            return { status: 'aborted' };
+        }
+
+        const { normalizedRows, analysis, timezone } = pendingCsvConflict;
+        if (mode === 'skip_duplicates') {
+            const insertRows = analysis.uniqueNew.map((item) => item.row);
+            return await commitCsvImport({ insertRows, updatePatches: [] });
+        }
+
+        if (mode === 'overwrite') {
+            const insertRows = analysis.uniqueNew.map((item) => item.row);
+            const updatePatches = analysis.conflicting
+                .map(({ row, existing }) => buildMergeOverwritePatch(row, existing, timezone))
+                .filter(Boolean);
+            return await commitCsvImport({ insertRows, updatePatches });
+        }
+
+        // 'add_all'
+        return await commitCsvImport({ insertRows: normalizedRows, updatePatches: [] });
     };
 
     const cancelCsvImport = () => {
         setPendingCsvImport(null);
+        setPendingCsvConflict(null);
     };
 
     const handleUpload = async (e) => {
@@ -296,7 +366,10 @@ export function useApplications() {
                 }));
             }
 
-            await confirmCsvImport(normalized);
+            await confirmCsvImport(normalized, {
+                filename: result.filename || file.name,
+                timezone: result.timezone,
+            });
         } catch (err) {
             const msg = err.response?.data?.error || err.response?.data?.message || err.message;
             addToast?.(`Import failed: ${msg}`, 'error');
@@ -318,7 +391,9 @@ export function useApplications() {
         isUploadingCsv: isUploadingCsv || bulkAddMutation.isPending,
         isImportingCsv: bulkAddMutation.isPending,
         pendingCsvImport,
+        pendingCsvConflict,
         confirmCsvImport,
+        resolveCsvConflict,
         cancelCsvImport,
         handleUpload,
         updateAppStatus,

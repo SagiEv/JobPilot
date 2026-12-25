@@ -8,6 +8,8 @@ import { useSkills } from '../../hooks/useSkills';
 import { useExperience } from '../../hooks/useExperience';
 import { useToast } from '../ToastProvider';
 import CsvColumnMappingModal from '../CsvColumnMappingModal';
+import CsvImportConflictModal from '../CsvImportConflictModal';
+import CvImportReview from '../CvImportReview';
 import ProviderKeyGuide from './ProviderKeyGuide';
 
 const hasPopulatedCvData = (cvData) => {
@@ -27,7 +29,7 @@ const PROVIDER_META = {
 const QuickSetupWizard = () => {
     const onboarding = useOnboarding();
     const { addToast } = useToast();
-    const { versions: cvVersions = [], defaultVersion, importCvFile } = useCvVersions();
+    const { versions: cvVersions = [], defaultVersion, importCvFile, updateVersion } = useCvVersions();
     const { profile = {}, handleProfileChange } = useProfile();
     const { skills = [], addSkill } = useSkills();
     const { projects = [] } = useExperience();
@@ -36,7 +38,9 @@ const QuickSetupWizard = () => {
         isUploadingCsv,
         isImportingCsv,
         pendingCsvImport,
+        pendingCsvConflict,
         confirmCsvImport,
+        resolveCsvConflict,
         cancelCsvImport,
     } = useApplications();
     const { settings, saveAiToken, saving: savingSettings } = useSettings();
@@ -44,6 +48,7 @@ const QuickSetupWizard = () => {
     const [step, setStep] = useState(0);
     const [cvUploading, setCvUploading] = useState(false);
     const [importedCvName, setImportedCvName] = useState('');
+    const [importedCvResult, setImportedCvResult] = useState(null);
     const [appsImported, setAppsImported] = useState(false);
 
     const [wantsAi, setWantsAi] = useState(false);
@@ -74,9 +79,11 @@ const QuickSetupWizard = () => {
                 file,
                 name: file.name,
                 setAsDefault: true,
+                replaceVersionId: importedCvResult?.id || null,
                 fillEmptyProfile: true,
             });
             setImportedCvName(created?.name || file.name);
+            setImportedCvResult(created || { name: file.name, cvData: {} });
             addToast(`Imported "${created?.name || file.name}" as your active CV!`, 'success');
         } catch (err) {
             addToast(err?.response?.data?.message || err?.message || 'Failed to import CV file.', 'error');
@@ -84,6 +91,12 @@ const QuickSetupWizard = () => {
             setCvUploading(false);
             if (cvInputRef.current) cvInputRef.current.value = '';
         }
+    };
+
+    const handleUpdateImportedCvData = async (versionId, nextCvData) => {
+        if (typeof updateVersion !== 'function' || !versionId) return;
+        await updateVersion({ id: versionId, cvData: nextCvData });
+        setImportedCvResult((prev) => (prev ? { ...prev, cvData: nextCvData } : prev));
     };
 
     const handleSheetFileChange = async (e) => {
@@ -299,52 +312,49 @@ const QuickSetupWizard = () => {
                                     Upload your current resume as a <strong>.pdf</strong> or <strong>.docx</strong> file to automatically populate your CV Editor and fill empty contact details.
                                 </p>
 
-                                <div
-                                    className="onb-dropzone"
-                                    onClick={() => !cvUploading && cvInputRef.current?.click()}
-                                    role="button"
-                                    tabIndex={0}
-                                    onKeyDown={(e) => {
-                                        if (e.key === 'Enter' || e.key === ' ') {
-                                            e.preventDefault();
-                                            if (!cvUploading) cvInputRef.current?.click();
-                                        }
-                                    }}
-                                >
-                                    <div className="onb-dropzone__title">
-                                        {cvUploading ? 'Importing & parsing your CV…' : 'Click to upload PDF or Word (.docx) CV'}
+                                {!importedCvResult ? (
+                                    <div
+                                        className="onb-dropzone"
+                                        onClick={() => !cvUploading && cvInputRef.current?.click()}
+                                        role="button"
+                                        tabIndex={0}
+                                        onKeyDown={(e) => {
+                                            if (e.key === 'Enter' || e.key === ' ') {
+                                                e.preventDefault();
+                                                if (!cvUploading) cvInputRef.current?.click();
+                                            }
+                                        }}
+                                    >
+                                        <div className="onb-dropzone__title">
+                                            {cvUploading ? 'Importing & parsing your CV…' : 'Click to upload PDF or Word (.docx) CV'}
+                                        </div>
+                                        <div className="onb-dropzone__sub">
+                                            Max 5 MB · Auto-detects Summary, Skills, Experience, Projects &amp; Education
+                                        </div>
                                     </div>
-                                    <div className="onb-dropzone__sub">
-                                        Max 5 MB · Auto-detects Summary, Skills, Experience, Projects &amp; Education
-                                    </div>
-                                    <input
-                                        ref={cvInputRef}
-                                        type="file"
-                                        accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-                                        style={{ display: 'none' }}
-                                        onChange={handleCvFileChange}
+                                ) : (
+                                    <CvImportReview
+                                        inline
+                                        importedVersion={importedCvResult}
+                                        profile={profile}
+                                        onSavePersonalInfo={handleProfileChange}
+                                        onUpdateCvData={handleUpdateImportedCvData}
+                                        onReupload={() => !cvUploading && cvInputRef.current?.click()}
                                     />
-                                </div>
+                                )}
+                                <input
+                                    ref={cvInputRef}
+                                    type="file"
+                                    accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                                    style={{ display: 'none' }}
+                                    onChange={handleCvFileChange}
+                                />
 
-                                {importedCvName && (
-                                    <div className="onb-success-box">
-                                        <span>✓ Loaded <strong>{importedCvName}</strong> as your active CV.</span>
-                                        <button
-                                            type="button"
-                                            className="btn btn-sm"
-                                            onClick={() => {
-                                                onboarding.completeWizard();
-                                                window.dispatchEvent(new CustomEvent('jobpilot:navigate', { detail: 'cv-editor' }));
-                                            }}
-                                        >
-                                            Open CV Editor
-                                        </button>
+                                {!importedCvResult && (
+                                    <div className="onb-callout">
+                                        Prefer starting from scratch? Skip this step and build your resume directly inside <strong>CV Editor</strong> with 6 ATS-friendly PDF themes.
                                     </div>
                                 )}
-
-                                <div className="onb-callout">
-                                    Prefer starting from scratch? Skip this step and build your resume directly inside <strong>CV Editor</strong> with 6 ATS-friendly PDF themes.
-                                </div>
                             </>
                         )}
 
@@ -701,16 +711,31 @@ const QuickSetupWizard = () => {
 
             {pendingCsvImport && (
                 <CsvColumnMappingModal
-                    isOpen={Boolean(pendingCsvImport)}
-                    fileName={pendingCsvImport.fileName}
-                    headers={pendingCsvImport.headers}
-                    rows={pendingCsvImport.rows}
-                    initialMapping={pendingCsvImport.initialMapping}
+                    pendingImport={pendingCsvImport}
+                    timezone={settings?.timezone}
                     isImporting={isImportingCsv}
                     onCancel={cancelCsvImport}
-                    onConfirm={async (mapping) => {
-                        await confirmCsvImport(mapping);
-                        setAppsImported(true);
+                    onConfirm={async (normalizedRows) => {
+                        const res = await confirmCsvImport(normalizedRows, {
+                            filename: pendingCsvImport.filename,
+                            timezone: pendingCsvImport.timezone,
+                        });
+                        if (res?.status === 'imported') {
+                            setAppsImported(true);
+                        }
+                    }}
+                />
+            )}
+
+            {pendingCsvConflict && (
+                <CsvImportConflictModal
+                    pendingConflict={pendingCsvConflict}
+                    isImporting={isImportingCsv}
+                    onResolve={async (mode) => {
+                        const res = await resolveCsvConflict?.(mode);
+                        if (res?.status === 'imported') {
+                            setAppsImported(true);
+                        }
                     }}
                 />
             )}

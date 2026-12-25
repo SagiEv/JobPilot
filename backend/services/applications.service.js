@@ -503,7 +503,7 @@ const deleteApplication = async (userId, id, supabaseClient) => {
     return { success: true };
 };
 
-const bulkCreateApplications = async (userId, applications, supabaseClient) => {
+const bulkCreateApplications = async (userId, applications, supabaseClient, updates = []) => {
     const userTimezone = await resolveUserTimezone(userId, supabaseClient);
     const now = new Date();
     const preparedApps = (applications || []).map((app) => {
@@ -519,15 +519,21 @@ const bulkCreateApplications = async (userId, applications, supabaseClient) => {
             last_status_date: normalized.last_status_date || normalized.date || null,
         };
     });
-    const { data, error } = await applicationRepository.bulkInsert(userId, preparedApps, supabaseClient);
-    if (error) {
-        // Log internal details for debugging, but throw standard message
-        console.error("Bulk Insert Error:", error);
-        throw error;
+
+    const validUpdates = Array.isArray(updates) ? updates.filter((u) => u && u.id != null) : [];
+    let insertedData = [];
+    if (preparedApps.length > 0 || validUpdates.length === 0) {
+        const { data, error } = await applicationRepository.bulkInsert(userId, preparedApps, supabaseClient);
+        if (error) {
+            // Log internal details for debugging, but throw standard message
+            console.error("Bulk Insert Error:", error);
+            throw error;
+        }
+        insertedData = data || [];
     }
 
-    if (data && data.length > 0) {
-        for (const app of data) {
+    if (insertedData.length > 0) {
+        for (const app of insertedData) {
             await applicationHistoryService.logChange(
                 app.id,
                 'Application Added',
@@ -543,15 +549,37 @@ const bulkCreateApplications = async (userId, applications, supabaseClient) => {
         try {
             const notificationsService = require('./notifications.service');
             if (typeof notificationsService.resolveMatchingSuggestionsForApplications === 'function') {
-                await notificationsService.resolveMatchingSuggestionsForApplications(userId, data, supabaseClient);
+                await notificationsService.resolveMatchingSuggestionsForApplications(userId, insertedData, supabaseClient);
             }
         } catch (err) {
             logger.warn?.(`Non-fatal: failed to auto-resolve matching suggestions on bulk import: ${err.message}`);
         }
     }
 
+    let updatedCount = 0;
+    for (const item of validUpdates) {
+        const { id, ...rawPatch } = item;
+        const patch = { ...rawPatch, conflict_resolution: 'overwrite' };
+        if (patch.date) {
+            const parsedDay = parseDateToDay(patch.date, userTimezone);
+            patch.date = parsedDay
+                ? resolveTimestamp(parsedDay, now, userTimezone)
+                : resolveTimestamp(patch.date, now, userTimezone);
+        }
+        await updateApplication(userId, id, patch, supabaseClient);
+        updatedCount += 1;
+    }
+
     analyticsCache.invalidate(userId);
-    return { success: true, count: data ? data.length : 0 };
+    if (validUpdates.length > 0) {
+        return {
+            success: true,
+            count: insertedData.length + updatedCount,
+            insertedCount: insertedData.length,
+            updatedCount,
+        };
+    }
+    return { success: true, count: insertedData.length };
 };
 const computeAnalyticsMetricsFromRows = async (userId, supabaseClient) => {
     const { data: apps, error: appError } = await applicationRepository.findAll(
