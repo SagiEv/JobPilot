@@ -226,22 +226,33 @@ const markDeduplicated = (app) => {
 };
 
 const createApplication = async (userId, data = {}, supabaseClient, options = {}) => {
-    const userTimezone = await resolveUserTimezone(userId, supabaseClient);
-    const payload = normalizeApplicationTextFields({ ...data });
-    if (payload.date) {
-        payload.date = resolveTimestamp(payload.date, new Date(), userTimezone);
-        if (payload.last_status_date === undefined) {
-            payload.last_status_date = payload.date;
-        }
-    }
-
-    const key = buildCreationKey(userId, payload, userTimezone);
-    if (key && inFlightCreations.has(key)) {
-        const coalescedApp = await inFlightCreations.get(key);
+    const preKey = buildCreationKey(userId, data, 'UTC');
+    if (preKey && inFlightCreations.has(preKey)) {
+        const coalescedApp = await inFlightCreations.get(preKey);
         return markDeduplicated(coalescedApp);
     }
 
+    let tzKey = null;
     const performCreate = async () => {
+        const userTimezone = await resolveUserTimezone(userId, supabaseClient);
+        const payload = normalizeApplicationTextFields({ ...data });
+        if (payload.date) {
+            payload.date = resolveTimestamp(payload.date, new Date(), userTimezone);
+            if (payload.last_status_date === undefined) {
+                payload.last_status_date = payload.date;
+            }
+        }
+
+        const resolvedKey = buildCreationKey(userId, payload, userTimezone);
+        if (resolvedKey && resolvedKey !== preKey) {
+            if (inFlightCreations.has(resolvedKey)) {
+                const coalescedApp = await inFlightCreations.get(resolvedKey);
+                return markDeduplicated(coalescedApp);
+            }
+            tzKey = resolvedKey;
+            inFlightCreations.set(resolvedKey, creationPromise);
+        }
+
         if (typeof applicationRepository.findDuplicate === 'function') {
             const duplicateResult = await applicationRepository.findDuplicate(userId, payload, supabaseClient);
             if (duplicateResult?.data) {
@@ -313,15 +324,18 @@ const createApplication = async (userId, data = {}, supabaseClient, options = {}
     };
 
     const creationPromise = performCreate();
-    if (key) {
-        inFlightCreations.set(key, creationPromise);
+    if (preKey) {
+        inFlightCreations.set(preKey, creationPromise);
     }
 
     try {
         return await creationPromise;
     } finally {
-        if (key) {
-            inFlightCreations.delete(key);
+        if (preKey) {
+            inFlightCreations.delete(preKey);
+        }
+        if (tzKey) {
+            inFlightCreations.delete(tzKey);
         }
     }
 };
@@ -777,10 +791,11 @@ const computeAnalyticsMetricsFromRows = async (userId, supabaseClient) => {
 
 const getAnalyticsMetrics = async (userId, supabaseClient) => {
     return analyticsCache.getOrCompute(userId, async () => {
-        if (typeof supabaseClient?.rpc === 'function') {
-            const { data, error } = await supabaseClient.rpc('get_user_analytics_metrics', {
-                p_user_id: userId,
-            });
+        const rpcRes = typeof applicationRepository.getUserAnalyticsMetricsRpc === 'function'
+            ? await applicationRepository.getUserAnalyticsMetricsRpc(userId, supabaseClient)
+            : null;
+        if (rpcRes) {
+            const { data, error } = rpcRes;
             if (!error && data && typeof data === 'object' && data.timeToReject) {
                 return data;
             }

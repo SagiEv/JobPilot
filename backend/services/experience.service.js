@@ -31,7 +31,7 @@ const createProject = async (userId, data, supabaseClient) => {
     const payload = { ...data, embedding };
 
     const { data: newProject, error } = await experienceRepository.createProject(userId, payload, supabaseClient);
-    if (error) throw error; // Throwing full error for detail logging in controller
+    if (error) throw new AppError(error.message, error.status || 400, error.code, error.details);
     return newProject;
 };
 

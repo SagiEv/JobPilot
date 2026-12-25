@@ -129,6 +129,13 @@ const bulkInsert = async (userId, applications, client) => {
         .select();
 };
 
+const getUserAnalyticsMetricsRpc = async (userId, client) => {
+    if (typeof client?.rpc !== 'function') return null;
+    return await client.rpc('get_user_analytics_metrics', {
+        p_user_id: userId,
+    });
+};
+
 module.exports = {
     findAll,
     findAllSlimArchived,
@@ -139,6 +146,7 @@ module.exports = {
     updateFitAnalysis,
     remove,
     bulkInsert,
+    getUserAnalyticsMetricsRpc,
     ARCHIVED_STATUSES,
     SLIM_APPLICATION_COLUMNS,
 };

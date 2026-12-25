@@ -68,7 +68,7 @@ describe('tailor.controller', () => {
             );
         });
 
-        it('should return 422 JSON cleanly without throwing on SITE_NOT_FETCHABLE', async () => {
+        it('should propagate 422 SITE_NOT_FETCHABLE to centralized errorHandler', async () => {
             const { req, res } = buildReqRes({
                 body: { url: 'https://play-perfect.com/careers/job' },
             });
@@ -78,11 +78,8 @@ describe('tailor.controller', () => {
             });
             tailorService.fetchJobFromUrl.mockRejectedValue(err);
 
-            await controller.fetchJobFromUrl(req, res);
-
-            expect(res.status).toHaveBeenCalledWith(422);
-            expect(res.json).toHaveBeenCalledWith({
-                status: 'error',
+            await expect(controller.fetchJobFromUrl(req, res)).rejects.toMatchObject({
+                status: 422,
                 code: 'SITE_NOT_FETCHABLE',
                 message: 'Blocked by security check',
             });

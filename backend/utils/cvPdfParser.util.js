@@ -1,7 +1,7 @@
 'use strict';
 
 const zlib = require('zlib');
-const pdfParseRaw = require('pdf-parse');
+const { parsePdfBuffer: parsePdfWithLinks } = require('./pdfText.util');
 
 const decodeXmlEntities = (str = '') =>
     String(str)
@@ -275,43 +275,7 @@ const extractPersonalInfoHints = (rawText = '', extraLinks = []) => {
     return hints;
 };
 
-const parsePdfBuffer = async (buffer) => {
-    const fn =
-        typeof pdfParseRaw === 'function'
-            ? pdfParseRaw
-            : typeof pdfParseRaw.default === 'function'
-                ? pdfParseRaw.default
-                : null;
-    if (fn) return await fn(buffer);
-    if (pdfParseRaw.PDFParse) {
-        const parser = new pdfParseRaw.PDFParse({ data: buffer });
-        try {
-            const textResult = await parser.getText();
-            let links = [];
-            if (typeof parser.getLinks === 'function') {
-                try {
-                    const linkRes = await parser.getLinks();
-                    const rawLinks = Array.isArray(linkRes)
-                        ? linkRes
-                        : Array.isArray(linkRes?.links)
-                            ? linkRes.links
-                            : Array.isArray(linkRes?.pages)
-                                ? linkRes.pages.flatMap((p) => p?.links || [])
-                                : [];
-                    links = rawLinks
-                        .map((item) => (typeof item === 'string' ? item : item?.url || item?.href || ''))
-                        .filter(Boolean);
-                } catch {
-                    // Best-effort link extraction
-                }
-            }
-            return { ...(textResult || {}), links };
-        } finally {
-            if (typeof parser.destroy === 'function') await parser.destroy();
-        }
-    }
-    throw new Error('Unsupported pdf-parse export');
-};
+const parsePdfBuffer = (buffer) => parsePdfWithLinks(buffer, { extractLinks: true });
 
 const escapeHtml = (str = '') =>
     String(str)

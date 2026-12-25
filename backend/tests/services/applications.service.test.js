@@ -681,7 +681,7 @@ describe('applications.service', () => {
                 .rejects.toThrow('Metrics fetch failed');
         });
 
-        it('should use Postgres RPC fast path when get_user_analytics_metrics is available', async () => {
+        it('should use Postgres RPC fast path via applicationRepository when get_user_analytics_metrics is available', async () => {
             const rpcPayload = {
                 timeToReject: { averageDays: 5, count: 2 },
                 timeToInterview: { averageDays: 8, count: 1 },
@@ -692,30 +692,28 @@ describe('applications.service', () => {
                 technicalToFinal: { averageDays: 6, count: 1 },
                 historicalInterviewAppIds: [10],
             };
-            const rpcClient = {
-                rpc: jest.fn().mockResolvedValue({ data: rpcPayload, error: null }),
-            };
+            const rpcClient = { rpc: jest.fn() };
+            applicationRepository.getUserAnalyticsMetricsRpc.mockResolvedValue({ data: rpcPayload, error: null });
 
             const result = await applicationService.getAnalyticsMetrics('user-123', rpcClient);
 
-            expect(rpcClient.rpc).toHaveBeenCalledWith('get_user_analytics_metrics', { p_user_id: 'user-123' });
+            expect(applicationRepository.getUserAnalyticsMetricsRpc).toHaveBeenCalledWith('user-123', rpcClient);
             expect(result).toEqual(rpcPayload);
             expect(applicationRepository.findAll).not.toHaveBeenCalled();
             expect(applicationHistoryRepo.findByAppIds).not.toHaveBeenCalled();
         });
 
         it('should fall back to narrow JS query path when RPC is not yet deployed (PGRST202)', async () => {
-            const rpcClient = {
-                rpc: jest.fn().mockResolvedValue({
-                    data: null,
-                    error: { code: 'PGRST202', message: 'Could not find the function public.get_user_analytics_metrics' },
-                }),
-            };
+            const rpcClient = { rpc: jest.fn() };
+            applicationRepository.getUserAnalyticsMetricsRpc.mockResolvedValue({
+                data: null,
+                error: { code: 'PGRST202', message: 'Could not find the function public.get_user_analytics_metrics' },
+            });
             applicationRepository.findAll.mockResolvedValue({ data: [], error: null });
 
             const result = await applicationService.getAnalyticsMetrics('user-123', rpcClient);
 
-            expect(rpcClient.rpc).toHaveBeenCalledTimes(1);
+            expect(applicationRepository.getUserAnalyticsMetricsRpc).toHaveBeenCalledTimes(1);
             expect(applicationRepository.findAll).toHaveBeenCalledWith(
                 'user-123',
                 rpcClient,
@@ -739,9 +737,8 @@ describe('applications.service', () => {
                     technicalToFinal: { averageDays: 0, count: 0 },
                     historicalInterviewAppIds: [],
                 };
-                const rpcClient = {
-                    rpc: jest.fn().mockResolvedValue({ data: rpcPayload, error: null }),
-                };
+                const rpcClient = { rpc: jest.fn() };
+                applicationRepository.getUserAnalyticsMetricsRpc.mockResolvedValue({ data: rpcPayload, error: null });
 
                 // Concurrent calls coalesce into 1 RPC
                 const [first, second] = await Promise.all([
@@ -750,17 +747,17 @@ describe('applications.service', () => {
                 ]);
                 expect(first).toEqual(rpcPayload);
                 expect(second).toEqual(rpcPayload);
-                expect(rpcClient.rpc).toHaveBeenCalledTimes(1);
+                expect(applicationRepository.getUserAnalyticsMetricsRpc).toHaveBeenCalledTimes(1);
 
                 // Subsequent call hits TTL cache (0 DB calls)
                 await applicationService.getAnalyticsMetrics('user-cache', rpcClient);
-                expect(rpcClient.rpc).toHaveBeenCalledTimes(1);
+                expect(applicationRepository.getUserAnalyticsMetricsRpc).toHaveBeenCalledTimes(1);
 
                 // Delete invalidates cache
                 applicationRepository.remove.mockResolvedValue({ error: null });
                 await applicationService.deleteApplication('user-cache', 99, supabaseClient);
                 await applicationService.getAnalyticsMetrics('user-cache', rpcClient);
-                expect(rpcClient.rpc).toHaveBeenCalledTimes(2);
+                expect(applicationRepository.getUserAnalyticsMetricsRpc).toHaveBeenCalledTimes(2);
             } finally {
                 analyticsCache.clear();
                 analyticsCache.setTtlMs(0);

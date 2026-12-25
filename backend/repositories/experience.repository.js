@@ -65,6 +65,17 @@ const upsertExperienceText = async (userId, id, text, client) => {
     }
 };
 
+const matchProjectsRpc = async ({ queryEmbedding, matchThreshold = 0.1, matchCount = 5, userId }, client) => {
+    const db = client || supabase;
+    if (typeof db?.rpc !== 'function') return { data: [], error: null };
+    return await db.rpc('match_projects', {
+        query_embedding: queryEmbedding,
+        match_threshold: matchThreshold,
+        match_count: matchCount,
+        p_user_id: userId,
+    });
+};
+
 module.exports = {
     findAllProjects,
     findProjectById,
@@ -73,4 +84,5 @@ module.exports = {
     removeProject,
     findExperienceText,
     upsertExperienceText,
+    matchProjectsRpc,
 };

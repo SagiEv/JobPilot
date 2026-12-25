@@ -103,18 +103,7 @@ const resolveRssAiPayloadConfig = (aiConfigs) => {
     };
 };
 
-async function runWithConcurrency(items, concurrency, workerFn) {
-    if (!items.length) return;
-    const limit = Math.max(1, Math.min(concurrency, items.length));
-    let cursor = 0;
-    const worker = async () => {
-        while (cursor < items.length) {
-            const idx = cursor++;
-            await workerFn(items[idx]);
-        }
-    };
-    await Promise.all(Array.from({ length: limit }, () => worker()));
-}
+const { runWithConcurrency } = require('../utils/concurrency.util');
 
 /**
  * Fetches & parses an RSS/Atom feed with SSRF checks, exact HTTP status & Content-Type

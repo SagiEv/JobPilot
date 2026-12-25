@@ -3,20 +3,7 @@ const AppError = require('../utils/AppError');
 const skillsRepository = require('../repositories/skills.repository');
 const experienceRepository = require('../repositories/experience.repository');
 const settingsService = require('./settings.service');
-const pdfParseRaw = require('pdf-parse');
-const parsePdfBuffer = async (buffer) => {
-    const fn = typeof pdfParseRaw === 'function' ? pdfParseRaw : (typeof pdfParseRaw.default === 'function' ? pdfParseRaw.default : null);
-    if (fn) return await fn(buffer);
-    if (pdfParseRaw.PDFParse) {
-        const parser = new pdfParseRaw.PDFParse({ data: buffer });
-        try {
-            return await parser.getText();
-        } finally {
-            if (typeof parser.destroy === 'function') await parser.destroy();
-        }
-    }
-    throw new Error('Unsupported pdf-parse export');
-};
+const { parsePdfBuffer } = require('../utils/pdfText.util');
 
 const axios = require('axios');
 const { scrapeJobPage } = require('../utils/scraper.util');
@@ -281,20 +268,16 @@ const runTailoring = async (userId, jobDescription, mode = 'full', useProfile = 
     let skills = [];
 
     if (jobEmbedding) {
-        // Run vector search via Supabase RPC
+        // Run vector search via Repository RPC wrappers
         const [projRpc, skillRpc] = await Promise.all([
-            supabaseClient.rpc('match_projects', {
-                query_embedding: jobEmbedding,
-                match_threshold: 0.1,
-                match_count: 5,
-                p_user_id: userId,
-            }),
-            supabaseClient.rpc('match_skills', {
-                query_embedding: jobEmbedding,
-                match_threshold: 0.1,
-                match_count: 20,
-                p_user_id: userId,
-            }),
+            experienceRepository.matchProjectsRpc(
+                { queryEmbedding: jobEmbedding, matchThreshold: 0.1, matchCount: 5, userId },
+                supabaseClient
+            ),
+            skillsRepository.matchSkillsRpc(
+                { queryEmbedding: jobEmbedding, matchThreshold: 0.1, matchCount: 20, userId },
+                supabaseClient
+            ),
         ]);
         if (projRpc?.error) {
             console.warn('[tailor.service] match_projects RPC failed, using keyword fallback:', projRpc.error.message);
