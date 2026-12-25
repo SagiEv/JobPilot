@@ -383,4 +383,56 @@ describe('ApplicationDetailPage', () => {
         expect(onHydrateInfo).toHaveBeenCalledWith(77, 'Hydrated archived JD content');
         getSpy.mockRestore();
     });
+
+    it('animates Activity Log accordion open/close state via aria-expanded and is-open class', () => {
+        const { container } = render(
+            <ApplicationDetailPage app={mockApp} onBack={mockOnBack} onUpdate={mockOnUpdate} />
+        );
+
+        const toggleBtn = screen.getByRole('button', { name: /Activity Log/i });
+        const collapseEl = container.querySelector('.adp-activity-collapse');
+
+        expect(toggleBtn).toHaveAttribute('aria-expanded', 'false');
+        expect(collapseEl).not.toHaveClass('is-open');
+        expect(collapseEl).toHaveAttribute('aria-hidden', 'true');
+
+        fireEvent.click(toggleBtn);
+        expect(toggleBtn).toHaveAttribute('aria-expanded', 'true');
+        expect(collapseEl).toHaveClass('is-open');
+        expect(collapseEl).toHaveAttribute('aria-hidden', 'false');
+
+        fireEvent.click(toggleBtn);
+        expect(toggleBtn).toHaveAttribute('aria-expanded', 'false');
+        expect(collapseEl).not.toHaveClass('is-open');
+    });
+
+    it('submits optional note subject and displays Note subject in timeline headline without Interviewer label', () => {
+        useApplicationHistory.mockReturnValue({
+            history: [
+                {
+                    id: 'note-subject-1',
+                    event_type: 'Note',
+                    event_date: '2026-06-10',
+                    notes: 'Expected salary 18000',
+                    with_who: 'Application Form Answers',
+                },
+            ],
+            isLoading: false,
+            addNote: mockAddNote,
+        });
+
+        render(<ApplicationDetailPage app={mockApp} onBack={mockOnBack} onUpdate={mockOnUpdate} />);
+        fireEvent.click(screen.getByRole('button', { name: /Activity Log/i }));
+
+        expect(screen.getByText('Application Form Answers')).toBeInTheDocument();
+        expect(screen.queryByText(/Interviewer\(s\): Application Form Answers/)).not.toBeInTheDocument();
+
+        const subjectInput = screen.getByPlaceholderText('Subject or title (optional)');
+        const noteInput = screen.getByPlaceholderText('Add a note...');
+        fireEvent.change(subjectInput, { target: { value: 'HR Call — Dana' } });
+        fireEvent.change(noteInput, { target: { value: 'Next step is tech screen' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Add Note' }));
+
+        expect(mockAddNote).toHaveBeenCalledWith('Next step is tech screen', 'HR Call — Dana');
+    });
 });

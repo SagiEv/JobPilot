@@ -945,12 +945,13 @@ const InterviewInsightsPage = ({
     );
 
     return (
-        <div className="section" id="sec-interview-insights">
-            <div className="page-header insights-header">
-                <div className="page-header__left desktop-only">
-                    <h2 className="section-title">Interview Insights</h2>
-                </div>
-                <div className="page-header__actions insights-actions">
+        <div className="section page-shell" id="sec-interview-insights">
+            <div className="page-topbar-shell insights-header-shell">
+                <div className="page-topbar insights-header">
+                    <div className="page-topbar__heading desktop-only">
+                        <h2 className="section-title">Interview Insights</h2>
+                    </div>
+                    <div className="page-topbar__actions insights-actions">
                     <button
                         type="button"
                         data-tour="interview-ai-btn"
@@ -991,6 +992,7 @@ const InterviewInsightsPage = ({
                     >
                         + Add Insights
                     </button>
+                </div>
                 </div>
             </div>
 

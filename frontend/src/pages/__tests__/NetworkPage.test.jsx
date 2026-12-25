@@ -127,7 +127,7 @@ describe('NetworkPage', () => {
 
         expect(screen.getByText('Network Edge')).toBeInTheDocument();
         expect(screen.getByLabelText('Search contacts')).toBeInTheDocument();
-        expect(screen.getByRole('status', { name: 'Loading network counts' })).toBeInTheDocument();
+        expect(screen.getByRole('status', { name: 'Loading contact summary' })).toBeInTheDocument();
         expect(screen.getByRole('status', { name: 'Loading network' })).toBeInTheDocument();
         expect(screen.queryByText('No contacts in your network yet')).not.toBeInTheDocument();
     });

@@ -32,6 +32,7 @@
   --info-c: #1a6cf5;
   --neutral-bg: #f1efe8;
   --neutral-c: #5f5e5a;
+  --page-gutter: 26px;
 }
 
 html,
@@ -3768,7 +3769,7 @@ td:nth-child(3) {
 
 .settings-topbar-shell {
   flex-shrink: 0;
-  padding: 14px 26px 0;
+  padding: 14px var(--page-gutter) 0;
   background: var(--bg3);
   border-bottom: 1px solid var(--border);
   z-index: 20;
@@ -3811,7 +3812,7 @@ td:nth-child(3) {
 
 .settings-grid {
   max-width: 1120px;
-  padding: 14px 26px 22px;
+  padding: 14px var(--page-gutter) 22px;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -3826,6 +3827,7 @@ td:nth-child(3) {
   font-weight: 700;
   color: var(--t1);
   letter-spacing: -.3px;
+  line-height: 1.3;
 }
 
 .settings-subtitle {
@@ -4620,8 +4622,25 @@ td:nth-child(3) {
     gap: 8px;
   }
 
+  .content:has(> .page-shell),
   .content:has(> .settings-page) {
     padding-bottom: 0;
+  }
+
+  :root {
+    --page-gutter: 14px;
+  }
+
+  .page-topbar-shell {
+    padding: 10px var(--page-gutter);
+  }
+
+  .page-topbar-shell--tabbed {
+    padding: 8px var(--page-gutter) 0;
+  }
+
+  .page-topbar-shell--tabbed .page-topbar__heading {
+    margin-bottom: 4px;
   }
 
   .settings-topbar-shell {
@@ -4770,24 +4789,101 @@ td:nth-child(3) {
   }
 }
 
-/* ── Unified Page Header ──────────────────────────────────────────────────── */
-/* Used by: TailorPage, SearchPage, AnalyticsPage,                            */
-/*          InterviewInsightsPage, SkillsPage, ExperiencePage                 */
+/* ── Unified Page Shell & Pinned Topbar (Settings Standard) ───────────────── */
+/* Used across all titled pages: Settings, CV Editor, Candidate Data,         */
+/* Network Edge, Auto Search, CV Tailoring, Interview Insights, Analytics     */
+
+.content:has(> .page-shell) {
+  overflow: hidden;
+  min-height: 0;
+}
+
+.page-shell {
+  height: 100%;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  min-height: 0;
+}
+
+.page-topbar-shell {
+  flex-shrink: 0;
+  padding: 14px var(--page-gutter) 12px;
+  background: var(--bg3);
+  border-bottom: 1px solid var(--border);
+  position: relative;
+  z-index: 30;
+}
+
+.page-topbar-shell--tabbed {
+  padding-bottom: 0;
+}
+
+.page-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.page-topbar-shell--tabbed .page-topbar {
+  align-items: flex-end;
+}
+
+.page-topbar__heading {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.page-topbar-shell--tabbed .page-topbar__heading {
+  margin-bottom: 10px;
+}
+
+.page-topbar__left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.page-topbar__actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+
+.page-scroll-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
+  -webkit-overflow-scrolling: touch;
+  position: relative;
+  z-index: 1;
+}
 
 .page-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 20px 22px 0;
-  margin-bottom: 4px;
+  padding: 14px var(--page-gutter) 12px;
+  margin-bottom: 0;
   flex-wrap: wrap;
 }
 
 .page-header__left {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 0;
 }
 
 .page-header__actions {
@@ -4805,9 +4901,9 @@ td:nth-child(3) {
 
 /* Optional muted tagline under the title */
 .section-subtitle {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--t3);
-  margin: 0;
+  margin: 3px 0 0;
 }
 
 /* .toolbar__right — a utility for pushing trailing controls to the right */
@@ -4823,6 +4919,8 @@ td:nth-child(3) {
   font-size: 18px;
   font-weight: 700;
   color: var(--t1);
+  letter-spacing: -.3px;
+  line-height: 1.3;
   margin: 0;
 }
 
@@ -4830,7 +4928,7 @@ td:nth-child(3) {
   font-size: 13px;
   font-weight: 600;
   color: var(--t2);
-  padding: 0 22px;
+  padding: 0 var(--page-gutter);
   margin: 16px 0 8px;
 }
 
@@ -4849,7 +4947,11 @@ td:nth-child(3) {
 /* ── Analytics Page (New UI) ─────────────────────────────────────────────── */
 
 .an-page {
-  padding-bottom: 40px;
+  padding-bottom: 0;
+}
+
+.an-scroll-body {
+  padding: 16px 0 40px;
 }
 
 /* KPI Hero Cards */
@@ -4857,7 +4959,7 @@ td:nth-child(3) {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: 16px;
-  padding: 0 22px 24px;
+  padding: 0 var(--page-gutter) 24px;
 }
 
 .an-kpi-row--secondary {
@@ -4984,7 +5086,7 @@ td:nth-child(3) {
   align-items: center;
   justify-content: center;
   gap: 16px;
-  padding: 20px 22px 32px;
+  padding: 20px var(--page-gutter) 32px;
   flex-wrap: wrap;
 }
 
@@ -5038,7 +5140,7 @@ td:nth-child(3) {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 12px;
-  margin: 24px 22px 14px;
+  margin: 24px var(--page-gutter) 14px;
 }
 
 .an-funnel-subtitle {
@@ -5104,7 +5206,7 @@ td:nth-child(3) {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
   gap: 16px;
-  padding: 0 22px;
+  padding: 0 var(--page-gutter);
 }
 
 .an-breakdown-card-header {
@@ -5180,7 +5282,7 @@ td:nth-child(3) {
 
 /* Monthly Bar Chart */
 .an-chart-card {
-  margin: 0 22px 24px;
+  margin: 0 var(--page-gutter) 24px;
   padding: 30px 20px;
   background: var(--bg);
   overflow-x: auto;
@@ -5280,7 +5382,7 @@ td:nth-child(3) {
 
 /* Status Breakdown Row */
 .an-status-card {
-  margin: 0 22px 24px;
+  margin: 0 var(--page-gutter) 24px;
   padding: 24px;
 }
 
@@ -5657,7 +5759,7 @@ td:nth-child(3) {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin: 24px 22px 10px;
+  margin: 24px var(--page-gutter) 10px;
   flex-wrap: wrap;
   gap: 12px;
 }
@@ -5812,15 +5914,15 @@ td:nth-child(3) {
   flex-shrink: 0;
 }
 
-.candidate-tabs-sticky {
-  flex-shrink: 0;
-  z-index: 20;
-  background: rgba(255, 255, 255, 0.96);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  padding: 6px 22px 0;
-  border-bottom: 1px solid var(--border);
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
+.candidate-topbar .candidate-tabs-wrap {
+  margin-bottom: -1px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  max-width: 100%;
+}
+
+.candidate-topbar .candidate-tabs-wrap::-webkit-scrollbar {
+  display: none;
 }
 
 .candidate-data-body {
@@ -5829,7 +5931,7 @@ td:nth-child(3) {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  padding: 16px 22px 18px;
+  padding: 16px var(--page-gutter) 18px;
 }
 
 .candidate-tab-panel {
@@ -6521,10 +6623,6 @@ td:nth-child(3) {
     padding-bottom: 0;
   }
 
-  .candidate-tabs-sticky {
-    padding: 4px 14px 0;
-  }
-
   .candidate-data-body {
     padding: 10px 14px 14px;
   }
@@ -6536,8 +6634,12 @@ td:nth-child(3) {
 
   /* ── Analytics Mobile Compact Layout ─────────────────────── */
   .an-page {
-    padding-top: 12px;
-    padding-bottom: 28px;
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+
+  .an-scroll-body {
+    padding: 12px 0 28px;
   }
 
   .an-page .subsection-title {

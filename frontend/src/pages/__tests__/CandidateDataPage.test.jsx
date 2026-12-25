@@ -218,7 +218,7 @@ describe('CandidateDataPage', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Close preview' }));
         expect(screen.queryByRole('dialog', { name: /CV Preview/i })).not.toBeInTheDocument();
 
-        fireEvent.click(screen.getByRole('button', { name: 'Set Active' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Set as Default' }));
         expect(mockSetDefaultVersion).toHaveBeenCalledWith('v2');
     });
 
@@ -250,8 +250,8 @@ describe('CandidateDataPage', () => {
         expect(screen.getByRole('status', { name: 'Loading CV count' })).toBeInTheDocument();
         expect(screen.getByRole('status', { name: 'Loading Skills count' })).toBeInTheDocument();
         expect(screen.getByRole('status', { name: 'Loading Portfolio count' })).toBeInTheDocument();
-        // Active CV card header remains visible while versions load
-        expect(screen.getByText('Active CV')).toBeInTheDocument();
+        // Saved CVs card header remains visible while versions load
+        expect(screen.getByText('Saved CVs')).toBeInTheDocument();
         expect(screen.getByRole('status', { name: 'Loading CV versions' })).toBeInTheDocument();
 
         // Skills categories remain visible with per-category spinners while loading
@@ -337,7 +337,8 @@ describe('CandidateDataPage', () => {
 
         const { container } = render(<CandidateDataPage initialSubTab="portfolio" />);
 
-        expect(container.querySelector('.candidate-tabs-sticky')).toBeInTheDocument();
+        expect(container.querySelector('.candidate-topbar-shell.page-topbar-shell--tabbed')).toBeInTheDocument();
+        expect(container.querySelector('.candidate-tabs-wrap')).toBeInTheDocument();
         expect(container.querySelector('.project-tile--c0')).toHaveTextContent('JobPilot');
         expect(container.querySelector('.project-tile--c1')).toHaveTextContent('SnapJob');
     });

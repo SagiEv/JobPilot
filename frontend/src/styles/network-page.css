@@ -17,7 +17,11 @@
 }
 
 /* ── Header & Actions ── */
-.page-header.net-header {
+.net-header-shell {
+  z-index: 20;
+}
+
+.net-header {
   margin-bottom: 0;
   flex-shrink: 0;
 }
@@ -95,7 +99,7 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 10px;
-  padding: 12px 22px 14px;
+  padding: 12px var(--page-gutter) 14px;
   flex-shrink: 0;
   border-bottom: 1px solid var(--border);
 }
@@ -220,7 +224,7 @@
   overflow-x: hidden;
   scrollbar-gutter: stable;
   -webkit-overflow-scrolling: touch;
-  padding: 14px 22px 24px;
+  padding: 14px var(--page-gutter) 24px;
 }
 
 .net-grid {
@@ -649,11 +653,11 @@
    Mobile Breakpoint (<= 768px)
    ════════════════════════════════════════════════════════════════ */
 @media (max-width: 768px) {
-  .net-header {
-    padding: 12px 14px 0;
+  .net-header-shell {
+    padding: 10px 14px;
   }
 
-  .page-header__actions.net-header__actions {
+  .page-topbar__actions.net-header__actions {
     margin-left: 0;
     width: 100%;
     justify-content: space-between;

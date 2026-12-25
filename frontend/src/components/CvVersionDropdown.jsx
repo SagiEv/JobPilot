@@ -89,7 +89,7 @@ const CvVersionDropdown = ({
                     {activeVersion?.name || 'Main CV'}
                 </span>
                 {activeVersion?.isDefault && (
-                    <span className="cv-ver-trigger__star" title="Active default CV">★</span>
+                    <span className="cv-ver-trigger__star" title="Default CV">★</span>
                 )}
                 <svg
                     className="cv-ver-trigger__chevron"
@@ -107,9 +107,9 @@ const CvVersionDropdown = ({
             </button>
 
             {isOpen && (
-                <div className="cv-ver-menu" role="listbox" aria-label="CV Versions">
+                <div className="cv-ver-menu" role="listbox" aria-label="My CVs">
                     <div className="cv-ver-menu__header">
-                        <span>CV Versions</span>
+                        <span>My CVs</span>
                         <span className="cv-ver-menu__count">
                             {versions.length} / {maxVersions}
                         </span>

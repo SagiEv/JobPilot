@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useContext } from 'react';
+import React, { useState, useMemo, useEffect, useContext, useRef } from 'react';
 import { QueryClientContext } from '@tanstack/react-query';
 import RejectModal from '../components/RejectModal';
 import LocalizedDateInput from '../components/LocalizedDateInput';
@@ -73,6 +73,11 @@ const IconFile = () => (
 const IconLink = () => (
     <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" width="15" height="15">
         <path d="M11 5h4v4M15 5l-6 6M9 6H5a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h7a2 2 0 0 0 2-2v-4" />
+    </svg>
+);
+const IconChevronDown = ({ size = 16 }) => (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" width={size} height={size} aria-hidden="true">
+        <polyline points="6 9 12 15 18 9" />
     </svg>
 );
 
@@ -240,8 +245,29 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
     const [newNote, setNewNote] = useState('');
     const [noteError, setNoteError] = useState('');
     const [withWho, setWithWho] = useState('');
+    const noteTextareaRef = useRef(null);
     const [retroRejectError, setRetroRejectError] = useState('');
     const [expandedEvents, setExpandedEvents] = useState({});
+
+    const combinedHistory = useMemo(() => {
+        const appEvents = (events || []).filter(e => e.application_id === app.id).map(e => ({
+            id: `event-${e.id}`,
+            event_type: e.type === 'interview' ? 'Interview Scheduled' : 'Event',
+            event_date: e.date,
+            notes: e.details,
+            with_who: Array.isArray(e.interviewers) ? e.interviewers.join(', ') : e.interviewers,
+            title: e.title,
+            isEvent: true,
+            type: e.type
+        }));
+        return [...(history || []), ...appEvents].sort((a, b) => new Date(b.event_date) - new Date(a.event_date));
+    }, [history, events, app.id]);
+
+    const syncNoteTextareaHeight = (el) => {
+        if (!el) return;
+        el.style.height = 'auto';
+        el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+    };
 
     // Lazy-fetch full job description (`info`) only when omitted on archived rows
     const queryClient = useContext(QueryClientContext);
@@ -308,7 +334,18 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
         await addNote(normalizedNote, withWho.trim());
         setNewNote('');
         setWithWho('');
+        if (noteTextareaRef.current) {
+            noteTextareaRef.current.style.height = '';
+        }
     };
+
+    const handleNoteComposerKeyDown = (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+            handleAddNote(e);
+        }
+    };
+
+    const isMacPlatform = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navigator.platform || '');
 
     const jobLink = app.LINK
         ? (app.LINK.startsWith('http') ? app.LINK : `https://${app.LINK}`)
@@ -552,52 +589,51 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
                 </div>
             )}
 
-            <div style={{ marginTop: '20px' }}>
+            <div className="adp-activity-wrap">
                 {/* ── Activity Log ── */}
-                <div className="card" style={{ display: 'flex', flexDirection: 'column', marginBottom: isActivityLogOpen ? '20px' : '0', transition: 'margin 0.2s' }}>
-                    <div
-                        style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer', paddingBottom: isActivityLogOpen ? '10px' : '0', borderBottom: isActivityLogOpen ? '1px solid var(--border-color)' : 'none' }}
-                        onClick={() => setIsActivityLogOpen(!isActivityLogOpen)}
+                <div className="card adp-activity-card">
+                    <button
+                        type="button"
+                        className="adp-activity-header"
+                        aria-expanded={isActivityLogOpen}
+                        onClick={() => setIsActivityLogOpen(prev => !prev)}
                     >
-                        <h2 className="section-title" style={{ margin: 0, fontSize: '14px' }}>Activity Log</h2>
-                        <span style={{ transform: isActivityLogOpen ? 'rotate(180deg)' : 'rotate(0deg)', transition: 'transform 0.2s', color: 'var(--text-muted)' }}>▼</span>
-                    </div>
+                        <div className="adp-activity-header__left">
+                            <h2 className="section-title adp-activity-header__title">Activity Log</h2>
+                            {!historyLoading && combinedHistory.length > 0 && (
+                                <span className="adp-activity-header__count" aria-label={`${combinedHistory.length} activity entries`}>
+                                    {combinedHistory.length}
+                                </span>
+                            )}
+                        </div>
+                        <span className={`adp-activity-chevron${isActivityLogOpen ? ' is-open' : ''}`}>
+                            <IconChevronDown size={16} />
+                        </span>
+                    </button>
 
-                    {isActivityLogOpen && (
-                        <div style={{ marginTop: '15px', display: 'flex', flexDirection: 'column', flex: 1 }}>
-                            <div className="activity-timeline" style={{ flex: 1, overflowY: 'auto', paddingRight: '10px', maxHeight: '400px' }}>
-                                {historyLoading ? (
-                                    <div className="section-inline-loader section-inline-loader--compact">
-                                        <InlineSpinner size="xs" label="Loading history" />
-                                        <span>Loading history…</span>
-                                    </div>
-                                ) : (() => {
-                                    const appEvents = (events || []).filter(e => e.application_id === app.id).map(e => ({
-                                        id: `event-${e.id}`,
-                                        event_type: e.type === 'interview' ? 'Interview Scheduled' : 'Event',
-                                        event_date: e.date,
-                                        notes: e.details,
-                                        with_who: Array.isArray(e.interviewers) ? e.interviewers.join(', ') : e.interviewers,
-                                        title: e.title,
-                                        isEvent: true,
-                                        type: e.type
-                                    }));
-                                    const rawHistoryList = history;
-                                    const combinedHistory = [...rawHistoryList, ...appEvents].sort((a, b) => new Date(b.event_date) - new Date(a.event_date));
-
-                                    if (combinedHistory.length === 0) {
-                                        return <p style={{ opacity: 0.5, fontSize: '12px' }}>No activity logged yet.</p>;
-                                    }
-
-                                    return (
-                                        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    <div
+                        className={`adp-activity-collapse${isActivityLogOpen ? ' is-open' : ''}`}
+                        aria-hidden={!isActivityLogOpen}
+                    >
+                        <div className="adp-activity-collapse__inner">
+                            <div className="adp-activity-body">
+                                <div className="activity-timeline adp-activity-timeline">
+                                    {historyLoading ? (
+                                        <div className="section-inline-loader section-inline-loader--compact">
+                                            <InlineSpinner size="xs" label="Loading history" />
+                                            <span>Loading history…</span>
+                                        </div>
+                                    ) : combinedHistory.length === 0 ? (
+                                        <p className="adp-activity-empty">No activity logged yet.</p>
+                                    ) : (
+                                        <div className="adp-timeline-list">
                                             {combinedHistory.map((evt, idx) => {
                                                 const prevEvt = combinedHistory[idx + 1];
                                                 const diffDays = prevEvt
                                                     ? Math.abs(calculateCalendarDaysDiff(evt.event_date, prevEvt.event_date, settings?.timezone))
                                                     : 0;
 
-                                                // Handling interview details state
+                                                const isNoteEvt = evt.event_type === 'Note';
                                                 const isLinkedInsightEvt = evt.interview_id != null;
                                                 const isMostRecentInterview = evt.event_type === 'Interview Scheduled' && idx === combinedHistory.findIndex(e => e.event_type === 'Interview Scheduled');
                                                 const displayTitle = evt.event_type === 'Application Added' || evt.event_type === 'Initial Import'
@@ -611,77 +647,93 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
                                                 const displayWithWho = (evt.with_who && !(isLinkedInsightEvt && (evt.with_who === evt.interviews?.company || evt.with_who === app.COMPANY)))
                                                     ? evt.with_who
                                                     : null;
-                                                const hasDetails = Boolean(displayNotes || displayWithWho);
-                                                const isExpanded = expandedEvents[evt.id] !== undefined ? expandedEvents[evt.id] : (isMostRecentInterview || evt.event_type === 'Note');
+                                                const noteSubject = isNoteEvt && displayWithWho ? displayWithWho : null;
+                                                const showInterviewer = !isNoteEvt && Boolean(displayWithWho);
+                                                const hasDetails = Boolean(displayNotes || showInterviewer);
+                                                const isExpanded = expandedEvents[evt.id] !== undefined ? expandedEvents[evt.id] : (isMostRecentInterview || isNoteEvt);
 
                                                 const diffDaysFromToday = calculateCalendarDaysDiff(evt.event_date, new Date(), settings?.timezone);
                                                 const isFuture = diffDaysFromToday > 0;
 
                                                 return (
-                                                    <div key={evt.id} style={{ display: 'flex', gap: '10px' }}>
-                                                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                                                            <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: isFuture ? 'var(--bg)' : 'var(--accent)', border: isFuture ? '2px solid var(--accent)' : 'none', marginTop: '4px' }} />
-                                                            {idx < combinedHistory.length - 1 && <div style={{ width: '2px', flex: 1, background: 'transparent', borderLeft: `2px ${isFuture ? 'dashed' : 'solid'} var(--border-color)`, margin: '4px 0' }} />}
+                                                    <div key={evt.id} className="adp-timeline-item">
+                                                        <div className="adp-timeline-rail">
+                                                            <div className={`adp-timeline-dot${isFuture ? ' adp-timeline-dot--future' : ''}`} />
+                                                            {idx < combinedHistory.length - 1 && (
+                                                                <div className={`adp-timeline-line${isFuture ? ' adp-timeline-line--future' : ''}`} />
+                                                            )}
                                                         </div>
-                                                        <div style={{ flex: 1, paddingBottom: '12px' }}>
-                                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                                                                <div style={{ flex: 1 }}>
+                                                        <div className="adp-timeline-content">
+                                                            <div className="adp-timeline-row">
+                                                                <div className="adp-timeline-main">
                                                                     <div
-                                                                        style={{ fontWeight: '600', fontSize: '12px', color: 'var(--text-main)', cursor: hasDetails ? 'pointer' : 'default', display: 'flex', alignItems: 'center', gap: '4px' }}
+                                                                        className={`adp-timeline-title${hasDetails ? ' adp-timeline-title--clickable' : ''}`}
                                                                         onClick={() => hasDetails && toggleEvent(evt.id)}
                                                                     >
-                                                                        {displayTitle} {evt.title ? `- ${evt.title}` : ''} {evt.interviews?.stage ? `- ${evt.interviews.stage}` : ''}
-                                                                        {isFuture && <span style={{ marginLeft: '6px', padding: '2px 6px', background: 'rgba(139, 92, 246, 0.15)', color: 'var(--accent)', fontSize: '9px', borderRadius: '4px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Upcoming</span>}
+                                                                        {noteSubject ? (
+                                                                            <>
+                                                                                <span className="adp-note-pill">Note</span>
+                                                                                <span dir={getTextDirection(noteSubject)}>{noteSubject}</span>
+                                                                            </>
+                                                                        ) : (
+                                                                            <span>
+                                                                                {displayTitle}
+                                                                                {evt.title ? ` - ${evt.title}` : ''}
+                                                                                {evt.interviews?.stage ? ` - ${evt.interviews.stage}` : ''}
+                                                                            </span>
+                                                                        )}
+                                                                        {isFuture && <span className="adp-upcoming-pill">Upcoming</span>}
                                                                         {hasDetails && (
-                                                                            <span style={{ fontSize: '9px', color: 'var(--text-muted)', transform: isExpanded ? 'rotate(180deg)' : 'rotate(0deg)', transition: 'transform 0.2s' }}>▼</span>
+                                                                            <span className={`adp-timeline-chevron${isExpanded ? ' is-open' : ''}`}>
+                                                                                <IconChevronDown size={13} />
+                                                                            </span>
                                                                         )}
                                                                     </div>
-                                                                    <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>
-                                                                        {evt.new_status && <span>Status: {evt.new_status} </span>}
-                                                                        {evt.new_stage && <span>• Stage: {evt.new_stage}</span>}
-                                                                    </div>
-                                                                    {isExpanded && hasDetails && (
-                                                                        <div style={{ marginTop: '4px' }}>
-                                                                            {displayNotes && (() => {
-                                                                                const noteDir = getTextDirection(displayNotes);
-                                                                                return (
-                                                                                    <div
-                                                                                        dir={noteDir}
-                                                                                        style={{
-                                                                                            fontSize: '11px',
-                                                                                            padding: '6px 8px',
-                                                                                            background: 'var(--bg-card-alt)',
-                                                                                            borderRadius: '6px',
-                                                                                            border: '1px solid var(--border-color)',
-                                                                                            marginBottom: '4px',
-                                                                                            whiteSpace: 'pre-wrap',
-                                                                                            wordBreak: 'break-word',
-                                                                                            textAlign: noteDir === 'rtl' ? 'right' : 'left',
-                                                                                            lineHeight: '1.5'
-                                                                                        }}
-                                                                                    >
-                                                                                        {displayNotes}
-                                                                                    </div>
-                                                                                );
-                                                                            })()}
-                                                                            {displayWithWho && (
-                                                                                <div style={{ fontSize: '11px', color: 'var(--accent)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                                                                                    <UserIcon size={11} /> Interviewer(s): {displayWithWho}
+                                                                    {(evt.new_status || evt.new_stage) && (
+                                                                        <div className="adp-timeline-sub">
+                                                                            {evt.new_status && <span>Status: {evt.new_status} </span>}
+                                                                            {evt.new_stage && <span>• Stage: {evt.new_stage}</span>}
+                                                                        </div>
+                                                                    )}
+                                                                    {hasDetails && (
+                                                                        <div className={`adp-timeline-details-collapse${isExpanded ? ' is-open' : ''}`}>
+                                                                            <div className="adp-timeline-details-collapse__inner">
+                                                                                <div className="adp-timeline-details">
+                                                                                    {displayNotes && (() => {
+                                                                                        const noteDir = getTextDirection(displayNotes);
+                                                                                        return (
+                                                                                            <div
+                                                                                                dir={noteDir}
+                                                                                                className="adp-timeline-note-box"
+                                                                                                style={{
+                                                                                                    whiteSpace: 'pre-wrap',
+                                                                                                    textAlign: noteDir === 'rtl' ? 'right' : 'left',
+                                                                                                }}
+                                                                                            >
+                                                                                                {displayNotes}
+                                                                                            </div>
+                                                                                        );
+                                                                                    })()}
+                                                                                    {showInterviewer && (
+                                                                                        <div className="adp-timeline-who">
+                                                                                            <UserIcon size={11} /> Interviewer(s): {displayWithWho}
+                                                                                        </div>
+                                                                                    )}
                                                                                 </div>
-                                                                            )}
+                                                                            </div>
                                                                         </div>
                                                                     )}
                                                                 </div>
-                                                                <div style={{ textAlign: 'right', minWidth: '100px' }}>
-                                                                    <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
+                                                                <div className="adp-timeline-date-col">
+                                                                    <div className="adp-timeline-date">
                                                                         {formatDate(evt.event_date, settings?.timezone)}
                                                                     </div>
                                                                     {isFuture ? (
-                                                                        <div style={{ fontSize: '10px', color: 'var(--accent)', marginTop: '4px', fontWeight: '500' }}>
+                                                                        <div className="adp-timeline-delta adp-timeline-delta--future">
                                                                             {diffDaysFromToday === 1 ? 'Tomorrow' : `In ${diffDaysFromToday} days`}
                                                                         </div>
                                                                     ) : (diffDays > 0 && (
-                                                                        <div style={{ fontSize: '10px', color: '#888', marginTop: '4px' }}>
+                                                                        <div className="adp-timeline-delta">
                                                                             {diffDays} {diffDays === 1 ? 'day' : 'days'} later
                                                                         </div>
                                                                     ))}
@@ -692,57 +744,59 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
                                                 );
                                             })}
                                         </div>
-                                    );
-                                })()}
-                            </div>
-                            <form onSubmit={handleAddNote} noValidate style={{ marginTop: '20px', borderTop: '1px solid var(--border-color)', paddingTop: '15px' }}>
-                                <div style={{ display: 'flex', gap: '10px', marginBottom: '10px', alignItems: 'flex-start' }}>
-                                    <div style={{ flex: 2 }}>
+                                    )}
+                                </div>
+
+                                <form onSubmit={handleAddNote} noValidate className="adp-note-form">
+                                    <div className={`adp-note-composer${noteError ? ' adp-note-composer--error' : ''}`}>
+                                        <input
+                                            type="text"
+                                            className="adp-note-composer__subject"
+                                            placeholder="Subject or title (optional)"
+                                            aria-label="Note subject or title"
+                                            value={withWho}
+                                            onChange={e => setWithWho(e.target.value)}
+                                            onKeyDown={handleNoteComposerKeyDown}
+                                            dir={getTextDirection(withWho)}
+                                            style={{ textAlign: getTextDirection(withWho) === 'rtl' ? 'right' : 'left' }}
+                                        />
                                         <textarea
-                                            className={`textarea${noteError ? ' textarea--error' : ''}`}
+                                            ref={noteTextareaRef}
+                                            className="adp-note-composer__textarea"
                                             aria-invalid={Boolean(noteError)}
                                             placeholder="Add a note..."
                                             value={newNote}
                                             onChange={e => {
                                                 setNewNote(e.target.value);
+                                                syncNoteTextareaHeight(e.target);
                                                 if (noteError) setNoteError('');
                                             }}
-                                            onKeyDown={(e) => {
-                                                if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-                                                    handleAddNote(e);
-                                                }
-                                            }}
+                                            onKeyDown={handleNoteComposerKeyDown}
                                             rows={2}
                                             dir={getTextDirection(newNote)}
-                                            style={{
-                                                width: '100%',
-                                                margin: 0,
-                                                minHeight: '52px',
-                                                fontSize: '12px',
-                                                padding: '6px 8px',
-                                                textAlign: getTextDirection(newNote) === 'rtl' ? 'right' : 'left',
-                                                lineHeight: '1.5'
-                                            }}
+                                            style={{ textAlign: getTextDirection(newNote) === 'rtl' ? 'right' : 'left' }}
                                             required
                                         />
-                                        {noteError && <div role="alert" className="field-error-msg">{noteError}</div>}
+                                        <div className="adp-note-composer__footer">
+                                            <span className="adp-note-composer__hint">
+                                                <kbd>{isMacPlatform ? '⌘' : 'Ctrl'}</kbd>
+                                                <span>+</span>
+                                                <kbd>Enter</kbd>
+                                                <span>to save</span>
+                                            </span>
+                                            <button
+                                                type="submit"
+                                                className={`btn btn-primary btn-sm adp-note-composer__submit${!newNote.trim() ? ' is-idle' : ''}`}
+                                            >
+                                                Add Note
+                                            </button>
+                                        </div>
                                     </div>
-                                    <input
-                                        type="text"
-                                        className="field-input"
-                                        placeholder="With who? (optional)"
-                                        value={withWho}
-                                        onChange={e => setWithWho(e.target.value)}
-                                        dir={getTextDirection(withWho)}
-                                        style={{ flex: 1, margin: 0, fontSize: '12px', padding: '6px' }}
-                                    />
-                                </div>
-                                <button type="submit" className="btn btn-primary btn-sm">
-                                    Add Note
-                                </button>
-                            </form>
+                                    {noteError && <div role="alert" className="field-error-msg">{noteError}</div>}
+                                </form>
+                            </div>
                         </div>
-                    )}
+                    </div>
                 </div>
             </div>
 

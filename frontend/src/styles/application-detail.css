@@ -126,3 +126,490 @@
     justify-content: flex-end;
   }
 }
+
+/* ════════════════════════════════════════════════════════════════
+   Activity Log — Animated Accordion, Timeline & Unified Note Composer
+   ════════════════════════════════════════════════════════════════ */
+.adp-activity-wrap {
+  margin-top: 20px;
+}
+
+.adp-activity-card {
+  padding: 0;
+  margin-bottom: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.adp-activity-header {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 15px 18px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  font-family: inherit;
+  transition: background 0.16s ease;
+}
+
+.adp-activity-header:hover {
+  background: var(--bg2);
+}
+
+.adp-activity-header:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.adp-activity-header__left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.adp-activity-header__title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--t1);
+  letter-spacing: -0.2px;
+}
+
+.adp-activity-header__count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--t2);
+}
+
+.adp-activity-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--t3);
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), color 0.16s ease;
+  flex-shrink: 0;
+}
+
+.adp-activity-header:hover .adp-activity-chevron {
+  color: var(--t1);
+}
+
+.adp-activity-chevron.is-open {
+  transform: rotate(180deg);
+}
+
+/* Smooth CSS Grid Accordion */
+.adp-activity-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    grid-template-rows 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.22s ease,
+    visibility 0s linear 0.28s;
+}
+
+.adp-activity-collapse.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition:
+    grid-template-rows 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.22s ease 0.04s,
+    visibility 0s linear 0s;
+}
+
+.adp-activity-collapse__inner {
+  overflow: hidden;
+  min-height: 0;
+}
+
+.adp-activity-body {
+  padding: 16px 18px 18px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+}
+
+.adp-activity-timeline {
+  flex: 1;
+  overflow-y: auto;
+  padding-right: 6px;
+  max-height: 400px;
+}
+
+.adp-activity-empty {
+  color: var(--t3);
+  font-size: 12.5px;
+  margin: 0;
+}
+
+.adp-timeline-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.adp-timeline-item {
+  display: flex;
+  gap: 12px;
+}
+
+.adp-timeline-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex-shrink: 0;
+  padding-top: 5px;
+}
+
+.adp-timeline-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex-shrink: 0;
+}
+
+.adp-timeline-dot--future {
+  background: var(--bg);
+  border: 2px solid var(--accent);
+}
+
+.adp-timeline-line {
+  width: 0;
+  flex: 1;
+  border-left: 2px solid var(--border);
+  margin: 5px 0 3px;
+}
+
+.adp-timeline-line--future {
+  border-left-style: dashed;
+}
+
+.adp-timeline-content {
+  flex: 1;
+  min-width: 0;
+  padding-bottom: 14px;
+}
+
+.adp-timeline-item:last-child .adp-timeline-content {
+  padding-bottom: 4px;
+}
+
+.adp-timeline-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.adp-timeline-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.adp-timeline-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--t1);
+  line-height: 1.35;
+}
+
+.adp-timeline-title--clickable {
+  cursor: pointer;
+}
+
+.adp-timeline-title--clickable:hover {
+  color: var(--accent);
+}
+
+.adp-note-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--accent-light);
+  color: var(--accent);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.45;
+  flex-shrink: 0;
+}
+
+.adp-upcoming-pill {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(139, 92, 246, 0.14);
+  color: #6d28d9;
+  font-size: 9.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.45px;
+}
+
+.adp-timeline-chevron {
+  display: inline-flex;
+  align-items: center;
+  color: var(--t3);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.adp-timeline-chevron.is-open {
+  transform: rotate(180deg);
+}
+
+.adp-timeline-sub {
+  font-size: 11.5px;
+  color: var(--t2);
+  margin-top: 2px;
+}
+
+.adp-timeline-details-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.18s ease;
+}
+
+.adp-timeline-details-collapse.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.adp-timeline-details-collapse__inner {
+  overflow: hidden;
+  min-height: 0;
+}
+
+.adp-timeline-details {
+  padding-top: 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.adp-timeline-note-box {
+  font-size: 12.5px;
+  padding: 8px 11px;
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--t1);
+  white-space: pre-wrap;
+  word-break: break-word;
+  line-height: 1.55;
+}
+
+.adp-timeline-who {
+  font-size: 11.5px;
+  color: var(--accent);
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.adp-timeline-date-col {
+  text-align: right;
+  flex-shrink: 0;
+  min-width: 84px;
+}
+
+.adp-timeline-date {
+  font-size: 11.5px;
+  color: var(--t2);
+  font-variant-numeric: tabular-nums;
+}
+
+.adp-timeline-delta {
+  font-size: 10.5px;
+  color: var(--t3);
+  margin-top: 2px;
+}
+
+.adp-timeline-delta--future {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* ── Unified Note Composer ────────────────────────────────────── */
+.adp-note-form {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.adp-note-composer {
+  background: var(--bg2);
+  border: 1px solid var(--border2);
+  border-radius: 10px;
+  overflow: hidden;
+  transition: background 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.adp-note-composer:focus-within {
+  background: var(--bg);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(26, 108, 245, 0.11);
+}
+
+.adp-note-composer--error {
+  border-color: #dc2626;
+  background: #fef2f2;
+}
+
+.adp-note-composer--error:focus-within {
+  border-color: #dc2626;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.14);
+}
+
+.adp-note-composer__subject {
+  width: 100%;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  padding: 9px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--t1);
+  font-family: inherit;
+  outline: none;
+  display: block;
+}
+
+.adp-note-composer__subject::placeholder {
+  font-weight: 500;
+  color: var(--t3);
+}
+
+.adp-note-composer__textarea {
+  width: 100%;
+  border: none;
+  background: transparent;
+  padding: 9px 12px 10px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--t1);
+  font-family: inherit;
+  resize: none;
+  min-height: 58px;
+  max-height: 160px;
+  overflow-y: auto;
+  outline: none;
+  display: block;
+}
+
+.adp-note-composer__textarea::placeholder {
+  color: var(--t3);
+}
+
+.adp-note-composer__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px 7px 12px;
+  border-top: 1px solid var(--border);
+  background: rgba(17, 19, 24, 0.02);
+}
+
+.adp-note-composer__hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--t3);
+  user-select: none;
+}
+
+.adp-note-composer__hint kbd {
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--t2);
+  background: var(--bg);
+  border: 1px solid var(--border2);
+  border-radius: 4px;
+  padding: 1px 5px;
+  line-height: 1.3;
+}
+
+.adp-note-composer__submit {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  padding: 6px 13px;
+  font-size: 12.5px;
+  font-weight: 600;
+  border-radius: 7px;
+  transition: opacity 0.16s ease, transform 0.14s ease, box-shadow 0.16s ease;
+}
+
+.adp-note-composer__submit.is-idle {
+  opacity: 0.78;
+}
+
+.adp-note-composer__submit:not(.is-idle):hover {
+  transform: translateY(-1px);
+  box-shadow: 0 3px 10px rgba(26, 108, 245, 0.24);
+}
+
+@media (max-width: 640px) {
+  .adp-activity-header {
+    padding: 13px 14px;
+  }
+
+  .adp-activity-body {
+    padding: 14px;
+  }
+
+  .adp-note-composer__hint {
+    display: none;
+  }
+
+  .adp-note-composer__footer {
+    justify-content: flex-end;
+    padding: 7px 10px;
+  }
+
+  .adp-note-composer__submit {
+    padding: 6px 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .adp-activity-collapse,
+  .adp-activity-collapse.is-open,
+  .adp-activity-chevron,
+  .adp-timeline-details-collapse,
+  .adp-timeline-chevron {
+    transition-duration: 0.01ms !important;
+  }
+}

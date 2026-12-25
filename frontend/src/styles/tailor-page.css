@@ -1,24 +1,16 @@
 /* ── TailorPage — Compact Zero-Scroll Desktop Layout ─────────────── */
 
 #sec-tailor {
-  padding-bottom: 14px;
   max-width: 100%;
-  overflow-x: hidden;
+}
+
+.tailor-header-shell {
+  z-index: 30;
 }
 
 .tailor-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
   gap: 12px;
-  padding: 12px 22px 6px;
   max-width: 100%;
-}
-
-.tailor-header .section-title {
-  margin: 0;
-  font-size: 1.15rem;
 }
 
 .tailor-header__actions {
@@ -30,11 +22,15 @@
   max-width: 100%;
 }
 
+.tailor-scroll-body {
+  padding: 12px 0 18px;
+}
+
 .tailor-compact-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
   gap: 12px;
-  padding: 8px 22px 12px;
+  padding: 4px var(--page-gutter) 12px;
   align-items: stretch;
   max-width: 100%;
 }
@@ -1003,14 +999,21 @@
 }
 
 @media (max-width: 640px) {
+  .tailor-header-shell {
+    padding: 8px 14px;
+  }
+
   .tailor-header {
-    padding: 10px 14px 4px;
     gap: 8px;
   }
 
   .tailor-header__actions {
     width: 100%;
     justify-content: space-between;
+  }
+
+  .tailor-scroll-body {
+    padding: 8px 0 14px;
   }
 
   .tailor-recent-menu {

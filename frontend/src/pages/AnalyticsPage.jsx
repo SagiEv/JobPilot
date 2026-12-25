@@ -240,15 +240,19 @@ const AnalyticsPage = () => {
         : 'Same as last month';
 
     return (
-        <div className="section an-page" id="sec-analytics">
+        <div className="section page-shell an-page" id="sec-analytics">
 
             {/* ── Page header ───────────────────────────────────────── */}
-            <div className="page-header desktop-only">
-                <div className="page-header__left">
-                    <h2 className="section-title">Performance Analytics</h2>
-                    <p className="section-subtitle">Track your job-search momentum at a glance</p>
+            <div className="page-topbar-shell desktop-only">
+                <div className="page-topbar">
+                    <div className="page-topbar__heading">
+                        <h2 className="section-title">Performance Analytics</h2>
+                        <p className="section-subtitle">Track your job-search momentum at a glance</p>
+                    </div>
                 </div>
             </div>
+
+            <div className="page-scroll-body an-scroll-body">
 
             {!appLoading && applications.length === 0 && (
                 <EmptyStateGuide
@@ -982,6 +986,7 @@ const AnalyticsPage = () => {
                     </div>
                 </div>
             )}
+            </div>
         </div>
     );
 };
