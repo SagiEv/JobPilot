@@ -649,7 +649,8 @@ async function pollUserInbox(settings) {
                 try {
                     for await (const msg of client.fetch(
                         searchCriteria,
-                        { uid: true, size: true, envelope: true, source: true }
+                        { uid: true, size: true, envelope: true, source: true },
+                        { uid: true }
                     )) {
                         if (settings.smtp_last_uid && msg.uid <= parseInt(settings.smtp_last_uid)) {
                             continue;
