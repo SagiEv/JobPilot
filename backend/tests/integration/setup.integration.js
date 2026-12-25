@@ -50,15 +50,6 @@ jest.mock('jsonwebtoken', () => ({
     }),
 }));
 
-jest.mock('googleapis', () => ({
-    google: {
-        auth: { OAuth2: jest.fn().mockImplementation(() => ({
-            generateAuthUrl: jest.fn(), getToken: jest.fn(), setCredentials: jest.fn(),
-        }))},
-        gmail: jest.fn(() => ({ users: { getProfile: jest.fn() } })),
-    },
-}));
-
 // ── Global Supabase mock (sandbox is injected per-test) ──────────────────────
 // Variable MUST be prefixed with 'mock' for Jest to allow it in jest.mock() factory.
 const { createSandbox } = require('./helpers/supabaseSandbox');
