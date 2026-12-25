@@ -1,5 +1,6 @@
 const Parser = require('rss-parser');
 const AppError = require('../utils/AppError');
+const logger = require('../utils/logger');
 const axios = require('axios');
 const rssRepo = require('../repositories/rss.repository');
 const scrapedJobsRepo = require('../repositories/scrapedJobs.repository');
@@ -266,7 +267,7 @@ const pollFeedList = async (feedsToPoll = []) => {
                     if (c) knownSet.add(c);
                 }
             } catch (err) {
-                console.warn(`[RSS Poller] Could not preload known URLs for user ${userId}:`, err.message);
+                logger.warn({ userId, err: err.message }, '[RSS Poller] Could not preload known URLs for user');
             }
             userKnownUrlsCache.set(userId, knownSet);
         }
@@ -311,16 +312,14 @@ const pollFeedList = async (feedsToPoll = []) => {
 
     await runWithConcurrency(uniqueFeedGroups, RSS_POLL_CONCURRENCY, async ([feedUrl, subscribedFeeds]) => {
         summary.polled += subscribedFeeds.length;
-        console.log(
-            `📡 [RSS Poller] Fetching feed (${subscribedFeeds.length} subscriber${subscribedFeeds.length > 1 ? 's' : ''}): ${feedUrl}`
-        );
+        logger.info({ feedUrl, subscribers: subscribedFeeds.length }, '[RSS Poller] Fetching feed');
 
         const { items, error: fetchError } = await fetchAndParseFeed(feedUrl);
         const now = new Date();
 
         if (fetchError) {
             summary.errors += subscribedFeeds.length;
-            console.error(`   └─ ❌ Error processing feed ${feedUrl}: ${fetchError.message}`);
+            logger.error({ feedUrl, err: fetchError.message }, '[RSS Poller] Error processing feed');
             for (const feed of subscribedFeeds) {
                 const { patch, autoPaused } = evaluateSourceHealth(
                     feed,
@@ -337,7 +336,7 @@ const pollFeedList = async (feedsToPoll = []) => {
 
         const feedItems = Array.isArray(items) ? items : [];
         summary.itemsFound += feedItems.length;
-        console.log(`   └─ Found ${feedItems.length} items.`);
+        logger.debug({ feedUrl, itemCount: feedItems.length }, '[RSS Poller] Parsed feed items');
 
         // Persist per-feed telemetry ('ok' or 'empty' with adaptive 6h slow-poll after ≥12 empty polls)
         for (const feed of subscribedFeeds) {
@@ -438,9 +437,7 @@ const pollFeedList = async (feedsToPoll = []) => {
                             cycleClassificationCache.set(cacheKey, classificationResult);
                         } catch (aiErr) {
                             // Fail-open: log warning and fall back to saving the Stage 1 deterministic record
-                            console.warn(
-                                `   └─ ⚠️ Optional AI classification failed for ${jobUrl} (failing open to Stage 1): ${aiErr.message}`
-                            );
+                            logger.warn({ jobUrl, err: aiErr.message }, '[RSS Poller] Optional AI classification failed (failing open to Stage 1)');
                             classificationResult = null;
                             cycleClassificationCache.set(cacheKey, null);
                         }
@@ -479,7 +476,7 @@ const pollFeedList = async (feedsToPoll = []) => {
 
                 const saveRes = await rssRepo.createJob(row);
                 if (saveRes?.error) {
-                    console.warn(`   └─ ⚠️ Failed to save RSS job ${jobUrl}: ${saveRes.error.message}`);
+                    logger.warn({ jobUrl, err: saveRes.error.message }, '[RSS Poller] Failed to save RSS job');
                     summary.errors++;
                     continue;
                 }
@@ -489,7 +486,7 @@ const pollFeedList = async (feedsToPoll = []) => {
                 }
                 if (saveRes?.data !== null) {
                     summary.newJobs++;
-                    console.log(`   └─ ✅ Saved RSS job: ${itemForFeed.title}${aiClassified ? ' (AI-enriched)' : ''}`);
+                    logger.info({ title: itemForFeed.title, aiClassified, userId }, '[RSS Poller] Saved RSS job');
                 } else {
                     summary.duplicates++;
                 }
@@ -502,12 +499,12 @@ const pollFeedList = async (feedsToPoll = []) => {
 
 const pollRssFeeds = async () => {
     if (isPolling) {
-        console.log('⏳ [RSS Poller] Previous cycle still running, skipping...');
+        logger.info('[RSS Poller] Previous cycle still running, skipping');
         return null;
     }
 
     isPolling = true;
-    console.log('🔄 [RSS Poller] Starting feed polling cycle...');
+    logger.info('[RSS Poller] Starting feed polling cycle');
     try {
         // Daily retention pruning for unbookmarked rss_jobs (best-effort)
         const nowMs = Date.now();
@@ -518,7 +515,7 @@ const pollRssFeeds = async () => {
         ) {
             lastRetentionCleanupAt = nowMs;
             rssRepo.deleteJobsOlderThan(RSS_JOBS_RETENTION_DAYS).catch((err) => {
-                console.warn('[RSS Poller] Retention cleanup warning:', err.message);
+                logger.warn({ err: err.message }, '[RSS Poller] Retention cleanup warning');
             });
         }
 
@@ -528,23 +525,17 @@ const pollRssFeeds = async () => {
         const now = new Date();
         const dueFeeds = (feeds || []).filter((f) => isSourceDue(f, now));
         if (dueFeeds.length === 0) {
-            console.log('ℹ️ [RSS Poller] No due enabled feeds found.');
+            logger.info('[RSS Poller] No due enabled feeds found');
             return { polled: 0, itemsFound: 0, newJobs: 0, duplicates: 0, filteredOut: 0, aiRejected: 0, errors: 0, autoPaused: 0 };
         }
 
         const summary = await pollFeedList(dueFeeds);
 
-        console.log(`✅ [RSS Poller] Cycle complete.`);
-        console.log(`   ├─ New Jobs: ${summary.newJobs}`);
-        console.log(`   ├─ Duplicates Skipped: ${summary.duplicates}`);
-        console.log(`   ├─ Keyword Filtered: ${summary.filteredOut}`);
-        console.log(`   ├─ AI Rejected: ${summary.aiRejected}`);
-        console.log(`   ├─ Auto-Paused Feeds: ${summary.autoPaused}`);
-        console.log(`   └─ Errors: ${summary.errors}`);
+        logger.info({ summary }, '[RSS Poller] Cycle complete');
 
         return summary;
     } catch (err) {
-        console.error('❌ [RSS Poller] Critical failure in polling cycle:', err);
+        logger.error({ err }, '[RSS Poller] Critical failure in polling cycle');
         return null;
     } finally {
         isPolling = false;
@@ -576,7 +567,7 @@ const pollSingleFeed = async (feed) => {
     try {
         return await pollFeedList([feed]);
     } catch (err) {
-        console.warn(`[RSS Poller] Single feed poll warning for ${feed.url}:`, err.message);
+        logger.warn({ feedUrl: feed.url, err: err.message }, '[RSS Poller] Single feed poll warning');
         return null;
     }
 };

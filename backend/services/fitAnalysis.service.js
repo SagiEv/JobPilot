@@ -5,6 +5,7 @@ const settingsRepository = require('../repositories/settings.repository');
 const applicationsRepository = require('../repositories/applications.repository');
 const cvVersionsService = require('./cvVersions.service');
 const { buildBaseCvFromProfile } = require('./tailor.service');
+const logger = require('../utils/logger');
 
 // Helper to safely check regex match
 function extractExplicitYears(jdText) {
@@ -186,7 +187,7 @@ exports.getFitContext = async (userId, supabaseClient) => {
             try {
                 activeCvVersion = await cvVersionsService.getDefaultVersion(userId, supabaseClient);
             } catch (err) {
-                console.warn('[fitAnalysis] Falling back to profile CV:', err.message);
+                logger.warn({ err: err.message, userId }, '[fitAnalysis] Falling back to profile CV');
             }
         }
 
@@ -216,7 +217,7 @@ exports.getFitContext = async (userId, supabaseClient) => {
 
         return { candidateData, fitConfig };
     } catch (err) {
-        console.error("Error fetching fit context:", err);
+        logger.error({ err, userId }, 'Error fetching fit context');
         return { 
             candidateData: { profile: null, skills: [], experiences: [] }, 
             fitConfig: { enabled: false } 
@@ -264,7 +265,7 @@ exports.triggerAsyncAiAnalysis = (userId, applicationId, jobDescription, supabas
             const normalizedProvider = resolveConfiguredProvider(aiConfigs, preferredProvider);
 
             if (!normalizedProvider) {
-                console.warn('Skipping AI Fit Analysis: No AI API key configured by user; deterministic score remains active.');
+                logger.warn({ userId, applicationId }, 'Skipping AI Fit Analysis: No AI API key configured by user; deterministic score remains active.');
                 return;
             }
 
@@ -298,9 +299,9 @@ exports.triggerAsyncAiAnalysis = (userId, applicationId, jobDescription, supabas
         } catch (err) {
             const status = err.response?.status;
             const detail = err.response?.data?.detail || err.response?.data || err.message;
-            console.error(
-                status ? `AI Fit Analysis failed (${status}):` : 'AI Fit Analysis failed:',
-                detail
+            logger.error(
+                { status, detail, userId, applicationId },
+                status ? `AI Fit Analysis failed (${status})` : 'AI Fit Analysis failed'
             );
         }
     });

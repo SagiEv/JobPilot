@@ -134,7 +134,7 @@ const getAllApplications = async (userId, supabaseClient, { slimArchived = false
             });
         } else {
             if (histError) {
-                console.error('Failed to fetch application_history for enrichment:', histError);
+                logger.error({ err: histError, userId }, 'Failed to fetch application_history for enrichment');
             }
             data.forEach(app => {
                 app.last_activity_date = app.last_status_date || app.date || app.created_at;
@@ -263,7 +263,7 @@ const createApplication = async (userId, data = {}, supabaseClient, options = {}
                 );
                 payload.fit_score_deterministic = scoreData.score;
             } catch (err) {
-                console.error('Error calculating deterministic fit:', err);
+                logger.error({ err, userId }, 'Error calculating deterministic fit');
             }
         }
 
@@ -467,7 +467,7 @@ const updateApplication = async (userId, id, data, supabaseClient) => {
             );
             updateData.fit_score_deterministic = scoreData.score;
         } catch (err) {
-            console.error('Error calculating deterministic fit on update:', err);
+            logger.error({ err, userId, applicationId: id }, 'Error calculating deterministic fit on update');
         }
     }
 
@@ -528,7 +528,7 @@ const bulkCreateApplications = async (userId, applications, supabaseClient, upda
         const { data, error } = await applicationRepository.bulkInsert(userId, preparedApps, supabaseClient);
         if (error) {
             // Log internal details for debugging, but throw standard message
-            console.error("Bulk Insert Error:", error);
+            logger.error({ err: error, userId }, 'Bulk insert applications failed');
             throw error;
         }
         insertedData = data || [];

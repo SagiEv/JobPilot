@@ -13,6 +13,7 @@ const skillsRepository = require('../../repositories/skills.repository');
 const settingsRepository = require('../../repositories/settings.repository');
 const cvVersionsService = require('../../services/cvVersions.service');
 const settingsService = require('../../services/settings.service');
+const logger = require('../../utils/logger');
 const fitAnalysisService = require('../../services/fitAnalysis.service');
 
 const flushAsync = () => new Promise((resolve) => setImmediate(resolve));
@@ -76,17 +77,20 @@ describe('fitAnalysis.service — triggerAsyncAiAnalysis', () => {
         };
         axios.post.mockRejectedValue(err);
 
-        const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+        const loggerErrorSpy = jest.spyOn(logger, 'error').mockImplementation(() => {});
         const supabase = createSupabaseMock();
 
         fitAnalysisService.triggerAsyncAiAnalysis('user-1', 'app-1', 'Backend Engineer', supabase);
         await flushAsync();
 
-        expect(consoleErrorSpy).toHaveBeenCalledWith(
-            'AI Fit Analysis failed (500):',
-            'Expected a Runnable, callable or dict.'
+        expect(loggerErrorSpy).toHaveBeenCalledWith(
+            expect.objectContaining({
+                status: 500,
+                detail: 'Expected a Runnable, callable or dict.',
+            }),
+            'AI Fit Analysis failed (500)'
         );
-        consoleErrorSpy.mockRestore();
+        loggerErrorSpy.mockRestore();
     });
 
     it('runs AI fit automatically when a key exists even if legacy enabled flag was false, and skips cleanly when no key exists', async () => {

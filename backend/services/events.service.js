@@ -1,5 +1,6 @@
 const eventsRepository = require('../repositories/events.repository');
 const AppError = require('../utils/AppError');
+const logger = require('../utils/logger');
 const applicationHistoryService = require('./applicationHistory.service');
 const analyticsCache = require('../utils/analyticsCache');
 const { normalizeMultilineText } = require('../utils/textNormalizer');
@@ -56,7 +57,7 @@ const createEvent = async (userId, data, supabaseClient) => {
                 supabaseClient
             );
         } catch (logErr) {
-            console.error('Failed to log event in application history:', logErr);
+            logger.error({ err: logErr, userId, applicationId: newEvent.application_id }, 'Failed to log event in application history');
         }
     }
 
@@ -107,7 +108,7 @@ const syncLinkedInterviewHistoryOnUpdate = async (updatedEvent, patchData, supab
             );
         }
     } catch (syncErr) {
-        console.warn('[events.service] Failed to sync application_history on event update:', syncErr.message);
+        logger.warn({ err: syncErr.message, applicationId: updatedEvent?.application_id }, '[events.service] Failed to sync application_history on event update');
     }
 };
 

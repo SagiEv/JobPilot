@@ -10,6 +10,7 @@ const applicationsService = require('./applications.service');
 const fitAnalysisService = require('./fitAnalysis.service');
 const notificationsService = require('./notifications.service');
 const scraperUtil = require('../utils/scraper.util');
+const logger = require('../utils/logger');
 const {
     extractLinkedInJobId,
     extractDirectJobUrl,
@@ -126,7 +127,7 @@ async function pollAllUsers() {
     const { data: users, error } = await settingsRepo.findSmtpEnabledUsers(supabase);
 
     if (error) {
-        console.error('[MAIL POLLER] Failed to fetch users:', error.message);
+        logger.error({ err: error.message }, '[MAIL POLLER] Failed to fetch users');
         return;
     }
 
@@ -161,7 +162,7 @@ async function pollAllUsers() {
         try {
             await pollUserInbox(userSettings);
         } catch (err) {
-            console.error(`[MAIL POLLER] Error polling user ${userSettings.user_id}:`, err.message);
+            logger.error({ err: err.message, userId: userSettings.user_id }, '[MAIL POLLER] Error polling user');
         }
     });
 }
@@ -174,7 +175,7 @@ async function pollUserInbox(settings) {
     const password = decrypt(settings.smtp_password_encrypted);
 
     if (!password) {
-        console.error(`[MAIL POLLER] Failed to decrypt password for user ${userId}`);
+        logger.error({ userId }, '[MAIL POLLER] Failed to decrypt password for user');
         return;
     }
 
@@ -221,7 +222,7 @@ async function pollUserInbox(settings) {
                 : [];
 
             if (allApplications.length === 0 && !autoCreateLinkedIn && !suggestMissingApps) {
-                console.log(`[MAIL POLLER] User ${userId} has no applications and discovery is disabled, skipping`);
+                logger.info({ userId }, '[MAIL POLLER] User has no applications and discovery is disabled, skipping');
                 await updatePolledTimestamp(userId, newLastUid);
                 return;
             }
@@ -270,7 +271,7 @@ async function pollUserInbox(settings) {
                 logsToInsert = [];
                 const { error: insertError } = await emailLogsRepo.bulkInsert(batch, supabase);
                 if (insertError) {
-                    console.error(`[MAIL POLLER] Failed to insert email logs:`, insertError.message);
+                    logger.error({ err: insertError.message, userId }, '[MAIL POLLER] Failed to insert email logs');
                 }
             };
 
@@ -303,7 +304,7 @@ async function pollUserInbox(settings) {
                     // Check if we already processed this message
                     const { data: existingEmail } = await emailLogsRepo.findByMessageId(userId, messageId, supabase);
                     if (existingEmail) {
-                        console.log(`[MAIL POLLER] Skipping already processed message ${messageId}`);
+                        logger.debug({ userId, messageId }, '[MAIL POLLER] Skipping already processed message');
                         trackUid();
                         return;
                     }
@@ -369,7 +370,7 @@ async function pollUserInbox(settings) {
                             const reason = isStaleOrTerminal
                                 ? `stale/terminal app ${matchedApp.id} (${matchedApp.company}, status: ${matchedApp.status}, date: ${matchedApp.date})`
                                 : `distinct role "${extractedRole}" vs app ${matchedApp.id} (${matchedApp.company} — ${matchedApp.role_id || matchedApp.position})`;
-                            console.log(`[MAIL POLLER] Unbinding fresh confirmation from ${reason} so discovery can run`);
+                            logger.info({ userId, reason }, '[MAIL POLLER] Unbinding fresh confirmation so discovery can run');
                             effectiveApplicationId = null;
                             logEntry.application_id = null;
                             logEntry.matched_company = null;
@@ -393,13 +394,13 @@ async function pollUserInbox(settings) {
 
                         // Guard 1: Never overwrite a terminal status (case-insensitive for legacy rows)
                         if (TERMINAL_STATUSES.has(normalizedCurrentStatus)) {
-                            console.log(`[MAIL POLLER] Skipping auto-update for app ${result.applicationId}: current status "${currentStatus}" is terminal`);
+                            logger.info({ userId, applicationId: result.applicationId, currentStatus }, '[MAIL POLLER] Skipping auto-update: current status is terminal');
                         // Guard 2: Only allow valid status progressions
                         } else if (
                             STATUS_TRANSITIONS[normalizedCurrentStatus] &&
                             !STATUS_TRANSITIONS[normalizedCurrentStatus].has(normalizedClassifiedStatus)
                         ) {
-                            console.log(`[MAIL POLLER] Skipping auto-update for app ${result.applicationId}: transition "${currentStatus}" → "${result.classifiedStatus}" is not allowed`);
+                            logger.info({ userId, applicationId: result.applicationId, currentStatus, classifiedStatus: result.classifiedStatus }, '[MAIL POLLER] Skipping auto-update: status transition not allowed');
                         } else {
                             const eventDateIso = resolveEmailEventTimestamp(receivedAt, currentApp);
                             await applicationsService.updateApplication(userId, result.applicationId, {
@@ -410,7 +411,7 @@ async function pollUserInbox(settings) {
                             if (currentApp) {
                                 currentApp.status = result.classifiedStatus;
                             }
-                            console.log(`[MAIL POLLER] Auto-updated application ${result.applicationId} → ${result.classifiedStatus} (confidence: ${result.confidence.toFixed(2)})`);
+                            logger.info({ userId, applicationId: result.applicationId, classifiedStatus: result.classifiedStatus, confidence: Number(result.confidence.toFixed(2)) }, '[MAIL POLLER] Auto-updated application');
 
                             // Create in-app notification
                             const statusLabels = {
@@ -474,7 +475,7 @@ async function pollUserInbox(settings) {
                                         const scraped = await scraperUtil.scrapeJobPage(liCandidate.link);
                                         if (scraped?.job) scrapedJob = scraped.job;
                                     } catch (scrapeErr) {
-                                        console.log(`[MAIL POLLER] LinkedIn scrape fallback for job ${liCandidate.jobId}: ${scrapeErr.message}`);
+                                        logger.warn({ userId, jobId: liCandidate.jobId, err: scrapeErr.message }, '[MAIL POLLER] LinkedIn scrape fallback');
                                     }
                                 }
 
@@ -519,7 +520,7 @@ async function pollUserInbox(settings) {
                                             if (!createdApp._wasDeduplicated) {
                                                 // Append to in-memory applications so same-batch ATS/viewed/rejected emails match immediately
                                                 allApplications.push(createdApp);
-                                                console.log(`[MAIL POLLER] Auto-created LinkedIn application ${createdApp.id}: ${finalCompany} — ${finalRole}`);
+                                                logger.info({ userId, applicationId: createdApp.id, company: finalCompany, role: finalRole }, '[MAIL POLLER] Auto-created LinkedIn application');
 
                                                 await notificationsService.createNotification({
                                                     user_id: userId,
@@ -548,7 +549,7 @@ async function pollUserInbox(settings) {
                                             }
                                         }
                                     } catch (createErr) {
-                                        console.error(`[MAIL POLLER] Failed to auto-create LinkedIn application (${finalCompany}):`, createErr.message);
+                                        logger.error({ userId, company: finalCompany, err: createErr.message }, '[MAIL POLLER] Failed to auto-create LinkedIn application');
                                     }
                                 }
                             }
@@ -595,7 +596,7 @@ async function pollUserInbox(settings) {
                                         };
                                         const insertedRes = await notificationsService.createNotification(suggestionNotif, supabase);
                                         recent.push(insertedRes?.data || suggestionNotif);
-                                        console.log(`[MAIL POLLER] Suggested missing application: ${genericCandidate.company}${roleSuffix} (${genericCandidate.detectedStatus})`);
+                                        logger.info({ userId, company: genericCandidate.company, role: genericCandidate.roleTitle || null, detectedStatus: genericCandidate.detectedStatus }, '[MAIL POLLER] Suggested missing application');
                                     }
                                 }
                             }
@@ -610,7 +611,7 @@ async function pollUserInbox(settings) {
                         await flushLogs();
                     }
                 } catch (parseErr) {
-                    console.error(`[MAIL POLLER] Failed to parse message UID ${msg.uid}:`, parseErr.message);
+                    logger.error({ userId, uid: msg.uid, err: parseErr.message }, '[MAIL POLLER] Failed to parse message');
                 }
             };
 
@@ -624,7 +625,7 @@ async function pollUserInbox(settings) {
                     fetchedCount++;
                     await processMessage(msg);
                     if (fetchedCount >= MAX_FIRST_SYNC_MESSAGES) {
-                        console.log(`[MAIL POLLER] User ${userId}: hit first-sync cap (${MAX_FIRST_SYNC_MESSAGES} messages)`);
+                        logger.info({ userId, maxFirstSyncMessages: MAX_FIRST_SYNC_MESSAGES }, '[MAIL POLLER] Hit first-sync message cap');
                         break;
                     }
                 }
@@ -651,17 +652,14 @@ async function pollUserInbox(settings) {
             }
 
             await flushLogs();
-            console.log(
-                `[MAIL POLLER] User ${userId}: fetched ${fetchedCount} new messages` +
-                (skippedOversized > 0 ? ` (${skippedOversized} oversized skipped)` : '')
-            );
+            logger.info({ userId, fetchedCount, skippedOversized }, '[MAIL POLLER] Poll finished for user');
         } finally {
             lock.release();
         }
 
         await client.logout();
     } catch (err) {
-        console.error(`[MAIL POLLER] IMAP connection failed for user ${userId}:`, err.message);
+        logger.error({ userId, err: err.message }, '[MAIL POLLER] IMAP connection failed');
         throw err;
     }
 

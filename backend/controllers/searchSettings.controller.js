@@ -2,6 +2,7 @@ const searchService = require('../services/searchSettings.service');
 const scraperService = require('../services/searchScraper.service');
 const scrapedJobsService = require('../services/scrapedJobs.service');
 const jobService = require('../services/job.service');
+const logger = require('../utils/logger');
 
 exports.getSettings = async (req, res) => {
     const data = await searchService.getSettings(req.user.id, req.supabase);
@@ -43,7 +44,7 @@ exports.runSearch = async (req, res) => {
 
     scraperService
         .runSearchForUserAsync(userId, jobId, req.supabase)
-        .catch((err) => console.error('Async career search background error:', err));
+        .catch((err) => logger.error({ err, userId, jobId }, 'Async career search background error'));
 };
 
 exports.getRunSearchStatus = async (req, res) => {

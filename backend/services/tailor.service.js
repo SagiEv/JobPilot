@@ -1,5 +1,6 @@
 const profileRepository = require('../repositories/profile.repository');
 const AppError = require('../utils/AppError');
+const logger = require('../utils/logger');
 const skillsRepository = require('../repositories/skills.repository');
 const experienceRepository = require('../repositories/experience.repository');
 const settingsService = require('./settings.service');
@@ -218,7 +219,7 @@ const runTailoring = async (userId, jobDescription, mode = 'full', useProfile = 
         try {
             selectedVersion = await cvVersionsService.getVersionOrDefault(userId, cvVersionId, supabaseClient);
         } catch (err) {
-            console.warn('[tailor.service] Falling back to profile.cv_data:', err.message);
+            logger.warn({ err: err.message, userId }, '[tailor.service] Falling back to profile.cv_data');
         }
         cvData = selectedVersion?.cvData || profile?.cv_data || {};
         const mergedProfile = {
@@ -234,7 +235,7 @@ const runTailoring = async (userId, jobDescription, mode = 'full', useProfile = 
             baseCvText = validateExtractedCvText(pdfData?.text || '');
         } catch (err) {
             if (err instanceof AppError) throw err;
-            console.error("Failed to parse PDF:", err);
+            logger.error({ err, userId }, 'Failed to parse uploaded PDF');
             throw new AppError("Failed to parse uploaded PDF file. Please ensure it is a valid PDF.", 400);
         }
         try {
@@ -245,7 +246,7 @@ const runTailoring = async (userId, jobDescription, mode = 'full', useProfile = 
             profile = profileResult?.data || {};
             userExperiences = expResult?.data || [];
         } catch (err) {
-            console.warn('[tailor.service] Failed to load Career & Goals for PDF tailoring:', err.message);
+            logger.warn({ err: err.message, userId }, '[tailor.service] Failed to load Career & Goals for PDF tailoring');
         }
     } else {
         throw new AppError("No CV provided. Please use profile CV or upload a PDF.", 400);
@@ -280,12 +281,12 @@ const runTailoring = async (userId, jobDescription, mode = 'full', useProfile = 
             ),
         ]);
         if (projRpc?.error) {
-            console.warn('[tailor.service] match_projects RPC failed, using keyword fallback:', projRpc.error.message);
+            logger.warn({ err: projRpc.error.message, userId }, '[tailor.service] match_projects RPC failed, using keyword fallback');
         } else {
             projects = projRpc?.data || [];
         }
         if (skillRpc?.error) {
-            console.warn('[tailor.service] match_skills RPC failed, using keyword fallback:', skillRpc.error.message);
+            logger.warn({ err: skillRpc.error.message, userId }, '[tailor.service] match_skills RPC failed, using keyword fallback');
         } else {
             skills = skillRpc?.data || [];
         }
@@ -482,7 +483,7 @@ const runTailoring = async (userId, jobDescription, mode = 'full', useProfile = 
             });
             return fallbackRes.data;
         }
-        console.error('AI Service Error:', error.response?.data || error.message);
+        logger.error({ err: error.response?.data || error.message, userId, provider: routing.provider }, 'AI Service Error');
         throw normalizeAiError(error, {
             provider: routing.provider,
             aiConfigs,

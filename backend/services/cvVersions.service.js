@@ -3,6 +3,7 @@
 const cvVersionsRepo = require('../repositories/cvVersions.repository');
 const profileRepo = require('../repositories/profile.repository');
 const AppError = require('../utils/AppError');
+const logger = require('../utils/logger');
 const {
     parsePdfBuffer,
     parseDocxBuffer,
@@ -118,7 +119,7 @@ const mirrorDefaultToProfile = async (userId, name, cvData, client) => {
             await profileRepo.createProfile(userId, { cv: name, cv_data: cvData }, client);
         }
     } catch (err) {
-        console.warn('[cvVersions] Failed to mirror default version to profile:', err.message);
+        logger.warn({ err: err.message, userId }, '[cvVersions] Failed to mirror default version to profile');
     }
 };
 
@@ -336,13 +337,13 @@ const fillEmptyProfileFields = async (userId, hints = {}, client) => {
                 ? await profileRepo.updateProfile(userId, patch, client)
                 : await profileRepo.createProfile(userId, patch, client);
             if (res?.error) {
-                console.warn('[cvVersions] Failed to prefill empty profile fields:', res.error.message);
+                logger.warn({ err: res.error.message, userId }, '[cvVersions] Failed to prefill empty profile fields');
                 return [];
             }
         }
         return filledLabels;
     } catch (err) {
-        console.warn('[cvVersions] Failed to prefill empty profile fields:', err.message);
+        logger.warn({ err: err.message, userId }, '[cvVersions] Failed to prefill empty profile fields');
         return [];
     }
 };

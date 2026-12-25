@@ -8,6 +8,7 @@ const cvVersionsService = require('./cvVersions.service');
 const { buildBaseCvFromProfile } = require('./tailor.service');
 const { buildCareerProfile, buildCandidateContact } = require('../utils/careerProfile.util');
 const AppError = require('../utils/AppError');
+const logger = require('../utils/logger');
 const {
     AI_ERROR_CODES,
     resolveConfiguredProvider,
@@ -171,7 +172,7 @@ const generateMessage = async (userId, body, cvFile, supabaseClient) => {
 
         return { success: true, message, ai_meta: meta || { provider_used: provider, requested_provider: provider, fallback_used: false, warnings: [] } };
     } catch (err) {
-        console.error('Error generating message:', err.response?.data || err.message);
+        logger.error({ err: err.response?.data || err.message, userId, provider }, 'Error generating message');
         throw mapAiError(err, { provider, aiConfigs });
     }
 };

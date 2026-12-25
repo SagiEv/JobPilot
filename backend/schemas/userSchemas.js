@@ -13,16 +13,21 @@ const loginSchema = z.object({
     password: z.string().min(1, "Password is required")
 });
 
-// Rule 3: Forgot password request
+// Rule 3: Refresh token request
+const refreshTokenSchema = z.object({
+    refresh_token: z.string().trim().min(1, "Refresh token is required")
+});
+
+// Rule 4: Forgot password request
 const forgotPasswordSchema = z.object({
     email: z.string().trim().email("Please enter a valid email address")
 });
 
-// Rule 4: Permanent self-service account deletion (strict — rejects any extra/IDOR fields)
+// Rule 5: Permanent self-service account deletion (strict — rejects any extra/IDOR fields)
 const deleteAccountSchema = z.object({
     confirmation: z.literal('DELETE', {
         error: 'Type DELETE to confirm permanent account deletion',
     }),
 }).strict();
 
-module.exports = { signupSchema, loginSchema, forgotPasswordSchema, deleteAccountSchema };
+module.exports = { signupSchema, loginSchema, refreshTokenSchema, forgotPasswordSchema, deleteAccountSchema };

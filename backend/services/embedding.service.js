@@ -1,4 +1,5 @@
 const axios = require('axios');
+const logger = require('../utils/logger');
 
 /**
  * Calls the Python AI service to get the embedding vector for a given text.
@@ -13,7 +14,7 @@ const getEmbedding = async (text, supabaseClient) => {
         }, { timeout: 10000 });
         return response.data.embedding;
     } catch (error) {
-        console.error('Error getting embedding:', error.message);
+        logger.error({ err: error.message }, 'Error getting embedding');
         return null; // Fail gracefully so it doesn't break standard CRUD
     }
 };

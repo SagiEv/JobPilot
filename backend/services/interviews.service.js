@@ -1,5 +1,6 @@
 const interviewRepository = require('../repositories/interviews.repository');
 const AppError = require('../utils/AppError');
+const logger = require('../utils/logger');
 const applicationHistoryService = require('./applicationHistory.service');
 const analyticsCache = require('../utils/analyticsCache');
 const axios = require('axios');
@@ -81,7 +82,7 @@ const deleteInterview = async (userId, id, supabaseClient) => {
     if (supabaseClient) {
         const res = await applicationHistoryService.removeByInterviewId(id, supabaseClient);
         if (res?.error) {
-            console.warn('[interviews.service] Failed to delete linked application_history rows:', res.error.message);
+            logger.warn({ err: res.error.message, userId, interviewId: id }, '[interviews.service] Failed to delete linked application_history rows');
         }
     }
     const { data, error } = await interviewRepository.remove(userId, id, supabaseClient);

@@ -1,6 +1,7 @@
 const { parse } = require('csv-parse/sync');
 const XLSX = require('xlsx');
 const AppError = require('../utils/AppError');
+const logger = require('../utils/logger');
 const settingsService = require('./settings.service');
 const { DEFAULT_TIMEZONE, parseDateToDay } = require('../utils/timezone.util');
 
@@ -192,7 +193,7 @@ const resolveUserTimezone = async (userId, supabaseClient) => {
         const settings = await settingsService.getSettings(userId, supabaseClient);
         return settings.timezone || DEFAULT_TIMEZONE;
     } catch (e) {
-        console.warn('Could not fetch user timezone for CSV parsing', e);
+        logger.warn({ err: e, userId }, 'Could not fetch user timezone for CSV parsing');
         return DEFAULT_TIMEZONE;
     }
 };
