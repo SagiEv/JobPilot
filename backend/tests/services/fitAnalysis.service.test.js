@@ -53,7 +53,8 @@ describe('fitAnalysis.service — triggerAsyncAiAnalysis', () => {
             expect.objectContaining({
                 provider: 'claude',
                 model: 'claude-sonnet-5',
-            })
+            }),
+            expect.objectContaining({ timeout: fitAnalysisService.AI_FIT_REQUEST_TIMEOUT_MS })
         );
         expect(supabase.from).toHaveBeenCalledWith('applications');
         expect(supabase.update).toHaveBeenCalledWith({ fit_analysis_ai: aiPayload });
@@ -101,16 +102,96 @@ describe('fitAnalysis.service — triggerAsyncAiAnalysis', () => {
 
         expect(axios.post).toHaveBeenCalledWith(
             expect.stringMatching(/\/role-fit\/analyze$/),
-            expect.objectContaining({ provider: 'gemini' })
+            expect.objectContaining({ provider: 'gemini' }),
+            expect.objectContaining({ timeout: fitAnalysisService.AI_FIT_REQUEST_TIMEOUT_MS })
         );
 
         axios.post.mockClear();
         settingsService.getAllAiConfigs.mockResolvedValue({});
         const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
-        fitAnalysisService.triggerAsyncAiAnalysis('user-1', 'app-3', 'Backend Engineer', supabase);
-        await flushAsync();
+        await fitAnalysisService.triggerAsyncAiAnalysis('user-1', 'app-3', 'Backend Engineer', supabase);
 
         expect(axios.post).not.toHaveBeenCalled();
         warnSpy.mockRestore();
+    });
+
+    it('reuses preloadedContext without re-querying profile, skills, experiences, or settings repositories', async () => {
+        settingsService.getAllAiConfigs.mockResolvedValue({ groq_token: 'gsk-preloaded' });
+        const aiPayload = { ai_score: 91, short_summary: 'Strong fit' };
+        axios.post.mockResolvedValue({ data: aiPayload });
+
+        const preloadedContext = {
+            candidateData: {
+                profile: { summary: 'Preloaded dev', cv: 'CV' },
+                skills: [{ name: 'Node.js', level: 'Advanced', category: 'Backend' }],
+                experiences: [{ role: 'SWE', years: 4 }],
+            },
+            fitConfig: { enabled: true, provider: 'groq', model: 'llama-3.3-70b' },
+        };
+
+        const supabase = createSupabaseMock();
+        await fitAnalysisService.triggerAsyncAiAnalysis(
+            'user-1',
+            'app-10',
+            'Node.js Backend Role',
+            supabase,
+            preloadedContext
+        );
+
+        expect(profileRepository.findFirstProfile).not.toHaveBeenCalled();
+        expect(skillsRepository.findAll).not.toHaveBeenCalled();
+        expect(profileRepository.findUserExperiences).not.toHaveBeenCalled();
+        expect(settingsRepository.findSettings).not.toHaveBeenCalled();
+        expect(axios.post).toHaveBeenCalledWith(
+            expect.stringMatching(/\/role-fit\/analyze$/),
+            expect.objectContaining({
+                candidate_data: preloadedContext.candidateData,
+                provider: 'groq',
+                model: 'llama-3.3-70b',
+            }),
+            expect.objectContaining({ timeout: 60000 })
+        );
+        expect(supabase.update).toHaveBeenCalledWith({ fit_analysis_ai: aiPayload });
+    });
+
+    it('serializes concurrent triggers per user and continues processing after an error', async () => {
+        settingsService.getAllAiConfigs.mockResolvedValue({ groq_token: 'gsk-queue' });
+        const order = [];
+        let resolveFirst;
+        const firstGate = new Promise((resolve) => { resolveFirst = resolve; });
+
+        axios.post
+            .mockImplementationOnce(async () => {
+                order.push('start-1');
+                await firstGate;
+                order.push('fail-1');
+                throw new Error('transient failure');
+            })
+            .mockImplementationOnce(async () => {
+                order.push('start-2');
+                return { data: { ai_score: 82, short_summary: 'Second succeeded' } };
+            });
+
+        const preloadedContext = {
+            candidateData: { profile: null, skills: [], experiences: [] },
+            fitConfig: { enabled: true, provider: 'groq' },
+        };
+        const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+        const supabase = createSupabaseMock();
+
+        const p1 = fitAnalysisService.triggerAsyncAiAnalysis('user-queue', 'app-1', 'JD 1', supabase, preloadedContext);
+        const p2 = fitAnalysisService.triggerAsyncAiAnalysis('user-queue', 'app-2', 'JD 2', supabase, preloadedContext);
+
+        // Wait a tick and verify job 2 has not started while job 1 is still in flight
+        await flushAsync();
+        expect(order).toEqual(['start-1']);
+
+        resolveFirst();
+        await Promise.all([p1, p2]);
+
+        expect(order).toEqual(['start-1', 'fail-1', 'start-2']);
+        expect(supabase.update).toHaveBeenCalledTimes(1);
+        expect(supabase.eqId).toHaveBeenCalledWith('id', 'app-2');
+        consoleErrorSpy.mockRestore();
     });
 });

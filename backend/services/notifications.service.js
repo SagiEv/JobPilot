@@ -64,6 +64,8 @@ const revertNotification = async (userId, notificationId, supabaseClient) => {
             date: app.date || notif.metadata?.date || new Date().toISOString(),
             status: app.status || 'Applied',
             stage: app.stage || '',
+            ...(app.fit_score_deterministic != null ? { fit_score_deterministic: app.fit_score_deterministic } : {}),
+            ...(app.fit_analysis_ai != null ? { fit_analysis_ai: app.fit_analysis_ai } : {}),
         };
 
         await applicationsService.deleteApplication(userId, appId, supabaseClient);

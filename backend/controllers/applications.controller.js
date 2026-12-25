@@ -1,5 +1,4 @@
 const applicationService = require('../services/applications.service');
-const fitAnalysisService = require('../services/fitAnalysis.service');
 const AppError = require('../utils/AppError');
 
 const getAll = async (req, res) => {
@@ -38,25 +37,7 @@ const create = async (req, res) => {
     }
 
     const executeCreate = async () => {
-        // Calculate deterministic fit synchronously if JD is provided
-        if (applicationData.info) {
-            try {
-                const { candidateData } = await fitAnalysisService.getFitContext(userId, req.supabase);
-                const scoreData = fitAnalysisService.calculateDeterministicFit(candidateData, applicationData.info);
-                applicationData.fit_score_deterministic = scoreData.score;
-            } catch (err) {
-                console.error("Error calculating deterministic fit:", err);
-            }
-        }
-
-        const data = await applicationService.createApplication(userId, applicationData, req.supabase);
-
-        // Trigger async AI fit analysis in the background (fire-and-forget)
-        if (!data?._wasDeduplicated && applicationData.info && applicationData.fit_score_deterministic !== undefined) {
-            fitAnalysisService.triggerAsyncAiAnalysis(userId, data.id, applicationData.info, req.supabase);
-        }
-
-        return data;
+        return await applicationService.createApplication(userId, applicationData, req.supabase);
     };
 
     const requestPromise = executeCreate();

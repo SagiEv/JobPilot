@@ -6,6 +6,7 @@ const { classifyEmail } = require('./emailClassifier.service');
 const emailLogsRepo = require('../repositories/emailLogs.repository');
 const applicationRepo = require('../repositories/applications.repository');
 const applicationsService = require('./applications.service');
+const fitAnalysisService = require('./fitAnalysis.service');
 const notificationsRepo = require('../repositories/notifications.repository');
 const scraperUtil = require('../utils/scraper.util');
 const {
@@ -275,6 +276,15 @@ async function pollUserInbox(settings) {
                 return recentSuggestions;
             };
 
+            // Lazy-loaded per-poll cache of candidate fit context so multiple LinkedIn auto-creates
+            // in the same poll reuse one profile/skills/settings lookup instead of repeating 5 queries each.
+            let cachedFitContext = null;
+            const getUserFitContext = async () => {
+                if (cachedFitContext !== null) return cachedFitContext;
+                cachedFitContext = await fitAnalysisService.getFitContext(userId, supabase);
+                return cachedFitContext;
+            };
+
             const firstSyncDiscoveryCutoffMs = isFirstSync
                 ? Date.now() - FIRST_SYNC_DISCOVERY_DAYS * 24 * 60 * 60 * 1000
                 : 0;
@@ -511,6 +521,7 @@ async function pollUserInbox(settings) {
                                     logEntry.confidence_score = Math.min(1, postScrapeMatch.score);
                                 } else if (finalCompany && finalRole) {
                                     try {
+                                        const fitContext = finalDescription ? await getUserFitContext() : null;
                                         const createdApp = await applicationsService.createApplication(userId, {
                                             company: finalCompany,
                                             role_id: finalRole,
@@ -520,7 +531,7 @@ async function pollUserInbox(settings) {
                                             date: receivedAt.toISOString(),
                                             status: 'Applied',
                                             stage: '',
-                                        }, supabase);
+                                        }, supabase, fitContext ? { fitContext } : undefined);
 
                                         if (createdApp) {
                                             logEntry.application_id = createdApp.id;
@@ -550,6 +561,7 @@ async function pollUserInbox(settings) {
                                                         link: liCandidate.link,
                                                         date: receivedAt.toISOString(),
                                                         scrape_succeeded: Boolean(scrapedJob),
+                                                        fit_score_deterministic: createdApp.fit_score_deterministic ?? null,
                                                         from_address: from,
                                                         subject: subject.substring(0, 120),
                                                         message_id: messageId,

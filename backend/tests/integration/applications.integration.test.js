@@ -211,6 +211,67 @@ describe('Integration: Applications API ↔ Database', () => {
 
             expect(res.body.error).toContain('Conflicting');
         });
+
+        it('should run deterministic and async AI fit check when JD info is added to an unscored application', async () => {
+            const fitAnalysisService = require('../../services/fitAnalysis.service');
+            const aiTriggerSpy = jest.spyOn(fitAnalysisService, 'triggerAsyncAiAnalysis').mockResolvedValue(undefined);
+
+            try {
+                const existingApp = buildApplication({
+                    id: 6,
+                    status: 'Applied',
+                    stage: '',
+                    info: '',
+                    fit_score_deterministic: null,
+                    fit_analysis_ai: null,
+                });
+
+                sandbox.onTable('applications').forSelect({ data: existingApp, error: null });
+                sandbox.onTable('profile').forSelect({ data: { summary: 'Backend Dev', cv: 'CV' }, error: null });
+                sandbox.onTable('skills').forSelect({
+                    data: [
+                        { name: 'Node.js', level: 'Advanced', category: 'Backend' },
+                        { name: 'React', level: 'Advanced', category: 'Frontend' },
+                        { name: 'AWS', level: 'Intermediate', category: 'Cloud' },
+                    ],
+                    error: null,
+                });
+                sandbox.onTable('user_experiences').forSelect({
+                    data: [{ role_id: 1, roles_dictionary: { name: 'Software Engineer' }, status: 'past', years: 3 }],
+                    error: null,
+                });
+                sandbox.onTable('cv_versions').forSelect({ data: null, error: null });
+                sandbox.onTable('app_settings').forSelect({ data: { timezone: 'Asia/Jerusalem' }, error: null });
+                sandbox.onTable('applications').forUpdate({
+                    data: {
+                        ...existingApp,
+                        info: '2-5 years experience with Node.js, React, and AWS.',
+                        fit_score_deterministic: 85,
+                    },
+                    error: null,
+                });
+
+                const res = await request(app)
+                    .put('/api/applications/6')
+                    .set('Authorization', AUTH_HEADER)
+                    .send({ info: '2-5 years experience with Node.js, React, and AWS.' })
+                    .expect(200);
+
+                expect(res.body.fit_score_deterministic).toBe(85);
+                const updateCalls = sandbox.getCallsTo('applications', 'update');
+                expect(updateCalls).toHaveLength(1);
+                expect(updateCalls[0].args.fit_score_deterministic).toBe(85);
+                expect(aiTriggerSpy).toHaveBeenCalledWith(
+                    'user-uuid-123',
+                    6,
+                    '2-5 years experience with Node.js, React, and AWS.',
+                    expect.anything(),
+                    expect.objectContaining({ candidateData: expect.any(Object) })
+                );
+            } finally {
+                aiTriggerSpy.mockRestore();
+            }
+        });
     });
 
     // ── DELETE /api/applications/:id ──────────────────────────────────────

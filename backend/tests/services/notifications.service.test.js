@@ -282,6 +282,8 @@ describe('notifications.service', () => {
                 date: '2026-12-22T22:00:00.000Z',
                 status: 'Applied',
                 stage: '',
+                fit_score_deterministic: 82,
+                fit_analysis_ai: { ai_score: 85, short_summary: 'Great match' },
             };
 
             notificationsRepo.findById.mockResolvedValueOnce({ data: notif, error: null });
@@ -292,6 +294,19 @@ describe('notifications.service', () => {
             const revertRes = await notificationsService.revertNotification('user-1', 50, {});
             expect(revertRes).toMatchObject({ success: true, action: 'deleted', deletedCompany: '4Cast' });
             expect(applicationsService.deleteApplication).toHaveBeenCalledWith('user-1', 631, expect.anything());
+            expect(notificationsRepo.update).toHaveBeenCalledWith(
+                'user-1',
+                50,
+                expect.objectContaining({
+                    metadata: expect.objectContaining({
+                        deleted_snapshot: expect.objectContaining({
+                            fit_score_deterministic: 82,
+                            fit_analysis_ai: { ai_score: 85, short_summary: 'Great match' },
+                        }),
+                    }),
+                }),
+                expect.anything()
+            );
 
             // Now unrevert (restore from snapshot)
             const revertedNotif = {
