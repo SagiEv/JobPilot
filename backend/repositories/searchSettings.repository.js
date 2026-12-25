@@ -11,10 +11,29 @@ const findSettings = async (userId, client) => {
 };
 
 const upsertSettings = async (userId, id, updateData, client) => {
-    if (id) {
-        return await client.from('search_settings').update(updateData).eq('id', id).eq('user_id', userId).select().single();
+    let targetId = id;
+    if (!targetId) {
+        const existing = await findSettings(userId, client);
+        targetId = existing?.data?.id || null;
+    }
+
+    if (targetId) {
+        if (!updateData || Object.keys(updateData).length === 0) {
+            return await findSettings(userId, client);
+        }
+        return await client
+            .from('search_settings')
+            .update(updateData)
+            .eq('id', targetId)
+            .eq('user_id', userId)
+            .select()
+            .single();
     } else {
-        return await client.from('search_settings').insert([{ ...updateData, user_id: userId }]).select().single();
+        return await client
+            .from('search_settings')
+            .insert([{ ...updateData, user_id: userId }])
+            .select()
+            .single();
     }
 };
 
