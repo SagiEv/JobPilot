@@ -24,7 +24,7 @@ jest.mock('../../cron/mailPollCron', () => ({
     stopMailPolling: jest.fn(),
 }));
 
-jest.mock('../../cron/rss-poll-cron', () => ({
+jest.mock('../../cron/rssPollCron', () => ({
     startRssPolling: jest.fn(),
     stopRssPolling: jest.fn(),
 }));

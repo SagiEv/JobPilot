@@ -19,7 +19,7 @@
  * so reordering never ejects sections outside the page wrapper.
  */
 
-const { sanitizeSectionOrder } = require('../utils/cvInputGuard.util');
+const { sanitizeSectionOrder } = require('../../utils/cvInputGuard.util');
 
 const SECTION_KEY_ALIASES = {
     technicalSkills: ['skills', 'technical skills', 'skill'],

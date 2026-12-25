@@ -1,6 +1,6 @@
 'use strict';
 
-const { mapToJsonResume } = require('../../services/jsonresume-mapper');
+const { mapToJsonResume } = require('../../services/cv/jsonresumeMapper');
 
 describe('jsonresume-mapper', () => {
     describe('mapToJsonResume', () => {

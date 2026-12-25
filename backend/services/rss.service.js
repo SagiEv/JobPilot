@@ -1,5 +1,5 @@
 const rssRepo = require('../repositories/rss.repository');
-const { pollFeedsForUser, pollSingleFeed } = require('./rssPoller');
+const { pollFeedsForUser, pollSingleFeed } = require('./rssPoller.service');
 const { validateSafeHttpUrl } = require('../utils/scraper.util');
 const { buildHealthResetPatch } = require('../utils/sourceHealth.util');
 const AppError = require('../utils/AppError');

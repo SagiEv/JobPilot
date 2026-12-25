@@ -26,7 +26,7 @@ jest.mock('axios', () => ({
 }));
 const mockAxios = require('axios');
 
-const { pollRssFeeds, pollFeedsForUser, clearSeenUrlCache } = require('../../services/rssPoller');
+const { pollRssFeeds, pollFeedsForUser, clearSeenUrlCache } = require('../../services/rssPoller.service');
 
 const VALID_XML_RESPONSE = {
     status: 200,

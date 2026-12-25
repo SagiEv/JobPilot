@@ -1,5 +1,5 @@
 const cvService = require('../services/cv.service');
-const jsonresumeService = require('../services/cv.jsonresume.service');
+const jsonresumeService = require('../services/cv/jsonresumePdf.service');
 
 const generateCv = async (req, res) => {
     const { cvData, personalInfo } = req.body;
