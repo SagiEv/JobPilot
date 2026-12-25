@@ -1,5 +1,5 @@
 const cron = require('node-cron');
-const { pollRssFeeds } = require('../services/rssPoller');
+const { pollRssFeeds } = require('../services/rssPoller.service');
 
 const startRssPolling = () => {
     // Run every 15 minutes

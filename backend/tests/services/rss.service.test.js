@@ -1,13 +1,13 @@
 'use strict';
 
 jest.mock('../../repositories/rss.repository');
-jest.mock('../../services/rssPoller', () => ({
+jest.mock('../../services/rssPoller.service', () => ({
     pollFeedsForUser: jest.fn(),
     pollSingleFeed: jest.fn(),
 }));
 
 const rssRepo = require('../../repositories/rss.repository');
-const { pollFeedsForUser } = require('../../services/rssPoller');
+const { pollFeedsForUser } = require('../../services/rssPoller.service');
 const rssService = require('../../services/rss.service');
 
 describe('rss.service (per-user multi-tenant)', () => {

@@ -1,6 +1,6 @@
 'use strict';
 
-const { applyThemePatches } = require('../../services/jsonresume-theme-patches');
+const { applyThemePatches } = require('../../services/cv/jsonresumeThemePatches');
 
 const SAMPLE_RESUME = {
     basics: {

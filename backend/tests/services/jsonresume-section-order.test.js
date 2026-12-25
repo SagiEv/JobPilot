@@ -1,6 +1,6 @@
 'use strict';
 
-const { reorderSections } = require('../../services/jsonresume-section-order');
+const { reorderSections } = require('../../services/cv/jsonresumeSectionOrder');
 
 describe('jsonresume-section-order', () => {
     describe('reorderSections', () => {

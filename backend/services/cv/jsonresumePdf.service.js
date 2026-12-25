@@ -2,10 +2,10 @@
 
 const fs = require('fs');
 const puppeteer = require('puppeteer');
-const AppError = require('../utils/AppError');
-const { mapToJsonResume } = require('./jsonresume-mapper');
-const { reorderSections } = require('./jsonresume-section-order');
-const { applyThemePatches } = require('./jsonresume-theme-patches');
+const AppError = require('../../utils/AppError');
+const { mapToJsonResume } = require('./jsonresumeMapper');
+const { reorderSections } = require('./jsonresumeSectionOrder');
+const { applyThemePatches } = require('./jsonresumeThemePatches');
 
 // ---------------------------------------------------------------------------
 // Theme registry (authentic JSON Resume packages)

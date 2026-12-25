@@ -64,8 +64,8 @@ const eventsRoutes = require('./routes/events.routes');
 const { startMailPolling } = require('./cron/mailPollCron');
 const notificationsRoutes = require('./routes/notifications.routes');
 const rssRoutes = require('./routes/rss.routes');
-const { startRssPolling } = require('./cron/rss-poll-cron');
-const { startSearchScrapeCron } = require('./cron/search-scrape-cron');
+const { startRssPolling } = require('./cron/rssPollCron');
+const { startSearchScrapeCron } = require('./cron/searchScrapeCron');
 const rolesRoutes = require('./routes/roles.routes');
 const exportRoutes = require('./routes/export.routes');
 

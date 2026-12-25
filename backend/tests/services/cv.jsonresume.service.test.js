@@ -8,7 +8,7 @@ const {
     findOptimalPdfScale,
     withPdfSlot,
     configurePdfLimiter,
-} = require('../../services/cv.jsonresume.service');
+} = require('../../services/cv/jsonresumePdf.service');
 
 describe('cv.jsonresume.service - findOptimalPdfScale', () => {
     it('returns maxScale (1.0) immediately when content already fits at full scale', async () => {

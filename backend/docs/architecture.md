@@ -1,6 +1,7 @@
 # Backend & AI Service Architecture
 
 This document outlines the architecture, design logic, and data flow for the JobPilot backend and AI services.
+For a complete file-by-file breakdown of every folder (`routes/`, `controllers/`, `services/`, `repositories/`, `utils/`, `cron/`, `scripts/`), see [DIRECTORY_MAP.md](./DIRECTORY_MAP.md).
 
 ## Architecture Overview
 
@@ -20,14 +21,15 @@ Provides external data storage (with Row Level Security) and authentication.
 - **Standard CRUD:** Node.js ↔ Supabase (PostgreSQL) / React ↔ Supabase (PostgreSQL)
 - **CV Versioning (`cv_versions`):** Node.js (`/api/cv/versions`) ↔ Supabase (max 10 versions/user, 1 active default mirrored to `profile`)
 - **Heavy AI Logic (CV Tailoring):** Node.js → NDJSON stream (`POST /tailor/stream`) → FastAPI (3-stage Deep LangGraph or Fast single-shot) → in-memory progress piggybacked on `GET /api/tailor/jobs/:id`
-- **Web Scraping:** Node.js (`scraper.util.js` — Jina AI Reader + JSON-LD/HTML fallback) or FastAPI (Playwright / BeautifulSoup)
-- **Background Polling (RSS/Email):** Node.js Cron → API/IMAP Fetch → Python AI Classification → DB Write
+- **Web Scraping:** Node.js (`utils/scraper/` via `utils/scraper.util.js` — public ATS APIs, direct HTML/JSON-LD, and Jina AI Reader fallback) or FastAPI (Playwright / BeautifulSoup)
+- **Background Polling (RSS/Email):** Node.js Cron (`cron/mailPollCron.js`, `cron/rssPollCron.js`, `cron/searchScrapeCron.js`) → API/IMAP Fetch → Python AI Classification → DB Write
 
 ## Backend (Node.js) Design Logic
 
 ### Orchestrator Role
-- **Responsibility:** Primary API Gateway, Background Workers (Cron), PDF parsing & validation (Multer, `pdf-parse`, `cvInputGuard.util.js`), Web Scraping (Jina AI Reader / Puppeteer), CV Versioning & PDF generation (PDFKit / JSON Resume + Puppeteer), standard CRUD, and routing to FastAPI.
-- **Architecture:** MVC (`/routes`, `/controllers`, `/services`, `/repositories`).
+- **Responsibility:** Primary API Gateway, Background Workers (Cron), PDF parsing & validation (`utils/pdfText.util.js`, `utils/cvInputGuard.util.js`), Web Scraping (`utils/scraper/`), CV Versioning & PDF generation (`services/cv.service.js` PDFKit + `services/cv/` JSONResume/Puppeteer), Data Exports (`services/export/`), standard CRUD, and routing to FastAPI.
+- **Architecture:** Strict `Route → Controller → Service → Repository` layering (`routes/`, `controllers/`, `services/`, `repositories/`), centralized `middleware/error.js` (409 conflicts, 422 scrape rejections, structured Pino logging), and scoped JSON body limits (`5mb` global, `25mb` on CV/bulk routes).
+- **Operational Flags:** `MAINTENANCE_MODE=true` returns HTTP `503` with `Retry-After: 60` for planned maintenance; `DISABLE_CRONS=true` disables scheduled background timers (useful for local dev or secondary replicas).
 
 ### AI Service Proxying & Live Progress
 - **Routing:** Dedicated routes for AI processing (`POST /api/tailor`, `GET /api/tailor/jobs/:id`, `POST /api/tailor/fetch-job`, `/api/search`).
@@ -38,16 +40,17 @@ Provides external data storage (with Row Level Security) and authentication.
 ### Input Guardrails (`utils/cvInputGuard.util.js`)
 - **PDF Uploads:** 5 MB Multer limit, MIME/extension filter, `%PDF-` magic-byte check, and deterministic CV heuristic validation rejecting empty/scanned PDFs and clear non-CV documents (e.g., restaurant menus, invoices) with `422` before saving or spending AI tokens.
 - **Text & HTML Safety:** Server-side allowlist HTML sanitizer strips scripts, event handlers, and unsafe URI schemes from Quill `cvData` on `/api/cv/versions` and `/api/profile`, enforcing section (`15k`) and total (`50k`) character limits.
-- **URL Scraping Safety (`utils/scraper.util.js`):** Blocks private/loopback hosts (SSRF protection) and detects auth walls/bot blocks cleanly.
+- **URL Scraping Safety (`utils/scraper/urlSecurity.js` & `contentGuards.js`):** Blocks private/loopback hosts (SSRF protection), strips tracking params, caches non-fetchable URLs, and detects auth walls/bot blocks cleanly.
 
 ### Supabase Integration
 - **SDK:** `@supabase/supabase-js`.
-- **Auth & Data Access:** Validate requests and interact with Supabase (PostgreSQL with RLS). Service & repository layers handle DB queries, keeping controllers clean.
-- **CV Versions (`migrations/005_add_cv_versions.sql`):** Stores up to 10 CV versions per user with a unique partial index enforcing one default (`is_default = true`), automatically used by Job Fit AI (`fitAnalysis.service.js`) and CV Tailoring (`tailor.service.js`).
+- **Auth & Data Access:** Validate requests and interact with Supabase (PostgreSQL with RLS). All `.from(...)` and `.rpc(...)` queries live exclusively inside `repositories/`.
+- **Migrations:** All canonical PostgreSQL migrations live in root `supabase/migrations/`.
+- **CV Versions:** Stores up to 10 CV versions per user with a unique partial index enforcing one default (`is_default = true`), automatically used by Job Fit AI (`fitAnalysis.service.js`) and CV Tailoring (`tailor.service.js`).
 - **Admin Actions:** Uses the `adminSupabase` client (Service Role Key) to bypass RLS for automated background workers and async job completion updates.
 
 ### Background Workers
-- **Cron Jobs:** Utilizes `node-cron` to orchestrate background tasks (IMAP polling, RSS feed ingestion, automated career scraping) alongside the Express API.
+- **Cron Jobs:** Utilizes `node-cron` (`cron/mailPollCron.js`, `cron/rssPollCron.js`, `cron/searchScrapeCron.js`) to orchestrate background tasks alongside the Express API. Can be paused via `DISABLE_CRONS=true`.
 
 ## AI Service (Python) Design Logic
 
