@@ -245,4 +245,48 @@ describe('SettingsPage', () => {
             );
         });
     });
+
+    it('renders Ready-Made Forwarding Filters in Mail tab with prefilled email, copy query, and XML download', async () => {
+        const writeText = vi.fn().mockResolvedValue(undefined);
+        Object.assign(navigator, { clipboard: { writeText } });
+        const createObjectURL = vi.fn().mockReturnValue('blob:mock-xml');
+        const revokeObjectURL = vi.fn();
+        window.URL.createObjectURL = createObjectURL;
+        window.URL.revokeObjectURL = revokeObjectURL;
+
+        useSettings.mockReturnValue({
+            settings: {
+                timezone: 'UTC',
+                smtp_email: 'my.jobs@gmail.com',
+            },
+            loading: false,
+            saving: false,
+            saveAiToken: vi.fn(),
+            saveAiRouting: vi.fn(),
+            saveTimezone: vi.fn(),
+            saveSmtpSettings: vi.fn(),
+        });
+
+        render(<SettingsPage initialMainTab="mail" />);
+
+        const helper = screen.getByTestId('email-forwarding-filters');
+        expect(helper).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: /Ready-Made Forwarding Filters/i }));
+
+        const forwardInput = screen.getByLabelText(/Forward-to Email/i);
+        expect(forwardInput).toHaveValue('my.jobs@gmail.com');
+
+        // Copy first filter query
+        const copyBtns = screen.getAllByRole('button', { name: 'Copy' });
+        expect(copyBtns).toHaveLength(2);
+        fireEvent.click(copyBtns[0]);
+        await waitFor(() => {
+            expect(writeText).toHaveBeenCalledWith(expect.stringContaining('bamboohr.com'));
+        });
+
+        // Download personalized XML
+        fireEvent.click(screen.getByRole('button', { name: /Download Gmail XML/i }));
+        expect(createObjectURL).toHaveBeenCalledTimes(1);
+    });
 });
