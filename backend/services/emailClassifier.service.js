@@ -1100,6 +1100,7 @@ function classifyEmail(email, applications) {
         classifiedStatus: detectedStatus,
         confidence: Math.min(winner.score, 1.0),
         ambiguous,
+        hasDisambiguator: Boolean(winner.hasDisambiguator),
     };
 }
 

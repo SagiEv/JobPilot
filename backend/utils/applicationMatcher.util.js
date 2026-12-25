@@ -33,8 +33,11 @@ const EXPLICIT_REQ_ID_PATTERNS = [
     /(?:^|[\s(#\-])(\d{4,10})(?:$|[\s)#\-])/g,
 ];
 
-const MS_PER_DAY = 24 * 60 * 60 * 1000;
+const MS_PER_HOUR = 60 * 60 * 1000;
+const MS_PER_DAY = 24 * MS_PER_HOUR;
 const TERMINAL_STATUSES = new Set(['rejected', 'offer', 'hired', 'withdrawn', 'ignored']);
+
+const DATE_ONLY_OR_MIDNIGHT_UTC_RE = /^(?:\d{4}-\d{2}-\d{2}|\d{4}-\d{2}-\d{2}T00:00:00(?:\.000)?(?:Z|\+00:00))$/;
 
 /**
  * Determine whether an existing application is too old or already terminal relative to a
@@ -165,8 +168,91 @@ function normalizeRoleText(role) {
         .toLowerCase()
         .replace(/\([^)]*\)/g, ' ')
         .replace(/[^a-z0-9\u0590-\u05ff\s]/g, ' ')
+        .replace(/\bfull\s+stack\b/g, 'fullstack')
+        .replace(/\bfront\s+end\b/g, 'frontend')
+        .replace(/\bback\s+end\b/g, 'backend')
+        .replace(/\bswe\b/g, 'software engineer')
+        .replace(/\bsde\b/g, 'software development engineer')
+        .replace(/\bsw\b/g, 'software')
+        .replace(/\bdev\b/g, 'developer')
+        .replace(/\beng\b/g, 'engineer')
+        .replace(/\bfs\b/g, 'fullstack')
+        .replace(/\bfe\b/g, 'frontend')
+        .replace(/\bbe\b/g, 'backend')
+        .replace(/\bml\b/g, 'machine learning')
         .replace(/\s+/g, ' ')
         .trim();
+}
+
+function hasSpecificRoleTokens(role) {
+    const norm = normalizeRoleText(role);
+    if (!norm) return false;
+    const tokens = norm.split(' ').filter(Boolean);
+    return tokens.some((t) => t.length >= 2 && !GENERIC_ROLE_WORDS.has(t));
+}
+
+/**
+ * Determine whether a fresh initial application confirmation email clearly names a
+ * DIFFERENT role than an existing active application at the same company — e.g. applying
+ * to "Forward Deployed AI Engineer" days after applying to "Full Stack AI Engineer" at EY.
+ *
+ * Guarded against false positives:
+ *  - Never unbinds when the classifier already matched via role/job-ID (`hasDisambiguator`).
+ *  - Never unbinds when LinkedIn job ID or canonical URL matches.
+ *  - Never unbinds when either role is empty or purely generic/shorthand ("Software Engineer", "SWE").
+ *  - Never unbinds within a grace window of the existing app's timestamp (2h for precise timestamps,
+ *    24h for legacy date-only midnight timestamps) so LinkedIn+ATS dual confirmations using
+ *    different internal requisition titles are not split into duplicate suggestions.
+ *
+ * @param {object} app
+ * @param {Date|string} emailDate
+ * @param {{ extractedRole?: string, hasDisambiguator?: boolean, jobId?: string|null, link?: string, graceWindowMs?: number }} [opts]
+ */
+function isDistinctRoleForFreshConfirmation(app, emailDate, opts = {}) {
+    if (!app || opts.hasDisambiguator) return false;
+
+    const extractedRole = String(opts.extractedRole || '').trim();
+    const appRole = String(app.position || app.role_id || '').trim();
+    if (!extractedRole || !appRole) return false;
+
+    // Never unbind when both point to the exact same LinkedIn job ID or canonical URL
+    const candJobId = opts.jobId || extractLinkedInJobId(opts.link || '')?.jobId || null;
+    const candCanonUrl = opts.link ? canonicalizeJobUrl(opts.link) : '';
+    if (app.link) {
+        const appJobId = extractLinkedInJobId(app.link)?.jobId || null;
+        if (candJobId && appJobId && candJobId === appJobId) return false;
+        const appCanonUrl = canonicalizeJobUrl(app.link);
+        if (candCanonUrl && appCanonUrl && candCanonUrl === appCanonUrl) return false;
+    }
+
+    // Both titles must carry specific (non-generic) specialty tokens
+    if (!hasSpecificRoleTokens(extractedRole) || !hasSpecificRoleTokens(appRole)) {
+        return false;
+    }
+
+    if (computeRoleSimilarity(extractedRole, appRole).matched) {
+        return false;
+    }
+
+    const emailMs = emailDate instanceof Date ? emailDate.getTime() : Date.parse(emailDate || '');
+    if (!Number.isFinite(emailMs)) return false;
+
+    const rawDates = [app.date, app.created_at].filter(Boolean);
+    const parsedDates = rawDates
+        .map((raw) => ({ raw: String(raw).trim(), ms: Date.parse(raw) }))
+        .filter((d) => Number.isFinite(d.ms));
+    if (parsedDates.length === 0) return false;
+
+    const hasPreciseTimestamp = parsedDates.some((d) => !DATE_ONLY_OR_MIDNIGHT_UTC_RE.test(d.raw));
+    const graceWindowMs = opts.graceWindowMs ?? (hasPreciseTimestamp ? 2 * MS_PER_HOUR : MS_PER_DAY);
+
+    let minDiffMs = Infinity;
+    for (const d of parsedDates) {
+        const diff = Math.abs(emailMs - d.ms);
+        if (diff < minDiffMs) minDiffMs = diff;
+    }
+
+    return minDiffMs > graceWindowMs;
 }
 
 function extractRoleReqIds(role) {
@@ -485,6 +571,7 @@ module.exports = {
     findMatchingApplication,
     isDuplicateSuggestion,
     isStaleOrTerminalForFreshConfirmation,
+    isDistinctRoleForFreshConfirmation,
     computeCompanySimilarity,
     computeRoleSimilarity,
     computeJdShingleSimilarity,
