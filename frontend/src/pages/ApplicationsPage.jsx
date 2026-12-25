@@ -24,6 +24,7 @@ import SnapJobFallbackCallout from '../components/SnapJobFallbackCallout';
 import { ClipboardIcon, AlertTriangleIcon } from '../components/Icons';
 import { GHOSTING_THRESHOLD_DAYS, APPLICATION_STATUSES, INTERVIEW_STAGES } from '../utils/constants';
 import { parseApplicationJson, UNSUPPORTED_PASTE_MESSAGE } from '../utils/applicationJsonParser';
+import { getErrorHelpUrl } from '../utils/errorHelpLinks';
 import {
     validateEntityName,
     validateProseText,
@@ -362,11 +363,7 @@ const ApplicationsPage = ({
 
             const statusCode = err.response?.status;
             const errCode = err.response?.data?.code;
-            const msg =
-                err.response?.data?.message ||
-                err.response?.data?.error ||
-                err.message ||
-                'This site could not be fetched automatically.';
+            const msg = extractApiValidationError(err, 'This site could not be fetched automatically.');
 
             const isPermanentFailure =
                 errCode === 'SITE_NOT_FETCHABLE' ||
@@ -470,7 +467,7 @@ const ApplicationsPage = ({
                 if (parsed) {
                     applyParsedApplication(parsed, { openIfClosed: true });
                 } else {
-                    addToast(UNSUPPORTED_PASTE_MESSAGE, 'error');
+                    addToast(UNSUPPORTED_PASTE_MESSAGE, 'warn');
                 }
                 return;
             }
@@ -480,7 +477,7 @@ const ApplicationsPage = ({
                 applyParsedApplication(parsed, { openIfClosed: false });
             } else if (!inEditable) {
                 e.preventDefault();
-                addToast(UNSUPPORTED_PASTE_MESSAGE, 'error');
+                addToast(UNSUPPORTED_PASTE_MESSAGE, 'warn');
             }
         };
 
@@ -1043,7 +1040,7 @@ const ApplicationsPage = ({
                                 setCvFileOverride(null);
                                 setNewAppForm(createInitialAppForm('', settings?.timezone));
                             } catch (error) {
-                                addToast(`Failed to create application: ${extractApiValidationError(error, 'Unknown error')}`, 'error');
+                                addToast(`Failed to create application: ${extractApiValidationError(error, 'Please try again.')}`, 'error');
                             }
                         }} noValidate>
                             <div className="modal-body">
@@ -1166,8 +1163,17 @@ const ApplicationsPage = ({
                                     {appFormErrors.LINK && <div role="alert" className="field-error-msg">{appFormErrors.LINK}</div>}
                                     {currentLinkFailure && (
                                         <>
-                                            <div className="app-link-fetch-error" role="alert" style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-                                                <AlertTriangleIcon size={13} /> {currentLinkFailure}
+                                            <div className="app-link-fetch-error" role="alert" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                                                <AlertTriangleIcon size={13} />
+                                                <span>{currentLinkFailure}</span>
+                                                <a
+                                                    href={getErrorHelpUrl('url-fetch-blocked')}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    className="error-help-link"
+                                                >
+                                                    Learn why ↗
+                                                </a>
                                             </div>
                                             <SnapJobFallbackCallout
                                                 jobUrl={newAppForm.LINK}

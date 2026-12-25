@@ -24,9 +24,21 @@ export const JobProvider = ({ children }) => {
 
         if (pollingIntervals.current[jobId]) return;
 
+        let consecutiveErrors = 0;
+        const MAX_CONSECUTIVE_POLL_ERRORS = 3;
+
+        const stopPolling = () => {
+            if (pollingIntervals.current[jobId]) {
+                clearInterval(pollingIntervals.current[jobId]);
+                delete pollingIntervals.current[jobId];
+            }
+            if (toastId) removeToast(toastId);
+        };
+
         const poll = async () => {
             try {
                 const response = await apiClient.get(`/api/tailor/jobs/${jobId}`);
+                consecutiveErrors = 0;
                 const jobData = response.data;
 
                 setJobs(prev => ({ ...prev, [jobId]: jobData }));
@@ -44,9 +56,7 @@ export const JobProvider = ({ children }) => {
                 if (jobData.status === 'completed' || jobData.status === 'failed' || isTimeout) {
                     if (isTimeout && jobData.status === 'pending') jobData.status = 'failed';
                     if (isTimeout) jobData.error_message = 'The request timed out. The backend might have restarted or the AI service is unreachable.';
-                    clearInterval(pollingIntervals.current[jobId]);
-                    delete pollingIntervals.current[jobId];
-                    if (toastId) removeToast(toastId);
+                    stopPolling();
                     
                     if (onComplete) {
                         try {
@@ -77,6 +87,25 @@ export const JobProvider = ({ children }) => {
                 }
             } catch (err) {
                 console.error("Polling error:", err);
+                consecutiveErrors += 1;
+                const status = err?.response?.status;
+                const isPermanent = status === 401 || status === 403 || status === 404;
+                if (isPermanent || consecutiveErrors >= MAX_CONSECUTIVE_POLL_ERRORS) {
+                    stopPolling();
+                    const errorMessage = isPermanent
+                        ? 'Your AI task could not be found or your session expired. Please try again.'
+                        : 'Lost connection while checking AI task progress. Please try again.';
+                    const failedJob = { status: 'failed', error_message: errorMessage };
+                    setJobs(prev => ({ ...prev, [jobId]: failedJob }));
+                    if (onComplete) {
+                        try {
+                            onComplete(failedJob);
+                        } catch (e) {
+                            console.error("onComplete callback failed", e);
+                        }
+                    }
+                    addToast(errorMessage, 'error');
+                }
             }
         };
 

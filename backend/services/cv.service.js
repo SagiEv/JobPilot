@@ -279,7 +279,8 @@ function renderCV(doc, personalInfo, sections, scale, unicodeFonts = null) {
     doc.moveDown(0.4);
 
     // ── Sections
-    for (const sec of sections) {
+    for (let i = 0; i < sections.length; i++) {
+        const sec = sections[i];
         doc.font(getFont(true, false, unicodeFonts)).fontSize(fs.section).fillColor(COLORS.heading)
             .text(sec.title);
 
@@ -290,11 +291,65 @@ function renderCV(doc, personalInfo, sections, scale, unicodeFonts = null) {
 
         doc.fillColor(COLORS.body);
         renderBlocks(doc, sec.blocks, fs.body, unicodeFonts);
-        doc.moveDown(0.35);
+        if (i < sections.length - 1) {
+            doc.moveDown(0.35);
+        }
     }
 }
 
-// ── Main entry (two-pass: measure → scale → render) ─────────────────────────
+// ── Reflow-aware binary search for maximum readable single-page A4 scale ────
+// Shrinking font size reduces both line height AND horizontal text wrapping
+// (quadratic height drop). Binary searching actual PDFKit layout passes finds
+// the largest scale that fits 1 page (~95-99% fill) instead of over-shrinking.
+
+function measureClassicLayout(personalInfo, sections, scale, unicodeFonts = null) {
+    const m = new PDFDocument({ size: 'A4', margins: MARGIN, bufferPages: true });
+    m.on('data', () => {});
+    renderCV(m, personalInfo, sections, scale, unicodeFonts);
+    const pages = m.bufferedPageRange().count;
+    const usable = m.page.height - MARGIN.top - MARGIN.bottom;
+    const used = pages === 1
+        ? (m.y - MARGIN.top)
+        : (pages - 1) * usable + (m.y - MARGIN.top);
+    const fits = pages === 1 && m.y <= m.page.height - MARGIN.bottom;
+    m.end();
+    return { fits, pages, used, usable };
+}
+
+function findOptimalClassicPdfScale(personalInfo, sections, unicodeFonts = null, {
+    minScale = 0.65,
+    maxScale = 1.0,
+    iterations = 10,
+    safetyMargin = 0.005,
+} = {}) {
+    if (measureClassicLayout(personalInfo, sections, maxScale, unicodeFonts).fits) {
+        return maxScale;
+    }
+    if (!measureClassicLayout(personalInfo, sections, minScale, unicodeFonts).fits) {
+        return minScale;
+    }
+
+    let low = minScale;
+    let high = maxScale;
+    let best = minScale;
+
+    for (let i = 0; i < iterations; i++) {
+        const mid = (low + high) / 2;
+        if (measureClassicLayout(personalInfo, sections, mid, unicodeFonts).fits) {
+            best = mid;
+            low = mid;
+        } else {
+            high = mid;
+        }
+    }
+
+    const candidate = Math.max(minScale, Number((best - safetyMargin).toFixed(4)));
+    return measureClassicLayout(personalInfo, sections, candidate, unicodeFonts).fits
+        ? candidate
+        : best;
+}
+
+// ── Main entry (reflow-aware scale solver → render) ─────────────────────────
 
 const generateCvPdf = (personalInfo, cvData) => {
     return new Promise((resolve, reject) => {
@@ -304,22 +359,9 @@ const generateCvPdf = (personalInfo, cvData) => {
                 ? resolveUnicodeFontFamily()
                 : null;
 
-            // Pass 1: measure
-            const m = new PDFDocument({ size: 'A4', margins: MARGIN, bufferPages: true });
-            m.on('data', () => {});
-            renderCV(m, personalInfo, sections, 1, unicodeFonts);
-            const pages = m.bufferedPageRange().count;
-            const usable = m.page.height - MARGIN.top - MARGIN.bottom;
-            const total = (pages - 1) * usable + (m.y - MARGIN.top);
-            m.end();
+            const scale = findOptimalClassicPdfScale(personalInfo, sections, unicodeFonts);
 
-            let scale = 1;
-            if (pages > 1) {
-                scale = (usable / total) * 0.98;
-                scale = Math.max(0.65, scale);
-            }
-
-            // Pass 2: render final PDF
+            // Render final PDF at optimal single-page scale
             const doc = new PDFDocument({
                 size: 'A4', margins: MARGIN, bufferPages: true,
                 info: { Title: `${personalInfo?.name || 'CV'} — CV`, Author: personalInfo?.name || 'JobPilot' },
@@ -335,4 +377,10 @@ const generateCvPdf = (personalInfo, cvData) => {
     });
 };
 
-module.exports = { generateCvPdf, shapeTextForPdfKit };
+module.exports = {
+    generateCvPdf,
+    shapeTextForPdfKit,
+    findOptimalClassicPdfScale,
+    measureClassicLayout,
+    buildSections,
+};

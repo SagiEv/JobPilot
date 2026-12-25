@@ -4,6 +4,18 @@ import { supabase } from '../supabaseClient';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
 
+export const BACKEND_UNREACHABLE_EVENT = 'jobpilot:backend-unreachable';
+export const BACKEND_REACHABLE_EVENT = 'jobpilot:backend-reachable';
+
+const BACKEND_DOWN_STATUSES = new Set([502, 503, 504]);
+
+export const isBackendUnavailableError = (error) => {
+    if (!error) return false;
+    if (axios.isCancel(error) || error.code === 'ERR_CANCELED') return false;
+    if (!error.response) return true;
+    return BACKEND_DOWN_STATUSES.has(error.response.status);
+};
+
 // One single instance for the whole app
 const apiClient = axios.create({
     baseURL: API_URL,
@@ -35,17 +47,19 @@ export const getAccessToken = () => accessToken;
 
 // REQUEST INTERCEPTOR
 apiClient.interceptors.request.use(async (config) => {
-    // console.log("Request interceptor: ", config);
-    // If memory is empty (page refresh), pull from Supabase session
-    if (!accessToken) {
-        const { data } = await supabase.auth.getSession();
-        if (data?.session) {
-            accessToken = data.session.access_token;
+    // Skip session lookup for lightweight health probes
+    if (!config._skipAuthRefresh) {
+        // If memory is empty (page refresh), pull from Supabase session
+        if (!accessToken) {
+            const { data } = await supabase.auth.getSession();
+            if (data?.session) {
+                accessToken = data.session.access_token;
+            }
         }
-    }
 
-    if (accessToken) {
-        config.headers.Authorization = `Bearer ${accessToken}`;
+        if (accessToken) {
+            config.headers.Authorization = `Bearer ${accessToken}`;
+        }
     }
 
     // Prevent Axios from serializing FormData as JSON via the default application/json header;
@@ -68,10 +82,16 @@ export const formatApiErrorData = (data) => {
         const issues = data.details
             .map((d) => (typeof d?.issue === 'string' ? d.issue.trim() : ''))
             .filter(Boolean);
-        if (issues.length === 1) {
-            data.error = issues[0];
-        } else if (issues.length > 1) {
-            data.error = issues.join('. ');
+        const formatted = issues.length === 1
+            ? issues[0]
+            : issues.length > 1
+                ? issues.join('. ')
+                : null;
+        if (formatted) {
+            data.error = formatted;
+            if (!data.message || /^(Invalid request data|Validation failed)$/i.test(String(data.message).trim())) {
+                data.message = formatted;
+            }
         } else if (!data.error && data.message) {
             data.error = data.message;
         }
@@ -80,12 +100,17 @@ export const formatApiErrorData = (data) => {
     }
 };
 
-// RESPONSE INTERCEPTOR (Handling Token Expired/401)
+// RESPONSE INTERCEPTOR (Handling Token Expired/401 & Backend Outage Signals)
 apiClient.interceptors.response.use(
-    (response) => response,
+    (response) => {
+        if (!response?.config?._skipMaintenanceTrigger && typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent(BACKEND_REACHABLE_EVENT));
+        }
+        return response;
+    },
     async (error) => {
         const originalRequest = error.config;
-        if (error.response?.status === 401 && !originalRequest._retry) {
+        if (error.response?.status === 401 && originalRequest && !originalRequest._retry && !originalRequest._skipAuthRefresh) {
             originalRequest._retry = true;
 
             // If a refresh is already in-flight, queue this request
@@ -115,6 +140,17 @@ apiClient.interceptors.response.use(
             } finally {
                 isRefreshing = false;
             }
+        }
+
+        if (!originalRequest?._skipMaintenanceTrigger && isBackendUnavailableError(error) && typeof window !== 'undefined') {
+            window.dispatchEvent(
+                new CustomEvent(BACKEND_UNREACHABLE_EVENT, {
+                    detail: {
+                        status: error.response?.status ?? null,
+                        data: error.response?.data ?? null,
+                    },
+                })
+            );
         }
 
         // Format Zod validation errors for easier consumption by hooks

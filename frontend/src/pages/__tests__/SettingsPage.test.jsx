@@ -298,4 +298,58 @@ describe('SettingsPage', () => {
         fireEvent.click(screen.getByRole('button', { name: /Download Gmail XML/i }));
         expect(createObjectURL).toHaveBeenCalledTimes(1);
     });
+
+    it('defaults Include Hebrew recruiter keywords based on timezone (checked for Israel, unchecked for non-Israel)', () => {
+        useSettings.mockReturnValue({
+            settings: { timezone: 'Asia/Jerusalem', smtp_email: 'il.jobs@gmail.com' },
+            loading: false,
+            saving: false,
+            saveAiToken: vi.fn(),
+            saveAiRouting: vi.fn(),
+            saveTimezone: vi.fn(),
+            saveSmtpSettings: vi.fn(),
+        });
+
+        const { unmount } = render(<SettingsPage initialMainTab="mail" />);
+        fireEvent.click(screen.getByRole('button', { name: /Ready-Made Forwarding Filters/i }));
+        expect(screen.getByLabelText(/Include Hebrew recruiter keywords/i)).toBeChecked();
+        unmount();
+
+        useSettings.mockReturnValue({
+            settings: { timezone: 'America/New_York', smtp_email: 'us.jobs@gmail.com' },
+            loading: false,
+            saving: false,
+            saveAiToken: vi.fn(),
+            saveAiRouting: vi.fn(),
+            saveTimezone: vi.fn(),
+            saveSmtpSettings: vi.fn(),
+        });
+
+        render(<SettingsPage initialMainTab="mail" />);
+        fireEvent.click(screen.getByRole('button', { name: /Ready-Made Forwarding Filters/i }));
+        expect(screen.getByLabelText(/Include Hebrew recruiter keywords/i)).not.toBeChecked();
+    });
+
+    it('validates invalid SMTP email and port before saving mail settings', () => {
+        const mockSaveSmtp = vi.fn();
+        useSettings.mockReturnValue({
+            settings: { timezone: 'UTC', smtp_email: 'user@gmail.com', smtp_host: 'imap.gmail.com', smtp_port: 993 },
+            loading: false,
+            saving: false,
+            saveAiToken: vi.fn(),
+            saveAiRouting: vi.fn(),
+            saveTimezone: vi.fn(),
+            saveSmtpSettings: mockSaveSmtp,
+            setTestResult: vi.fn(),
+        });
+
+        render(<SettingsPage initialMainTab="mail" />);
+        fireEvent.change(screen.getByLabelText('Email Address'), { target: { value: 'not-an-email' } });
+        fireEvent.change(screen.getByLabelText('Port'), { target: { value: '99999' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Save Settings' }));
+
+        expect(mockSaveSmtp).not.toHaveBeenCalled();
+        expect(screen.getByText(/Email Address must be a valid email address/i)).toBeInTheDocument();
+        expect(screen.getByText(/Port must be a number between 1 and 65535/i)).toBeInTheDocument();
+    });
 });

@@ -1,11 +1,14 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import apiClient, { getAccessToken } from '../services/apiClient';
 import { QUERY_KEYS, experienceQuery } from '../queries/queryDefinitions';
+import { useToast } from '../components/ToastProvider';
+import { getFriendlyApiError } from '../utils/inputValidation';
 
 export function useExperience() {
     const queryClient = useQueryClient();
+    const { addToast } = useToast() || {};
 
-    const { data: { projects = [] } = {}, isLoading: loading } = useQuery({
+    const { data: { projects = [] } = {}, isLoading: loading, error: queryError, refetch } = useQuery({
         ...experienceQuery,
         enabled: !!getAccessToken(),
     });
@@ -49,12 +52,13 @@ export function useExperience() {
     };
 
     const updateProject = async (id, updatedData) => {
-        // Optimistic update
+        // Optimistic update with rollback on error
+        const previous = queryClient.getQueryData(QUERY_KEYS.EXPERIENCE);
         const bullets = updatedData.summary.split('\n').filter(l => l.trim());
         const { summary, ...rest } = updatedData;
         const payload = { ...rest, bullets };
         
-        queryClient.setQueryData(['experience'], (old) => {
+        queryClient.setQueryData(QUERY_KEYS.EXPERIENCE, (old) => {
             if (!old) return old;
             return {
                 ...old,
@@ -62,12 +66,21 @@ export function useExperience() {
             };
         });
         
-        return updateProjectMutation.mutateAsync({ id, updatedData });
+        try {
+            return await updateProjectMutation.mutateAsync({ id, updatedData });
+        } catch (err) {
+            if (previous !== undefined) {
+                queryClient.setQueryData(QUERY_KEYS.EXPERIENCE, previous);
+            }
+            addToast?.(getFriendlyApiError(err, 'Failed to update project.'), 'error');
+            throw err;
+        }
     };
 
     const deleteProject = async (id) => {
-        // Optimistic update
-        queryClient.setQueryData(['experience'], (old) => {
+        // Optimistic update with rollback on error
+        const previous = queryClient.getQueryData(QUERY_KEYS.EXPERIENCE);
+        queryClient.setQueryData(QUERY_KEYS.EXPERIENCE, (old) => {
             if (!old) return old;
             return {
                 ...old,
@@ -75,13 +88,23 @@ export function useExperience() {
             };
         });
         
-        return deleteProjectMutation.mutateAsync(id);
+        try {
+            return await deleteProjectMutation.mutateAsync(id);
+        } catch (err) {
+            if (previous !== undefined) {
+                queryClient.setQueryData(QUERY_KEYS.EXPERIENCE, previous);
+            }
+            addToast?.(getFriendlyApiError(err, 'Failed to delete project.'), 'error');
+            throw err;
+        }
     };
 
 
     return {
         projects,
         loading,
+        error: queryError ? 'Failed to load portfolio projects.' : null,
+        refetch,
         addProject,
         updateProject,
         deleteProject

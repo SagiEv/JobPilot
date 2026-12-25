@@ -6,6 +6,7 @@ import LocalizedDateInput from '../components/LocalizedDateInput';
 import { useToast } from '../components/ToastProvider';
 import { statusBadgeClass, formatDate, getTodayInTimezone, calculateCalendarDaysDiff, isActiveStatus, isArchivedStatus, getTextDirection } from '../utils/helpers';
 import { normalizeMultilineText } from '../utils/textNormalizer';
+import { getFriendlyApiError } from '../utils/inputValidation';
 import { buildApplicationProgress } from '../utils/applicationProgress';
 import { useSettings } from '../hooks/useSettings';
 import { useApplicationHistory } from '../hooks/useApplicationHistory';
@@ -368,7 +369,7 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
             addToast?.(`Rescheduled "${reschedulingEvent.title || 'event'}"`, 'success');
             setReschedulingEvent(null);
         } catch (err) {
-            addToast?.(err?.response?.data?.error || err?.message || 'Failed to reschedule event', 'error');
+            addToast?.(getFriendlyApiError(err, 'Failed to reschedule event.'), 'error');
         } finally {
             setIsMutatingEvent(false);
         }
@@ -385,7 +386,7 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
             addToast?.(`${cancelingEvent.type === 'interview' ? 'Interview' : 'Event'} marked as canceled`, 'info');
             setCancelingEvent(null);
         } catch (err) {
-            addToast?.(err?.response?.data?.error || err?.message || 'Failed to cancel event', 'error');
+            addToast?.(getFriendlyApiError(err, 'Failed to cancel event.'), 'error');
         } finally {
             setIsMutatingEvent(false);
         }
@@ -399,8 +400,10 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
 
     // Lazy-fetch full job description (`info`) only when omitted on archived rows
     const queryClient = useContext(QueryClientContext);
-    const [hydratedState, setHydratedState] = useState(null); // { appId, info } | null
+    const [hydratedState, setHydratedState] = useState(null); // { appId, info, failed } | null
+    const [hydrateNonce, setHydrateNonce] = useState(0);
     const hasHydratedForApp = hydratedState !== null && hydratedState.appId === app?.id;
+    const isHydrateFailed = hasHydratedForApp && Boolean(hydratedState.failed);
     const isFetchingInfo = Boolean(app?.id && app?.INFO_OMITTED && !app?.INFO && !hasHydratedForApp);
 
     useEffect(() => {
@@ -413,16 +416,21 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
         fetchDetail
             .then((fetchedInfo) => {
                 if (cancelled) return;
-                setHydratedState({ appId: app.id, info: fetchedInfo });
+                setHydratedState({ appId: app.id, info: fetchedInfo, failed: false });
                 onHydrateInfo?.(app.id, fetchedInfo);
             })
             .catch(() => {
                 if (!cancelled) {
-                    setHydratedState({ appId: app.id, info: '' });
+                    setHydratedState({ appId: app.id, info: '', failed: true });
                 }
             });
         return () => { cancelled = true; };
-    }, [app?.id, app?.INFO_OMITTED, app?.INFO, onHydrateInfo, queryClient]);
+    }, [app?.id, app?.INFO_OMITTED, app?.INFO, onHydrateInfo, queryClient, hydrateNonce]);
+
+    const handleRetryHydrateInfo = () => {
+        setHydratedState(null);
+        setHydrateNonce((n) => n + 1);
+    };
 
     const resolvedInfo = app?.INFO || (hasHydratedForApp ? hydratedState.info : '');
 
@@ -459,11 +467,15 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
             return;
         }
         setNoteError('');
-        await addNote(normalizedNote, withWho.trim());
-        setNewNote('');
-        setWithWho('');
-        if (noteTextareaRef.current) {
-            noteTextareaRef.current.style.height = '';
+        try {
+            await addNote(normalizedNote, withWho.trim());
+            setNewNote('');
+            setWithWho('');
+            if (noteTextareaRef.current) {
+                noteTextareaRef.current.style.height = '';
+            }
+        } catch {
+            // useApplicationHistory mutation already surfaces an error toast
         }
     };
 
@@ -994,9 +1006,14 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
                             <button
                                 className="btn btn-sm"
                                 style={{ padding: '4px 8px', fontSize: '0.8rem', display: 'flex', alignItems: 'center', gap: '4px' }}
-                                onClick={() => {
-                                    navigator.clipboard.writeText(resolvedInfo);
-                                    addToast("Description copied to clipboard!", 'success');
+                                onClick={async () => {
+                                    try {
+                                        if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
+                                        await navigator.clipboard.writeText(resolvedInfo);
+                                        addToast?.("Description copied to clipboard!", 'success');
+                                    } catch {
+                                        addToast?.('Could not copy description to clipboard.', 'error');
+                                    }
                                 }}
                             >
                                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
@@ -1008,6 +1025,13 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
                         {isFetchingInfo ? (
                             <div className="section-inline-loader" style={{ padding: '12px 0' }}>
                                 <InlineSpinner size="sm" label="Loading job description" />
+                            </div>
+                        ) : isHydrateFailed ? (
+                            <div role="alert" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap', color: 'var(--danger-c)', fontSize: '13px' }}>
+                                <span>Could not load job description.</span>
+                                <button type="button" className="btn btn-sm" onClick={handleRetryHydrateInfo}>
+                                    Retry
+                                </button>
                             </div>
                         ) : resolvedInfo
                             ? (() => {

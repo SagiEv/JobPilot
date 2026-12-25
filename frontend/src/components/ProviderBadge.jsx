@@ -1,7 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useLayoutEffect, useEffect, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { useSettings } from '../hooks/useSettings';
 import { useIntegrationStatus } from '../hooks/useIntegrationStatus';
 import { useAiHealth, navigateToSettings, prettyProviderName } from './AiHealthProvider';
+import { useToast } from './ToastProvider';
 import SetupGateIndicator from './SetupGateIndicator';
 import { AlertTriangleIcon, ClockIcon } from './Icons';
 
@@ -45,11 +47,76 @@ const getHealthChipLabel = (health) => {
     return null;
 };
 
-const ProviderBadge = ({ feature }) => {
+const ProviderBadge = ({ feature, align = 'auto' }) => {
     const { saveAiRouting } = useSettings();
     const { settings, loading, configuredProviders, hasAnyAiKey, resolveFeatureProvider } = useIntegrationStatus();
     const { getProviderHealth } = useAiHealth();
+    const { addToast } = useToast() || {};
     const [open, setOpen] = useState(false);
+    const triggerRef = useRef(null);
+    const menuRef = useRef(null);
+    const [menuPos, setMenuPos] = useState({ top: 0, left: 0 });
+
+    const updateMenuPosition = useCallback(() => {
+        const triggerEl = triggerRef.current;
+        if (!triggerEl || typeof window === 'undefined') return;
+        const rect = triggerEl.getBoundingClientRect();
+        const menuEl = menuRef.current;
+        const menuWidth = menuEl?.offsetWidth || 205;
+        const menuHeight = menuEl?.offsetHeight || 160;
+        const margin = 12;
+
+        let left;
+        if (align === 'right') {
+            left = rect.right - menuWidth;
+        } else if (align === 'left') {
+            left = rect.left;
+        } else {
+            left = rect.left + menuWidth > window.innerWidth - margin
+                ? rect.right - menuWidth
+                : rect.left;
+        }
+        left = Math.max(margin, Math.min(left, Math.max(margin, window.innerWidth - menuWidth - margin)));
+
+        let top = rect.bottom + 4;
+        if (top + menuHeight > window.innerHeight - margin && rect.top - menuHeight - 4 >= margin) {
+            top = rect.top - menuHeight - 4;
+        } else {
+            top = Math.max(margin, top);
+        }
+
+        setMenuPos({ top, left });
+    }, [align]);
+
+    useLayoutEffect(() => {
+        if (!open) return;
+        updateMenuPosition();
+        const rafId = window.requestAnimationFrame?.(updateMenuPosition);
+        return () => {
+            if (rafId != null) window.cancelAnimationFrame?.(rafId);
+        };
+    }, [open, updateMenuPosition]);
+
+    useEffect(() => {
+        if (!open) return;
+        const handleKeyDown = (e) => {
+            if (e.key === 'Escape') setOpen(false);
+        };
+        const handleReposition = (e) => {
+            if (menuRef.current && e?.target && menuRef.current.contains(e.target)) {
+                return;
+            }
+            updateMenuPosition();
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        window.addEventListener('resize', handleReposition);
+        window.addEventListener('scroll', handleReposition, true);
+        return () => {
+            window.removeEventListener('keydown', handleKeyDown);
+            window.removeEventListener('resize', handleReposition);
+            window.removeEventListener('scroll', handleReposition, true);
+        };
+    }, [open, updateMenuPosition]);
 
     if (loading || !settings) return null;
 
@@ -88,6 +155,7 @@ const ProviderBadge = ({ feature }) => {
             await saveAiRouting(newRouting);
         } catch (err) {
             console.error('Failed to update routing', err);
+            addToast?.('Failed to switch AI provider. Please try again.', 'error');
         }
     };
 
@@ -100,10 +168,13 @@ const ProviderBadge = ({ feature }) => {
     return (
         <div style={{ position: 'relative', display: 'inline-block' }}>
             <button
+                ref={triggerRef}
                 type="button"
                 className={`provider-badge-pill provider-badge-pill--${pillVariant}`}
                 style={{ cursor: 'pointer', fontFamily: 'inherit' }}
                 title={tooltipTitle}
+                aria-haspopup="menu"
+                aria-expanded={open}
                 onClick={() => setOpen((v) => !v)}
             >
                 {PROVIDER_CONFIGS[activeProvider]?.icon}
@@ -134,21 +205,27 @@ const ProviderBadge = ({ feature }) => {
                 </svg>
             </button>
 
-            {open && (
+            {open && typeof document !== 'undefined' && createPortal(
                 <>
-                    <div style={{ position: 'fixed', inset: 0, zIndex: 9 }} onClick={() => setOpen(false)} />
                     <div
+                        style={{ position: 'fixed', inset: 0, zIndex: 10040 }}
+                        onClick={() => setOpen(false)}
+                    />
+                    <div
+                        ref={menuRef}
+                        role="menu"
+                        className="provider-badge-menu"
                         style={{
-                            position: 'absolute',
-                            top: '100%',
-                            left: 0,
-                            marginTop: '4px',
+                            position: 'fixed',
+                            top: `${menuPos.top}px`,
+                            left: `${menuPos.left}px`,
                             background: '#fff',
                             border: '1px solid #e2e8f0',
                             borderRadius: '8px',
-                            zIndex: 10,
-                            boxShadow: '0 4px 14px rgba(0,0,0,0.12)',
-                            minWidth: '170px',
+                            zIndex: 10050,
+                            boxShadow: '0 8px 24px rgba(15, 23, 42, 0.16)',
+                            minWidth: '200px',
+                            maxWidth: 'calc(100vw - 24px)',
                             overflow: 'hidden',
                         }}
                     >
@@ -158,6 +235,7 @@ const ProviderBadge = ({ feature }) => {
                             return (
                                 <div
                                     key={p}
+                                    role="menuitem"
                                     style={{
                                         padding: '8px 12px',
                                         display: 'flex',
@@ -186,6 +264,7 @@ const ProviderBadge = ({ feature }) => {
                                                 fontSize: '10px',
                                                 fontWeight: 600,
                                                 color: pHealth.status === 'invalid' ? '#dc2626' : '#d97706',
+                                                whiteSpace: 'nowrap',
                                             }}
                                         >
                                             {pChip}
@@ -195,13 +274,15 @@ const ProviderBadge = ({ feature }) => {
                             );
                         })}
                         <div
+                            role="menuitem"
                             style={{
-                                padding: '7px 12px',
+                                padding: '8px 12px',
                                 fontSize: '11.5px',
                                 color: '#0f6e56',
                                 fontWeight: 600,
                                 cursor: 'pointer',
                                 backgroundColor: '#f8fafc',
+                                whiteSpace: 'nowrap',
                             }}
                             onClick={() => {
                                 setOpen(false);
@@ -211,7 +292,8 @@ const ProviderBadge = ({ feature }) => {
                             Manage keys in Settings →
                         </div>
                     </div>
-                </>
+                </>,
+                document.body
             )}
         </div>
     );

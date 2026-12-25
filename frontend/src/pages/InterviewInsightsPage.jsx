@@ -8,6 +8,7 @@ import { useIntegrationStatus } from '../hooks/useIntegrationStatus';
 import { useAiHealth, navigateToSettings, prettyProviderName } from '../components/AiHealthProvider';
 import { formatDate, formatDateTimeInTimezone, getTodayInTimezone, toDateStringInTimezone, getTextDirection, statusBadgeClass } from '../utils/helpers';
 import { validateEntityName, validateInsightLines, extractApiValidationError } from '../utils/inputValidation';
+import { getAiErrorHelpUrl } from '../utils/errorHelpLinks';
 import { INTERVIEW_STAGES } from '../utils/constants';
 import ApplicationSearchPicker from '../components/ApplicationSearchPicker';
 import ModalPortal from '../components/ModalPortal';
@@ -411,7 +412,7 @@ const InterviewInsightsPage = ({
             await generateAiReport();
             setSelectedAiReportIndex(0);
         } catch (err) {
-            const msg = err?.response?.data?.message || err?.response?.data?.error || err?.message || 'Failed to generate AI analysis.';
+            const msg = extractApiValidationError(err, 'Failed to generate AI analysis.');
             const details = err?.response?.data?.details && !Array.isArray(err.response.data.details)
                 ? err.response.data.details
                 : {};
@@ -670,6 +671,10 @@ const InterviewInsightsPage = ({
             maxLen: 120,
         });
         if (!companyCheck.valid) errors.company = companyCheck.error;
+
+        if (!String(formData.date || '').trim()) {
+            errors.date = 'Interview date is required.';
+        }
 
         const stageCheck = validateEntityName(formData.stage, {
             label: 'Interview Round / Stage',
@@ -1998,11 +2003,15 @@ const InterviewInsightsPage = ({
                                                 <LocalizedDateInput
                                                     id="insight-date"
                                                     value={formData.date}
-                                                    onChange={val => setFormData({ ...formData, date: val })}
+                                                    onChange={val => {
+                                                        setFormData({ ...formData, date: val });
+                                                        if (formErrors.date) setFormErrors(prev => ({ ...prev, date: null }));
+                                                    }}
                                                     timezone={settings?.timezone}
                                                     ariaLabel="Interview Insight Date"
                                                     required
                                                 />
+                                                {formErrors.date && <div role="alert" className="field-error-msg">{formErrors.date}</div>}
                                             </div>
                                         </div>
 
@@ -2153,7 +2162,7 @@ const InterviewInsightsPage = ({
                                     <span>AI Insights Analysis</span>
                                 </h2>
                                 <div className="ai-modal__controls">
-                                    <ProviderBadge feature="interviewInsights" />
+                                    <ProviderBadge feature="interviewInsights" align="right" />
                                     <button
                                         type="button"
                                         className={`btn btn-primary ai-modal__new-btn${isNewAnalysisBlocked && !settingsLoading ? (interviewAi.isInvalid ? ' btn-ai-blocked btn-ai-blocked--invalid' : ' btn-ai-blocked') : ''}`}
@@ -2212,11 +2221,15 @@ const InterviewInsightsPage = ({
                                                         type="button"
                                                         className="btn btn-sm"
                                                         onClick={async () => {
-                                                            await saveAiRouting({
-                                                                ...settings?.ai_routing,
-                                                                interviewInsights: { provider: switchTarget, model: '' },
-                                                            });
-                                                            setAiReportError(null);
+                                                            try {
+                                                                await saveAiRouting({
+                                                                    ...settings?.ai_routing,
+                                                                    interviewInsights: { provider: switchTarget, model: '' },
+                                                                });
+                                                                setAiReportError(null);
+                                                            } catch {
+                                                                addToast?.('Failed to switch AI provider. Please try again.', 'error');
+                                                            }
                                                         }}
                                                     >
                                                         Switch to {prettyProviderName(switchTarget)}
@@ -2232,6 +2245,14 @@ const InterviewInsightsPage = ({
                                                 >
                                                     {isInvalidBanner ? 'Update Key in Settings' : 'Open Settings'}
                                                 </button>
+                                                <a
+                                                    href={getAiErrorHelpUrl(aiReportError?.code || activeProviderHealth?.status, aiReportError?.message || activeProviderHealth?.message)}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    className="error-help-link"
+                                                >
+                                                    Learn why ↗
+                                                </a>
                                             </div>
                                         </div>
                                     </div>

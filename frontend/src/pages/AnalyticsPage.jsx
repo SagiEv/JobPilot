@@ -8,6 +8,7 @@ import { useEvents } from '../hooks/useEvents';
 import { calculateCompanyFunnelMetrics, calculateMonthlyVolume, calculateReferralMetrics } from '../utils/analyticsCalculations';
 import InlineSpinner from '../components/InlineSpinner';
 import EmptyStateGuide from '../components/onboarding/EmptyStateGuide';
+import QueryErrorBanner from '../components/QueryErrorBanner';
 import {
     BarChartIcon,
     ClockIcon,
@@ -93,16 +94,27 @@ const IconTrend = () => <svg width="16" height="16" viewBox="0 0 24 24" fill="no
 const IconStar = () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" /></svg>;
 
 const AnalyticsPage = () => {
-    const { applications = [], loading: appLoading } = useApplications();
+    const { applications = [], loading: appLoading, error: appsError, refetch: refetchApps } = useApplications();
     const { interviews = [], loading: interviewsLoading } = useInterviews();
     const { events = [], loading: eventsLoading } = useEvents();
     const [funnelView, setFunnelView] = useState('snapshot');
     const [expandedCategory, setExpandedCategory] = useState(null);
 
-    const { data: metrics, isLoading: metricsLoading } = useQuery({
+    const { data: metrics, isLoading: metricsLoading, isError: metricsError, refetch: refetchMetrics } = useQuery({
         ...analyticsMetricsQuery,
         enabled: !!getAccessToken(),
     });
+
+    const analyticsLoadError = appsError
+        ? 'Could not load your applications for analytics.'
+        : metricsError
+            ? 'Could not load full analytics metrics.'
+            : null;
+
+    const handleRetryAnalytics = () => {
+        refetchApps?.();
+        refetchMetrics?.();
+    };
 
     const secondaryLoading = metricsLoading || interviewsLoading || eventsLoading;
 
@@ -254,7 +266,14 @@ const AnalyticsPage = () => {
 
             <div className="page-scroll-body an-scroll-body">
 
-                {!appLoading && applications.length === 0 && (
+                {analyticsLoadError && (
+                    <QueryErrorBanner
+                        message={analyticsLoadError}
+                        onRetry={handleRetryAnalytics}
+                    />
+                )}
+
+                {!appLoading && !analyticsLoadError && applications.length === 0 && (
                     <EmptyStateGuide
                         guideId="analytics"
                         icon={<BarChartIcon size={24} />}

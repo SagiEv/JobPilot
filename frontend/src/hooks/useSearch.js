@@ -2,9 +2,12 @@ import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import apiClient, { getAccessToken } from '../services/apiClient';
 import { QUERY_KEYS, searchSettingsQuery } from '../queries/queryDefinitions';
+import { useToast } from '../components/ToastProvider';
+import { getFriendlyApiError } from '../utils/inputValidation';
 
 export function useSearch() {
     const queryClient = useQueryClient();
+    const { addToast } = useToast() || {};
 
     const { data: searchSettings = {
         id: null,
@@ -20,7 +23,7 @@ export function useSearch() {
     });
 
     const saveSettingsMutation = useMutation({
-        mutationFn: async (snapshot) => {
+        mutationFn: async ({ snapshot }) => {
             const payload = {
                 id: snapshot.id,
                 keywords: snapshot.keywords,
@@ -40,6 +43,12 @@ export function useSearch() {
                     return { ...old, id: data.id };
                 });
             }
+        },
+        onError: (err, vars) => {
+            if (vars?.previous !== undefined) {
+                queryClient.setQueryData(QUERY_KEYS.SEARCH_SETTINGS, vars.previous);
+            }
+            addToast?.(getFriendlyApiError(err, 'Failed to save search settings.'), 'error');
         }
     });
 
@@ -59,19 +68,32 @@ export function useSearch() {
         },
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: QUERY_KEYS.SEARCH_SETTINGS });
+        },
+        onError: (err, vars) => {
+            if (vars?.previous !== undefined) {
+                queryClient.setQueryData(QUERY_KEYS.SEARCH_SETTINGS, vars.previous);
+            }
+            addToast?.(getFriendlyApiError(err, 'Failed to update career site.'), 'error');
         }
     });
 
     const removeSiteMutation = useMutation({
-        mutationFn: async (id) => {
+        mutationFn: async ({ id }) => {
             await apiClient.delete(`/api/search-settings/sites/${id}`);
         },
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: QUERY_KEYS.SEARCH_SETTINGS });
+        },
+        onError: (err, vars) => {
+            if (vars?.previous !== undefined) {
+                queryClient.setQueryData(QUERY_KEYS.SEARCH_SETTINGS, vars.previous);
+            }
+            addToast?.(getFriendlyApiError(err, 'Failed to remove career site.'), 'error');
         }
     });
 
     const updateSettings = async (key, value) => {
+        const previous = queryClient.getQueryData(QUERY_KEYS.SEARCH_SETTINGS);
         let next;
         queryClient.setQueryData(QUERY_KEYS.SEARCH_SETTINGS, (prev) => {
             if (!prev) return prev;
@@ -79,13 +101,14 @@ export function useSearch() {
             return next;
         });
         if (next && key !== 'targetSites') {
-            await saveSettingsMutation.mutateAsync(next);
+            await saveSettingsMutation.mutateAsync({ snapshot: next, previous });
         }
     };
 
     const addTag = (type, tag) => {
         if (!tag.trim()) return;
         const key = type === 'keyword' ? 'keywords' : 'excludeKeywords';
+        const previous = queryClient.getQueryData(QUERY_KEYS.SEARCH_SETTINGS);
         let next;
         queryClient.setQueryData(QUERY_KEYS.SEARCH_SETTINGS, (prev) => {
             if (!prev) return prev;
@@ -93,12 +116,13 @@ export function useSearch() {
             return next;
         });
         if (next) {
-            setTimeout(() => saveSettingsMutation.mutate(next), 0);
+            setTimeout(() => saveSettingsMutation.mutate({ snapshot: next, previous }), 0);
         }
     };
 
     const removeTag = (type, index) => {
         const key = type === 'keyword' ? 'keywords' : 'excludeKeywords';
+        const previous = queryClient.getQueryData(QUERY_KEYS.SEARCH_SETTINGS);
         let next;
         queryClient.setQueryData(QUERY_KEYS.SEARCH_SETTINGS, (prev) => {
             if (!prev) return prev;
@@ -106,7 +130,7 @@ export function useSearch() {
             return next;
         });
         if (next) {
-            setTimeout(() => saveSettingsMutation.mutate(next), 0);
+            setTimeout(() => saveSettingsMutation.mutate({ snapshot: next, previous }), 0);
         }
     };
 
@@ -114,6 +138,7 @@ export function useSearch() {
         const site = searchSettings.targetSites.find(s => s.id === id);
         if (!site) return;
 
+        const previous = queryClient.getQueryData(QUERY_KEYS.SEARCH_SETTINGS);
         const nextEnabled = !site.enabled;
         // Optimistic
         queryClient.setQueryData(QUERY_KEYS.SEARCH_SETTINGS, (prev) => {
@@ -124,7 +149,7 @@ export function useSearch() {
             };
         });
 
-        updateSiteMutation.mutate({ id, payload: { enabled: nextEnabled } });
+        updateSiteMutation.mutate({ id, payload: { enabled: nextEnabled }, previous });
     };
 
     const addSite = async (name, url) => {
@@ -133,6 +158,7 @@ export function useSearch() {
     };
 
     const removeSite = async (id) => {
+        const previous = queryClient.getQueryData(QUERY_KEYS.SEARCH_SETTINGS);
         // Optimistic
         queryClient.setQueryData(QUERY_KEYS.SEARCH_SETTINGS, (prev) => {
             if (!prev) return prev;
@@ -141,10 +167,11 @@ export function useSearch() {
                 targetSites: prev.targetSites.filter(s => s.id !== id)
             };
         });
-        removeSiteMutation.mutate(id);
+        removeSiteMutation.mutate({ id, previous });
     };
 
     const updateSite = async (id, name, url) => {
+        const previous = queryClient.getQueryData(QUERY_KEYS.SEARCH_SETTINGS);
         // Optimistic
         queryClient.setQueryData(QUERY_KEYS.SEARCH_SETTINGS, (prev) => {
             if (!prev) return prev;
@@ -153,10 +180,11 @@ export function useSearch() {
                 targetSites: prev.targetSites.map(s => s.id === id ? { ...s, name, url } : s)
             };
         });
-        updateSiteMutation.mutate({ id, payload: { name, url } });
+        updateSiteMutation.mutate({ id, payload: { name, url }, previous });
     };
 
     const clearResults = () => {
+        const previous = queryClient.getQueryData(QUERY_KEYS.SEARCH_SETTINGS);
         let next;
         queryClient.setQueryData(QUERY_KEYS.SEARCH_SETTINGS, (prev) => {
             if (!prev) return prev;
@@ -164,7 +192,7 @@ export function useSearch() {
             return next;
         });
         if (next) {
-            setTimeout(() => saveSettingsMutation.mutate(next), 0);
+            setTimeout(() => saveSettingsMutation.mutate({ snapshot: next, previous }), 0);
         }
     };
 

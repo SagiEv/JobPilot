@@ -9,7 +9,11 @@ vi.mock('../../supabaseClient', () => ({
     },
 }));
 
-import apiClient, { formatApiErrorData } from '../apiClient';
+import apiClient, {
+    formatApiErrorData,
+    isBackendUnavailableError,
+    BACKEND_UNREACHABLE_EVENT,
+} from '../apiClient';
 
 describe('formatApiErrorData', () => {
     it('formats a single Zod validation issue cleanly without technical prefixes', () => {
@@ -93,5 +97,62 @@ describe('apiClient FormData interceptor', () => {
 
         expect(capturedConfig.headers.toJSON()['Content-Type']).toBe('application/json');
         expect(capturedConfig.data).toBe(JSON.stringify({ company: 'Acme' }));
+    });
+});
+
+describe('apiClient backend outage detection', () => {
+    it('classifies network errors and 502/503/504 as backend-unavailable, ignoring 4xx/500 and cancels', () => {
+        expect(isBackendUnavailableError({ message: 'Network Error' })).toBe(true);
+        expect(isBackendUnavailableError({ response: { status: 502 } })).toBe(true);
+        expect(isBackendUnavailableError({ response: { status: 503 } })).toBe(true);
+        expect(isBackendUnavailableError({ response: { status: 504 } })).toBe(true);
+
+        expect(isBackendUnavailableError({ code: 'ERR_CANCELED' })).toBe(false);
+        expect(isBackendUnavailableError({ response: { status: 400 } })).toBe(false);
+        expect(isBackendUnavailableError({ response: { status: 404 } })).toBe(false);
+        expect(isBackendUnavailableError({ response: { status: 500 } })).toBe(false);
+    });
+
+    it('dispatches BACKEND_UNREACHABLE_EVENT on 503 unless _skipMaintenanceTrigger is set', async () => {
+        const events = [];
+        const handler = (e) => events.push(e.detail);
+        window.addEventListener(BACKEND_UNREACHABLE_EVENT, handler);
+
+        try {
+            await expect(
+                apiClient.get('/api/applications', {
+                    adapter: async (config) => {
+                        const err = new Error('Service Unavailable');
+                        err.config = config;
+                        err.response = { status: 503, data: { maintenance: true, message: 'Upgrading' } };
+                        throw err;
+                    },
+                })
+            ).rejects.toThrow('Service Unavailable');
+
+            expect(events).toHaveLength(1);
+            expect(events[0]).toEqual({
+                status: 503,
+                data: expect.objectContaining({ maintenance: true, message: 'Upgrading' }),
+            });
+
+            // Skipped when _skipMaintenanceTrigger is set (e.g. /api/health probe)
+            await expect(
+                apiClient.get('/api/health', {
+                    _skipMaintenanceTrigger: true,
+                    _skipAuthRefresh: true,
+                    adapter: async (config) => {
+                        const err = new Error('Service Unavailable');
+                        err.config = config;
+                        err.response = { status: 503, data: { maintenance: true } };
+                        throw err;
+                    },
+                })
+            ).rejects.toThrow('Service Unavailable');
+
+            expect(events).toHaveLength(1);
+        } finally {
+            window.removeEventListener(BACKEND_UNREACHABLE_EVENT, handler);
+        }
     });
 });

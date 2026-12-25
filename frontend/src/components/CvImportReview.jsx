@@ -184,12 +184,16 @@ const CvImportReviewBody = ({
     );
 
     const persistCvDraft = async (nextCvData, feedbackMsg) => {
+        const previousDraft = cvDraft;
         setCvDraft(nextCvData);
         if (typeof onUpdateCvData === 'function' && importedVersion?.id) {
             setIsSaving(true);
             try {
                 await onUpdateCvData(importedVersion.id, nextCvData);
                 if (feedbackMsg) setStatusMessage(feedbackMsg);
+            } catch {
+                setCvDraft(previousDraft);
+                setStatusMessage('Failed to save changes. Please try again.');
             } finally {
                 setIsSaving(false);
             }

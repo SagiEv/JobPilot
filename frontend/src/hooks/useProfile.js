@@ -3,6 +3,7 @@ import { useState, useCallback } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import apiClient, { getAccessToken } from '../services/apiClient';
 import { QUERY_KEYS, profileQuery } from '../queries/queryDefinitions';
+import { getFriendlyApiError } from '../utils/inputValidation';
 
 export function resolveCvFilename(cvName, fallback) {
     const cleaned = (cvName || '')
@@ -18,7 +19,7 @@ export function useProfile() {
     const queryClient = useQueryClient();
     const [isGeneratingCV, setIsGeneratingCV] = useState(false);
 
-    const { data: profile = {}, isLoading: loading, error: queryError } = useQuery({
+    const { data: profile = {}, isLoading: loading, error: queryError, refetch } = useQuery({
         ...profileQuery,
         enabled: !!getAccessToken(),
     });
@@ -26,7 +27,21 @@ export function useProfile() {
     const error = queryError ? 'Failed to load profile data.' : null;
 
     const updateProfileMutation = useMutation({
-        mutationFn: (updatedProfile) => apiClient.put('/api/profile', updatedProfile)
+        mutationFn: ({ updatedProfile }) => apiClient.put('/api/profile', updatedProfile),
+        onSuccess: (response) => {
+            const savedId = response?.data?.id;
+            if (savedId !== undefined && savedId !== null) {
+                queryClient.setQueryData(QUERY_KEYS.PROFILE, (prev = {}) => (
+                    prev?.id ? prev : { ...prev, id: savedId }
+                ));
+            }
+        },
+        onError: (err, vars) => {
+            if (vars?.previousProfile !== undefined) {
+                queryClient.setQueryData(QUERY_KEYS.PROFILE, vars.previousProfile);
+            }
+            addToast?.(getFriendlyApiError(err, 'Failed to save profile changes.'), 'error');
+        },
     });
 
     const setProfile = useCallback((updater) => {
@@ -34,6 +49,7 @@ export function useProfile() {
     }, [queryClient]);
 
     const handleProfileChange = useCallback((field, value) => {
+        const previousProfile = queryClient.getQueryData(QUERY_KEYS.PROFILE);
         let updated;
         queryClient.setQueryData(QUERY_KEYS.PROFILE, (prev = {}) => {
             updated = { ...prev };
@@ -46,7 +62,7 @@ export function useProfile() {
             return updated;
         });
         if (updated) {
-            updateProfileMutation.mutate(updated);
+            updateProfileMutation.mutate({ updatedProfile: updated, previousProfile });
         }
     }, [queryClient, updateProfileMutation]);
 
@@ -149,8 +165,8 @@ export function useProfile() {
             link.parentNode.removeChild(link);
             window.URL.revokeObjectURL(url);
         } catch (err) {
-            console.error("Failed to generate JSONResume CV", err);
-            addToast("Failed to generate JSONResume CV", 'error');
+            console.error("Failed to generate designed CV PDF", err);
+            addToast("Failed to generate designed CV PDF. Please try again.", 'error');
         } finally {
             setIsGeneratingCV(false);
         }
@@ -160,6 +176,7 @@ export function useProfile() {
         profile,
         loading,
         error,
+        refetch,
         handleProfileChange,
         setProfile,
         handleMakeCV,

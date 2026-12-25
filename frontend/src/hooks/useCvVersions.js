@@ -8,7 +8,7 @@ export const MAX_CV_VERSIONS = 10;
 export function useCvVersions() {
     const queryClient = useQueryClient();
 
-    const { data, isLoading: loading, error: queryError } = useQuery({
+    const { data, isLoading: loading, error: queryError, refetch } = useQuery({
         ...cvVersionsQuery,
         enabled: !!getAccessToken(),
     });
@@ -138,6 +138,7 @@ export function useCvVersions() {
         isFallbackMode,
         loading,
         error: queryError ? 'Failed to load CV versions.' : null,
+        refetch,
         isMutating,
         createVersion: createMutation.mutateAsync,
         importPdfVersion: importPdfMutation.mutateAsync,

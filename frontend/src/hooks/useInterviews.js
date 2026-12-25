@@ -4,6 +4,7 @@ import { useToast } from '../components/ToastProvider';
 import { useAiHealth } from '../components/AiHealthProvider';
 import { QUERY_KEYS, interviewsQuery, aiReportsQuery } from '../queries/queryDefinitions';
 import { normalizeLineArray } from '../utils/textNormalizer';
+import { getFriendlyApiError } from '../utils/inputValidation';
 
 export function useInterviews({ includeReports = false } = {}) {
     const queryClient = useQueryClient();
@@ -27,7 +28,7 @@ export function useInterviews({ includeReports = false } = {}) {
             addToast?.('Interview insight saved', 'success');
         },
         onError: (err) => {
-            addToast?.(`Failed to save insight: ${err.response?.data?.message || err.message || 'Unknown error'}`, 'error');
+            addToast?.(`Failed to save insight: ${getFriendlyApiError(err, 'Please try again.')}`, 'error');
         }
     });
 
@@ -43,7 +44,7 @@ export function useInterviews({ includeReports = false } = {}) {
             addToast?.('Interview insight updated', 'success');
         },
         onError: (err) => {
-            addToast?.(`Failed to update insight: ${err.response?.data?.message || err.message || 'Unknown error'}`, 'error');
+            addToast?.(`Failed to update insight: ${getFriendlyApiError(err, 'Please try again.')}`, 'error');
         }
     });
 
@@ -58,7 +59,7 @@ export function useInterviews({ includeReports = false } = {}) {
             addToast?.('Interview insight deleted', 'info');
         },
         onError: (err) => {
-            addToast?.(`Failed to delete insight: ${err.response?.data?.message || err.message || 'Unknown error'}`, 'error');
+            addToast?.(`Failed to delete insight: ${getFriendlyApiError(err, 'Please try again.')}`, 'error');
         }
     });
 

@@ -142,8 +142,12 @@ describe('Integration gating & AI health feedback', () => {
         const badgeBtn = screen.getByRole('button', { name: /OpenAI/i });
         expect(badgeBtn).toBeInTheDocument();
         fireEvent.click(badgeBtn);
+        expect(screen.getByRole('menu')).toBeInTheDocument();
         expect(screen.getByText('Gemini')).toBeInTheDocument();
+        expect(screen.getByText('Manage keys in Settings →')).toBeInTheDocument();
         expect(screen.queryByText('Groq')).not.toBeInTheDocument();
+        fireEvent.keyDown(window, { key: 'Escape' });
+        expect(screen.queryByRole('menu')).not.toBeInTheDocument();
     });
 
     it('AiHealthProvider reports invalid token with actionable Update Key toast and updates ProviderBadge', async () => {

@@ -10,6 +10,7 @@ import {
     normalizeApplicationStatus,
     normalizeInterviewStage,
     extractApiValidationError,
+    getFriendlyAuthError,
 } from '../inputValidation';
 
 describe('frontend inputValidation', () => {
@@ -63,5 +64,30 @@ describe('frontend inputValidation', () => {
                 response: { data: { message: 'Invalid request data', details: [{ field: 'company', issue: 'Company is required.' }] } },
             })
         ).toBe('Company is required.');
+
+        // Prefers apiClient-formatted data.error over generic data.message
+        expect(
+            extractApiValidationError({
+                response: { data: { message: 'Invalid request data', error: 'Role title is too short.' } },
+            })
+        ).toBe('Role title is too short.');
+
+        // Never leaks raw Axios status code strings to UI
+        expect(
+            extractApiValidationError(
+                { message: 'Request failed with status code 500' },
+                'Failed to save changes.'
+            )
+        ).toBe('Failed to save changes.');
+
+        // Translates raw transport errors into friendly copy
+        expect(extractApiValidationError({ message: 'Network Error' })).toMatch(/Unable to reach the server/i);
+        expect(extractApiValidationError({ message: 'timeout of 30000ms exceeded' })).toMatch(/timed out/i);
+
+        // Auth error mapper translates common Supabase errors cleanly
+        expect(getFriendlyAuthError({ message: 'Invalid login credentials' })).toMatch(/Invalid email or password/i);
+        expect(getFriendlyAuthError({ message: 'Email not confirmed' })).toMatch(/confirm your email/i);
+        expect(getFriendlyAuthError({ message: 'New password should be different from the old password.' })).toMatch(/different from your current one/i);
+        expect(getFriendlyAuthError({ message: 'Request failed with status code 500' }, 'Auth failed.')).toBe('Auth failed.');
     });
 });

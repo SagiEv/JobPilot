@@ -11,7 +11,7 @@ import CompanyContactsModal from '../components/search/CompanyContactsModal';
 import InlineSpinner from '../components/InlineSpinner';
 import EmptyStateGuide from '../components/onboarding/EmptyStateGuide';
 import { UserIcon, SearchIcon } from '../components/Icons';
-import { validateEntityName, validateOptionalUrl } from '../utils/inputValidation';
+import { validateEntityName, validateOptionalUrl, getFriendlyApiError } from '../utils/inputValidation';
 
 const AUTO_PAUSED_STATUSES = new Set(['blocked', 'invalid', 'unsupported', 'error']);
 const RSS_SLOW_POLL_THRESHOLD = 12;
@@ -730,7 +730,7 @@ const SearchPage = ({ initialView = null, onInitialViewConsumed } = {}) => {
             setNewSite({ name: '', url: '' });
             addToast(`Added ${nameCheck.value} to target sites`, 'success');
         } catch (err) {
-            addToast(`Failed to add site: ${err.response?.data?.message || err.message || 'Unknown error'}`, 'error');
+            addToast(`Failed to add site: ${getFriendlyApiError(err, 'Please try again.')}`, 'error');
         }
     };
 
@@ -739,22 +739,27 @@ const SearchPage = ({ initialView = null, onInitialViewConsumed } = {}) => {
             await addSite(name, url);
             addToast(`Added ${name} from your network`, 'success');
         } catch (err) {
-            addToast(`Failed to add ${name}: ${err.response?.data?.message || err.message || 'Unknown error'}`, 'error');
+            addToast(`Failed to add ${name}: ${getFriendlyApiError(err, 'Please try again.')}`, 'error');
         }
     };
 
     const handleAddAllSuggestedSites = async (items) => {
         let added = 0;
+        let failed = 0;
         for (const item of items) {
             try {
                 await addSite(item.name, item.url);
                 added++;
             } catch {
-                // continue adding remaining items
+                failed++;
             }
         }
-        if (added > 0) {
+        if (added > 0 && failed > 0) {
+            addToast(`Added ${added} career site${added === 1 ? '' : 's'} (${failed} failed).`, 'warn');
+        } else if (added > 0) {
             addToast(`Added ${added} career site${added === 1 ? '' : 's'} from your network`, 'success');
+        } else if (failed > 0) {
+            addToast('Failed to add career sites from your network. Please try again.', 'error');
         }
     };
 
@@ -779,7 +784,7 @@ const SearchPage = ({ initialView = null, onInitialViewConsumed } = {}) => {
             await addFeed(trimmedUrl, newFeed.category.trim() || 'General');
             setNewFeed({ url: '', category: '' });
         } catch (err) {
-            const msg = err?.response?.data?.message || err?.message || 'Failed to add RSS feed';
+            const msg = getFriendlyApiError(err, 'Failed to add RSS feed.');
             setFeedError(msg);
             addToast(msg, 'error');
         }
@@ -810,7 +815,7 @@ const SearchPage = ({ initialView = null, onInitialViewConsumed } = {}) => {
                 );
             }
         } catch (err) {
-            addToast(`RSS poll failed: ${err?.response?.data?.message || err?.message || 'Unknown error'}`, 'error');
+            addToast(`RSS poll failed: ${getFriendlyApiError(err, 'Please try again.')}`, 'error');
         }
     };
 
@@ -835,7 +840,7 @@ const SearchPage = ({ initialView = null, onInitialViewConsumed } = {}) => {
             }
             setActiveView('queue');
         } catch (err) {
-            addToast(`Search failed: ${err.response?.data?.message || err.message}`, 'error');
+            addToast(`Search failed: ${getFriendlyApiError(err, 'Please try again.')}`, 'error');
         }
     };
 

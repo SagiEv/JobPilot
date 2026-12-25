@@ -2,6 +2,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import apiClient, { getAccessToken } from '../services/apiClient';
 import { QUERY_KEYS, scrapedJobsQuery } from '../queries/queryDefinitions';
 import { useToast } from '../components/ToastProvider';
+import { getFriendlyApiError } from '../utils/inputValidation';
 
 export function useScrapedJobs() {
     const queryClient = useQueryClient();
@@ -32,7 +33,7 @@ export function useScrapedJobs() {
             if (context?.previousJobs) {
                 queryClient.setQueryData(QUERY_KEYS.SCRAPED_JOBS, context.previousJobs);
             }
-            addToast?.(`Failed to update job: ${err.response?.data?.message || err.message || 'Unknown error'}`, 'error');
+            addToast?.(`Failed to update job: ${getFriendlyApiError(err, 'Please try again.')}`, 'error');
         },
         onSettled: () => {
             queryClient.invalidateQueries({ queryKey: QUERY_KEYS.SCRAPED_JOBS });
@@ -61,7 +62,7 @@ export function useScrapedJobs() {
             if (context?.previousJobs) {
                 queryClient.setQueryData(QUERY_KEYS.SCRAPED_JOBS, context.previousJobs);
             }
-            addToast?.(`Failed to remove job: ${err.response?.data?.message || err.message || 'Unknown error'}`, 'error');
+            addToast?.(`Failed to remove job: ${getFriendlyApiError(err, 'Please try again.')}`, 'error');
         },
         onSettled: () => {
             queryClient.invalidateQueries({ queryKey: QUERY_KEYS.SCRAPED_JOBS });
@@ -92,7 +93,7 @@ export function useScrapedJobs() {
             if (context?.previousJobs) {
                 queryClient.setQueryData(QUERY_KEYS.SCRAPED_JOBS, context.previousJobs);
             }
-            addToast?.(`Failed to remove selected jobs: ${err.response?.data?.message || err.message || 'Unknown error'}`, 'error');
+            addToast?.(`Failed to remove selected jobs: ${getFriendlyApiError(err, 'Please try again.')}`, 'error');
         },
         onSettled: () => {
             queryClient.invalidateQueries({ queryKey: QUERY_KEYS.SCRAPED_JOBS });
@@ -122,18 +123,24 @@ export function useScrapedJobs() {
     const bulkMarkSeen = async (ids) => {
         if (!ids?.length) return;
         const seenAt = new Date().toISOString();
-        await Promise.allSettled(
+        const results = await Promise.allSettled(
             ids.map(id => updateJobMutation.mutateAsync({ id, payload: { seen: true, seen_at: seenAt } }))
         );
-        addToast?.(`Marked ${ids.length} job${ids.length === 1 ? '' : 's'} as seen`, 'success');
+        const succeeded = results.filter((r) => r.status === 'fulfilled').length;
+        if (succeeded > 0) {
+            addToast?.(`Marked ${succeeded} job${succeeded === 1 ? '' : 's'} as seen`, 'success');
+        }
     };
 
     const bulkBookmark = async (ids) => {
         if (!ids?.length) return;
-        await Promise.allSettled(
+        const results = await Promise.allSettled(
             ids.map(id => updateJobMutation.mutateAsync({ id, payload: { bookmarked: true } }))
         );
-        addToast?.(`Bookmarked ${ids.length} job${ids.length === 1 ? '' : 's'}`, 'success');
+        const succeeded = results.filter((r) => r.status === 'fulfilled').length;
+        if (succeeded > 0) {
+            addToast?.(`Bookmarked ${succeeded} job${succeeded === 1 ? '' : 's'}`, 'success');
+        }
     };
 
     return {

@@ -247,10 +247,82 @@ export const normalizeInterviewStage = (val) => {
     return STAGE_CANONICAL_MAP.get(cleaned.toLowerCase()) || null;
 };
 
-export const extractApiValidationError = (err, fallback = 'Invalid input') => {
-    const details = err?.response?.data?.details;
-    if (Array.isArray(details) && details.length > 0 && details[0]?.issue) {
-        return details[0].issue;
+const RAW_TRANSPORT_ERROR_RE = /^(Request failed with status code \d+|Network Error|timeout of \d+ms exceeded|Failed to fetch|Load failed|canceled|ERR_[A-Z0-9_]+)$/i;
+
+export const isRawTransportErrorMessage = (msg) =>
+    typeof msg === 'string' && RAW_TRANSPORT_ERROR_RE.test(msg.trim());
+
+export const extractApiValidationError = (err, fallback = 'Something went wrong. Please try again.') => {
+    const data = err?.response?.data;
+    const details = data?.details;
+    if (Array.isArray(details) && details.length > 0) {
+        const issues = details
+            .map((d) => (typeof d?.issue === 'string' ? d.issue.trim() : ''))
+            .filter(Boolean);
+        if (issues.length > 0) {
+            return issues[0];
+        }
     }
-    return err?.response?.data?.message || err?.response?.data?.error || err?.message || fallback;
+
+    // Prefer formatted backend `data.error` (normalized by apiClient) over generic `data.message`
+    const serverError = typeof data?.error === 'string' && data.error.trim() ? data.error.trim() : null;
+    if (serverError && !isRawTransportErrorMessage(serverError)) {
+        return serverError;
+    }
+
+    const serverMessage = typeof data?.message === 'string' && data.message.trim() ? data.message.trim() : null;
+    if (serverMessage && !isRawTransportErrorMessage(serverMessage)) {
+        return serverMessage;
+    }
+
+    const rawMsg = typeof err?.message === 'string' ? err.message.trim() : '';
+    if (rawMsg) {
+        if (/^timeout of \d+ms exceeded$/i.test(rawMsg)) {
+            return 'The request timed out. Please try again.';
+        }
+        if (/^(Network Error|Failed to fetch|Load failed)$/i.test(rawMsg)) {
+            return 'Unable to reach the server. Please check your connection and try again.';
+        }
+        if (!isRawTransportErrorMessage(rawMsg)) {
+            return rawMsg;
+        }
+    }
+
+    return fallback;
+};
+
+export const getFriendlyApiError = extractApiValidationError;
+
+export const getFriendlyAuthError = (err, fallback = 'Authentication failed. Please try again.') => {
+    const raw = typeof err === 'string'
+        ? err.trim()
+        : (err?.response?.data?.error || err?.response?.data?.message || err?.message || '').trim();
+    if (!raw) return fallback;
+
+    const lower = raw.toLowerCase();
+    if (lower.includes('invalid login credentials') || lower.includes('invalid email or password')) {
+        return 'Invalid email or password. If you signed up with Google, use Google Sign-In below.';
+    }
+    if (lower.includes('email not confirmed')) {
+        return 'Please confirm your email address using the link we sent to your inbox before signing in.';
+    }
+    if (lower.includes('user already registered') || lower.includes('already been registered')) {
+        return 'An account with this email already exists. Try signing in instead.';
+    }
+    if (lower.includes('different from the old password') || lower.includes('same password')) {
+        return 'Please choose a new password that is different from your current one.';
+    }
+    if (lower.includes('security purposes') && lower.includes('after')) {
+        return 'Please wait a moment before requesting another security email.';
+    }
+    if (lower.includes('rate limit') || lower.includes('too many requests')) {
+        return 'Too many attempts. Please wait a minute and try again.';
+    }
+    if (lower.includes('expired') || lower.includes('otp_expired')) {
+        return 'This link has expired or was already used. Please request a new one.';
+    }
+    if (isRawTransportErrorMessage(raw)) {
+        return getFriendlyApiError(err, fallback);
+    }
+    return raw.length > 200 ? `${raw.slice(0, 197)}…` : raw;
 };

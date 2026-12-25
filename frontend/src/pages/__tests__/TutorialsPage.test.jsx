@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import TutorialsPage from '../TutorialsPage';
-import { TUTORIAL_SECTIONS, TUTORIAL_FAQS } from '../../data/tutorialsContent';
+import { TUTORIAL_SECTIONS, TUTORIAL_FAQS, TUTORIAL_ERRORS } from '../../data/tutorialsContent';
 
 describe('TutorialsPage', () => {
     beforeEach(() => {
@@ -14,6 +14,7 @@ describe('TutorialsPage', () => {
         render(<TutorialsPage />);
 
         expect(screen.getByTestId('tutorials-page')).toBeInTheDocument();
+        expect(screen.getByRole('img', { name: 'JobPilot' })).toHaveAttribute('src', '/icon.ico');
         expect(screen.getByRole('heading', { level: 1, name: /Welcome & Quick Start/i })).toBeInTheDocument();
         expect(screen.getByTestId('tutorials-search-input')).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Gmail forwarding' })).toBeInTheDocument();
@@ -26,6 +27,8 @@ describe('TutorialsPage', () => {
 
         await user.click(screen.getByRole('button', { name: 'Dashboard' }));
         expect(screen.getByRole('heading', { level: 1, name: /Dashboard & Live Notifications/i })).toBeInTheDocument();
+        expect(window.location.pathname).toBe('/tutorials/dashboard');
+        expect(window.location.hash).toBe('');
 
         const syncMockup = screen.getByTestId('mockup-notifications-sync');
         // Initially 3 rows (Stripe, Figma, Wiz); Monday.com is pending suggestion
@@ -93,15 +96,58 @@ describe('TutorialsPage', () => {
         expect(screen.getByText(/Settings → Forwarding and POP\/IMAP BEFORE importing/i)).toBeInTheDocument();
     });
 
-    it('supports URL hash deep linking directly to a section', () => {
+    it('supports clean path deep links and upgrades legacy hash URLs', () => {
+        window.history.replaceState(null, '', '/tutorials/email-sync');
+        const { unmount } = render(<TutorialsPage />);
+        expect(screen.getByRole('heading', { level: 1, name: /Email Auto-Sync & Forwarding Filters/i })).toBeInTheDocument();
+        unmount();
+
         window.history.replaceState(null, '', '/tutorials#settings-email');
         render(<TutorialsPage />);
-
         expect(screen.getByRole('heading', { level: 1, name: /Email Auto-Sync & Forwarding Filters/i })).toBeInTheDocument();
+        expect(window.location.pathname).toBe('/tutorials/email-sync');
+        expect(window.location.hash).toBe('');
     });
 
-    it('contains all 15 planned tutorial sections and comprehensive FAQs', () => {
-        expect(TUTORIAL_SECTIONS.length).toBe(15);
+    it('surfaces matching error messages via global search and jumps directly to the expanded error card', async () => {
+        const user = userEvent.setup();
+        render(<TutorialsPage />);
+
+        const searchInput = screen.getByTestId('tutorials-search-input');
+        await user.type(searchInput, 'bot/security check');
+
+        const results = screen.getByTestId('tutorials-search-results');
+        expect(within(results).getByText(/Error Messages & Fixes/i)).toBeInTheDocument();
+
+        await user.click(within(results).getByRole('button', { name: /Job Link Fetch Auto-Fill Blocked or Unavailable/i }));
+        expect(screen.getByTestId('tutorials-errors-section')).toBeInTheDocument();
+        expect(window.location.pathname).toBe('/tutorials/errors/url-fetch-blocked');
+        const targetCard = document.getElementById('url-fetch-blocked');
+        expect(targetCard).not.toBeNull();
+        expect(within(targetCard).getByText(/What Causes It/i)).toBeInTheDocument();
+        expect(within(targetCard).getByText(/How to Fix It/i)).toBeInTheDocument();
+    });
+
+    it('supports direct /tutorials/errors/<slug> deep links and inline error filtering', async () => {
+        const user = userEvent.setup();
+        window.history.replaceState(null, '', '/tutorials/errors/imap-auth-failed');
+        render(<TutorialsPage />);
+
+        expect(screen.getByTestId('tutorials-errors-section')).toBeInTheDocument();
+        expect(screen.getByText(/IMAP Test Connection \/ Authentication Failed/i)).toBeInTheDocument();
+        expect(screen.getByText(/myaccount\.google\.com\/apppasswords/i)).toBeInTheDocument();
+
+        const filterInput = screen.getByTestId('tutorials-errors-filter-input');
+        await user.type(filterInput, '10 CV versions');
+        const matchedCard = document.getElementById('cv-version-limit');
+        expect(matchedCard).not.toBeNull();
+        expect(matchedCard).toHaveTextContent(/10 CV Version Limit Reached/i);
+        expect(document.getElementById('imap-auth-failed')).toBeNull();
+    });
+
+    it('contains all 16 tutorial sections, comprehensive FAQs, and error reference catalog', () => {
+        expect(TUTORIAL_SECTIONS.length).toBe(16);
         expect(TUTORIAL_FAQS.length).toBeGreaterThanOrEqual(16);
+        expect(TUTORIAL_ERRORS.length).toBeGreaterThanOrEqual(20);
     });
 });

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import ModalPortal from './ModalPortal';
+import { useToast } from './ToastProvider';
 import { buildMailtoHref } from '../utils/messageHistoryCache';
 import { getTextDirection } from '../utils/helpers';
 
@@ -24,6 +25,7 @@ const GeneratedMessageModal = ({
     onClearHistory,
     onCopied,
 }) => {
+    const { addToast } = useToast() || {};
     const [copiedId, setCopiedId] = useState(null);
 
     useEffect(() => {
@@ -43,16 +45,17 @@ const GeneratedMessageModal = ({
     const handleCopy = async () => {
         if (!activeEntry?.message) return;
         try {
-            if (navigator.clipboard?.writeText) {
-                await navigator.clipboard.writeText(activeEntry.message);
+            if (!navigator.clipboard?.writeText) {
+                throw new Error('Clipboard unavailable');
             }
+            await navigator.clipboard.writeText(activeEntry.message);
             setCopiedId(activeEntry.id);
             onCopied?.();
             setTimeout(() => {
                 setCopiedId((prev) => (prev === activeEntry.id ? null : prev));
             }, 1500);
         } catch {
-            // Ignore clipboard errors in unsupported contexts
+            addToast?.('Could not copy message to clipboard.', 'error');
         }
     };
 

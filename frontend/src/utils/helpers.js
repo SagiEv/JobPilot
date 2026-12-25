@@ -9,6 +9,32 @@ dayjs.extend(customParseFormat);
 
 export const DEFAULT_TIMEZONE = 'Asia/Jerusalem';
 
+export const TIMEZONE_OPTIONS = [
+    { value: 'Asia/Jerusalem', label: 'Israel Time (Asia/Jerusalem)' },
+    { value: 'UTC', label: 'UTC' },
+    { value: 'America/New_York', label: 'Eastern Time (US)' },
+    { value: 'America/Los_Angeles', label: 'Pacific Time (US)' },
+    { value: 'Europe/London', label: 'London (GMT/BST)' },
+    { value: 'Europe/Paris', label: 'Central Europe (CET/CEST)' },
+];
+
+export const isIsraelTimezone = (tz) => {
+    const normalized = String(tz || '').trim();
+    return normalized === 'Asia/Jerusalem' || normalized === 'Asia/Tel_Aviv';
+};
+
+export const detectBrowserTimezoneOption = () => {
+    try {
+        const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+        if (!tz) return null;
+        if (tz === 'Asia/Tel_Aviv') return 'Asia/Jerusalem';
+        const match = TIMEZONE_OPTIONS.find((opt) => opt.value === tz);
+        return match ? match.value : null;
+    } catch {
+        return null;
+    }
+};
+
 const PURE_ISO_DAY_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 const UTC_MIDNIGHT_REGEX = /^\d{4}-\d{2}-\d{2}T00:00:00(?:\.000)?(?:Z|\+00:00)$/i;
 const VALIDATED_TIMEZONES = new Map();

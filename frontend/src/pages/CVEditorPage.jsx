@@ -54,6 +54,7 @@ const CVEditorPage = () => {
         profile,
         loading,
         error,
+        refetch: refetchProfile,
         handleProfileChange,
         handleMakeCV,
         handlePreviewCV,
@@ -331,10 +332,15 @@ const CVEditorPage = () => {
 
     if (error) {
         return (
-            <div className="section" style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '300px' }}>
-                <div style={{ textAlign: 'center', color: '#ff6b6b' }}>
+            <div className="section" role="alert" style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '300px' }}>
+                <div style={{ textAlign: 'center', color: 'var(--danger-c)' }}>
                     <div style={{ marginBottom: '12px' }}><AlertTriangleIcon size={28} /></div>
-                    <p>{error}</p>
+                    <p style={{ marginBottom: '12px' }}>{error}</p>
+                    {typeof refetchProfile === 'function' && (
+                        <button type="button" className="btn btn-sm" onClick={() => refetchProfile()}>
+                            Retry
+                        </button>
+                    )}
                 </div>
             </div>
         );
