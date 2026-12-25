@@ -69,7 +69,7 @@ const updateInterview = async (userId, id, data, supabaseClient) => {
 
     // Sync application_history when application_id is updated (linked, changed, or unlinked)
     if (supabaseClient && data && Object.prototype.hasOwnProperty.call(data, 'application_id')) {
-        await supabaseClient.from('application_history').delete().eq('interview_id', id);
+        await applicationHistoryService.removeByInterviewId(id, supabaseClient);
         await logLinkedInterviewHistory(updatedInterview, supabaseClient);
     }
 
@@ -79,12 +79,9 @@ const updateInterview = async (userId, id, data, supabaseClient) => {
 
 const deleteInterview = async (userId, id, supabaseClient) => {
     if (supabaseClient) {
-        const { error: historyErr } = await supabaseClient
-            .from('application_history')
-            .delete()
-            .eq('interview_id', id);
-        if (historyErr) {
-            console.warn('[interviews.service] Failed to delete linked application_history rows:', historyErr.message);
+        const res = await applicationHistoryService.removeByInterviewId(id, supabaseClient);
+        if (res?.error) {
+            console.warn('[interviews.service] Failed to delete linked application_history rows:', res.error.message);
         }
     }
     const { data, error } = await interviewRepository.remove(userId, id, supabaseClient);

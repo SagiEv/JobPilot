@@ -858,4 +858,236 @@ describe('Integration: Email Processing Pipeline', () => {
             scrapeSpy.mockRestore();
         }
     });
+
+    // ── Test 18: LinkedIn auto-create runs deterministic + async AI fit check & caches context per poll ─
+
+    it('should run deterministic fit check, trigger async AI analysis, and reuse fit context across multiple auto-created LinkedIn apps in one poll', async () => {
+        const scraperUtil = require('../../utils/scraper.util');
+        const fitAnalysisService = require('../../services/fitAnalysis.service');
+
+        const scrapeSpy = jest.spyOn(scraperUtil, 'scrapeJobPage')
+            .mockResolvedValueOnce({
+                source: 'linkedin_guest',
+                job: {
+                    company: 'AlphaCorp',
+                    roleTitle: 'Backend Engineer',
+                    location: 'Tel Aviv, Israel',
+                    description: '2-5 years of experience. Stack: Node.js, React, AWS, PostgreSQL.',
+                    jobLink: 'https://www.linkedin.com/jobs/view/4600000001/',
+                },
+                warning: null,
+            })
+            .mockResolvedValueOnce({
+                source: 'linkedin_guest',
+                job: {
+                    company: 'BetaLabs',
+                    roleTitle: 'Full Stack Developer',
+                    location: 'Herzliya, Israel',
+                    description: 'Junior Full Stack Developer using React, Node.js, TypeScript.',
+                    jobLink: 'https://www.linkedin.com/jobs/view/4600000002/',
+                },
+                warning: null,
+            });
+
+        const getFitContextSpy = jest.spyOn(fitAnalysisService, 'getFitContext');
+        const aiTriggerSpy = jest.spyOn(fitAnalysisService, 'triggerAsyncAiAnalysis').mockResolvedValue(undefined);
+
+        try {
+            sandbox.reset();
+            sandbox.onTable('applications').forSelect({ data: [], error: null });
+
+            // Candidate profile/skills/experiences/settings for real getFitContext + calculateDeterministicFit
+            sandbox.onTable('profile').forSelect({ data: { summary: 'Full Stack Dev', cv: 'CV' }, error: null });
+            sandbox.onTable('skills').forSelect({
+                data: [
+                    { name: 'Node.js', level: 'Advanced', category: 'Backend' },
+                    { name: 'React', level: 'Advanced', category: 'Frontend' },
+                    { name: 'AWS', level: 'Intermediate', category: 'Cloud' },
+                    { name: 'PostgreSQL', level: 'Intermediate', category: 'Database' },
+                ],
+                error: null,
+            });
+            sandbox.onTable('user_experiences').forSelect({
+                data: [{ role_id: 1, roles_dictionary: { name: 'Software Engineer' }, status: 'past', years: 3 }],
+                error: null,
+            });
+            sandbox.onTable('cv_versions').forSelect({ data: null, error: null });
+            sandbox.onTable('app_settings').forSelect({
+                data: { timezone: 'Asia/Jerusalem', ai_routing: { jobFitAnalysis: { enabled: true, provider: 'groq' } } },
+                error: null,
+            });
+
+            const d1 = new Date('2026-12-25T09:00:00.000Z');
+            const d2 = new Date('2026-12-25T09:05:00.000Z');
+            mockMessages.push(createImapMessage(210), createImapMessage(211));
+            registerParsedEmail(210, {
+                from: 'jobs-noreply@linkedin.com',
+                fromName: 'LinkedIn',
+                subject: 'Sagi, your application was sent to AlphaCorp',
+                bodyText: [
+                    'Your application was sent to AlphaCorp',
+                    '',
+                    'Backend Engineer',
+                    'AlphaCorp',
+                    'Tel Aviv',
+                    'View job: https://www.linkedin.com/comm/jobs/view/4600000001/?trk=eml-email_application_confirmation_with_nba_01',
+                ].join('\n'),
+                date: d1,
+            });
+            registerParsedEmail(211, {
+                from: 'jobs-noreply@linkedin.com',
+                fromName: 'LinkedIn',
+                subject: 'Sagi, your application was sent to BetaLabs',
+                bodyText: [
+                    'Your application was sent to BetaLabs',
+                    '',
+                    'Full Stack Developer',
+                    'BetaLabs',
+                    'Herzliya',
+                    'View job: https://www.linkedin.com/comm/jobs/view/4600000002/?trk=eml-email_application_confirmation_with_nba_01',
+                ].join('\n'),
+                date: d2,
+            });
+
+            // Msg 210
+            sandbox.onTable('email_logs').forSelect({ data: null, error: null });
+            sandbox.onTable('applications').forSelect({ data: null, error: null }); // findDuplicate
+            sandbox.onTable('applications').forInsert({
+                data: {
+                    id: 710,
+                    company: 'AlphaCorp',
+                    role_id: 'Backend Engineer',
+                    status: 'Applied',
+                    date: d1.toISOString(),
+                    fit_score_deterministic: 85,
+                },
+                error: null,
+            });
+            sandbox.onTable('application_history').forInsert({ data: [{ id: 1 }], error: null });
+            sandbox.onTable('notifications').forInsert({ data: { id: 810 }, error: null });
+
+            // Msg 211
+            sandbox.onTable('email_logs').forSelect({ data: null, error: null });
+            sandbox.onTable('applications').forSelect({ data: null, error: null }); // findDuplicate
+            sandbox.onTable('applications').forInsert({
+                data: {
+                    id: 711,
+                    company: 'BetaLabs',
+                    role_id: 'Full Stack Developer',
+                    status: 'Applied',
+                    date: d2.toISOString(),
+                    fit_score_deterministic: 62,
+                },
+                error: null,
+            });
+            sandbox.onTable('application_history').forInsert({ data: [{ id: 2 }], error: null });
+            sandbox.onTable('notifications').forInsert({ data: { id: 811 }, error: null });
+
+            sandbox.onTable('email_logs').forInsert({ data: [], error: null });
+            sandbox.onTable('app_settings').forUpdate({ data: null, error: null });
+
+            await pollUserInbox(baseSettings);
+
+            // Fit context loaded only ONCE for the whole poll across 2 auto-created apps
+            expect(getFitContextSpy).toHaveBeenCalledTimes(1);
+
+            const appInserts = sandbox.getCallsTo('applications', 'insert');
+            expect(appInserts).toHaveLength(2);
+            expect(appInserts[0].args.fit_score_deterministic).toBe(85);
+            expect(typeof appInserts[1].args.fit_score_deterministic).toBe('number');
+            expect(appInserts[1].args.fit_score_deterministic).toBeGreaterThan(0);
+
+            const notifInserts = sandbox.getCallsTo('notifications', 'insert');
+            expect(notifInserts).toHaveLength(2);
+            expect(notifInserts[0].args.metadata.fit_score_deterministic).toBe(85);
+
+            // Async AI fit analysis triggered for both apps with scraped JD + cached fit context
+            expect(aiTriggerSpy).toHaveBeenCalledTimes(2);
+            expect(aiTriggerSpy).toHaveBeenNthCalledWith(
+                1,
+                baseSettings.user_id,
+                710,
+                '2-5 years of experience. Stack: Node.js, React, AWS, PostgreSQL.',
+                expect.anything(),
+                expect.objectContaining({ candidateData: expect.any(Object) })
+            );
+            expect(aiTriggerSpy).toHaveBeenNthCalledWith(
+                2,
+                baseSettings.user_id,
+                711,
+                'Junior Full Stack Developer using React, Node.js, TypeScript.',
+                expect.anything(),
+                expect.objectContaining({ candidateData: expect.any(Object) })
+            );
+        } finally {
+            scrapeSpy.mockRestore();
+            getFitContextSpy.mockRestore();
+            aiTriggerSpy.mockRestore();
+        }
+    });
+
+    // ── Test 19: LinkedIn auto-create skips fit check when scrape fails (no JD) ─
+
+    it('should skip deterministic and AI fit check when LinkedIn scrape fails and description is empty', async () => {
+        const scraperUtil = require('../../utils/scraper.util');
+        const fitAnalysisService = require('../../services/fitAnalysis.service');
+
+        const scrapeSpy = jest.spyOn(scraperUtil, 'scrapeJobPage').mockRejectedValueOnce(new Error('authwall'));
+        const getFitContextSpy = jest.spyOn(fitAnalysisService, 'getFitContext');
+        const aiTriggerSpy = jest.spyOn(fitAnalysisService, 'triggerAsyncAiAnalysis').mockResolvedValue(undefined);
+
+        try {
+            sandbox.reset();
+            sandbox.onTable('applications').forSelect({ data: [], error: null });
+
+            const appliedAt = new Date('2026-12-25T10:00:00.000Z');
+            mockMessages.push(createImapMessage(212));
+            registerParsedEmail(212, {
+                from: 'jobs-noreply@linkedin.com',
+                fromName: 'LinkedIn',
+                subject: 'Sagi, your application was sent to StealthCo',
+                bodyText: [
+                    'Your application was sent to StealthCo',
+                    '',
+                    'Software Engineer',
+                    'StealthCo',
+                    'Tel Aviv',
+                    'View job: https://www.linkedin.com/comm/jobs/view/4600000099/?trk=eml-email_application_confirmation_with_nba_01',
+                ].join('\n'),
+                date: appliedAt,
+            });
+
+            sandbox.onTable('email_logs').forSelect({ data: null, error: null });
+            sandbox.onTable('app_settings').forSelect({ data: { timezone: 'Asia/Jerusalem' }, error: null });
+            sandbox.onTable('applications').forSelect({ data: null, error: null }); // findDuplicate
+            sandbox.onTable('applications').forInsert({
+                data: {
+                    id: 712,
+                    company: 'StealthCo',
+                    role_id: 'Software Engineer',
+                    info: '',
+                    status: 'Applied',
+                    date: appliedAt.toISOString(),
+                },
+                error: null,
+            });
+            sandbox.onTable('application_history').forInsert({ data: [{ id: 1 }], error: null });
+            sandbox.onTable('notifications').forInsert({ data: { id: 812 }, error: null });
+            sandbox.onTable('email_logs').forInsert({ data: [], error: null });
+            sandbox.onTable('app_settings').forUpdate({ data: null, error: null });
+
+            await pollUserInbox(baseSettings);
+
+            expect(getFitContextSpy).not.toHaveBeenCalled();
+            expect(aiTriggerSpy).not.toHaveBeenCalled();
+
+            const appInserts = sandbox.getCallsTo('applications', 'insert');
+            expect(appInserts).toHaveLength(1);
+            expect(appInserts[0].args.fit_score_deterministic).toBeUndefined();
+        } finally {
+            scrapeSpy.mockRestore();
+            getFitContextSpy.mockRestore();
+            aiTriggerSpy.mockRestore();
+        }
+    });
 });

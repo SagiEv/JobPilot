@@ -1,5 +1,5 @@
 const userRepository = require('../repositories/user.repository.js');
-const { verifyLiveSession, evictTokenFromAuthCache } = require('../middleware/auth');
+const { verifyLiveSession, evictTokenFromAuthCache } = require('../utils/authSession.util');
 const AppError = require('../utils/AppError');
 const logger = require('../utils/logger');
 

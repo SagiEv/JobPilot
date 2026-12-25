@@ -2,6 +2,7 @@ const rules = require('../config/fitRules.json');
 const profileRepository = require('../repositories/profile.repository');
 const skillsRepository = require('../repositories/skills.repository');
 const settingsRepository = require('../repositories/settings.repository');
+const applicationsRepository = require('../repositories/applications.repository');
 const cvVersionsService = require('./cvVersions.service');
 const { buildBaseCvFromProfile } = require('./tailor.service');
 
@@ -223,15 +224,36 @@ exports.getFitContext = async (userId, supabaseClient) => {
     }
 };
 
+const AI_FIT_REQUEST_TIMEOUT_MS = 60000;
+const userAiQueues = new Map();
+
+function enqueueUserAiTask(userId, taskFn) {
+    const queueKey = String(userId || 'default');
+    const previous = userAiQueues.get(queueKey) || Promise.resolve();
+    const next = previous
+        .catch(() => {})
+        .then(taskFn);
+    const tracked = next.finally(() => {
+        if (userAiQueues.get(queueKey) === tracked) {
+            userAiQueues.delete(queueKey);
+        }
+    });
+    userAiQueues.set(queueKey, tracked);
+    return tracked;
+}
+
 /**
  * Fire-and-forget: Trigger AI-powered fit analysis for an application.
- * Runs in the background — does not block the request.
+ * Runs in the background (serialized per user) — does not block the request or IMAP lock.
  */
-exports.triggerAsyncAiAnalysis = (userId, applicationId, jobDescription, supabaseClient) => {
-    // This is intentionally not awaited — it runs as a background task
-    (async () => {
+exports.triggerAsyncAiAnalysis = (userId, applicationId, jobDescription, supabaseClient, preloadedContext = null) => {
+    // Intentionally fire-and-forget for callers; returns the queued Promise so tests can await deterministically.
+    return enqueueUserAiTask(userId, async () => {
         try {
-            const { candidateData, fitConfig } = await exports.getFitContext(userId, supabaseClient);
+            const { candidateData, fitConfig } =
+                preloadedContext && preloadedContext.candidateData
+                    ? preloadedContext
+                    : await exports.getFitContext(userId, supabaseClient);
 
             // Fetch user's decrypted API keys from DB
             const settingsService = require('./settings.service');
@@ -261,14 +283,17 @@ exports.triggerAsyncAiAnalysis = (userId, applicationId, jobDescription, supabas
                 },
                 provider: normalizedProvider,
                 model: selectedModel
+            }, {
+                timeout: AI_FIT_REQUEST_TIMEOUT_MS
             });
             
             if (response.data) {
-                await supabaseClient
-                    .from('applications')
-                    .update({ fit_analysis_ai: response.data })
-                    .eq('id', applicationId)
-                    .eq('user_id', userId);
+                await applicationsRepository.updateFitAnalysis(
+                    userId,
+                    applicationId,
+                    response.data,
+                    supabaseClient
+                );
             }
         } catch (err) {
             const status = err.response?.status;
@@ -278,5 +303,7 @@ exports.triggerAsyncAiAnalysis = (userId, applicationId, jobDescription, supabas
                 detail
             );
         }
-    })();
+    });
 };
+
+exports.AI_FIT_REQUEST_TIMEOUT_MS = AI_FIT_REQUEST_TIMEOUT_MS;

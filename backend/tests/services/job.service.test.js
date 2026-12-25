@@ -114,4 +114,35 @@ describe('job.service', () => {
             await expect(jobService.getJob('bad-id', supabase)).rejects.toThrow('Job not found');
         });
     });
+
+    describe('getJobForUser', () => {
+        it('returns owned job and hydrates in-memory progress when pending', async () => {
+            supabase.__chain.single.mockResolvedValue({
+                data: { id: 'job-pending', user_id: 'user-123', status: 'pending' },
+                error: null,
+            });
+            jobService.setJobProgress('job-pending', { step: 1, totalSteps: 3, label: 'Planning…' });
+
+            const result = await jobService.getJobForUser('user-123', 'job-pending', supabase);
+            expect(result).toEqual({
+                id: 'job-pending',
+                user_id: 'user-123',
+                status: 'pending',
+                progress: { step: 1, totalSteps: 3, label: 'Planning…' },
+            });
+            jobService.clearJobProgress('job-pending');
+        });
+
+        it('throws 403 when job belongs to a different user', async () => {
+            supabase.__chain.single.mockResolvedValue({
+                data: { id: 'job-other', user_id: 'other-user', status: 'completed' },
+                error: null,
+            });
+
+            await expect(jobService.getJobForUser('user-123', 'job-other', supabase)).rejects.toMatchObject({
+                status: 403,
+                message: 'Unauthorized',
+            });
+        });
+    });
 });

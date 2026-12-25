@@ -19,6 +19,18 @@ const getNotifications = async (userId, supabaseClient) => {
     return (data || []).filter((n) => !isNotificationReverted(n) && !isSuggestionResolved(n));
 };
 
+const createNotification = async (notificationData, supabaseClient) => {
+    return await notificationsRepo.insert(notificationData, supabaseClient);
+};
+
+const getRecentByType = async (userId, type, days, supabaseClient) => {
+    if (typeof notificationsRepo.findRecentByType !== 'function') {
+        return [];
+    }
+    const res = await notificationsRepo.findRecentByType(userId, type, days, supabaseClient);
+    return Array.isArray(res?.data) ? [...res.data] : [];
+};
+
 const getUnreadCount = async (userId, supabaseClient) => {
     const { count, error } = await notificationsRepo.countUnread(userId, supabaseClient);
     if (error) throw new AppError(error.message, error.status || 400, error.code);
@@ -64,6 +76,8 @@ const revertNotification = async (userId, notificationId, supabaseClient) => {
             date: app.date || notif.metadata?.date || new Date().toISOString(),
             status: app.status || 'Applied',
             stage: app.stage || '',
+            ...(app.fit_score_deterministic != null ? { fit_score_deterministic: app.fit_score_deterministic } : {}),
+            ...(app.fit_analysis_ai != null ? { fit_analysis_ai: app.fit_analysis_ai } : {}),
         };
 
         await applicationsService.deleteApplication(userId, appId, supabaseClient);
@@ -354,6 +368,8 @@ const acceptSuggestion = async (userId, notificationId, { applicationId } = {}, 
 
 module.exports = {
     getNotifications,
+    createNotification,
+    getRecentByType,
     getUnreadCount,
     markAsRead,
     markAllAsRead,

@@ -1,5 +1,4 @@
 const applicationHistoryService = require('../services/applicationHistory.service');
-const analyticsCache = require('../utils/analyticsCache');
 
 const getHistory = async (req, res) => {
     const { id } = req.params;
@@ -16,9 +15,8 @@ const addNote = async (req, res) => {
         event_type: 'Note',
         notes,
         with_who
-    }, req.supabase);
+    }, req.supabase, req.user?.id);
 
-    analyticsCache.invalidate(req.user?.id);
     res.json(data);
 };
 

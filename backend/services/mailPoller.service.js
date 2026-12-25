@@ -5,8 +5,10 @@ const { adminSupabase: supabase } = require('../supabaseClient');
 const { classifyEmail } = require('./emailClassifier.service');
 const emailLogsRepo = require('../repositories/emailLogs.repository');
 const applicationRepo = require('../repositories/applications.repository');
+const settingsRepo = require('../repositories/settings.repository');
 const applicationsService = require('./applications.service');
-const notificationsRepo = require('../repositories/notifications.repository');
+const fitAnalysisService = require('./fitAnalysis.service');
+const notificationsService = require('./notifications.service');
 const scraperUtil = require('../utils/scraper.util');
 const {
     extractLinkedInJobId,
@@ -135,22 +137,7 @@ function resolveEmailEventTimestamp(receivedAt, currentApp) {
  * Poll all users that have SMTP enabled and are due for polling.
  */
 async function pollAllUsers() {
-    let { data: users, error } = await supabase
-        .from('app_settings')
-        .select('user_id, smtp_email, smtp_host, smtp_port, smtp_password_encrypted, smtp_last_uid, smtp_poll_interval_min, smtp_last_polled_at, smtp_auto_create_linkedin, smtp_suggest_missing_apps')
-        .eq('smtp_enabled', true)
-        .not('smtp_email', 'is', null)
-        .not('smtp_password_encrypted', 'is', null);
-
-    // Graceful fallback if optional columns have not been migrated yet
-    if (error && (error.code === '42703' || String(error.message || '').includes('smtp_auto_create_linkedin') || String(error.message || '').includes('smtp_suggest_missing_apps'))) {
-        ({ data: users, error } = await supabase
-            .from('app_settings')
-            .select('user_id, smtp_email, smtp_host, smtp_port, smtp_password_encrypted, smtp_last_uid, smtp_poll_interval_min, smtp_last_polled_at')
-            .eq('smtp_enabled', true)
-            .not('smtp_email', 'is', null)
-            .not('smtp_password_encrypted', 'is', null));
-    }
+    const { data: users, error } = await settingsRepo.findSmtpEnabledUsers(supabase);
 
     if (error) {
         console.error('[MAIL POLLER] Failed to fetch users:', error.message);
@@ -166,11 +153,7 @@ async function pollAllUsers() {
         let lastPolledAt = userSettings.smtp_last_polled_at;
         let pollIntervalMin = userSettings.smtp_poll_interval_min;
         if (!Object.prototype.hasOwnProperty.call(userSettings, 'smtp_last_polled_at')) {
-            const { data: current } = await supabase
-                .from('app_settings')
-                .select('smtp_last_polled_at, smtp_poll_interval_min')
-                .eq('user_id', userSettings.user_id)
-                .single();
+            const { data: current } = await settingsRepo.findSmtpPollMeta(userSettings.user_id, supabase);
             lastPolledAt = current?.smtp_last_polled_at;
             pollIntervalMin = current?.smtp_poll_interval_min ?? pollIntervalMin;
         }
@@ -266,13 +249,22 @@ async function pollUserInbox(settings) {
             let recentSuggestions = null;
             const getRecentSuggestions = async () => {
                 if (recentSuggestions !== null) return recentSuggestions;
-                if (typeof notificationsRepo.findRecentByType === 'function') {
-                    const res = await notificationsRepo.findRecentByType(userId, 'email_app_suggestion', 14, supabase);
-                    recentSuggestions = Array.isArray(res?.data) ? [...res.data] : [];
-                } else {
-                    recentSuggestions = [];
-                }
+                recentSuggestions = await notificationsService.getRecentByType(
+                    userId,
+                    'email_app_suggestion',
+                    14,
+                    supabase
+                );
                 return recentSuggestions;
+            };
+
+            // Lazy-loaded per-poll cache of candidate fit context so multiple LinkedIn auto-creates
+            // in the same poll reuse one profile/skills/settings lookup instead of repeating 5 queries each.
+            let cachedFitContext = null;
+            const getUserFitContext = async () => {
+                if (cachedFitContext !== null) return cachedFitContext;
+                cachedFitContext = await fitAnalysisService.getFitContext(userId, supabase);
+                return cachedFitContext;
             };
 
             const firstSyncDiscoveryCutoffMs = isFirstSync
@@ -437,7 +429,7 @@ async function pollUserInbox(settings) {
                             const company = result.matchedCompany || 'Unknown Company';
                             const role = result.matchedRole ? ` — ${result.matchedRole}` : '';
 
-                            await notificationsRepo.insert({
+                            await notificationsService.createNotification({
                                 user_id: userId,
                                 type: 'email_sync',
                                 title: `${label}: ${company}${role}`,
@@ -511,6 +503,7 @@ async function pollUserInbox(settings) {
                                     logEntry.confidence_score = Math.min(1, postScrapeMatch.score);
                                 } else if (finalCompany && finalRole) {
                                     try {
+                                        const fitContext = finalDescription ? await getUserFitContext() : null;
                                         const createdApp = await applicationsService.createApplication(userId, {
                                             company: finalCompany,
                                             role_id: finalRole,
@@ -520,7 +513,7 @@ async function pollUserInbox(settings) {
                                             date: receivedAt.toISOString(),
                                             status: 'Applied',
                                             stage: '',
-                                        }, supabase);
+                                        }, supabase, fitContext ? { fitContext } : undefined);
 
                                         if (createdApp) {
                                             logEntry.application_id = createdApp.id;
@@ -533,7 +526,7 @@ async function pollUserInbox(settings) {
                                                 allApplications.push(createdApp);
                                                 console.log(`[MAIL POLLER] Auto-created LinkedIn application ${createdApp.id}: ${finalCompany} — ${finalRole}`);
 
-                                                await notificationsRepo.insert({
+                                                await notificationsService.createNotification({
                                                     user_id: userId,
                                                     type: 'email_app_created',
                                                     title: `Application Added: ${finalCompany} — ${finalRole}`,
@@ -550,6 +543,7 @@ async function pollUserInbox(settings) {
                                                         link: liCandidate.link,
                                                         date: receivedAt.toISOString(),
                                                         scrape_succeeded: Boolean(scrapedJob),
+                                                        fit_score_deterministic: createdApp.fit_score_deterministic ?? null,
                                                         from_address: from,
                                                         subject: subject.substring(0, 120),
                                                         message_id: messageId,
@@ -604,7 +598,7 @@ async function pollUserInbox(settings) {
                                                 message_id: messageId,
                                             },
                                         };
-                                        const insertedRes = await notificationsRepo.insert(suggestionNotif, supabase);
+                                        const insertedRes = await notificationsService.createNotification(suggestionNotif, supabase);
                                         recent.push(insertedRes?.data || suggestionNotif);
                                         console.log(`[MAIL POLLER] Suggested missing application: ${genericCandidate.company}${roleSuffix} (${genericCandidate.detectedStatus})`);
                                     }
@@ -683,13 +677,11 @@ async function pollUserInbox(settings) {
  * Update the user's last polled timestamp and UID cursor.
  */
 async function updatePolledTimestamp(userId, lastUid) {
-    const updateData = { smtp_last_polled_at: new Date().toISOString() };
-    if (lastUid) updateData.smtp_last_uid = lastUid;
-
-    await supabase
-        .from('app_settings')
-        .update(updateData)
-        .eq('user_id', userId);
+    await settingsRepo.updateSmtpPollState(
+        userId,
+        { lastPolledAt: new Date().toISOString(), lastUid },
+        supabase
+    );
 }
 
 /**

@@ -59,22 +59,6 @@ exports.fetchJobFromUrl = async (req, res) => {
 };
 
 exports.getJobStatus = async (req, res) => {
-    const jobId = req.params.id;
-    const job = await jobService.getJob(jobId, req.supabase);
-    
-    // Ensure user owns job
-    if (job.user_id !== req.user.id) {
-        throw new AppError('Unauthorized', 403);
-    }
-
-    if (job.status === 'pending' || job.status === 'processing') {
-        const progress = typeof jobService.getJobProgress === 'function'
-            ? jobService.getJobProgress(jobId)
-            : null;
-        if (progress) {
-            return res.json({ ...job, progress });
-        }
-    }
-
+    const job = await jobService.getJobForUser(req.user.id, req.params.id, req.supabase);
     res.json(job);
 };

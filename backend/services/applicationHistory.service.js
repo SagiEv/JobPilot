@@ -1,4 +1,5 @@
 const applicationHistoryRepo = require('../repositories/applicationHistory.repository');
+const analyticsCache = require('../utils/analyticsCache');
 const AppError = require('../utils/AppError');
 const { normalizeMultilineText } = require('../utils/textNormalizer');
 
@@ -17,15 +18,17 @@ const getHistoryByApplicationId = async (applicationId, supabaseClient) => {
     return data;
 };
 
-const addHistory = async (historyData, supabaseClient) => {
+const addHistory = async (historyData, supabaseClient, userId = null) => {
     const { data, error } = await applicationHistoryRepo.create(normalizeHistoryPayload(historyData), supabaseClient);
     if (error) throw new AppError(error.message, error.status || 400, error.code);
+    if (userId) analyticsCache.invalidate(userId);
     return data;
 };
 
-const updateHistory = async (id, historyData, supabaseClient) => {
+const updateHistory = async (id, historyData, supabaseClient, userId = null) => {
     const { data, error } = await applicationHistoryRepo.update(id, normalizeHistoryPayload(historyData), supabaseClient);
     if (error) throw new AppError(error.message, error.status || 400, error.code);
+    if (userId) analyticsCache.invalidate(userId);
     return data;
 };
 
@@ -55,9 +58,31 @@ const logChange = async (applicationId, eventType, oldStatus, newStatus, oldStag
     return await addHistory(historyData, supabaseClient);
 };
 
+const removeByInterviewId = async (interviewId, supabaseClient) => {
+    return await applicationHistoryRepo.removeByInterviewId(interviewId, supabaseClient);
+};
+
+const removeInterviewEventByNote = async (applicationId, notes, supabaseClient) => {
+    return await applicationHistoryRepo.removeInterviewEventByNote(applicationId, notes, supabaseClient);
+};
+
+const findInterviewEventByNote = async (applicationId, notes, supabaseClient) => {
+    const { data, error } = await applicationHistoryRepo.findInterviewEventByNote(applicationId, notes, supabaseClient);
+    if (error) throw new AppError(error.message, error.status || 400, error.code);
+    return data || [];
+};
+
+const updateInterviewEventDateByNote = async (applicationId, notes, eventDate, supabaseClient) => {
+    return await applicationHistoryRepo.updateInterviewEventDateByNote(applicationId, notes, eventDate, supabaseClient);
+};
+
 module.exports = {
     getHistoryByApplicationId,
     addHistory,
     updateHistory,
-    logChange
+    logChange,
+    removeByInterviewId,
+    removeInterviewEventByNote,
+    findInterviewEventByNote,
+    updateInterviewEventDateByNote,
 };

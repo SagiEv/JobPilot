@@ -1,5 +1,5 @@
 const AppError = require('../utils/AppError');
-// supabaseClient required lazily inside functions to avoid circular dependency issues
+const jobsRepo = require('../repositories/jobs.repository');
 
 // Lightweight in-memory live progress store (0 extra DB writes during processing)
 const PROGRESS_TTL_MS = 10 * 60 * 1000;
@@ -48,11 +48,7 @@ function clearJobProgress(jobId) {
  * @returns {Promise<string>} jobId
  */
 async function createJob(userId, type, client) {
-    const { data, error } = await client
-        .from('ai_jobs')
-        .insert([{ user_id: userId, type: type, status: 'pending' }])
-        .select('id')
-        .single();
+    const { data, error } = await jobsRepo.create(userId, type, client);
         
     if (error) {
         console.error('Error creating job:', error);
@@ -69,15 +65,11 @@ async function createJob(userId, type, client) {
  */
 async function completeJob(jobId, resultData, client) {
     clearJobProgress(jobId);
-    const { adminSupabase } = require('../supabaseClient');
-    const { error } = await adminSupabase
-        .from('ai_jobs')
-        .update({ 
-            status: 'completed', 
-            result_data: resultData,
-            updated_at: new Date().toISOString()
-        })
-        .eq('id', jobId);
+    const { error } = await jobsRepo.updateById(jobId, {
+        status: 'completed',
+        result_data: resultData,
+        updated_at: new Date().toISOString()
+    });
         
     if (error) {
         console.error(`Error completing job ${jobId}:`, error);
@@ -110,16 +102,12 @@ async function failJob(jobId, errorData, client) {
         }
     }
     
-    const { adminSupabase } = require('../supabaseClient');
-    const { error } = await adminSupabase
-        .from('ai_jobs')
-        .update({ 
-            status: 'failed', 
-            error_message: message,
-            result_data: result_data,
-            updated_at: new Date().toISOString()
-        })
-        .eq('id', jobId);
+    const { error } = await jobsRepo.updateById(jobId, {
+        status: 'failed',
+        error_message: message,
+        result_data: result_data,
+        updated_at: new Date().toISOString()
+    });
         
     if (error) {
         console.error(`Error failing job ${jobId}:`, error);
@@ -131,11 +119,7 @@ async function failJob(jobId, errorData, client) {
  * @param {string} jobId - UUID of the job
  */
 async function getJob(jobId, client) {
-    const { data, error } = await client
-        .from('ai_jobs')
-        .select('*')
-        .eq('id', jobId)
-        .single();
+    const { data, error } = await jobsRepo.findById(jobId, client);
         
     if (error) {
         throw new AppError('Job not found', 400);
@@ -144,15 +128,32 @@ async function getJob(jobId, client) {
     return data;
 }
 
+/**
+ * Retrieves a job by ID, enforces ownership, and hydrates live in-memory progress
+ * while the job is pending or processing.
+ */
+async function getJobForUser(userId, jobId, client) {
+    const job = await getJob(jobId, client);
+
+    if (job.user_id !== userId) {
+        throw new AppError('Unauthorized', 403);
+    }
+
+    if (job.status === 'pending' || job.status === 'processing') {
+        const progress = getJobProgress(jobId);
+        if (progress) {
+            return { ...job, progress };
+        }
+    }
+
+    return job;
+}
+
 async function deleteOlderThan(daysAgo, client) {
     const days = Number(daysAgo);
     if (!Number.isFinite(days) || days <= 0) return { data: null, error: null };
     const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
-    const db = client || require('../supabaseClient').adminSupabase;
-    return await db
-        .from('ai_jobs')
-        .delete()
-        .lt('created_at', cutoff);
+    return await jobsRepo.deleteOlderThan(cutoff, client);
 }
 
 module.exports = {
@@ -160,6 +161,7 @@ module.exports = {
     completeJob,
     failJob,
     getJob,
+    getJobForUser,
     deleteOlderThan,
     setJobProgress,
     getJobProgress,

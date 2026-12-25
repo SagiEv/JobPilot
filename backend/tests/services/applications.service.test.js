@@ -6,6 +6,7 @@ process.env.SUPABASE_ANON_KEY = 'dummy';
 jest.mock('../../repositories/applications.repository');
 jest.mock('../../services/applicationHistory.service');
 jest.mock('../../repositories/applicationHistory.repository');
+jest.mock('../../services/fitAnalysis.service');
 jest.mock('../../supabaseClient', () => {
     const chain = {
         select: jest.fn().mockReturnThis(),
@@ -24,6 +25,7 @@ jest.mock('../../supabaseClient', () => {
 const applicationRepository = require('../../repositories/applications.repository');
 const applicationHistoryService = require('../../services/applicationHistory.service');
 const applicationHistoryRepo = require('../../repositories/applicationHistory.repository');
+const fitAnalysisService = require('../../services/fitAnalysis.service');
 const applicationService = require('../../services/applications.service');
 const supabaseClient = require('../../supabaseClient');
 const { buildApplication, buildHistoryEntry } = require('../helpers/factories');
@@ -259,6 +261,149 @@ describe('applications.service', () => {
                 supabaseClient
             );
         });
+
+        it('should calculate deterministic fit and trigger async AI analysis when info is provided', async () => {
+            const fitContext = {
+                candidateData: { experiences: [{ years: 3 }], skills: [{ name: 'Node.js' }] },
+                fitConfig: { enabled: true, provider: 'groq' },
+            };
+            fitAnalysisService.getFitContext.mockResolvedValue(fitContext);
+            fitAnalysisService.calculateDeterministicFit.mockReturnValue({ score: 84, classification: 'Green', reasons: [] });
+            applicationRepository.findDuplicate.mockResolvedValue({ data: null, error: null });
+            const newApp = buildApplication({ id: 101, company: '4Cast', role_id: 'Backend Engineer', fit_score_deterministic: 84 });
+            applicationRepository.create.mockResolvedValue({ data: newApp, error: null });
+            applicationHistoryService.logChange.mockResolvedValue({});
+
+            await applicationService.createApplication('user-123', {
+                company: '4Cast',
+                role_id: 'Backend Engineer',
+                info: '3+ years Node.js backend engineer',
+            }, supabaseClient);
+
+            expect(fitAnalysisService.getFitContext).toHaveBeenCalledWith('user-123', supabaseClient);
+            expect(fitAnalysisService.calculateDeterministicFit).toHaveBeenCalledWith(
+                fitContext.candidateData,
+                '3+ years Node.js backend engineer'
+            );
+            expect(applicationRepository.create).toHaveBeenCalledWith(
+                'user-123',
+                expect.objectContaining({ fit_score_deterministic: 84 }),
+                supabaseClient
+            );
+            expect(fitAnalysisService.triggerAsyncAiAnalysis).toHaveBeenCalledWith(
+                'user-123',
+                101,
+                '3+ years Node.js backend engineer',
+                supabaseClient,
+                fitContext
+            );
+        });
+
+        it('should reuse preloaded options.fitContext without calling getFitContext', async () => {
+            const preloadedContext = {
+                candidateData: { experiences: [{ years: 2 }], skills: [{ name: 'React' }] },
+                fitConfig: { enabled: true, provider: 'gemini' },
+            };
+            fitAnalysisService.calculateDeterministicFit.mockReturnValue({ score: 70, classification: 'Yellow', reasons: [] });
+            applicationRepository.findDuplicate.mockResolvedValue({ data: null, error: null });
+            const newApp = buildApplication({ id: 102, fit_score_deterministic: 70 });
+            applicationRepository.create.mockResolvedValue({ data: newApp, error: null });
+            applicationHistoryService.logChange.mockResolvedValue({});
+
+            await applicationService.createApplication(
+                'user-123',
+                { company: 'Acme', role_id: 'Frontend', info: 'React role' },
+                supabaseClient,
+                { fitContext: preloadedContext }
+            );
+
+            expect(fitAnalysisService.getFitContext).not.toHaveBeenCalled();
+            expect(fitAnalysisService.triggerAsyncAiAnalysis).toHaveBeenCalledWith(
+                'user-123',
+                102,
+                'React role',
+                supabaseClient,
+                preloadedContext
+            );
+        });
+
+        it('should skip fit analysis when info is empty or application is deduplicated', async () => {
+            const existingApp = buildApplication({ id: 99, company: 'DupCo', role_id: 'SWE' });
+            applicationRepository.findDuplicate.mockResolvedValueOnce({ data: existingApp, error: null });
+
+            await applicationService.createApplication('user-123', {
+                company: 'DupCo',
+                role_id: 'SWE',
+                info: 'Full JD text',
+            }, supabaseClient);
+
+            expect(fitAnalysisService.getFitContext).not.toHaveBeenCalled();
+            expect(fitAnalysisService.calculateDeterministicFit).not.toHaveBeenCalled();
+            expect(fitAnalysisService.triggerAsyncAiAnalysis).not.toHaveBeenCalled();
+
+            applicationRepository.findDuplicate.mockResolvedValueOnce({ data: null, error: null });
+            applicationRepository.create.mockResolvedValueOnce({ data: buildApplication({ id: 103 }), error: null });
+            applicationHistoryService.logChange.mockResolvedValue({});
+
+            await applicationService.createApplication('user-123', {
+                company: 'NoJdCo',
+                role_id: 'SWE',
+                info: '   ',
+            }, supabaseClient);
+
+            expect(fitAnalysisService.getFitContext).not.toHaveBeenCalled();
+            expect(fitAnalysisService.triggerAsyncAiAnalysis).not.toHaveBeenCalled();
+        });
+
+        it('should preserve pre-supplied fit fields on restore without recomputing or triggering AI', async () => {
+            const restored = buildApplication({
+                id: 104,
+                fit_score_deterministic: 76,
+                fit_analysis_ai: { ai_score: 80, short_summary: 'Good match' },
+            });
+            applicationRepository.findDuplicate.mockResolvedValue({ data: null, error: null });
+            applicationRepository.create.mockResolvedValue({ data: restored, error: null });
+            applicationHistoryService.logChange.mockResolvedValue({});
+
+            await applicationService.createApplication('user-123', {
+                company: 'RestoredCo',
+                role_id: 'SWE',
+                info: 'Node.js role',
+                fit_score_deterministic: 76,
+                fit_analysis_ai: { ai_score: 80, short_summary: 'Good match' },
+            }, supabaseClient);
+
+            expect(fitAnalysisService.getFitContext).not.toHaveBeenCalled();
+            expect(fitAnalysisService.calculateDeterministicFit).not.toHaveBeenCalled();
+            expect(fitAnalysisService.triggerAsyncAiAnalysis).not.toHaveBeenCalled();
+            expect(applicationRepository.create).toHaveBeenCalledWith(
+                'user-123',
+                expect.objectContaining({
+                    fit_score_deterministic: 76,
+                    fit_analysis_ai: { ai_score: 80, short_summary: 'Good match' },
+                }),
+                supabaseClient
+            );
+        });
+
+        it('should still create application when deterministic fit calculation fails', async () => {
+            const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+            fitAnalysisService.getFitContext.mockRejectedValue(new Error('DB hiccup'));
+            applicationRepository.findDuplicate.mockResolvedValue({ data: null, error: null });
+            const newApp = buildApplication({ id: 105, company: 'SafeCo', role_id: 'SWE' });
+            applicationRepository.create.mockResolvedValue({ data: newApp, error: null });
+            applicationHistoryService.logChange.mockResolvedValue({});
+
+            const result = await applicationService.createApplication('user-123', {
+                company: 'SafeCo',
+                role_id: 'SWE',
+                info: 'Some JD',
+            }, supabaseClient);
+
+            expect(result).toEqual(newApp);
+            expect(fitAnalysisService.triggerAsyncAiAnalysis).not.toHaveBeenCalled();
+            consoleErrorSpy.mockRestore();
+        });
     });
 
     describe('deleteApplication', () => {
@@ -359,6 +504,93 @@ describe('applications.service', () => {
             expect(result.status).toBe('Rejected');
             expect(result.rejection_reason).toBe('Position filled internally');
             expect(applicationHistoryService.logChange).not.toHaveBeenCalled();
+        });
+
+        it('should calculate deterministic fit and trigger async AI analysis when info is added to an unscored application', async () => {
+            const oldApp = buildApplication({
+                id: 12,
+                status: 'Applied',
+                stage: '',
+                info: '',
+                fit_score_deterministic: null,
+                fit_analysis_ai: null,
+            });
+            const fitContext = {
+                candidateData: { experiences: [{ years: 3 }], skills: [{ name: 'Node.js' }] },
+                fitConfig: { enabled: true, provider: 'groq' },
+            };
+            fitAnalysisService.getFitContext.mockResolvedValue(fitContext);
+            fitAnalysisService.calculateDeterministicFit.mockReturnValue({ score: 88, classification: 'Green', reasons: [] });
+            applicationRepository.findById.mockResolvedValue({ data: oldApp });
+            applicationRepository.update.mockImplementation((uid, appId, d) =>
+                Promise.resolve({ data: { ...oldApp, ...d, id: appId }, error: null })
+            );
+
+            const result = await applicationService.updateApplication('user-123', 12, {
+                info: '3+ years Node.js backend engineer',
+            }, supabaseClient);
+
+            expect(fitAnalysisService.getFitContext).toHaveBeenCalledWith('user-123', supabaseClient);
+            expect(fitAnalysisService.calculateDeterministicFit).toHaveBeenCalledWith(
+                fitContext.candidateData,
+                '3+ years Node.js backend engineer'
+            );
+            expect(result.fit_score_deterministic).toBe(88);
+            expect(fitAnalysisService.triggerAsyncAiAnalysis).toHaveBeenCalledWith(
+                'user-123',
+                12,
+                '3+ years Node.js backend engineer',
+                supabaseClient,
+                fitContext
+            );
+        });
+
+        it('should NOT re-run fit analysis on update when application already has a fit score', async () => {
+            const oldApp = buildApplication({
+                id: 13,
+                status: 'Applied',
+                stage: '',
+                info: 'Original JD',
+                fit_score_deterministic: 75,
+                fit_analysis_ai: { ai_score: 78 },
+            });
+            applicationRepository.findById.mockResolvedValue({ data: oldApp });
+            applicationRepository.update.mockImplementation((uid, appId, d) =>
+                Promise.resolve({ data: { ...oldApp, ...d, id: appId }, error: null })
+            );
+
+            await applicationService.updateApplication('user-123', 13, {
+                info: 'Original JD edited slightly',
+                location: 'Tel Aviv',
+            }, supabaseClient);
+
+            expect(fitAnalysisService.getFitContext).not.toHaveBeenCalled();
+            expect(fitAnalysisService.calculateDeterministicFit).not.toHaveBeenCalled();
+            expect(fitAnalysisService.triggerAsyncAiAnalysis).not.toHaveBeenCalled();
+        });
+
+        it('should still update application if deterministic fit fails on update', async () => {
+            const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+            const oldApp = buildApplication({
+                id: 14,
+                status: 'Applied',
+                stage: '',
+                info: '',
+                fit_score_deterministic: null,
+            });
+            fitAnalysisService.getFitContext.mockRejectedValue(new Error('DB hiccup'));
+            applicationRepository.findById.mockResolvedValue({ data: oldApp });
+            applicationRepository.update.mockImplementation((uid, appId, d) =>
+                Promise.resolve({ data: { ...oldApp, ...d, id: appId }, error: null })
+            );
+
+            const result = await applicationService.updateApplication('user-123', 14, {
+                info: 'Full job description pasted later',
+            }, supabaseClient);
+
+            expect(result.info).toBe('Full job description pasted later');
+            expect(fitAnalysisService.triggerAsyncAiAnalysis).not.toHaveBeenCalled();
+            consoleErrorSpy.mockRestore();
         });
     });
 

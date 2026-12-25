@@ -1,7 +1,9 @@
 'use strict';
 
 jest.mock('../../repositories/applicationHistory.repository');
+jest.mock('../../utils/analyticsCache');
 const applicationHistoryRepo = require('../../repositories/applicationHistory.repository');
+const analyticsCache = require('../../utils/analyticsCache');
 const applicationHistoryService = require('../../services/applicationHistory.service');
 
 describe('applicationHistory.service', () => {
@@ -62,6 +64,16 @@ describe('applicationHistory.service', () => {
             // Act & Assert
             await expect(applicationHistoryService.addHistory({}))
                 .rejects.toThrow('Insert failed');
+        });
+
+        it('should invalidate analytics cache when userId is provided', async () => {
+            const historyData = { application_id: 1, event_type: 'Note', notes: 'Follow-up' };
+            applicationHistoryRepo.create.mockResolvedValue({
+                data: { id: 6, ...historyData }, error: null,
+            });
+
+            await applicationHistoryService.addHistory(historyData, {}, 'user-123');
+            expect(analyticsCache.invalidate).toHaveBeenCalledWith('user-123');
         });
     });
 
@@ -174,6 +186,33 @@ describe('applicationHistory.service', () => {
             // Assert
             const createArg = applicationHistoryRepo.create.mock.calls[0][0];
             expect(createArg).not.toHaveProperty('event_date');
+        });
+    });
+
+    describe('linked interview/event history helpers', () => {
+        it('delegates removeByInterviewId, removeInterviewEventByNote, findInterviewEventByNote, and updateInterviewEventDateByNote to repository', async () => {
+            const client = { authClient: true };
+            applicationHistoryRepo.removeByInterviewId.mockResolvedValue({ error: null });
+            applicationHistoryRepo.removeInterviewEventByNote.mockResolvedValue({ error: null });
+            applicationHistoryRepo.findInterviewEventByNote.mockResolvedValue({ data: [{ id: 3 }], error: null });
+            applicationHistoryRepo.updateInterviewEventDateByNote.mockResolvedValue({ error: null });
+
+            await applicationHistoryService.removeByInterviewId(7, client);
+            expect(applicationHistoryRepo.removeByInterviewId).toHaveBeenCalledWith(7, client);
+
+            await applicationHistoryService.removeInterviewEventByNote(42, 'Scheduled interview: Intro', client);
+            expect(applicationHistoryRepo.removeInterviewEventByNote).toHaveBeenCalledWith(42, 'Scheduled interview: Intro', client);
+
+            const found = await applicationHistoryService.findInterviewEventByNote(42, 'Scheduled interview: Intro', client);
+            expect(found).toEqual([{ id: 3 }]);
+
+            await applicationHistoryService.updateInterviewEventDateByNote(42, 'Scheduled interview: Intro', '2026-12-30T10:00:00Z', client);
+            expect(applicationHistoryRepo.updateInterviewEventDateByNote).toHaveBeenCalledWith(
+                42,
+                'Scheduled interview: Intro',
+                '2026-12-30T10:00:00Z',
+                client
+            );
         });
     });
 });

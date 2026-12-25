@@ -2,7 +2,6 @@ const searchService = require('../services/searchSettings.service');
 const scraperService = require('../services/searchScraper.service');
 const scrapedJobsService = require('../services/scrapedJobs.service');
 const jobService = require('../services/job.service');
-const AppError = require('../utils/AppError');
 
 exports.getSettings = async (req, res) => {
     const data = await searchService.getSettings(req.user.id, req.supabase);
@@ -48,23 +47,7 @@ exports.runSearch = async (req, res) => {
 };
 
 exports.getRunSearchStatus = async (req, res) => {
-    const jobId = req.params.id;
-    const job = await jobService.getJob(jobId, req.supabase);
-
-    if (job.user_id !== req.user.id) {
-        throw new AppError('Unauthorized', 403);
-    }
-
-    if (job.status === 'pending' || job.status === 'processing') {
-        const progress =
-            typeof jobService.getJobProgress === 'function'
-                ? jobService.getJobProgress(jobId)
-                : null;
-        if (progress) {
-            return res.json({ ...job, progress });
-        }
-    }
-
+    const job = await jobService.getJobForUser(req.user.id, req.params.id, req.supabase);
     res.json(job);
 };
 
@@ -74,16 +57,16 @@ exports.getScrapedJobs = async (req, res) => {
 };
 
 exports.updateScrapedJob = async (req, res) => {
-    const data = await scrapedJobsService.updateJob(req.user.id, req.params.id, req.body);
+    const data = await scrapedJobsService.updateJob(req.user.id, req.params.id, req.body, req.supabase);
     res.status(200).json(data);
 };
 
 exports.deleteScrapedJob = async (req, res) => {
-    const result = await scrapedJobsService.deleteJob(req.user.id, req.params.id);
+    const result = await scrapedJobsService.deleteJob(req.user.id, req.params.id, req.supabase);
     res.status(200).json(result);
 };
 
 exports.bulkDeleteScrapedJobs = async (req, res) => {
-    const result = await scrapedJobsService.deleteJobsBatch(req.user.id, req.body?.ids);
+    const result = await scrapedJobsService.deleteJobsBatch(req.user.id, req.body?.ids, req.supabase);
     res.status(200).json(result);
 };

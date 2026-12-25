@@ -93,16 +93,14 @@ describe('interviews.service', () => {
         it('should sync application_history when application_id is linked on update', async () => {
             const updated = buildInterview({ id: 1, application_id: 9, stage: null, company: 'Stripe' });
             interviewRepository.update.mockResolvedValue({ data: updated, error: null });
+            applicationHistoryService.removeByInterviewId.mockResolvedValue({ error: null });
             applicationHistoryService.logChange.mockResolvedValue({});
-            const eqMock = jest.fn().mockResolvedValue({ error: null });
-            const deleteMock = jest.fn(() => ({ eq: eqMock }));
-            const mockClient = { from: jest.fn(() => ({ delete: deleteMock })) };
+            const mockClient = { authClient: true };
 
             const result = await interviewService.updateInterview('user-123', 1, { application_id: 9 }, mockClient);
 
             expect(result.application_id).toBe(9);
-            expect(mockClient.from).toHaveBeenCalledWith('application_history');
-            expect(eqMock).toHaveBeenCalledWith('interview_id', 1);
+            expect(applicationHistoryService.removeByInterviewId).toHaveBeenCalledWith(1, mockClient);
             expect(applicationHistoryService.logChange).toHaveBeenCalledWith(
                 9, 'Interview Insight Added', null, null, null, null,
                 null,
@@ -113,13 +111,12 @@ describe('interviews.service', () => {
         it('should remove history link when application_id is unlinked on update', async () => {
             const updated = buildInterview({ id: 1, application_id: null, company: 'Stripe' });
             interviewRepository.update.mockResolvedValue({ data: updated, error: null });
-            const eqMock = jest.fn().mockResolvedValue({ error: null });
-            const deleteMock = jest.fn(() => ({ eq: eqMock }));
-            const mockClient = { from: jest.fn(() => ({ delete: deleteMock })) };
+            applicationHistoryService.removeByInterviewId.mockResolvedValue({ error: null });
+            const mockClient = { authClient: true };
 
             await interviewService.updateInterview('user-123', 1, { application_id: null }, mockClient);
 
-            expect(eqMock).toHaveBeenCalledWith('interview_id', 1);
+            expect(applicationHistoryService.removeByInterviewId).toHaveBeenCalledWith(1, mockClient);
             expect(applicationHistoryService.logChange).not.toHaveBeenCalled();
         });
 
@@ -130,9 +127,12 @@ describe('interviews.service', () => {
     });
 
     describe('deleteInterview', () => {
-        it('should return success when a row is deleted', async () => {
+        it('should return success when a row is deleted and clean up linked history via applicationHistoryService', async () => {
+            const mockClient = { authClient: true };
+            applicationHistoryService.removeByInterviewId.mockResolvedValue({ error: null });
             interviewRepository.remove.mockResolvedValue({ data: [{ id: 1 }], error: null });
-            const result = await interviewService.deleteInterview('user-123', 1);
+            const result = await interviewService.deleteInterview('user-123', 1, mockClient);
+            expect(applicationHistoryService.removeByInterviewId).toHaveBeenCalledWith(1, mockClient);
             expect(result).toEqual({ success: true });
         });
 

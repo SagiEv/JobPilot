@@ -3,6 +3,7 @@ const AppError = require('../utils/AppError');
 const applicationHistoryRepo = require('../repositories/applicationHistory.repository');
 const applicationHistoryService = require('./applicationHistory.service');
 const settingsService = require('./settings.service');
+const fitAnalysisService = require('./fitAnalysis.service');
 const analyticsCache = require('../utils/analyticsCache');
 const logger = require('../utils/logger');
 const { normalizeMultilineText } = require('../utils/textNormalizer');
@@ -224,7 +225,7 @@ const markDeduplicated = (app) => {
     return copy;
 };
 
-const createApplication = async (userId, data = {}, supabaseClient) => {
+const createApplication = async (userId, data = {}, supabaseClient, options = {}) => {
     const userTimezone = await resolveUserTimezone(userId, supabaseClient);
     const payload = normalizeApplicationTextFields({ ...data });
     if (payload.date) {
@@ -248,6 +249,25 @@ const createApplication = async (userId, data = {}, supabaseClient) => {
             }
         }
 
+        const jdText = typeof payload.info === 'string' ? payload.info.trim() : '';
+        const shouldRunFit = Boolean(jdText) && options?.skipFitAnalysis !== true;
+        let resolvedFitContext = options?.fitContext || null;
+
+        if (shouldRunFit && payload.fit_score_deterministic == null) {
+            try {
+                if (!resolvedFitContext) {
+                    resolvedFitContext = await fitAnalysisService.getFitContext(userId, supabaseClient);
+                }
+                const scoreData = fitAnalysisService.calculateDeterministicFit(
+                    resolvedFitContext.candidateData,
+                    jdText
+                );
+                payload.fit_score_deterministic = scoreData.score;
+            } catch (err) {
+                console.error('Error calculating deterministic fit:', err);
+            }
+        }
+
         const { data: newApp, error } = await applicationRepository.create(userId, payload, supabaseClient);
         if (error) throw new AppError(error.message, error.status || 400, error.code);
 
@@ -264,6 +284,21 @@ const createApplication = async (userId, data = {}, supabaseClient) => {
         );
 
         analyticsCache.invalidate(userId);
+
+        if (
+            shouldRunFit &&
+            payload.fit_analysis_ai == null &&
+            payload.fit_score_deterministic != null
+        ) {
+            fitAnalysisService.triggerAsyncAiAnalysis(
+                userId,
+                newApp.id,
+                jdText,
+                supabaseClient,
+                resolvedFitContext
+            );
+        }
+
         return newApp;
     };
 
@@ -401,10 +436,48 @@ const updateApplication = async (userId, id, data, supabaseClient) => {
         updateData.automatic_rejection = false;
     }
 
+    // Run fit check if JD info is provided on an application that has not been scored yet
+    // (e.g. LinkedIn auto-created app whose scrape failed and user later pastes the JD).
+    const jdText = typeof updateData.info === 'string' ? updateData.info.trim() : '';
+    const needsFitAnalysis = Boolean(
+        jdText &&
+        oldApp.fit_score_deterministic == null &&
+        updateData.fit_score_deterministic == null
+    );
+    let resolvedFitContext = null;
+
+    if (needsFitAnalysis) {
+        try {
+            resolvedFitContext = await fitAnalysisService.getFitContext(userId, supabaseClient);
+            const scoreData = fitAnalysisService.calculateDeterministicFit(
+                resolvedFitContext.candidateData,
+                jdText
+            );
+            updateData.fit_score_deterministic = scoreData.score;
+        } catch (err) {
+            console.error('Error calculating deterministic fit on update:', err);
+        }
+    }
+
     const { data: updatedApp, error } = await applicationRepository.update(userId, id, updateData, supabaseClient);
     if (error) throw new AppError(error.message, error.status || 400, error.code);
 
     analyticsCache.invalidate(userId);
+
+    if (
+        needsFitAnalysis &&
+        oldApp.fit_analysis_ai == null &&
+        updateData.fit_analysis_ai == null &&
+        updateData.fit_score_deterministic != null
+    ) {
+        fitAnalysisService.triggerAsyncAiAnalysis(
+            userId,
+            updatedApp?.id ?? id,
+            jdText,
+            supabaseClient,
+            resolvedFitContext
+        );
+    }
 
     if (updatedApp && latestActivityDate) {
         return { ...updatedApp, last_activity_date: latestActivityDate };

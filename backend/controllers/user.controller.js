@@ -40,6 +40,10 @@ exports.forgotPassword = async (req, res) => {
     res.status(200).json(result);
 };
 
+exports.getCurrentUser = (req, res) => {
+    res.json({ user: req.user });
+};
+
 exports.deleteAccount = async (req, res) => {
     // Strictly derives target user from the authenticated JWT — never from body/params/query
     const result = await userService.deleteUserAccount(req.user.id, req.token);
