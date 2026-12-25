@@ -144,6 +144,27 @@ async function getJob(jobId, client) {
     return data;
 }
 
+/**
+ * Retrieves a job by ID, enforces ownership, and hydrates live in-memory progress
+ * while the job is pending or processing.
+ */
+async function getJobForUser(userId, jobId, client) {
+    const job = await getJob(jobId, client);
+
+    if (job.user_id !== userId) {
+        throw new AppError('Unauthorized', 403);
+    }
+
+    if (job.status === 'pending' || job.status === 'processing') {
+        const progress = getJobProgress(jobId);
+        if (progress) {
+            return { ...job, progress };
+        }
+    }
+
+    return job;
+}
+
 async function deleteOlderThan(daysAgo, client) {
     const days = Number(daysAgo);
     if (!Number.isFinite(days) || days <= 0) return { data: null, error: null };
@@ -160,6 +181,7 @@ module.exports = {
     completeJob,
     failJob,
     getJob,
+    getJobForUser,
     deleteOlderThan,
     setJobProgress,
     getJobProgress,

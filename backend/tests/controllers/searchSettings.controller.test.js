@@ -2,9 +2,11 @@
 
 jest.mock('../../services/searchSettings.service');
 jest.mock('../../services/searchScraper.service');
+jest.mock('../../services/scrapedJobs.service');
 jest.mock('../../services/job.service');
 const searchService = require('../../services/searchSettings.service');
 const scraperService = require('../../services/searchScraper.service');
+const scrapedJobsService = require('../../services/scrapedJobs.service');
 const jobService = require('../../services/job.service');
 const controller = require('../../controllers/searchSettings.controller');
 const { buildReqRes } = require('../helpers/factories');
@@ -88,11 +90,16 @@ describe('searchSettings.controller', () => {
 
         it('returns live progress on pending poll via getRunSearchStatus', async () => {
             const { req, res } = buildReqRes({ params: { id: 'job-abc-123' } });
-            jobService.getJob.mockResolvedValue({ id: 'job-abc-123', user_id: req.user.id, status: 'pending' });
-            jobService.getJobProgress.mockReturnValue({ step: 2, totalSteps: 5, label: 'Scraping JFrog (2/5)…' });
+            jobService.getJobForUser.mockResolvedValue({
+                id: 'job-abc-123',
+                user_id: req.user.id,
+                status: 'pending',
+                progress: { step: 2, totalSteps: 5, label: 'Scraping JFrog (2/5)…' },
+            });
 
             await controller.getRunSearchStatus(req, res);
 
+            expect(jobService.getJobForUser).toHaveBeenCalledWith(req.user.id, 'job-abc-123', req.supabase);
             expect(res.json).toHaveBeenCalledWith({
                 id: 'job-abc-123',
                 user_id: req.user.id,
@@ -101,11 +108,36 @@ describe('searchSettings.controller', () => {
             });
         });
 
-        it('rejects getRunSearchStatus with 403 for another user', async () => {
+        it('propagates 403 from jobService.getJobForUser for another user', async () => {
             const { req, res } = buildReqRes({ params: { id: 'job-abc-123' } });
-            jobService.getJob.mockResolvedValue({ id: 'job-abc-123', user_id: 'other-user', status: 'completed' });
+            const err = Object.assign(new Error('Unauthorized'), { status: 403 });
+            jobService.getJobForUser.mockRejectedValue(err);
 
             await expect(controller.getRunSearchStatus(req, res)).rejects.toMatchObject({ status: 403 });
+        });
+    });
+
+    describe('scrapedJobs RLS pass-through', () => {
+        it('forwards req.supabase on updateScrapedJob, deleteScrapedJob, and bulkDeleteScrapedJobs', async () => {
+            const fakeSupabase = { authClient: true };
+
+            const updateCtx = buildReqRes({ params: { id: '42' }, body: { bookmarked: true } });
+            updateCtx.req.supabase = fakeSupabase;
+            scrapedJobsService.updateJob.mockResolvedValue({ id: 42, bookmarked: true });
+            await controller.updateScrapedJob(updateCtx.req, updateCtx.res);
+            expect(scrapedJobsService.updateJob).toHaveBeenCalledWith(updateCtx.req.user.id, '42', { bookmarked: true }, fakeSupabase);
+
+            const delCtx = buildReqRes({ params: { id: '42' } });
+            delCtx.req.supabase = fakeSupabase;
+            scrapedJobsService.deleteJob.mockResolvedValue({ message: 'Job deleted successfully' });
+            await controller.deleteScrapedJob(delCtx.req, delCtx.res);
+            expect(scrapedJobsService.deleteJob).toHaveBeenCalledWith(delCtx.req.user.id, '42', fakeSupabase);
+
+            const bulkCtx = buildReqRes({ body: { ids: [1, 2] } });
+            bulkCtx.req.supabase = fakeSupabase;
+            scrapedJobsService.deleteJobsBatch.mockResolvedValue({ message: 'Jobs deleted successfully', deletedCount: 2 });
+            await controller.bulkDeleteScrapedJobs(bulkCtx.req, bulkCtx.res);
+            expect(scrapedJobsService.deleteJobsBatch).toHaveBeenCalledWith(bulkCtx.req.user.id, [1, 2], fakeSupabase);
         });
     });
 });

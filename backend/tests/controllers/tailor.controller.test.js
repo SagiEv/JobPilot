@@ -90,26 +90,31 @@ describe('tailor.controller', () => {
     });
 
     describe('getJobStatus', () => {
-        it('should return job data when user owns it', async () => {
+        it('should delegate to jobService.getJobForUser and return job data', async () => {
             const { req, res } = buildReqRes({ params: { id: 'job-123' } });
-            jobService.getJob.mockResolvedValue({ id: 'job-123', user_id: 'user-uuid-123', status: 'completed' });
+            jobService.getJobForUser.mockResolvedValue({ id: 'job-123', user_id: 'user-uuid-123', status: 'completed' });
 
             await controller.getJobStatus(req, res);
 
+            expect(jobService.getJobForUser).toHaveBeenCalledWith('user-uuid-123', 'job-123', req.supabase);
             expect(res.json).toHaveBeenCalledWith(
                 expect.objectContaining({ id: 'job-123', status: 'completed' })
             );
         });
 
-        it('should attach in-memory progress onto pending job responses without extra DB calls', async () => {
+        it('should return live progress hydrated by jobService.getJobForUser', async () => {
             const { req, res } = buildReqRes({ params: { id: 'job-456' } });
-            jobService.getJob.mockResolvedValue({ id: 'job-456', user_id: 'user-uuid-123', status: 'pending' });
-            jobService.getJobProgress.mockReturnValue({
-                step: 2,
-                totalSteps: 3,
-                label: 'Tailoring CV sections to fit the role…',
-                fallbackUsed: true,
-                fallbackNotice: 'Gemini is at daily quota — switched to Groq…',
+            jobService.getJobForUser.mockResolvedValue({
+                id: 'job-456',
+                user_id: 'user-uuid-123',
+                status: 'pending',
+                progress: {
+                    step: 2,
+                    totalSteps: 3,
+                    label: 'Tailoring CV sections to fit the role…',
+                    fallbackUsed: true,
+                    fallbackNotice: 'Gemini is at daily quota — switched to Groq…',
+                },
             });
 
             await controller.getJobStatus(req, res);
@@ -123,16 +128,17 @@ describe('tailor.controller', () => {
             );
         });
 
-        it('should return 403 when user does not own job', async () => {
+        it('should propagate 403 when user does not own job', async () => {
             const { req, res } = buildReqRes({ params: { id: 'job-123' } });
-            jobService.getJob.mockResolvedValue({ id: 'job-123', user_id: 'other-user' });
+            const err = Object.assign(new Error('Unauthorized'), { status: 403 });
+            jobService.getJobForUser.mockRejectedValue(err);
 
-            await expect(controller.getJobStatus(req, res)).rejects.toThrow();
+            await expect(controller.getJobStatus(req, res)).rejects.toMatchObject({ status: 403 });
         });
 
         it('should throw when job not found', async () => {
             const { req, res } = buildReqRes({ params: { id: 'bad' } });
-            jobService.getJob.mockRejectedValue(new Error('Not found'));
+            jobService.getJobForUser.mockRejectedValue(new Error('Not found'));
 
             await expect(controller.getJobStatus(req, res)).rejects.toThrow();
         });

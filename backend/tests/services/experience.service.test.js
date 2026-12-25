@@ -1,7 +1,11 @@
 'use strict';
 
 jest.mock('../../repositories/experience.repository');
+jest.mock('../../services/embedding.service', () => ({
+    getEmbedding: jest.fn().mockResolvedValue([0.7, 0.8]),
+}));
 const experienceRepository = require('../../repositories/experience.repository');
+const { getEmbedding } = require('../../services/embedding.service');
 const experienceService = require('../../services/experience.service');
 const { buildProject } = require('../helpers/factories');
 
@@ -38,10 +42,22 @@ describe('experience.service', () => {
     });
 
     describe('updateProject', () => {
-        it('should return updated project', async () => {
+        it('should return updated project and re-embed using tenant-scoped findProjectById', async () => {
             const updated = buildProject({ title: 'Updated' });
+            experienceRepository.findProjectById.mockResolvedValue({
+                data: { id: 1, name: 'OldName', tech: 'Node.js', bullets: ['API'] },
+                error: null,
+            });
             experienceRepository.updateProject.mockResolvedValue({ data: updated, error: null });
-            const result = await experienceService.updateProject('user-123', 1, { title: 'Updated' });
+            const result = await experienceService.updateProject('user-123', 1, { name: 'Updated' });
+            expect(experienceRepository.findProjectById).toHaveBeenCalledWith('user-123', 1, undefined);
+            expect(getEmbedding).toHaveBeenCalledWith('Updated API Node.js');
+            expect(experienceRepository.updateProject).toHaveBeenCalledWith(
+                'user-123',
+                1,
+                expect.objectContaining({ name: 'Updated', embedding: [0.7, 0.8] }),
+                undefined
+            );
             expect(result.title).toBe('Updated');
         });
 

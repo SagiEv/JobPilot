@@ -1,7 +1,9 @@
 'use strict';
 
 jest.mock('../../repositories/applicationHistory.repository');
+jest.mock('../../utils/analyticsCache');
 const applicationHistoryRepo = require('../../repositories/applicationHistory.repository');
+const analyticsCache = require('../../utils/analyticsCache');
 const applicationHistoryService = require('../../services/applicationHistory.service');
 
 describe('applicationHistory.service', () => {
@@ -62,6 +64,16 @@ describe('applicationHistory.service', () => {
             // Act & Assert
             await expect(applicationHistoryService.addHistory({}))
                 .rejects.toThrow('Insert failed');
+        });
+
+        it('should invalidate analytics cache when userId is provided', async () => {
+            const historyData = { application_id: 1, event_type: 'Note', notes: 'Follow-up' };
+            applicationHistoryRepo.create.mockResolvedValue({
+                data: { id: 6, ...historyData }, error: null,
+            });
+
+            await applicationHistoryService.addHistory(historyData, {}, 'user-123');
+            expect(analyticsCache.invalidate).toHaveBeenCalledWith('user-123');
         });
     });
 

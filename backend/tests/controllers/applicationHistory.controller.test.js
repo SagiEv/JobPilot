@@ -39,7 +39,8 @@ describe('applicationHistory.controller', () => {
                     notes: 'Great call',
                     with_who: 'Recruiter',
                 }),
-                req.supabase
+                req.supabase,
+                req.user.id
             );
             expect(res.json).toHaveBeenCalledWith({ id: 10 });
         });

@@ -1,10 +1,14 @@
 'use strict';
 
 jest.mock('../../repositories/settings.repository');
+jest.mock('../../repositories/emailLogs.repository');
+jest.mock('../../services/mailPoller.service');
 jest.mock('../../utils/encryption');
 jest.mock('../../utils/ai_validator');
 
 const settingsRepository = require('../../repositories/settings.repository');
+const emailLogsRepo = require('../../repositories/emailLogs.repository');
+const { testImapConnection } = require('../../services/mailPoller.service');
 const { encrypt, decrypt } = require('../../utils/encryption');
 const { validateAiToken } = require('../../utils/ai_validator');
 const settingsService = require('../../services/settings.service');
@@ -243,6 +247,92 @@ describe('settings.service', () => {
 
             // Assert
             expect(result).toBeNull();
+        });
+    });
+
+    describe('testSmtpConnection', () => {
+        it('should throw 400 when no password provided and none saved', async () => {
+            settingsRepository.findSettings.mockResolvedValue({ data: {} });
+            await expect(
+                settingsService.testSmtpConnection('user-123', { smtp_email: 'a@b.com', smtp_host: 'imap.gmail.com' }, {})
+            ).rejects.toThrow('No password provided and none saved.');
+        });
+
+        it('should fall back to saved encrypted credentials when password is omitted', async () => {
+            settingsRepository.findSettings.mockResolvedValue({
+                data: {
+                    smtp_email: 'saved@b.com',
+                    smtp_host: 'imap.gmail.com',
+                    smtp_port: 993,
+                    smtp_password_encrypted: 'encrypted:saved-secret',
+                },
+            });
+            testImapConnection.mockResolvedValue({ success: true });
+
+            const result = await settingsService.testSmtpConnection('user-123', {}, {});
+            expect(testImapConnection).toHaveBeenCalledWith({
+                host: 'imap.gmail.com',
+                port: 993,
+                email: 'saved@b.com',
+                password: 'saved-secret',
+            });
+            expect(result).toEqual({ success: true });
+        });
+
+        it('should throw 400 when required fields remain missing after fallback', async () => {
+            settingsRepository.findSettings.mockResolvedValue({
+                data: { smtp_password_encrypted: 'encrypted:secret' },
+            });
+            await expect(
+                settingsService.testSmtpConnection('user-123', {}, {})
+            ).rejects.toThrow('Email, host, and password are required.');
+        });
+    });
+
+    describe('getEmailLogs', () => {
+        it('should pass clamped limit and supabase client to emailLogsRepo.findByUser', async () => {
+            const client = { fake: true };
+            emailLogsRepo.findByUser.mockResolvedValue({ data: [{ id: 1 }], error: null });
+            const res = await settingsService.getEmailLogs('user-123', '9999', client);
+            expect(emailLogsRepo.findByUser).toHaveBeenCalledWith('user-123', 200, client);
+            expect(res).toEqual([{ id: 1 }]);
+        });
+
+        it('should default limit to 50 and throw AppError on repository error', async () => {
+            emailLogsRepo.findByUser.mockResolvedValue({ data: null, error: { message: 'db fail' } });
+            await expect(settingsService.getEmailLogs('user-123', undefined, {})).rejects.toThrow('db fail');
+            expect(emailLogsRepo.findByUser).toHaveBeenCalledWith('user-123', 50, {});
+        });
+    });
+
+    describe('testAiToken', () => {
+        it('should throw 400 when provider is missing', async () => {
+            await expect(settingsService.testAiToken('user-123', '', {})).rejects.toThrow('Provider is required.');
+        });
+
+        it('should throw 400 when no token is saved for provider', async () => {
+            settingsRepository.findSettings.mockResolvedValue({ data: {} });
+            await expect(settingsService.testAiToken('user-123', 'groq', {})).rejects.toThrow('No token configured for this provider.');
+        });
+
+        it('should return success when stored token validates', async () => {
+            settingsRepository.findSettings.mockResolvedValue({ data: { groq_token_encrypted: 'encrypted:gsk_ok' } });
+            validateAiToken.mockResolvedValue({ valid: true });
+            const res = await settingsService.testAiToken('user-123', 'groq', {});
+            expect(validateAiToken).toHaveBeenCalledWith('groq', 'gsk_ok');
+            expect(res).toEqual({ success: true, provider: 'groq' });
+        });
+
+        it('should return structured failure when stored token is rejected', async () => {
+            settingsRepository.findSettings.mockResolvedValue({ data: { groq_token_encrypted: 'encrypted:gsk_bad' } });
+            validateAiToken.mockResolvedValue({ valid: false, error: 'Rejected' });
+            const res = await settingsService.testAiToken('user-123', 'groq', {});
+            expect(res).toEqual({
+                success: false,
+                provider: 'groq',
+                error: 'Rejected',
+                error_code: 'INVALID_API_KEY',
+            });
         });
     });
 });

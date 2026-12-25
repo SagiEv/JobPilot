@@ -1,4 +1,5 @@
 const settingsRepository = require('../repositories/settings.repository');
+const emailLogsRepo = require('../repositories/emailLogs.repository');
 const AppError = require('../utils/AppError');
 const { encrypt, decrypt } = require('../utils/encryption');
 const { validateAiToken } = require('../utils/ai_validator');
@@ -196,4 +197,70 @@ const getAllAiConfigs = async (userId, supabaseClient) => {
     };
 };
 
-module.exports = { getSettings, saveSettings, getAllAiConfigs };
+const testSmtpConnection = async (userId, { smtp_email, smtp_host, smtp_port, smtp_password } = {}, supabaseClient) => {
+    let email = smtp_email;
+    let host = smtp_host;
+    let port = smtp_port || 993;
+    let password = smtp_password;
+
+    // If no password provided in payload, fall back to saved encrypted credentials
+    if (!password) {
+        const { data: settings } = await settingsRepository.findSettings(userId, supabaseClient);
+        if (!settings?.smtp_password_encrypted) {
+            throw new AppError('No password provided and none saved.', 400);
+        }
+        email = email || settings.smtp_email;
+        host = host || settings.smtp_host;
+        port = port || settings.smtp_port || 993;
+        password = decrypt(settings.smtp_password_encrypted);
+    }
+
+    if (!email || !host || !password) {
+        throw new AppError('Email, host, and password are required.', 400);
+    }
+
+    // Lazy require avoids circular load with mailPoller -> applications.service -> settings.service
+    const { testImapConnection } = require('./mailPoller.service');
+    return await testImapConnection({ host, port, email, password });
+};
+
+const getEmailLogs = async (userId, rawLimit, supabaseClient) => {
+    const parsedLimit = parseInt(rawLimit, 10);
+    const limit = Number.isFinite(parsedLimit) && parsedLimit > 0 ? Math.min(parsedLimit, 200) : 50;
+    const { data, error } = await emailLogsRepo.findByUser(userId, limit, supabaseClient);
+    if (error) throw new AppError(error.message, 400);
+    return data || [];
+};
+
+const testAiToken = async (userId, provider, supabaseClient) => {
+    if (!provider) {
+        throw new AppError('Provider is required.', 400);
+    }
+
+    const { data: settings } = await settingsRepository.findSettings(userId, supabaseClient);
+    const encryptedKey = settings?.[`${provider}_token_encrypted`];
+    const rawToken = encryptedKey ? decrypt(encryptedKey) : null;
+    if (!rawToken) {
+        throw new AppError('No token configured for this provider.', 400);
+    }
+
+    const result = await validateAiToken(provider, rawToken);
+    if (result.valid) {
+        return { success: true, provider };
+    }
+    return {
+        success: false,
+        provider,
+        error: result.error,
+        error_code: result.error_code || 'INVALID_API_KEY',
+    };
+};
+
+module.exports = {
+    getSettings,
+    saveSettings,
+    getAllAiConfigs,
+    testSmtpConnection,
+    getEmailLogs,
+    testAiToken,
+};

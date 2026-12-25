@@ -1,7 +1,11 @@
 'use strict';
 
 jest.mock('../../repositories/skills.repository');
+jest.mock('../../services/embedding.service', () => ({
+    getEmbedding: jest.fn().mockResolvedValue([0.5, 0.6]),
+}));
 const skillRepository = require('../../repositories/skills.repository');
+const { getEmbedding } = require('../../services/embedding.service');
 const skillService = require('../../services/skills.service');
 
 describe('skills.service', () => {
@@ -34,9 +38,21 @@ describe('skills.service', () => {
     });
 
     describe('updateSkill', () => {
-        it('should return updated skill', async () => {
+        it('should return updated skill and re-embed using tenant-scoped findById', async () => {
+            skillRepository.findById.mockResolvedValue({
+                data: { id: 1, name: 'React', category: 'Frontend', level: 'Advanced' },
+                error: null,
+            });
             skillRepository.update.mockResolvedValue({ data: { id: 1, name: 'Vue' }, error: null });
             const result = await skillService.updateSkill('user-123', 1, { name: 'Vue' });
+            expect(skillRepository.findById).toHaveBeenCalledWith('user-123', 1, undefined);
+            expect(getEmbedding).toHaveBeenCalledWith('Vue Frontend Advanced');
+            expect(skillRepository.update).toHaveBeenCalledWith(
+                'user-123',
+                1,
+                expect.objectContaining({ name: 'Vue', embedding: [0.5, 0.6] }),
+                undefined
+            );
             expect(result.name).toBe('Vue');
         });
 
