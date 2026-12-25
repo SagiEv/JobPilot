@@ -188,4 +188,31 @@ describe('applicationHistory.service', () => {
             expect(createArg).not.toHaveProperty('event_date');
         });
     });
+
+    describe('linked interview/event history helpers', () => {
+        it('delegates removeByInterviewId, removeInterviewEventByNote, findInterviewEventByNote, and updateInterviewEventDateByNote to repository', async () => {
+            const client = { authClient: true };
+            applicationHistoryRepo.removeByInterviewId.mockResolvedValue({ error: null });
+            applicationHistoryRepo.removeInterviewEventByNote.mockResolvedValue({ error: null });
+            applicationHistoryRepo.findInterviewEventByNote.mockResolvedValue({ data: [{ id: 3 }], error: null });
+            applicationHistoryRepo.updateInterviewEventDateByNote.mockResolvedValue({ error: null });
+
+            await applicationHistoryService.removeByInterviewId(7, client);
+            expect(applicationHistoryRepo.removeByInterviewId).toHaveBeenCalledWith(7, client);
+
+            await applicationHistoryService.removeInterviewEventByNote(42, 'Scheduled interview: Intro', client);
+            expect(applicationHistoryRepo.removeInterviewEventByNote).toHaveBeenCalledWith(42, 'Scheduled interview: Intro', client);
+
+            const found = await applicationHistoryService.findInterviewEventByNote(42, 'Scheduled interview: Intro', client);
+            expect(found).toEqual([{ id: 3 }]);
+
+            await applicationHistoryService.updateInterviewEventDateByNote(42, 'Scheduled interview: Intro', '2026-12-30T10:00:00Z', client);
+            expect(applicationHistoryRepo.updateInterviewEventDateByNote).toHaveBeenCalledWith(
+                42,
+                'Scheduled interview: Intro',
+                '2026-12-30T10:00:00Z',
+                client
+            );
+        });
+    });
 });

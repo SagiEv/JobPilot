@@ -30,6 +30,41 @@ const remove = async (id, client) => {
         .eq('id', id);
 };
 
+const removeByInterviewId = async (interviewId, client) => {
+    return await client
+        .from('application_history')
+        .delete()
+        .eq('interview_id', interviewId);
+};
+
+const removeInterviewEventByNote = async (applicationId, notes, client) => {
+    return await client
+        .from('application_history')
+        .delete()
+        .eq('application_id', applicationId)
+        .eq('event_type', 'Interview')
+        .eq('notes', notes);
+};
+
+const findInterviewEventByNote = async (applicationId, notes, client) => {
+    return await client
+        .from('application_history')
+        .select('id')
+        .eq('application_id', applicationId)
+        .eq('event_type', 'Interview')
+        .eq('notes', notes)
+        .limit(1);
+};
+
+const updateInterviewEventDateByNote = async (applicationId, notes, eventDate, client) => {
+    return await client
+        .from('application_history')
+        .update({ event_date: eventDate })
+        .eq('application_id', applicationId)
+        .eq('event_type', 'Interview')
+        .eq('notes', notes);
+};
+
 const update = async (id, historyData, client) => {
     return await client
         .from('application_history')
@@ -115,6 +150,10 @@ module.exports = {
     create,
     update,
     remove,
+    removeByInterviewId,
+    removeInterviewEventByNote,
+    findInterviewEventByNote,
+    updateInterviewEventDateByNote,
     findLatestDatesByAppIds,
     findByAppIds,
     findByAppIdsInDateRange

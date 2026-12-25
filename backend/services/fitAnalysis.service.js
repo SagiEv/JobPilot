@@ -2,6 +2,7 @@ const rules = require('../config/fitRules.json');
 const profileRepository = require('../repositories/profile.repository');
 const skillsRepository = require('../repositories/skills.repository');
 const settingsRepository = require('../repositories/settings.repository');
+const applicationsRepository = require('../repositories/applications.repository');
 const cvVersionsService = require('./cvVersions.service');
 const { buildBaseCvFromProfile } = require('./tailor.service');
 
@@ -287,11 +288,12 @@ exports.triggerAsyncAiAnalysis = (userId, applicationId, jobDescription, supabas
             });
             
             if (response.data) {
-                await supabaseClient
-                    .from('applications')
-                    .update({ fit_analysis_ai: response.data })
-                    .eq('id', applicationId)
-                    .eq('user_id', userId);
+                await applicationsRepository.updateFitAnalysis(
+                    userId,
+                    applicationId,
+                    response.data,
+                    supabaseClient
+                );
             }
         } catch (err) {
             const status = err.response?.status;

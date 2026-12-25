@@ -106,6 +106,14 @@ const update = async (userId, id, updateData, client) => {
         .single();
 };
 
+const updateFitAnalysis = async (userId, id, fitAnalysisAi, client) => {
+    return await client
+        .from('applications')
+        .update({ fit_analysis_ai: fitAnalysisAi })
+        .eq('id', id)
+        .eq('user_id', userId);
+};
+
 const remove = async (userId, id, client) => {
     return await client
         .from('applications')
@@ -128,6 +136,7 @@ module.exports = {
     findDuplicate,
     create,
     update,
+    updateFitAnalysis,
     remove,
     bulkInsert,
     ARCHIVED_STATUSES,

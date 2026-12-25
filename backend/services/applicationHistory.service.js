@@ -58,9 +58,31 @@ const logChange = async (applicationId, eventType, oldStatus, newStatus, oldStag
     return await addHistory(historyData, supabaseClient);
 };
 
+const removeByInterviewId = async (interviewId, supabaseClient) => {
+    return await applicationHistoryRepo.removeByInterviewId(interviewId, supabaseClient);
+};
+
+const removeInterviewEventByNote = async (applicationId, notes, supabaseClient) => {
+    return await applicationHistoryRepo.removeInterviewEventByNote(applicationId, notes, supabaseClient);
+};
+
+const findInterviewEventByNote = async (applicationId, notes, supabaseClient) => {
+    const { data, error } = await applicationHistoryRepo.findInterviewEventByNote(applicationId, notes, supabaseClient);
+    if (error) throw new AppError(error.message, error.status || 400, error.code);
+    return data || [];
+};
+
+const updateInterviewEventDateByNote = async (applicationId, notes, eventDate, supabaseClient) => {
+    return await applicationHistoryRepo.updateInterviewEventDateByNote(applicationId, notes, eventDate, supabaseClient);
+};
+
 module.exports = {
     getHistoryByApplicationId,
     addHistory,
     updateHistory,
-    logChange
+    logChange,
+    removeByInterviewId,
+    removeInterviewEventByNote,
+    findInterviewEventByNote,
+    updateInterviewEventDateByNote,
 };

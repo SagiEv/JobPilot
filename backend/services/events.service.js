@@ -71,21 +71,18 @@ const syncLinkedInterviewHistoryOnUpdate = async (updatedEvent, patchData, supab
     const autoNote = `Scheduled interview: ${updatedEvent.title || 'Interview'}`;
     try {
         if (updatedEvent.status === 'canceled') {
-            await supabaseClient
-                .from('application_history')
-                .delete()
-                .eq('application_id', updatedEvent.application_id)
-                .eq('event_type', 'Interview')
-                .eq('notes', autoNote);
+            await applicationHistoryService.removeInterviewEventByNote(
+                updatedEvent.application_id,
+                autoNote,
+                supabaseClient
+            );
         } else if (patchData?.application_id && updatedEvent.status !== 'canceled') {
             // Retro-linking an existing interview to an application — insert history if not already logged
-            const { data: existingRows } = await supabaseClient
-                .from('application_history')
-                .select('id')
-                .eq('application_id', updatedEvent.application_id)
-                .eq('event_type', 'Interview')
-                .eq('notes', autoNote)
-                .limit(1);
+            const existingRows = await applicationHistoryService.findInterviewEventByNote(
+                updatedEvent.application_id,
+                autoNote,
+                supabaseClient
+            );
             if (!Array.isArray(existingRows) || existingRows.length === 0) {
                 await applicationHistoryService.logChange(
                     updatedEvent.application_id,
@@ -102,12 +99,12 @@ const syncLinkedInterviewHistoryOnUpdate = async (updatedEvent, patchData, supab
                 );
             }
         } else if (patchData?.date && updatedEvent.status === 'scheduled') {
-            await supabaseClient
-                .from('application_history')
-                .update({ event_date: updatedEvent.date })
-                .eq('application_id', updatedEvent.application_id)
-                .eq('event_type', 'Interview')
-                .eq('notes', autoNote);
+            await applicationHistoryService.updateInterviewEventDateByNote(
+                updatedEvent.application_id,
+                autoNote,
+                updatedEvent.date,
+                supabaseClient
+            );
         }
     } catch (syncErr) {
         console.warn('[events.service] Failed to sync application_history on event update:', syncErr.message);
