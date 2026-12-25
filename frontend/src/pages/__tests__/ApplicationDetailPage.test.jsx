@@ -435,4 +435,127 @@ describe('ApplicationDetailPage', () => {
 
         expect(mockAddNote).toHaveBeenCalledWith('Next step is tech screen', 'HR Call — Dana');
     });
+
+    it('renders Application Progress stepper matching Activity Log (Screening + Assessment -> Withdrawn, remaining unreached)', () => {
+        useApplicationHistory.mockReturnValue({
+            history: [
+                { id: 1, event_type: 'Application Added', new_status: 'Applied', event_date: '2026-12-01' },
+                { id: 2, event_type: 'Status Change', old_status: 'Applied', new_status: 'Screening', event_date: '2026-12-03' },
+                { id: 3, event_type: 'Status Change', old_status: 'Screening', new_status: 'Assessment', event_date: '2026-12-05' },
+                { id: 4, event_type: 'Status Change', old_status: 'Assessment', new_status: 'Withdrawn', event_date: '2026-12-08' },
+            ],
+            isLoading: false,
+            addNote: mockAddNote,
+        });
+
+        const withdrawnApp = { ...mockApp, STATUS: 'Withdrawn' };
+        const { container } = render(
+            <ApplicationDetailPage app={withdrawnApp} onBack={mockOnBack} onUpdate={mockOnUpdate} />
+        );
+
+        const stepEls = Array.from(container.querySelectorAll('.adp-step'));
+        expect(stepEls.map((el) => `${el.getAttribute('data-step-key')}:${el.getAttribute('data-step-state')}`)).toEqual([
+            'applied:done',
+            'screening:done',
+            'assessment:done',
+            'withdrawn:withdrawn',
+            'interviewing:unreached',
+            'offer:unreached',
+            'hired:unreached',
+        ]);
+    });
+
+    it('marks skipped stages as bypassed when jumping directly from Applied to Interviewing', () => {
+        useApplicationHistory.mockReturnValue({
+            history: [
+                { id: 1, event_type: 'Application Added', new_status: 'Applied', event_date: '2026-12-01' },
+                { id: 2, event_type: 'Status Change', old_status: 'Applied', new_status: 'Interviewing', event_date: '2026-12-04' },
+            ],
+            isLoading: false,
+            addNote: mockAddNote,
+        });
+
+        const interviewingApp = { ...mockApp, STATUS: 'Interviewing' };
+        const { container } = render(
+            <ApplicationDetailPage app={interviewingApp} onBack={mockOnBack} onUpdate={mockOnUpdate} />
+        );
+
+        const stepEls = Array.from(container.querySelectorAll('.adp-step'));
+        expect(stepEls.map((el) => `${el.getAttribute('data-step-key')}:${el.getAttribute('data-step-state')}`)).toEqual([
+            'applied:done',
+            'screening:bypassed',
+            'assessment:bypassed',
+            'interviewing:active',
+            'offer:future',
+            'hired:future',
+        ]);
+    });
+
+    it('renders chronological out-of-order steps and Interviewing sub-stage trail with legacy stage fallback', () => {
+        useApplicationHistory.mockReturnValue({
+            history: [
+                { id: 1, event_type: 'Application Added', new_status: 'Applied', event_date: '2026-12-01' },
+                { id: 2, event_type: 'Status & Stage Change', old_status: 'Applied', new_status: 'Interviewing', new_stage: 'HR Interview', event_date: '2026-12-03' },
+                { id: 3, event_type: 'Stage Change', old_stage: 'HR Interview', new_stage: 'Technical Interview', event_date: '2026-12-05' },
+                { id: 4, event_type: 'Status Change', old_status: 'Interviewing', new_status: 'Assessment', event_date: '2026-12-07' },
+            ],
+            isLoading: false,
+            addNote: mockAddNote,
+        });
+
+        const outOfOrderApp = { ...mockApp, STATUS: 'Assessment', STAGE: '' };
+        const { container, rerender } = render(
+            <ApplicationDetailPage app={outOfOrderApp} onBack={mockOnBack} onUpdate={mockOnUpdate} />
+        );
+
+        const stepEls = Array.from(container.querySelectorAll('.adp-step'));
+        expect(stepEls.map((el) => `${el.getAttribute('data-step-key')}:${el.getAttribute('data-step-state')}`)).toEqual([
+            'applied:done',
+            'interviewing:done',
+            'assessment:active',
+            'offer:future',
+            'hired:future',
+        ]);
+        expect(screen.getByTestId('adp-interview-stages-sub')).toHaveTextContent('Technical Interview +1');
+        expect(container.querySelector('[data-step-key="interviewing"]')).toHaveAttribute(
+            'title',
+            expect.stringContaining('HR Interview → Technical Interview')
+        );
+
+        // Verify legacy 'Recruiter / HR Screen' stage remains selectable in Edit mode alongside 'HR Interview'
+        const legacyStageApp = { ...mockApp, STATUS: 'Interviewing', STAGE: 'Recruiter / HR Screen' };
+        rerender(<ApplicationDetailPage app={legacyStageApp} onBack={mockOnBack} onUpdate={mockOnUpdate} />);
+        fireEvent.click(screen.getByRole('button', { name: /Update/i }));
+        expect(screen.getByDisplayValue('Recruiter / HR Screen')).toBeInTheDocument();
+        expect(screen.getByRole('option', { name: 'HR Interview' })).toBeInTheDocument();
+    });
+
+    it('displays Dashboard-scheduled interview count badge and chronological popover breakdown on Interviewing step', () => {
+        useApplicationHistory.mockReturnValue({
+            history: [
+                { id: 1, event_type: 'Application Added', new_status: 'Applied', event_date: '2026-07-10' },
+                { id: 2, event_type: 'Status & Stage Change', old_status: 'Applied', new_status: 'Interviewing', new_stage: 'Technical Interview', event_date: '2026-08-12' },
+                { id: 3, event_type: 'Status Change', old_status: 'Interviewing', new_status: 'Rejected', event_date: '2026-09-09' },
+            ],
+            isLoading: false,
+            addNote: mockAddNote,
+        });
+        useEvents.mockReturnValue({
+            events: [
+                { id: 10, application_id: 1, type: 'interview', title: 'Technical Interview', date: '2026-08-23T10:00:00Z' },
+                { id: 11, application_id: 1, type: 'interview', title: 'Frontal Tech Interview', date: '2026-08-25T10:00:00Z' },
+                { id: 12, application_id: 1, type: 'interview', title: 'Zoom tech interview', date: '2026-09-02T11:00:00Z' },
+            ],
+        });
+
+        const rejectedApp = { ...mockApp, id: 1, STATUS: 'Rejected', STAGE: 'Technical Interview' };
+        render(<ApplicationDetailPage app={rejectedApp} onBack={mockOnBack} onUpdate={mockOnUpdate} />);
+
+        expect(screen.getByTestId('adp-interview-count-badge')).toHaveTextContent('3');
+        expect(screen.getByTestId('adp-interview-stages-sub')).toHaveTextContent('3 interviews');
+        const popover = screen.getByTestId('adp-interview-popover');
+        expect(popover).toHaveTextContent('Interviews (3)');
+        expect(popover).toHaveTextContent('Frontal Tech Interview');
+        expect(popover).toHaveTextContent('Zoom tech interview');
+    });
 });

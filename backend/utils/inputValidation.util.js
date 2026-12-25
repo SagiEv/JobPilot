@@ -13,7 +13,7 @@ const APPLICATION_STATUSES = [
 ];
 
 const INTERVIEW_STAGES = [
-    'Recruiter / HR Screen',
+    'HR Interview',
     'Introduction Interview',
     'Online Test',
     'Home Assignment',
@@ -28,8 +28,14 @@ const INTERVIEW_STAGES = [
     'Background Check',
 ];
 
+const LEGACY_INTERVIEW_STAGES = [
+    'Recruiter / HR Screen',
+];
+
 const STATUS_CANONICAL_MAP = new Map(APPLICATION_STATUSES.map((s) => [s.toLowerCase(), s]));
-const STAGE_CANONICAL_MAP = new Map(INTERVIEW_STAGES.map((s) => [s.toLowerCase(), s]));
+const STAGE_CANONICAL_MAP = new Map(
+    [...INTERVIEW_STAGES, ...LEGACY_INTERVIEW_STAGES].map((s) => [s.toLowerCase(), s])
+);
 
 const INVISIBLE_CHARS_RE = /[\u200B-\u200D\uFEFF\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -272,6 +278,7 @@ const normalizeInterviewStage = (val) => {
 module.exports = {
     APPLICATION_STATUSES,
     INTERVIEW_STAGES,
+    LEGACY_INTERVIEW_STAGES,
     stripInvisibleAndTrim,
     hasLetter,
     hasAlphanumeric,

@@ -78,6 +78,8 @@ describe('inputValidation.util & Zod schemas', () => {
         expect(normalizeApplicationStatus('applied')).toBe('Applied');
         expect(normalizeApplicationStatus('InventedStatus')).toBeNull();
         expect(normalizeInterviewStage('')).toBe('');
+        expect(normalizeInterviewStage('HR Interview')).toBe('HR Interview');
+        expect(normalizeInterviewStage('Recruiter / HR Screen')).toBe('Recruiter / HR Screen');
         expect(normalizeInterviewStage('Technical Interview')).toBe('Technical Interview');
         expect(normalizeInterviewStage('Hacked Stage')).toBeNull();
 

@@ -613,3 +613,252 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ════════════════════════════════════════════════════════════════
+   Activity-Log-Driven Application Progress Stepper States
+   ════════════════════════════════════════════════════════════════ */
+.adp-stepper {
+  align-items: flex-start;
+}
+
+.adp-step-line {
+  margin-top: 15px;
+  margin-bottom: 0;
+}
+
+.adp-step-sub {
+  display: block;
+  font-size: 9.5px;
+  font-weight: 500;
+  color: var(--t2);
+  max-width: 136px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: -3px;
+  line-height: 1.25;
+  text-align: center;
+}
+
+.adp-step--has-popover {
+  position: relative;
+  cursor: default;
+}
+
+.adp-step--has-popover:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+  border-radius: 8px;
+}
+
+.adp-step-dot-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.adp-step .adp-step-count-badge {
+  position: absolute;
+  top: -5px;
+  right: -7px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--bg);
+  box-shadow: 0 1px 3px rgba(17, 19, 24, 0.16);
+}
+
+.adp-step--done .adp-step-count-badge {
+  background: var(--success-c);
+  color: #fff;
+}
+
+.adp-step-popover {
+  position: absolute;
+  top: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%) translateY(4px);
+  width: max-content;
+  min-width: 220px;
+  max-width: 320px;
+  padding: 10px 12px;
+  background: var(--bg);
+  border: 1px solid var(--border2);
+  border-radius: 10px;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(15, 23, 42, 0.06);
+  z-index: 50;
+  text-align: left;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.16s ease, transform 0.16s ease, visibility 0s linear 0.16s;
+}
+
+.adp-step--has-popover:hover .adp-step-popover,
+.adp-step--has-popover:focus-within .adp-step-popover {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateX(-50%) translateY(0);
+  transition: opacity 0.16s ease, transform 0.16s ease, visibility 0s linear 0s;
+}
+
+.adp-step-popover__header {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--t2);
+  padding-bottom: 6px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+
+.adp-step-popover__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.adp-step-popover__item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+
+.adp-step .adp-step-popover__date {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--t3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.adp-step .adp-step-popover__title {
+  font-size: 11.5px;
+  color: var(--t1);
+  font-weight: 500;
+  white-space: normal;
+  word-break: break-word;
+  flex: 1;
+  min-width: 0;
+}
+
+.adp-step .adp-step-popover .adp-upcoming-pill {
+  color: #6d28d9;
+  font-size: 9.5px;
+  font-weight: 700;
+}
+
+.adp-step-popover__stages {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+  font-size: 11px;
+  color: var(--t2);
+  white-space: normal;
+  line-height: 1.4;
+}
+
+@media (max-width: 700px) {
+  .adp-step-popover {
+    display: none;
+  }
+}
+
+.adp-step--bypassed .adp-step-dot {
+  background: var(--bg2);
+  border-style: dashed;
+  border-color: var(--border2);
+  color: var(--t3);
+  opacity: 0.65;
+}
+
+.adp-step--bypassed span {
+  color: var(--t3);
+  opacity: 0.72;
+}
+
+.adp-step--unreached .adp-step-dot {
+  background: var(--bg2);
+  border-color: var(--border);
+  color: var(--t3);
+  opacity: 0.45;
+}
+
+.adp-step--unreached span {
+  color: var(--t3);
+  opacity: 0.55;
+}
+
+.adp-step--rejected .adp-step-dot {
+  box-shadow: 0 0 0 4px rgba(163, 45, 45, 0.12);
+}
+
+.adp-step--withdrawn .adp-step-dot {
+  background: var(--warn-bg);
+  border-color: var(--warning-c);
+  color: var(--warn-c);
+  box-shadow: 0 0 0 4px rgba(217, 119, 6, 0.14);
+}
+
+.adp-step--withdrawn span {
+  color: var(--warn-c);
+  font-weight: 700;
+}
+
+.adp-step--ignored .adp-step-dot {
+  background: var(--neutral-bg);
+  border-color: var(--t2);
+  color: var(--t2);
+  box-shadow: 0 0 0 4px rgba(90, 96, 115, 0.12);
+}
+
+.adp-step--ignored span {
+  color: var(--t2);
+  font-weight: 700;
+}
+
+.adp-step-line--bypassed {
+  background: transparent;
+  height: 0;
+  border-top: 2px dashed var(--border2);
+  opacity: 0.7;
+}
+
+.adp-step-line--unreached {
+  background: var(--border);
+  opacity: 0.65;
+}
+
+.adp-step-line--rejected {
+  background: var(--danger-c);
+  opacity: 0.75;
+}
+
+.adp-step-line--withdrawn {
+  background: var(--warning-c);
+  opacity: 0.8;
+}
+
+.adp-step-line--ignored {
+  background: transparent;
+  height: 0;
+  border-top: 2px dashed var(--t3);
+}

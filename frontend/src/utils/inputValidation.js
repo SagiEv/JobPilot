@@ -1,7 +1,7 @@
-import { APPLICATION_STATUSES, INTERVIEW_STAGES } from './constants';
+import { APPLICATION_STATUSES, ALL_INTERVIEW_STAGES } from './constants';
 
 const STATUS_CANONICAL_MAP = new Map(APPLICATION_STATUSES.map((s) => [s.toLowerCase(), s]));
-const STAGE_CANONICAL_MAP = new Map(INTERVIEW_STAGES.map((s) => [s.toLowerCase(), s]));
+const STAGE_CANONICAL_MAP = new Map(ALL_INTERVIEW_STAGES.map((s) => [s.toLowerCase(), s]));
 
 // eslint-disable-next-line no-control-regex
 const INVISIBLE_CHARS_RE = /[\u200B-\u200D\uFEFF\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g;

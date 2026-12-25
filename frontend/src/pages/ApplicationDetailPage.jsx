@@ -5,6 +5,7 @@ import LocalizedDateInput from '../components/LocalizedDateInput';
 import { useToast } from '../components/ToastProvider';
 import { statusBadgeClass, formatDate, getTodayInTimezone, calculateCalendarDaysDiff, isActiveStatus, isArchivedStatus, getTextDirection } from '../utils/helpers';
 import { normalizeMultilineText } from '../utils/textNormalizer';
+import { buildApplicationProgress } from '../utils/applicationProgress';
 import { useSettings } from '../hooks/useSettings';
 import { useApplicationHistory } from '../hooks/useApplicationHistory';
 import { useEvents } from '../hooks/useEvents';
@@ -97,62 +98,144 @@ function CompanyAvatar({ name }) {
     );
 }
 
-// ── Status stepper ────────────────────────────────────────────────────────────
-function StatusStepper({ current }) {
-    const isRejected = current?.toLowerCase() === 'rejected';
-    const isWithdrawn = current?.toLowerCase() === 'withdrawn';
-    const isIgnored = current?.toLowerCase() === 'ignored';
-    const currentIdx = STATUS_PIPELINE.findIndex(
-        s => s.label.toLowerCase() === current?.toLowerCase()
-    );
+const STEP_ICONS = {
+    applied: <ClipboardIcon size={13} />,
+    screening: <PhoneIcon size={13} />,
+    assessment: <FileTextIcon size={13} />,
+    interviewing: <LaptopIcon size={13} />,
+    offer: <AwardIcon size={13} />,
+    hired: <TrophyIcon size={13} />,
+    rejected: '✕',
+    withdrawn: <UndoIcon size={15} />,
+    ignored: <GhostIcon size={16} />,
+};
 
-    if (isRejected || isWithdrawn || isIgnored) {
-        let label = 'Rejected';
-        let icon = '✕';
-        if (isWithdrawn) {
-            label = 'Withdrawn';
-            icon = <UndoIcon size={15} />;
-        } else if (isIgnored) {
-            label = 'Ignored';
-            icon = <GhostIcon size={16} />;
+function getStepTooltip(step, timezone) {
+    const formattedDate = step.date ? formatDate(step.date, timezone) : '';
+    const rounds = step.interviewRounds || [];
+    const stageTrail = step.stages?.length > 0 ? step.stages.join(' → ') : '';
+    if (step.state === 'bypassed') return `${step.label} · Skipped / not logged`;
+    if (step.state === 'unreached') return `${step.label} · Not reached`;
+    if (step.state === 'future') {
+        if (rounds.length > 0) {
+            const summary = rounds
+                .map((r) => `${r.date ? `${formatDate(r.date, timezone)} ` : ''}${r.label}`)
+                .join(' → ');
+            return `${step.label} · ${summary}`;
         }
-
-        return (
-            <div className="adp-stepper">
-                {STATUS_PIPELINE.map((s, i) => (
-                    <React.Fragment key={s.label}>
-                        <div className="adp-step adp-step--skipped">
-                            <div className="adp-step-dot">✕</div>
-                            <span>{s.label}</span>
-                        </div>
-                        {i < STATUS_PIPELINE.length - 1 && <div className="adp-step-line adp-step-line--skipped" />}
-                    </React.Fragment>
-                ))}
-                <div className="adp-step-line adp-step-line--skipped" />
-                <div className="adp-step adp-step--rejected">
-                    <div className="adp-step-dot">{icon}</div>
-                    <span>{label}</span>
-                </div>
-            </div>
-        );
+        return step.label;
     }
+    const parts = [step.label];
+    if (rounds.length > 0) {
+        parts.push(
+            rounds
+                .map((r) => `${r.date ? `${formatDate(r.date, timezone)} ` : ''}${r.label}${r.upcoming ? ' (Upcoming)' : ''}`)
+                .join(' → ')
+        );
+    } else if (stageTrail) {
+        parts.push(stageTrail);
+    }
+    if (formattedDate && rounds.length === 0) parts.push(formattedDate);
+    return parts.join(' · ');
+}
 
+function getStepSubLabel(step) {
+    const completed = step.completedInterviewCount || 0;
+    const upcoming = step.upcomingInterviewCount || 0;
+    if (completed > 0 && upcoming > 0) {
+        return `${completed} ${completed === 1 ? 'interview' : 'interviews'} · ${upcoming} upcoming`;
+    }
+    if (completed > 0) {
+        return `${completed} ${completed === 1 ? 'interview' : 'interviews'}`;
+    }
+    if (upcoming > 0) {
+        return `${upcoming} scheduled`;
+    }
+    if (step.stages?.length > 0 && (step.state === 'done' || step.state === 'active')) {
+        return step.stages.length === 1
+            ? step.stages[0]
+            : `${step.stages[step.stages.length - 1]} +${step.stages.length - 1}`;
+    }
+    return '';
+}
+
+// ── Status stepper ────────────────────────────────────────────────────────────
+function StatusStepper({ steps = [], timezone }) {
     return (
         <div className="adp-stepper">
-            {STATUS_PIPELINE.map((s, i) => {
-                const done = i < currentIdx;
-                const active = i === currentIdx;
-                const future = i > currentIdx;
+            {steps.map((step) => {
+                const icon = step.state === 'done' ? '✓' : (STEP_ICONS[step.key] || null);
+                const lineClass = step.connectorToNext && step.connectorToNext !== 'future'
+                    ? ` adp-step-line--${step.connectorToNext}`
+                    : '';
+                const subLabel = getStepSubLabel(step);
+                const rounds = step.interviewRounds || [];
+                const completedCount = step.completedInterviewCount || 0;
+                const hasPopover =
+                    rounds.length > 0 ||
+                    (step.stages?.length > 0 && (step.state === 'done' || step.state === 'active'));
+
                 return (
-                    <React.Fragment key={s.label}>
-                        <div className={`adp-step ${done ? 'adp-step--done' : ''} ${active ? 'adp-step--active' : ''} ${future ? 'adp-step--future' : ''}`}>
-                            <div className="adp-step-dot">
-                                {done ? '✓' : s.icon}
+                    <React.Fragment key={step.key}>
+                        <div
+                            className={`adp-step adp-step--${step.state}${hasPopover ? ' adp-step--has-popover' : ''}`}
+                            data-step-key={step.key}
+                            data-step-state={step.state}
+                            tabIndex={hasPopover ? 0 : undefined}
+                            title={getStepTooltip(step, timezone)}
+                        >
+                            <div className="adp-step-dot-wrap">
+                                <div className="adp-step-dot">{icon}</div>
+                                {completedCount > 0 && (
+                                    <span
+                                        className="adp-step-count-badge"
+                                        data-testid="adp-interview-count-badge"
+                                        aria-label={`${completedCount} ${completedCount === 1 ? 'interview' : 'interviews'}`}
+                                    >
+                                        {completedCount}
+                                    </span>
+                                )}
                             </div>
-                            <span>{s.label}</span>
+                            <span>{step.label}</span>
+                            {subLabel && (
+                                <small className="adp-step-sub" data-testid="adp-interview-stages-sub">
+                                    {subLabel}
+                                </small>
+                            )}
+                            {hasPopover && (
+                                <div className="adp-step-popover" role="tooltip" data-testid="adp-interview-popover">
+                                    <div className="adp-step-popover__header">
+                                        {rounds.length > 0
+                                            ? `Interviews (${rounds.length})`
+                                            : `Interview Stages (${step.stages.length})`}
+                                    </div>
+                                    {rounds.length > 0 ? (
+                                        <ul className="adp-step-popover__list">
+                                            {rounds.map((r) => (
+                                                <li key={r.id} className="adp-step-popover__item">
+                                                    <span className="adp-step-popover__date">
+                                                        {r.date ? formatDate(r.date, timezone) : '—'}
+                                                    </span>
+                                                    <span className="adp-step-popover__title" dir={getTextDirection(r.label)}>
+                                                        {r.label}
+                                                    </span>
+                                                    {r.upcoming && (
+                                                        <span className="adp-upcoming-pill">Upcoming</span>
+                                                    )}
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    ) : null}
+                                    {step.stages?.length > 0 && (
+                                        <div className="adp-step-popover__stages">
+                                            Stages: {step.stages.join(' → ')}
+                                        </div>
+                                    )}
+                                </div>
+                            )}
                         </div>
-                        {i < STATUS_PIPELINE.length - 1 && (
-                            <div className={`adp-step-line ${done ? 'adp-step-line--done' : ''}`} />
+                        {step.connectorToNext !== null && (
+                            <div className={`adp-step-line${lineClass}`} />
                         )}
                     </React.Fragment>
                 );
@@ -166,7 +249,7 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
     const { addToast } = useToast();
     const { settings } = useSettings();
     const [isActivityLogOpen, setIsActivityLogOpen] = useState(false);
-    const { history, isLoading: historyLoading, addNote } = useApplicationHistory(app.id, { enabled: isActivityLogOpen });
+    const { history, isLoading: historyLoading, addNote } = useApplicationHistory(app.id, { enabled: true });
     const { events } = useEvents();
     const { interviews = [] } = useInterviews();
     const linkedInsights = useMemo(
@@ -347,6 +430,21 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
 
     const isMacPlatform = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navigator.platform || '');
 
+    const effectiveStatus = isEditing ? (tempStatus || app.STATUS || 'Applied') : (app.STATUS || 'Applied');
+    const effectiveStage = isEditing ? (tempStage || '') : (app.STAGE || '');
+    const applicationProgress = useMemo(
+        () => buildApplicationProgress({
+            currentStatus: effectiveStatus,
+            currentStage: effectiveStage,
+            history,
+            events,
+            interviews,
+            appId: app.id,
+            appliedDate: app.APPLIED_DATE || app.DATE,
+        }),
+        [effectiveStatus, effectiveStage, history, events, interviews, app.id, app.APPLIED_DATE, app.DATE]
+    );
+
     const jobLink = app.LINK
         ? (app.LINK.startsWith('http') ? app.LINK : `https://${app.LINK}`)
         : null;
@@ -472,6 +570,9 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
                                         onChange={e => setTempStage(e.target.value)}
                                     >
                                         <option value="">- No Stage -</option>
+                                        {tempStage && !STAGES.includes(tempStage) && (
+                                            <option value={tempStage}>{tempStage}</option>
+                                        )}
                                         {STAGES.map(s => (
                                             <option key={s} value={s}>{s}</option>
                                         ))}
@@ -494,10 +595,14 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
                 </div>
             </div>
 
-            {/* ── HR Screen Notes (outside hero for stable layout) ── */}
-            {isEditing && tempStage === 'Recruiter / HR Screen' && (
+            {/* ── Screening / HR Notes (outside hero for stable layout) ── */}
+            {isEditing && (
+                tempStatus?.toLowerCase() === 'screening' ||
+                tempStage === 'HR Interview' ||
+                tempStage === 'Recruiter / HR Screen'
+            ) && (
                 <div style={{ padding: '16px', background: 'var(--bg)', borderRadius: 'var(--r-lg)', border: '1px solid var(--border)', marginBottom: '14px', boxShadow: '0 1px 6px rgba(0,0,0,.05)' }}>
-                    <h4 style={{ margin: '0 0 10px 0', fontSize: '13px', color: 'var(--text-main)' }}>HR Screen Notes (Optional)</h4>
+                    <h4 style={{ margin: '0 0 10px 0', fontSize: '13px', color: 'var(--t1)' }}>Screening / HR Notes (Optional)</h4>
                     <div style={{ display: 'flex', gap: '10px' }}>
                         <input
                             type="text"
@@ -522,7 +627,7 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
             {/* ── Progress stepper ── */}
             <div className="adp-stepper-card">
                 <p className="adp-stepper-label">Application Progress</p>
-                <StatusStepper current={isEditing ? (tempStatus || app.STATUS || 'Applied') : (app.STATUS || 'Applied')} />
+                <StatusStepper steps={applicationProgress.steps} timezone={settings?.timezone} />
             </div>
 
             {/* ── Stat chips row ── */}
