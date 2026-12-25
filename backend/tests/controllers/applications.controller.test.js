@@ -44,39 +44,34 @@ describe('applications.controller', () => {
             expect(res.json).toHaveBeenCalledWith({ id: 1 });
         });
 
-        it('should coalesce concurrent identical requests and only call createApplication once', async () => {
-            const reqRes1 = buildReqRes({
+        it('should delegate request body directly to applicationService.createApplication', async () => {
+            const { req, res } = buildReqRes({
                 body: { company: 'Apple', role_id: 'iOS Dev', date: '2026-11-06T10:00:00Z' },
             });
-            const reqRes2 = buildReqRes({
-                body: { company: ' apple ', role_id: 'ios dev', date: '2026-11-06T19:00:00Z' },
-            });
+            applicationService.createApplication.mockResolvedValue({ id: 77, company: 'Apple' });
 
-            applicationService.createApplication.mockImplementation(
-                () => new Promise((resolve) => setTimeout(() => resolve({ id: 77, company: 'Apple' }), 30))
+            await controller.create(req, res);
+
+            expect(applicationService.createApplication).toHaveBeenCalledWith(
+                req.user.id,
+                { company: 'Apple', role_id: 'iOS Dev', date: '2026-11-06T10:00:00Z' },
+                req.supabase
             );
-
-            await Promise.all([
-                controller.create(reqRes1.req, reqRes1.res),
-                controller.create(reqRes2.req, reqRes2.res),
-            ]);
-
-            expect(applicationService.createApplication).toHaveBeenCalledTimes(1);
-            expect(reqRes1.res.json).toHaveBeenCalledWith({ id: 77, company: 'Apple' });
-            expect(reqRes2.res.json).toHaveBeenCalledWith({ id: 77, company: 'Apple' });
+            expect(res.json).toHaveBeenCalledWith({ id: 77, company: 'Apple' });
         });
     });
 
     describe('update', () => {
-        it('should return 409 for CONFLICTING_EVENT', async () => {
+        it('should propagate CONFLICTING_EVENT to centralized errorHandler', async () => {
             const { req, res } = buildReqRes({ params: { id: 1 } });
             const err = new Error('Conflict');
             err.code = 'CONFLICTING_EVENT';
             err.conflictData = {};
             applicationService.updateApplication.mockRejectedValue(err);
-            await controller.update(req, res);
-            expect(res.status).toHaveBeenCalledWith(409);
-            expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ error: 'Conflict' }));
+            await expect(controller.update(req, res)).rejects.toMatchObject({
+                code: 'CONFLICTING_EVENT',
+                conflictData: {},
+            });
         });
 
         it('should return 400 on other errors', async () => {

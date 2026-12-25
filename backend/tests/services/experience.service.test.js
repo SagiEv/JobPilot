@@ -34,10 +34,16 @@ describe('experience.service', () => {
             expect(result).toEqual(project);
         });
 
-        it('should throw raw error (not wrapped) for detail logging', async () => {
+        it('should wrap DB error in AppError while preserving code and details', async () => {
             const rawErr = { message: 'DB constraint', code: '23505', details: 'unique' };
             experienceRepository.createProject.mockResolvedValue({ data: null, error: rawErr });
-            await expect(experienceService.createProject('u', {})).rejects.toEqual(rawErr);
+            await expect(experienceService.createProject('u', {})).rejects.toMatchObject({
+                name: 'AppError',
+                message: 'DB constraint',
+                status: 400,
+                code: '23505',
+                details: 'unique',
+            });
         });
     });
 

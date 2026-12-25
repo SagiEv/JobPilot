@@ -16,56 +16,16 @@ const getById = async (req, res) => {
     res.json(data);
 };
 
-const inFlightRequests = new Map();
-
-const buildRequestKey = (userId, data = {}) => {
-    const company = (data.company || '').trim().toLowerCase();
-    const roleId = (data.role_id || '').trim().toLowerCase();
-    if (!company || !roleId) return null;
-    const rawDate = data.date ? String(data.date).trim().slice(0, 10) : new Date().toISOString().split('T')[0];
-    return `${userId}:${company}:${roleId}:${rawDate}`;
-};
-
 const create = async (req, res) => {
     const userId = req.user.id;
-    let applicationData = { ...req.body };
-
-    const key = buildRequestKey(userId, applicationData);
-    if (key && inFlightRequests.has(key)) {
-        const data = await inFlightRequests.get(key);
-        return res.json(data);
-    }
-
-    const executeCreate = async () => {
-        return await applicationService.createApplication(userId, applicationData, req.supabase);
-    };
-
-    const requestPromise = executeCreate();
-    if (key) {
-        inFlightRequests.set(key, requestPromise);
-    }
-
-    try {
-        const data = await requestPromise;
-        res.json(data);
-    } finally {
-        if (key) {
-            inFlightRequests.delete(key);
-        }
-    }
+    const data = await applicationService.createApplication(userId, { ...req.body }, req.supabase);
+    res.json(data);
 };
 
 const update = async (req, res) => {
     const userId = req.user.id;
-    try {
-        const data = await applicationService.updateApplication(userId, req.params.id, req.body, req.supabase);
-        res.json(data);
-    } catch (error) {
-        if (error.code === 'CONFLICTING_EVENT') {
-            return res.status(409).json({ error: error.message, code: error.code, conflictData: error.conflictData });
-        }
-        throw error; // Re-throw for asyncHandler to catch
-    }
+    const data = await applicationService.updateApplication(userId, req.params.id, req.body, req.supabase);
+    res.json(data);
 };
 
 const remove = async (req, res) => {

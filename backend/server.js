@@ -22,8 +22,11 @@ app.use(compression({
     return compression.filter(req, res);
   },
 }));
-app.use(express.json({ limit: '50mb' }));
-app.use(express.urlencoded({ limit: '50mb', extended: true }));
+// Tighter global body limit; larger payloads allowed only on CV / bulk / tailor routes
+const largeJsonParser = express.json({ limit: '25mb' });
+app.use(['/api/cv', '/api/tailor', '/api/applications', '/api/contacts', '/api/profile'], largeJsonParser);
+app.use(express.json({ limit: '5mb' }));
+app.use(express.urlencoded({ limit: '5mb', extended: true }));
 
 // Optional planned maintenance gate (enable via MAINTENANCE_MODE=true)
 app.use((req, res, next) => {
@@ -100,11 +103,16 @@ app.use((req, res) => {
 app.use(errorHandler);
 
 if (process.env.NODE_ENV !== 'test') {
+  const cronsDisabled = String(process.env.DISABLE_CRONS || '').toLowerCase() === 'true';
   const onListen = () => {
     console.log(`🚀 JobPilot API running on http://${HOST || 'localhost'}:${PORT}`);
-    startMailPolling();
-    startRssPolling();
-    startSearchScrapeCron();
+    if (cronsDisabled) {
+      console.log('⏸️  Background cron workers disabled (DISABLE_CRONS=true)');
+    } else {
+      startMailPolling();
+      startRssPolling();
+      startSearchScrapeCron();
+    }
   };
   if (HOST) {
     app.listen(PORT, HOST, onListen);

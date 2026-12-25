@@ -76,23 +76,7 @@ function extractBodyText(parsed) {
     return combined.substring(0, MAX_BODY_SNIPPET);
 }
 
-/**
- * Bounded async worker pool to process items concurrently without unbounded socket/RAM growth.
- */
-async function runWithConcurrency(items, concurrency, workerFn) {
-    if (!Array.isArray(items) || items.length === 0) return;
-    const limit = Math.max(1, Math.min(concurrency, items.length));
-    let cursor = 0;
-
-    const runWorker = async () => {
-        while (cursor < items.length) {
-            const idx = cursor++;
-            await workerFn(items[idx], idx);
-        }
-    };
-
-    await Promise.all(Array.from({ length: limit }, () => runWorker()));
-}
+const { runWithConcurrency } = require('../utils/concurrency.util');
 
 // Statuses that must never be overwritten by automated email classification.
 // Compared case-insensitively so legacy lowercase DB rows ('rejected', 'offer') are also protected.

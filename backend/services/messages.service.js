@@ -1,5 +1,5 @@
 const axios = require('axios');
-const pdfParseRaw = require('pdf-parse');
+const { extractPdfTextFromFile } = require('../utils/pdfText.util');
 const profileRepository = require('../repositories/profile.repository');
 const skillsRepository = require('../repositories/skills.repository');
 const experienceRepository = require('../repositories/experience.repository');
@@ -14,32 +14,7 @@ const {
     normalizeAiError,
 } = require('../utils/aiErrorNormalizer');
 
-/**
- * Extract text content from a PDF buffer (supports pdf-parse v1 function and v2 PDFParse class).
- */
-const extractCvText = async (cvFile) => {
-    if (!cvFile || cvFile.mimetype !== 'application/pdf') return '';
-    if (typeof pdfParseRaw === 'function') {
-        const pdfData = await pdfParseRaw(cvFile.buffer);
-        return pdfData?.text || '';
-    }
-    if (typeof pdfParseRaw.default === 'function') {
-        const pdfData = await pdfParseRaw.default(cvFile.buffer);
-        return pdfData?.text || '';
-    }
-    if (pdfParseRaw.PDFParse) {
-        const parser = new pdfParseRaw.PDFParse({ data: cvFile.buffer });
-        try {
-            const pdfData = await parser.getText();
-            return pdfData?.text || '';
-        } finally {
-            if (typeof parser.destroy === 'function') {
-                await parser.destroy();
-            }
-        }
-    }
-    return '';
-};
+const extractCvText = async (cvFile) => extractPdfTextFromFile(cvFile);
 
 /**
  * Gather user context (profile, active CV, Career & Goals experiences, skills, projects, experience notes)

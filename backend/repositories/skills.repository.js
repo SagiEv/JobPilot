@@ -40,10 +40,22 @@ const remove = async (userId, id, client) => {
         .eq('user_id', userId);
 };
 
+const matchSkillsRpc = async ({ queryEmbedding, matchThreshold = 0.1, matchCount = 20, userId }, client) => {
+    const db = client || supabase;
+    if (typeof db?.rpc !== 'function') return { data: [], error: null };
+    return await db.rpc('match_skills', {
+        query_embedding: queryEmbedding,
+        match_threshold: matchThreshold,
+        match_count: matchCount,
+        p_user_id: userId,
+    });
+};
+
 module.exports = {
     findAll,
     findById,
     create,
     update,
-    remove
+    remove,
+    matchSkillsRpc,
 };
