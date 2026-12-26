@@ -14,8 +14,8 @@ import { BACKEND_UNREACHABLE_EVENT } from '../../services/apiClient';
 
 const mockCheckBackendHealth = vi.fn();
 
-vi.mock('../../services/apiService', () => ({
-    checkBackendHealth: (...args) => mockCheckBackendHealth(...args),
+vi.mock('../../services/dataService', () => ({
+    checkHealth: (...args) => mockCheckBackendHealth(...args),
 }));
 
 const createWrapper = (queryClient) => ({ children }) => (
