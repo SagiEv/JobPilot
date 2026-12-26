@@ -129,7 +129,7 @@ describe('cvVersions.service', () => {
             error: null,
         });
 
-        const created = await service.importPdfVersion(
+        const created = await service.importCvFileVersion(
             'u1',
             { buffer: Buffer.from('%PDF-1.4\nbody'), originalname: 'Imported.pdf' },
             {},

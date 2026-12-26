@@ -40,43 +40,6 @@ const removeProject = async (userId, id, client) => {
         .eq('user_id', userId);
 };
 
-// --- Experience Text Methods ---
-const findExperienceText = async (userId, client) => {
-    const db = client || supabase;
-    return await db
-        .from('experience_text')
-        .select('*')
-        .eq('user_id', userId)
-        .order('id', { ascending: false })
-        .limit(1)
-        .maybeSingle();
-};
-
-const upsertExperienceText = async (userId, id, text, client) => {
-    const db = client || supabase;
-    let targetId = id;
-    if (!targetId) {
-        const existing = await findExperienceText(userId, db);
-        targetId = existing?.data?.id || null;
-    }
-
-    if (targetId) {
-        return await db
-            .from('experience_text')
-            .update({ text })
-            .eq('id', targetId)
-            .eq('user_id', userId)
-            .select()
-            .single();
-    } else {
-        return await db
-            .from('experience_text')
-            .insert({ text, user_id: userId })
-            .select()
-            .single();
-    }
-};
-
 const matchProjectsRpc = async ({ queryEmbedding, matchThreshold = 0.1, matchCount = 5, userId }, client) => {
     const db = client || supabase;
     if (typeof db?.rpc !== 'function') return { data: [], error: null };
@@ -94,7 +57,5 @@ module.exports = {
     createProject,
     updateProject,
     removeProject,
-    findExperienceText,
-    upsertExperienceText,
     matchProjectsRpc,
 };

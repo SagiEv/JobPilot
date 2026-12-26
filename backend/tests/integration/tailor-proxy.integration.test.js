@@ -70,12 +70,6 @@ describe('Integration: Tailor Proxy (Node.js ↔ FastAPI)', () => {
             error: null,
         });
 
-        // Experience text fetch
-        sandbox.onTable('experience_text').forSelect({
-            data: { text: 'My experience' },
-            error: null,
-        });
-
         // Skills / Projects vector search via RPC
         sandbox.onRpc('match_projects', { data: [], error: null });
         sandbox.onRpc('match_skills', { data: [], error: null });
@@ -146,7 +140,6 @@ describe('Integration: Tailor Proxy (Node.js ↔ FastAPI)', () => {
 
         // Mock experience
         const expRepo = require('../../repositories/experience.repository');
-        jest.spyOn(expRepo, 'findExperienceText').mockResolvedValue({ data: { text: 'Experience text' } });
         jest.spyOn(expRepo, 'findAllProjects').mockResolvedValue({ data: [] });
 
         // Mock skills
@@ -195,7 +188,6 @@ describe('Integration: Tailor Proxy (Node.js ↔ FastAPI)', () => {
         });
 
         const expRepo = require('../../repositories/experience.repository');
-        jest.spyOn(expRepo, 'findExperienceText').mockResolvedValue({ data: { text: '' } });
         jest.spyOn(expRepo, 'findAllProjects').mockResolvedValue({ data: [] });
 
         const skillsRepo = require('../../repositories/skills.repository');
@@ -252,7 +244,6 @@ describe('Integration: Tailor Proxy (Node.js ↔ FastAPI)', () => {
         });
 
         const expRepo = require('../../repositories/experience.repository');
-        jest.spyOn(expRepo, 'findExperienceText').mockResolvedValue({ data: { text: '4 years exp' } });
         jest.spyOn(expRepo, 'findAllProjects').mockResolvedValue({
             data: [{ title: 'Project A', description: 'Desc', tech_stack: 'React' }],
         });

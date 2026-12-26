@@ -72,25 +72,10 @@ const deleteProject = async (userId, id, supabaseClient) => {
     return { success: true };
 };
 
-// --- Experience Text Business Logic ---
-const getExperienceText = async (userId, supabaseClient) => {
-    const { data, error } = await experienceRepository.findExperienceText(userId, supabaseClient);
-    if (error && error.code !== 'PGRST116') throw new AppError(error.message, error.status || 400, error.code);
-    return data || { text: '' };
-};
-
-const saveExperienceText = async (userId, id, text, supabaseClient) => {
-    const { data, error } = await experienceRepository.upsertExperienceText(userId, id, text, supabaseClient);
-    if (error) throw new AppError(error.message, error.status || 400, error.code);
-    return data;
-};
-
 module.exports = {
     getAllProjects,
     createProject,
     updateProject,
     deleteProject,
-    getExperienceText,
-    saveExperienceText,
     buildProjectEmbeddingText,
 };

@@ -22,11 +22,10 @@ const extractCvText = async (cvFile) => extractPdfTextFromFile(cvFile);
  * for message generation.
  */
 const gatherUserContext = async (userId, supabaseClient) => {
-    const [profileResult, skillsResult, projectsResult, experienceResult, userExperiencesResult, activeCvVersion] = await Promise.all([
+    const [profileResult, skillsResult, projectsResult, userExperiencesResult, activeCvVersion] = await Promise.all([
         profileRepository.findFirstProfile(userId, supabaseClient),
         skillsRepository.findAll(userId, supabaseClient),
         experienceRepository.findAllProjects(userId, supabaseClient),
-        experienceRepository.findExperienceText(userId, supabaseClient),
         Promise.resolve()
             .then(() => profileRepository.findUserExperiences(userId, supabaseClient))
             .catch(() => ({ data: [] })),
@@ -77,7 +76,7 @@ const gatherUserContext = async (userId, supabaseClient) => {
         candidateContact,
         skills: cleanSkills,
         projects: cleanProjects,
-        experienceText: experienceResult?.data?.text || ''
+        experienceText: ''
     };
 };
 

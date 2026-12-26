@@ -260,8 +260,7 @@ const runTailoring = async (userId, jobDescription, mode = 'full', useProfile = 
     const normalizedJob = normalizeJobInput(jobDescription);
     const safeJobDesc = validateJobDescriptionInput(cleanText(normalizedJob.normalizedText)).substring(0, 15000);
     const safeBaseCv = cleanText(baseCvText).substring(0, 20000);
-    const { data: experienceText } = await experienceRepository.findExperienceText(userId, supabaseClient);
-    const safeExpText = cleanText(experienceText?.text).substring(0, 10000);
+    const safeExpText = '';
 
     // ── Vector Search (RAG) ──
     const jobEmbedding = await getEmbedding(safeJobDesc);
