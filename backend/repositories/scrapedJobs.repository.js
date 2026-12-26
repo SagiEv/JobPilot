@@ -10,8 +10,8 @@ const findByUser = async (userId, client) => {
         .select('*')
         .eq('user_id', userId)
         .eq('dismissed', false)
-        .order('bookmarked', { ascending: false })
-        .order('scraped_at', { ascending: false });
+        .order('scraped_at', { ascending: false })
+        .order('id', { ascending: false });
 };
 
 const findByUrl = async (userId, url, client) => {

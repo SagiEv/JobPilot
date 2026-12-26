@@ -78,11 +78,18 @@ export function useRss() {
             );
             return { previousJobs };
         },
+        onSuccess: (updated, id) => {
+            if (updated && typeof updated === 'object') {
+                queryClient.setQueryData(QUERY_KEYS.RSS_JOBS, (old) =>
+                    old ? old.map((job) => (job.id === id ? { ...job, ...updated } : job)) : old
+                );
+            }
+        },
         onError: (err, _id, ctx) => {
             if (ctx?.previousJobs) queryClient.setQueryData(QUERY_KEYS.RSS_JOBS, ctx.previousJobs);
+            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.RSS_JOBS });
             addToast?.(getFriendlyApiError(err, 'Failed to update job status.'), 'error');
         },
-        onSettled: () => queryClient.invalidateQueries({ queryKey: QUERY_KEYS.RSS_JOBS }),
     });
 
     const toggleRssJobBookmarkMutation = useMutation({
@@ -98,11 +105,18 @@ export function useRss() {
             );
             return { previousJobs };
         },
+        onSuccess: (updated, { id }) => {
+            if (updated && typeof updated === 'object') {
+                queryClient.setQueryData(QUERY_KEYS.RSS_JOBS, (old) =>
+                    old ? old.map((job) => (job.id === id ? { ...job, ...updated } : job)) : old
+                );
+            }
+        },
         onError: (err, _vars, ctx) => {
             if (ctx?.previousJobs) queryClient.setQueryData(QUERY_KEYS.RSS_JOBS, ctx.previousJobs);
+            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.RSS_JOBS });
             addToast?.(getFriendlyApiError(err, 'Failed to update bookmark.'), 'error');
         },
-        onSettled: () => queryClient.invalidateQueries({ queryKey: QUERY_KEYS.RSS_JOBS }),
     });
 
     const dismissRssJobMutation = useMutation({
@@ -119,9 +133,9 @@ export function useRss() {
         },
         onError: (err, _id, ctx) => {
             if (ctx?.previousJobs) queryClient.setQueryData(QUERY_KEYS.RSS_JOBS, ctx.previousJobs);
+            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.RSS_JOBS });
             addToast?.(getFriendlyApiError(err, 'Failed to dismiss job.'), 'error');
         },
-        onSettled: () => queryClient.invalidateQueries({ queryKey: QUERY_KEYS.RSS_JOBS }),
     });
 
     const addFeed = async (url, category = 'General') => {

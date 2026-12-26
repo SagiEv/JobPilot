@@ -42,6 +42,7 @@ describe('SearchPage (Auto Search Overhaul)', () => {
 
     beforeEach(() => {
         vi.clearAllMocks();
+        window.localStorage?.clear?.();
         useSearch.mockReturnValue({
             loading: false,
             searchSettings: {
@@ -88,13 +89,30 @@ describe('SearchPage (Auto Search Overhaul)', () => {
         useConfirm.mockReturnValue(mockConfirm);
     });
 
-    it('filters scraped job matches by company, sorts, selects all, and bulk removes', async () => {
+    it('defaults to Unseen with pills ordered Unseen → Bookmarked → All, filters, sorts, selects all, and bulk removes', async () => {
         render(<SearchPage />);
 
-        // Default view is Job Matches Queue: sorted by Date desc -> Stripe (Jun 12), JFrog Full-Stack (Jun 10), JFrog AI (Jun 08)
         const getTitles = () =>
             Array.from(document.querySelectorAll('.sp-job-card__title')).map(el => el.textContent.trim());
 
+        // Pill order left-to-right: Unseen, Bookmarked, All — with Unseen active by default
+        const statusTablist = screen.getByRole('tablist', { name: 'Filter jobs by status' });
+        const statusTabs = Array.from(statusTablist.querySelectorAll('[role="tab"]'));
+        expect(statusTabs.map(t => t.textContent.replace(/\s+/g, ' ').trim())).toEqual([
+            'Unseen (2)',
+            '★ Bookmarked (1)',
+            'All (3)',
+        ]);
+        expect(statusTabs[0]).toHaveAttribute('aria-selected', 'true');
+
+        // Default Unseen view shows only the 2 unseen jobs (JFrog Jun 10, JFrog Jun 08)
+        expect(getTitles()).toEqual([
+            'Junior Full-Stack Developer',
+            'AI Engineer',
+        ]);
+
+        // Switch to All tab -> all 3 jobs sorted by Date desc
+        fireEvent.click(statusTabs[2]);
         expect(getTitles()).toEqual([
             'Backend Engineer',
             'Junior Full-Stack Developer',
@@ -121,6 +139,86 @@ describe('SearchPage (Auto Search Overhaul)', () => {
             expect(mockConfirm).toHaveBeenCalled();
             expect(mockBulkRemoveJobs).toHaveBeenCalledWith([3, 1]);
         });
+    });
+
+    it('shows Inbox Zero state when Unseen is empty, maintains deterministic tie-breaking, and toggles List/Grid layout', () => {
+        const sameTime = '2026-12-26T12:00:00Z';
+        const seenTiedJobs = [
+            { id: 10, title: 'Software Engineer B', company: 'Vega', url: 'https://vega.io/b', seen: true, bookmarked: false, scraped_at: sameTime },
+            { id: 11, title: 'Software Engineer A', company: 'Vega', url: 'https://vega.io/a', seen: true, bookmarked: false, scraped_at: sameTime },
+            { id: 12, title: 'Backend Developer', company: 'Alpha', url: 'https://alpha.io/1', seen: true, bookmarked: true, scraped_at: sameTime },
+        ];
+
+        useScrapedJobs.mockReturnValue({
+            scrapedJobs: seenTiedJobs,
+            loading: false,
+            toggleBookmark: vi.fn(),
+            markAsSeen: vi.fn(),
+            removeJob: vi.fn(),
+            bulkRemoveJobs: mockBulkRemoveJobs,
+            bulkMarkSeen: vi.fn(),
+            bulkBookmark: vi.fn(),
+            isBulkRemoving: false,
+        });
+
+        render(<SearchPage />);
+
+        // Default Unseen tab with 0 unseen jobs shows Inbox Zero state
+        expect(screen.getByText('All caught up!')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'View All (3)' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /View Bookmarked \(1\)/i })).toBeInTheDocument();
+
+        // Click View All (3)
+        fireEvent.click(screen.getByRole('button', { name: 'View All (3)' }));
+
+        // Deterministic tie-breaker: same timestamp -> company A-Z, then title A-Z
+        const getTitles = () =>
+            Array.from(document.querySelectorAll('.sp-job-card__title')).map(el => el.textContent.trim());
+        expect(getTitles()).toEqual([
+            'Backend Developer',
+            'Software Engineer A',
+            'Software Engineer B',
+        ]);
+
+        // Scraper badge hidden when there are no RSS items
+        expect(screen.queryByText('Scraper')).not.toBeInTheDocument();
+
+        // Default layout is Compact List; toggling switches to Compact Grid and persists
+        expect(document.querySelector('.sp-jobs-list')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Compact grid view' }));
+        expect(document.querySelector('.sp-jobs-grid')).toBeInTheDocument();
+        expect(JSON.parse(window.localStorage.getItem('jobpilot.search.queuePrefs')).viewMode).toBe('grid');
+    });
+
+    it('applies smooth exit animation state when marking seen in Unseen or deleting a match', () => {
+        const mockMarkAsSeen = vi.fn();
+        const mockRemoveJob = vi.fn();
+
+        useScrapedJobs.mockReturnValue({
+            scrapedJobs: mockJobs,
+            loading: false,
+            toggleBookmark: vi.fn(),
+            markAsSeen: mockMarkAsSeen,
+            removeJob: mockRemoveJob,
+            bulkRemoveJobs: mockBulkRemoveJobs,
+            bulkMarkSeen: vi.fn(),
+            bulkBookmark: vi.fn(),
+            isBulkRemoving: false,
+        });
+
+        render(<SearchPage />);
+
+        // Mark first unseen job as seen -> triggers exit animation and calls handler
+        const seenBtns = screen.getAllByLabelText('Mark as seen');
+        fireEvent.click(seenBtns[0]);
+        expect(mockMarkAsSeen).toHaveBeenCalledWith(1);
+        expect(document.querySelector('[data-exiting="seen"]')).toBeInTheDocument();
+
+        // Delete second unseen job -> triggers delete exit animation and calls handler
+        const deleteBtns = screen.getAllByLabelText('Delete');
+        fireEvent.click(deleteBtns[1]);
+        expect(mockRemoveJob).toHaveBeenCalledWith(3);
+        expect(document.querySelector('[data-exiting="delete"]')).toBeInTheDocument();
     });
 
     it('shows Network careers suggestions excluding already-added sites and adds on click', async () => {
@@ -282,7 +380,15 @@ describe('SearchPage (Auto Search Overhaul)', () => {
         const getTitles = () =>
             Array.from(document.querySelectorAll('.sp-job-card__title')).map((el) => el.textContent.trim());
 
-        // 3 scraped + 1 unique RSS = 4 total (duplicate Stripe URL removed)
+        // Default Unseen tab shows 2 unseen scraped + 1 unique unseen RSS = 3 unseen (duplicate Stripe URL removed)
+        expect(getTitles()).toEqual([
+            'RSS Node Engineer',
+            'Junior Full-Stack Developer',
+            'AI Engineer',
+        ]);
+
+        // Switch to All tab -> 3 scraped + 1 unique RSS = 4 total
+        fireEvent.click(screen.getByRole('tab', { name: /All \(4\)/i }));
         expect(getTitles()).toEqual([
             'RSS Node Engineer',
             'Backend Engineer',
@@ -301,7 +407,7 @@ describe('SearchPage (Auto Search Overhaul)', () => {
         fireEvent.click(screen.getByTitle('Mark as seen'));
         expect(mockMarkRssJobSeen).toHaveBeenCalledWith(1);
 
-        fireEvent.click(screen.getByText('Delete'));
+        fireEvent.click(screen.getByLabelText('Delete'));
         expect(mockDismissRssJob).toHaveBeenCalledWith(1);
     });
 
