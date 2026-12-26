@@ -72,4 +72,34 @@ describe('GeneratedMessageModal', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
         expect(onClearHistory).toHaveBeenCalledTimes(1);
     });
+
+    it('sanitizes broken "{" cached chip labels into readable Subject labels', () => {
+        render(
+            <GeneratedMessageModal
+                isOpen
+                onClose={vi.fn()}
+                messages={[
+                    {
+                        id: 'broken-1',
+                        createdAt: new Date().toISOString(),
+                        purpose: 'referral',
+                        language: 'En',
+                        label: '{',
+                        recipientName: '',
+                        recipientEmail: '',
+                        jobLink: '',
+                        provider: 'groq',
+                        message: 'Subject: Referral Request for Senior Systems Analyst\n\nHello!',
+                    },
+                ]}
+                activeId="broken-1"
+                onSelectId={vi.fn()}
+                onUpdateMessage={vi.fn()}
+                onClearHistory={vi.fn()}
+            />
+        );
+
+        expect(screen.getByRole('tab', { name: /Senior Systems Analyst/i })).toBeInTheDocument();
+        expect(screen.queryByRole('tab', { name: /1\.\s*\{/ })).not.toBeInTheDocument();
+    });
 });

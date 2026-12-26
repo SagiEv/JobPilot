@@ -216,4 +216,11 @@ describe('NetworkPage', () => {
             expect(onConsumed).toHaveBeenCalled();
         });
     });
+
+    it('renders Import button label without CSV / VCF suffix', () => {
+        render(<NetworkPage />);
+        const importLabel = document.querySelector('[data-tour="network-import-btn"]');
+        expect(importLabel).toBeInTheDocument();
+        expect(importLabel.textContent.trim()).toBe('Import');
+    });
 });

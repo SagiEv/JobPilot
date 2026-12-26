@@ -185,11 +185,18 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   margin-bottom: 5px;
 }
 
 .tailor-desc-label-row .field-label {
   margin: 0;
+}
+
+.tailor-desc-label-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .tailor-clear-link {

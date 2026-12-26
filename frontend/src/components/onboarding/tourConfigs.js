@@ -120,6 +120,7 @@ export const TOURS = {
             },
             {
                 target: '[data-tour="dashboard-message-sender"]',
+                fallbackTarget: '.dashboard-fab-trigger',
                 title: 'Quick Message Sender',
                 body: 'Generate personalized referral or application outreach messages (English or Hebrew) using AI and your Candidate Data. Pick an existing application or paste a job link, and review your last 5 generated messages in Recent.',
                 placement: 'top',

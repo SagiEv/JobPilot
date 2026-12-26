@@ -5,6 +5,7 @@ import { useApplications } from '../../hooks/useApplications';
 import { useSettings } from '../../hooks/useSettings';
 import { useProfile } from '../../hooks/useProfile';
 import { useSkills } from '../../hooks/useSkills';
+import { SKILL_CATEGORIES } from '../candidate-data/SkillsSection';
 import { useExperience } from '../../hooks/useExperience';
 import { useToast } from '../ToastProvider';
 import CsvColumnMappingModal from '../CsvColumnMappingModal';
@@ -66,6 +67,7 @@ const QuickSetupWizard = () => {
     const [targetRolesInput, setTargetRolesInput] = useState(() => String(profile?.roles || ''));
     const [savedRolesLocally, setSavedRolesLocally] = useState(false);
     const [skillInput, setSkillInput] = useState('');
+    const [skillCategory, setSkillCategory] = useState('Languages');
     const [savingSkill, setSavingSkill] = useState(false);
     const [addedSkillsCount, setAddedSkillsCount] = useState(0);
 
@@ -330,7 +332,7 @@ const QuickSetupWizard = () => {
         if (!trimmed || typeof addSkill !== 'function') return;
         setSavingSkill(true);
         try {
-            await addSkill(trimmed);
+            await addSkill(trimmed, skillCategory);
             setSkillInput('');
             setAddedSkillsCount((c) => c + 1);
             addToast(`Added skill "${trimmed}" to Candidate Data.`, 'success');
@@ -786,6 +788,17 @@ const QuickSetupWizard = () => {
                                             </div>
                                         </div>
                                         <form className="onb-cand-inline-form" onSubmit={handleQuickAddSkill}>
+                                            <select
+                                                className="field-input"
+                                                aria-label="Skill category"
+                                                value={skillCategory}
+                                                onChange={(e) => setSkillCategory(e.target.value)}
+                                                style={{ width: 'auto', flexShrink: 0 }}
+                                            >
+                                                {SKILL_CATEGORIES.map((cat) => (
+                                                    <option key={cat} value={cat}>{cat}</option>
+                                                ))}
+                                            </select>
                                             <input
                                                 type="text"
                                                 className="field-input"

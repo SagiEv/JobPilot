@@ -118,7 +118,7 @@ const CandidateDataPage = ({ initialSubTab = null, onInitialSubTabConsumed }) =>
                     <div className="page-topbar__heading">
                         <h2 className="section-title desktop-only">Candidate Data</h2>
                         <p className="section-subtitle">
-                            Your CVs, career goals, skills, and project portfolio — used for built-in Role-Fit scoring and AI-powered tools across JobPilot.
+                            Used for built-in Role-Fit scoring and AI-powered tools across JobPilot.
                         </p>
                     </div>
 

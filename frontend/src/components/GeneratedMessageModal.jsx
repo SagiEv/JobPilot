@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import ModalPortal from './ModalPortal';
 import { useToast } from './ToastProvider';
-import { buildMailtoHref } from '../utils/messageHistoryCache';
+import { buildMailtoHref, getDisplayMessageLabel } from '../utils/messageHistoryCache';
 import { getTextDirection } from '../utils/helpers';
 
 const formatShortAgo = (iso) => {
@@ -70,12 +70,12 @@ const GeneratedMessageModal = ({
                 if (e.target === e.currentTarget) onClose?.();
             }}
         >
-            <div className="modal modal--wide" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '720px' }}>
-                <div className="modal-header">
-                    <div>
+            <div className="modal modal--wide msg-generated-modal" onClick={(e) => e.stopPropagation()}>
+                <div className="modal-header msg-generated-modal__header">
+                    <div className="msg-generated-modal__title-block">
                         <h2 style={{ margin: 0 }}>Generated Message</h2>
-                        <div style={{ fontSize: '12px', color: 'var(--text-muted, #6b7280)', marginTop: '2px' }}>
-                            Saved locally in this browser (up to last 5 messages) · Edit directly before sending
+                        <div className="msg-generated-modal__subtitle">
+                            Saved locally in this browser (last 5) · Edit directly before sending
                         </div>
                     </div>
                     <button type="button" className="modal-close" aria-label="Close generated message" onClick={onClose}>
@@ -89,7 +89,8 @@ const GeneratedMessageModal = ({
                         <div className="msg-cache-strip__chips" role="tablist" aria-label="Cached generated messages">
                             {messages.map((item, idx) => {
                                 const isActive = activeEntry?.id === item.id;
-                                const labelHasPurpose = /^(?:referral|application)\b/i.test(String(item.label || '').trim());
+                                const displayLabel = getDisplayMessageLabel(item);
+                                const labelHasPurpose = /^(?:referral|application)\b/i.test(displayLabel);
                                 return (
                                     <button
                                         key={item.id}
@@ -98,10 +99,10 @@ const GeneratedMessageModal = ({
                                         aria-selected={isActive}
                                         className={`msg-cache-chip${isActive ? ' is-active' : ''}`}
                                         onClick={() => onSelectId?.(item.id)}
-                                        title={labelHasPurpose ? item.label : `${item.label} (${item.purpose === 'application' ? 'Application' : 'Referral'})`}
+                                        title={labelHasPurpose ? displayLabel : `${displayLabel} (${item.purpose === 'application' ? 'Application' : 'Referral'})`}
                                     >
                                         <span className="msg-cache-chip__idx">{idx + 1}.</span>
-                                        <span className="msg-cache-chip__text">{item.label}</span>
+                                        <span className="msg-cache-chip__text">{displayLabel}</span>
                                         {!labelHasPurpose && (
                                             <span className="msg-cache-chip__meta">
                                                 · {item.purpose === 'application' ? 'App' : 'Ref'}
@@ -122,7 +123,7 @@ const GeneratedMessageModal = ({
                     </div>
                 )}
 
-                <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                <div className="modal-body msg-generated-modal__body">
                     {activeEntry ? (
                         <>
                             <div className="msg-modal-meta">
@@ -147,7 +148,6 @@ const GeneratedMessageModal = ({
                                 value={activeEntry.message}
                                 dir={getTextDirection(activeEntry.message)}
                                 onChange={(e) => onUpdateMessage?.(activeEntry.id, e.target.value)}
-                                rows={11}
                             />
                         </>
                     ) : (
@@ -157,32 +157,31 @@ const GeneratedMessageModal = ({
                     )}
                 </div>
 
-                <div className="modal-footer" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ fontSize: '12px', color: 'var(--text-muted, #6b7280)' }}>
+                <div className="modal-footer msg-generated-modal__footer">
+                    <span className="msg-generated-modal__hint">
                         {activeEntry?.jobLink ? (
                             <a href={activeEntry.jobLink} target="_blank" rel="noreferrer" style={{ color: '#0f6e56', textDecoration: 'underline' }}>
                                 Open Job Link ↗
                             </a>
                         ) : (
-                            'Tip: Edits are saved automatically to your recent cache.'
+                            'Tip: Edits save automatically to your recent cache.'
                         )}
                     </span>
-                    <div style={{ display: 'flex', gap: '8px' }}>
+                    <div className="msg-generated-modal__actions">
                         {activeEntry && (
                             <>
                                 <a
                                     href={buildMailtoHref(activeEntry)}
-                                    className="btn"
-                                    style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                                    className="btn msg-generated-modal__btn"
                                 >
                                     Open in Email
                                 </a>
-                                <button type="button" className="btn btn-primary" onClick={handleCopy}>
+                                <button type="button" className="btn btn-primary msg-generated-modal__btn" onClick={handleCopy}>
                                     {isCopied ? '✓ Copied' : 'Copy Message'}
                                 </button>
                             </>
                         )}
-                        <button type="button" className="btn" onClick={onClose}>
+                        <button type="button" className="btn msg-generated-modal__btn" onClick={onClose}>
                             Close
                         </button>
                     </div>

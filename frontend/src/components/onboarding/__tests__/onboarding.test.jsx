@@ -220,7 +220,7 @@ describe('Onboarding & Tutorial components', () => {
         await act(async () => {
             fireEvent.click(screen.getByRole('button', { name: /^Add$/i }));
         });
-        expect(mockAddSkill).toHaveBeenCalledWith('Python');
+        expect(mockAddSkill).toHaveBeenCalledWith('Python', 'Languages');
     });
 
     it('does not auto-open QuickSetupWizard for existing users with data', () => {
