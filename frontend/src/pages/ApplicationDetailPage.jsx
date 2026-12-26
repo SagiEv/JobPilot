@@ -301,6 +301,7 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, onUpdateDetails, onDelet
     });
     const [editDetailsErrors, setEditDetailsErrors] = useState({});
     const editInfoTextareaRef = useRef(null);
+    const scrollBodyRef = useRef(null);
     const focusInfoOnOpenRef = useRef(false);
     const initialEditDetailsRef = useRef(null);
     const editDetailsFormRef = useRef(editDetailsForm);
@@ -351,6 +352,9 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, onUpdateDetails, onDelet
     );
 
     useEffect(() => {
+        if (scrollBodyRef.current) {
+            scrollBodyRef.current.scrollTop = 0;
+        }
         const scrollContainer = document.querySelector('.content');
         if (scrollContainer) {
             scrollContainer.scrollTop = 0;
@@ -856,13 +860,14 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, onUpdateDetails, onDelet
 
     return (
         <div className="adp-root section">
+            <div className="adp-sticky-header">
             {/* ── Top navigation ── */}
             <div className="adp-nav">
-                <button className="adp-btn-back" onClick={onBack}>
+                <button className="adp-btn-back" onClick={onBack} aria-label={backLabel}>
                     <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" width="14" height="14">
                         <path d="M13 4l-6 6 6 6" />
                     </svg>
-                    {backLabel}
+                    <span className="adp-btn-back-label">{backLabel}</span>
                 </button>
                 <div className="adp-nav__actions">
                     {onDelete && (
@@ -872,8 +877,9 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, onUpdateDetails, onDelet
                             onClick={handleDeleteApplication}
                             disabled={isDeletingApp}
                             title="Delete application"
+                            aria-label={isDeletingApp ? 'Deleting' : 'Delete'}
                         >
-                            <TrashIcon size={13} /> {isDeletingApp ? 'Deleting…' : 'Delete'}
+                            <TrashIcon size={14} /> <span className="adp-btn-text">{isDeletingApp ? 'Deleting…' : 'Delete'}</span>
                         </button>
                     )}
                     {onUpdateDetails && (
@@ -882,8 +888,9 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, onUpdateDetails, onDelet
                             className="adp-btn-edit-details"
                             onClick={() => openEditDetailsModal()}
                             title="Edit application details"
+                            aria-label="Edit Details"
                         >
-                            <EditIcon size={13} /> Edit Details
+                            <EditIcon size={14} /> <span className="adp-btn-text">Edit Details</span>
                         </button>
                     )}
                     {linkedInsights.length > 0 && (
@@ -1012,7 +1019,9 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, onUpdateDetails, onDelet
                     )}
                 </div>
             </div>
+            </div>
 
+            <div className="adp-scroll-body" ref={scrollBodyRef}>
             {/* ── Screening / HR Notes (outside hero for stable layout) ── */}
             {isEditing && (
                 tempStatus?.toLowerCase() === 'screening' ||
@@ -1478,6 +1487,7 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, onUpdateDetails, onDelet
                     </div>
                 </div>
             )}
+            </div>
 
             {/* ── Edit Application Details Modal (matches New Application modal layout) ── */}
             {isEditDetailsModalOpen && (

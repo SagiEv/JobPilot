@@ -780,4 +780,31 @@ describe('ApplicationDetailPage', () => {
         expect(dialog).toHaveClass('modal--wide');
         expect(screen.getByRole('button', { name: 'Fetch' })).toBeInTheDocument();
     });
+
+    it('renders persistent sticky header with nav + hero and scrollable body below with mobile-ready icon labels', () => {
+        const { container } = render(
+            <ApplicationDetailPage
+                app={mockApp}
+                onBack={mockOnBack}
+                onUpdate={mockOnUpdate}
+                onUpdateDetails={vi.fn()}
+                onDelete={vi.fn()}
+            />
+        );
+
+        const stickyHeader = container.querySelector('.adp-sticky-header');
+        const scrollBody = container.querySelector('.adp-scroll-body');
+        expect(stickyHeader).toBeInTheDocument();
+        expect(scrollBody).toBeInTheDocument();
+
+        expect(stickyHeader.querySelector('.adp-nav')).toBeInTheDocument();
+        expect(stickyHeader.querySelector('.adp-hero')).toBeInTheDocument();
+        expect(scrollBody.querySelector('.adp-stepper-card')).toBeInTheDocument();
+        expect(scrollBody.querySelector('.adp-notes-card')).toBeInTheDocument();
+
+        const deleteBtn = screen.getByRole('button', { name: /^Delete$/i });
+        const editBtn = screen.getByRole('button', { name: /^Edit Details$/i });
+        expect(deleteBtn.querySelector('.adp-btn-text')).toHaveTextContent('Delete');
+        expect(editBtn.querySelector('.adp-btn-text')).toHaveTextContent('Edit Details');
+    });
 });

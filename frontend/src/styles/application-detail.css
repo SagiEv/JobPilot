@@ -3,12 +3,124 @@
   min-height: 0;
 }
 
-/* ── Top nav right-side actions (Insight link + Job Posting) ── */
+/* ── Persistent top nav + company/status header (matches .apps-section inner scroll) ── */
+.content:has(> .adp-root) {
+  overflow: hidden;
+  min-height: 0;
+}
+
+.adp-root {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+}
+
+.adp-sticky-header {
+  flex-shrink: 0;
+  padding: 16px 16px 12px;
+  background: var(--bg2, #eef0f4);
+  border-bottom: 1px solid var(--border);
+  z-index: 10;
+}
+
+.adp-sticky-header .adp-nav {
+  margin-bottom: 12px;
+}
+
+.adp-sticky-header .adp-hero {
+  margin-bottom: 0;
+}
+
+.adp-scroll-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 14px 16px 40px;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* ── Top nav right-side actions (Delete + Edit + Insight link + Job Posting) ── */
 .adp-nav__actions {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+}
+
+.adp-btn-back {
+  white-space: nowrap;
+}
+
+@media (max-width: 700px) {
+  .content:has(> .adp-root) {
+    padding-bottom: 0;
+  }
+
+  .adp-sticky-header {
+    padding: 10px 12px;
+  }
+
+  .adp-sticky-header .adp-nav {
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+
+  .adp-btn-back {
+    padding: 6px 9px;
+    font-size: 12px;
+    flex-shrink: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .adp-btn-back-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .adp-nav__actions {
+    flex-wrap: nowrap;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .adp-btn-delete .adp-btn-text,
+  .adp-btn-edit-details .adp-btn-text {
+    display: none;
+  }
+
+  .adp-btn-delete,
+  .adp-btn-edit-details {
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .adp-btn-job-link,
+  .adp-btn-insight-link {
+    padding: 6px 10px;
+    font-size: 11.5px;
+    white-space: nowrap;
+    gap: 5px;
+  }
+
+  .adp-sticky-header .adp-hero {
+    padding: 11px 13px;
+    gap: 9px;
+  }
+
+  .adp-scroll-body {
+    padding: 12px 12px 32px;
+  }
 }
 
 .adp-btn-insight-link {
