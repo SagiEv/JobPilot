@@ -75,6 +75,8 @@ const DashboardPage = () => {
         updateApplication,
         updateApplicationDetails,
         deleteApplication,
+        reanalyzeFit,
+        isReanalyzingFit,
         conflict,
         handleConflictResolution,
         dismissedGhostings,
@@ -850,6 +852,8 @@ const DashboardPage = () => {
                     onUpdate={updateApplication}
                     onUpdateDetails={updateApplicationDetails}
                     onDelete={deleteApplication}
+                    onReanalyzeFit={reanalyzeFit}
+                    isReanalyzingFit={isReanalyzingFit}
                     dismissedGhostings={dismissedGhostings}
                     dismissGhosting={dismissGhosting}
                     backLabel="Back to Dashboard"

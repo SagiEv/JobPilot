@@ -505,6 +505,55 @@ const deleteApplication = async (userId, id, supabaseClient) => {
     return { success: true };
 };
 
+const reanalyzeApplicationFit = async (userId, id, supabaseClient) => {
+    const { data: app, error: findErr } = await applicationRepository.findById(userId, id, supabaseClient);
+    if (findErr || !app) {
+        throw new AppError('Application not found', 404, 'APPLICATION_NOT_FOUND');
+    }
+
+    const jdText = typeof app.info === 'string' ? app.info.trim() : '';
+    if (!jdText) {
+        throw new AppError(
+            'Add a job description before running Role-Fit analysis.',
+            400,
+            'MISSING_JOB_DESCRIPTION'
+        );
+    }
+
+    const fitContext = await fitAnalysisService.getFitContext(userId, supabaseClient);
+    const scoreData = fitAnalysisService.calculateDeterministicFit(fitContext.candidateData, jdText);
+    const aiRun = await fitAnalysisService.runAiFitAnalysis(
+        userId,
+        id,
+        jdText,
+        supabaseClient,
+        fitContext,
+        { persist: false }
+    );
+
+    const patch = { fit_score_deterministic: scoreData.score };
+    if (aiRun?.aiResult) {
+        patch.fit_analysis_ai = aiRun.aiResult;
+    }
+
+    const { data: updatedApp, error: updateErr } = await applicationRepository.update(
+        userId,
+        id,
+        patch,
+        supabaseClient
+    );
+    if (updateErr) {
+        throw new AppError(updateErr.message, updateErr.status || 400, updateErr.code);
+    }
+
+    analyticsCache.invalidate(userId);
+    return {
+        ...(updatedApp || { ...app, ...patch }),
+        ai_status: aiRun?.status || 'skipped_no_key',
+        ...(aiRun?.error ? { ai_error: aiRun.error } : {}),
+    };
+};
+
 const bulkCreateApplications = async (userId, applications, supabaseClient, updates = []) => {
     const userTimezone = await resolveUserTimezone(userId, supabaseClient);
     const now = new Date();
@@ -590,6 +639,7 @@ module.exports = {
     createApplication,
     updateApplication,
     deleteApplication,
+    reanalyzeApplicationFit,
     bulkCreateApplications,
     getAnalyticsMetrics,
     getDailyStats,

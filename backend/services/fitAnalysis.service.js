@@ -244,67 +244,90 @@ function enqueueUserAiTask(userId, taskFn) {
 }
 
 /**
+ * Execute AI-powered fit analysis once and return structured outcome.
+ * When `persist` is true (default), writes `fit_analysis_ai` directly to `applications`.
+ */
+exports.runAiFitAnalysis = async (
+    userId,
+    applicationId,
+    jobDescription,
+    supabaseClient,
+    preloadedContext = null,
+    { persist = true } = {}
+) => {
+    try {
+        const { candidateData, fitConfig } =
+            preloadedContext && preloadedContext.candidateData
+                ? preloadedContext
+                : await exports.getFitContext(userId, supabaseClient);
+
+        // Fetch user's decrypted API keys from DB
+        const settingsService = require('./settings.service');
+        const { resolveConfiguredProvider } = require('../utils/aiErrorNormalizer');
+        const aiConfigs = await settingsService.getAllAiConfigs(userId, supabaseClient);
+
+        const preferredProvider = fitConfig?.provider === 'anthropic' ? 'claude' : fitConfig?.provider;
+        const normalizedProvider = resolveConfiguredProvider(aiConfigs, preferredProvider);
+
+        if (!normalizedProvider) {
+            logger.warn({ userId, applicationId }, 'Skipping AI Fit Analysis: No AI API key configured by user; deterministic score remains active.');
+            return { aiResult: null, status: 'skipped_no_key' };
+        }
+
+        const axios = require('axios');
+        const aiServiceUrl = process.env.AI_SERVICE_URL || 'http://127.0.0.1:8001';
+        const safeJobDesc = (jobDescription || '').substring(0, 15000);
+        const selectedModel = normalizedProvider === preferredProvider ? (fitConfig?.model || null) : null;
+        const response = await axios.post(`${aiServiceUrl}/role-fit/analyze`, {
+            job_description: safeJobDesc,
+            candidate_data: candidateData,
+            api_keys: {
+                groq_token: aiConfigs?.groq_token,
+                openai_token: aiConfigs?.openai_token,
+                claude_token: aiConfigs?.claude_token,
+                gemini_token: aiConfigs?.gemini_token
+            },
+            provider: normalizedProvider,
+            model: selectedModel
+        }, {
+            timeout: AI_FIT_REQUEST_TIMEOUT_MS
+        });
+
+        if (response.data && persist) {
+            await applicationsRepository.updateFitAnalysis(
+                userId,
+                applicationId,
+                response.data,
+                supabaseClient
+            );
+        }
+
+        return { aiResult: response.data || null, status: response.data ? 'completed' : 'failed' };
+    } catch (err) {
+        const status = err.response?.status;
+        const detail = err.response?.data?.detail || err.response?.data || err.message;
+        logger.error(
+            { status, detail, userId, applicationId },
+            status ? `AI Fit Analysis failed (${status})` : 'AI Fit Analysis failed'
+        );
+        const errorText = typeof detail === 'string'
+            ? detail
+            : (detail?.message || err.message || 'AI analysis failed');
+        return { aiResult: null, status: 'failed', error: errorText };
+    }
+};
+
+exports.AI_FIT_REQUEST_TIMEOUT_MS = AI_FIT_REQUEST_TIMEOUT_MS;
+
+/**
  * Fire-and-forget: Trigger AI-powered fit analysis for an application.
  * Runs in the background (serialized per user) — does not block the request or IMAP lock.
  */
 exports.triggerAsyncAiAnalysis = (userId, applicationId, jobDescription, supabaseClient, preloadedContext = null) => {
     // Intentionally fire-and-forget for callers; returns the queued Promise so tests can await deterministically.
-    return enqueueUserAiTask(userId, async () => {
-        try {
-            const { candidateData, fitConfig } =
-                preloadedContext && preloadedContext.candidateData
-                    ? preloadedContext
-                    : await exports.getFitContext(userId, supabaseClient);
-
-            // Fetch user's decrypted API keys from DB
-            const settingsService = require('./settings.service');
-            const { resolveConfiguredProvider } = require('../utils/aiErrorNormalizer');
-            const aiConfigs = await settingsService.getAllAiConfigs(userId, supabaseClient);
-
-            const preferredProvider = fitConfig?.provider === 'anthropic' ? 'claude' : fitConfig?.provider;
-            const normalizedProvider = resolveConfiguredProvider(aiConfigs, preferredProvider);
-
-            if (!normalizedProvider) {
-                logger.warn({ userId, applicationId }, 'Skipping AI Fit Analysis: No AI API key configured by user; deterministic score remains active.');
-                return;
-            }
-
-            const axios = require('axios');
-            const aiServiceUrl = process.env.AI_SERVICE_URL || 'http://127.0.0.1:8001';
-            const safeJobDesc = (jobDescription || '').substring(0, 15000);
-            const selectedModel = normalizedProvider === preferredProvider ? (fitConfig?.model || null) : null;
-            const response = await axios.post(`${aiServiceUrl}/role-fit/analyze`, {
-                job_description: safeJobDesc,
-                candidate_data: candidateData,
-                api_keys: {
-                    groq_token: aiConfigs?.groq_token,
-                    openai_token: aiConfigs?.openai_token,
-                    claude_token: aiConfigs?.claude_token,
-                    gemini_token: aiConfigs?.gemini_token
-                },
-                provider: normalizedProvider,
-                model: selectedModel
-            }, {
-                timeout: AI_FIT_REQUEST_TIMEOUT_MS
-            });
-            
-            if (response.data) {
-                await applicationsRepository.updateFitAnalysis(
-                    userId,
-                    applicationId,
-                    response.data,
-                    supabaseClient
-                );
-            }
-        } catch (err) {
-            const status = err.response?.status;
-            const detail = err.response?.data?.detail || err.response?.data || err.message;
-            logger.error(
-                { status, detail, userId, applicationId },
-                status ? `AI Fit Analysis failed (${status})` : 'AI Fit Analysis failed'
-            );
-        }
-    });
+    return enqueueUserAiTask(userId, () =>
+        exports.runAiFitAnalysis(userId, applicationId, jobDescription, supabaseClient, preloadedContext, { persist: true })
+    );
 };
 
 exports.AI_FIT_REQUEST_TIMEOUT_MS = AI_FIT_REQUEST_TIMEOUT_MS;

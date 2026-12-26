@@ -119,6 +119,8 @@ const ApplicationsPage = ({
         updateApplicationDetails,
         addApplication,
         deleteApplication,
+        reanalyzeFit,
+        isReanalyzingFit,
         isAdding,
         isUploadingCsv,
         isImportingCsv,
@@ -605,6 +607,8 @@ const ApplicationsPage = ({
                     onUpdate={updateApplication}
                     onUpdateDetails={updateApplicationDetails}
                     onDelete={deleteApplication}
+                    onReanalyzeFit={reanalyzeFit}
+                    isReanalyzingFit={isReanalyzingFit}
                     dismissedGhostings={dismissedGhostings}
                     dismissGhosting={dismissGhosting}
                     onHydrateInfo={handleHydrateApplicationInfo}

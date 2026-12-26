@@ -703,4 +703,35 @@ describe('ApplicationDetailPage', () => {
         fireEvent.click(screen.getByRole('button', { name: /Add Description/i }));
         expect(screen.getByRole('dialog', { name: 'Edit Application Details' })).toBeInTheDocument();
     });
+
+    it('renders Re-analyze button on scored app and Run Role-Fit button on unscored app with JD', () => {
+        const mockReanalyze = vi.fn();
+
+        const { rerender } = render(
+            <ApplicationDetailPage
+                app={{ ...mockApp, fit_score_deterministic: 72, INFO: 'Senior React engineer role.' }}
+                onBack={mockOnBack}
+                onUpdate={mockOnUpdate}
+                onReanalyzeFit={mockReanalyze}
+            />
+        );
+
+        const reanalyzeBtn = screen.getByRole('button', { name: /Re-run Role-Fit analysis/i });
+        fireEvent.click(reanalyzeBtn);
+        expect(mockReanalyze).toHaveBeenCalledWith('1');
+
+        mockReanalyze.mockClear();
+        rerender(
+            <ApplicationDetailPage
+                app={{ ...mockApp, fit_score_deterministic: null, INFO: 'Senior React engineer role.' }}
+                onBack={mockOnBack}
+                onUpdate={mockOnUpdate}
+                onReanalyzeFit={mockReanalyze}
+            />
+        );
+
+        const runBtn = screen.getByRole('button', { name: /Run Role-Fit/i });
+        fireEvent.click(runBtn);
+        expect(mockReanalyze).toHaveBeenCalledWith('1');
+    });
 });

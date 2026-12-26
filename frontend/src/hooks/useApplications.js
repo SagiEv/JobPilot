@@ -257,6 +257,36 @@ export function useApplications() {
         }
     });
 
+    const reanalyzeFitMutation = useMutation({
+        mutationFn: async (id) => {
+            const { data } = await apiClient.post(`/api/applications/${id}/analyze-fit`);
+            return data;
+        },
+        onSuccess: (updatedRow) => {
+            if (updatedRow) {
+                upsertApplicationInCache(queryClient, fromDb(updatedRow));
+            }
+            if (updatedRow?.ai_status === 'completed') {
+                addToast?.('Role-Fit analysis refreshed.', 'success');
+            } else if (updatedRow?.ai_status === 'failed') {
+                addToast?.(
+                    `Profile match refreshed; AI breakdown unavailable (${updatedRow.ai_error || 'provider error'}).`,
+                    'warn'
+                );
+            } else {
+                addToast?.('Profile match estimate refreshed (add an AI key in Settings for AI breakdown).', 'info');
+            }
+        },
+        onError: (err) => {
+            addToast?.(`Failed to analyze Role-Fit: ${getFriendlyApiError(err, 'Please try again.')}`, 'error');
+        },
+        onSettled: (_data, _error, id) => {
+            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.APPLICATIONS });
+            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.APPLICATION_DETAIL(id) });
+            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.ANALYTICS_METRICS });
+        }
+    });
+
     const updateApplication = async (id, newStatus, newStage, customDate = null, rejectionReason = undefined, automaticRejection = undefined, notes = undefined, withWho = undefined) => {
         updateApplicationMutation.mutate({ 
             id, 
@@ -455,6 +485,10 @@ export function useApplications() {
         return await deleteApplicationMutation.mutateAsync(id);
     };
 
+    const reanalyzeFit = async (id) => {
+        return await reanalyzeFitMutation.mutateAsync(id);
+    };
+
     return {
         applications,
         stats,
@@ -464,6 +498,7 @@ export function useApplications() {
         isAdding: addApplicationMutation.isPending,
         isUpdatingDetails: updateApplicationDetailsMutation.isPending,
         isDeleting: deleteApplicationMutation.isPending,
+        isReanalyzingFit: reanalyzeFitMutation.isPending,
         isUploadingCsv: isUploadingCsv || bulkAddMutation.isPending,
         isImportingCsv: bulkAddMutation.isPending,
         pendingCsvImport,
@@ -477,6 +512,7 @@ export function useApplications() {
         updateApplicationDetails,
         addApplication,
         deleteApplication,
+        reanalyzeFit,
         conflict,
         handleConflictResolution,
         dismissedGhostings,

@@ -34,6 +34,12 @@ const remove = async (req, res) => {
     res.json(result);
 };
 
+const analyzeFit = async (req, res) => {
+    const userId = req.user.id;
+    const result = await applicationService.reanalyzeApplicationFit(userId, req.params.id, req.supabase);
+    res.json(result);
+};
+
 const bulkCreate = async (req, res) => {
     const userId = req.user.id;
     const apps = Array.isArray(req.body?.applications) ? req.body.applications : [];
@@ -64,6 +70,7 @@ module.exports = {
     create,
     update,
     remove,
+    analyzeFit,
     bulkCreate,
     getAnalyticsMetrics,
     getDailyStats

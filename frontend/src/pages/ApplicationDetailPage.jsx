@@ -255,7 +255,7 @@ function StatusStepper({ steps = [], timezone }) {
 }
 
 // ── Main component ────────────────────────────────────────────────────────────
-const ApplicationDetailPage = ({ app, onBack, onUpdate, onUpdateDetails, onDelete, dismissedGhostings = {}, dismissGhosting = () => { }, backLabel = 'Back to Tracker', onHydrateInfo }) => {
+const ApplicationDetailPage = ({ app, onBack, onUpdate, onUpdateDetails, onDelete, onReanalyzeFit, isReanalyzingFit = false, dismissedGhostings = {}, dismissGhosting = () => { }, backLabel = 'Back to Tracker', onHydrateInfo }) => {
     const { addToast } = useToast();
     const confirm = useConfirm();
     const { settings } = useSettings();
@@ -1199,7 +1199,12 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, onUpdateDetails, onDelet
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '20px', marginTop: '20px' }}>
                 {/* ── Role Fit Analysis ── */}
-                <RoleFitAnalysis app={app} />
+                <RoleFitAnalysis
+                    app={app}
+                    onReanalyze={onReanalyzeFit}
+                    isReanalyzing={isReanalyzingFit}
+                    hasJobDescription={Boolean(resolvedInfo && resolvedInfo.trim())}
+                />
                 {/* ── Notes card ── */}
                 <div className="adp-notes-card" style={{ margin: 0 }}>
                     <div className="adp-notes-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
