@@ -363,4 +363,29 @@ describe('Onboarding & Tutorial components', () => {
         expect(reviewBox).toBeInTheDocument();
         expect(within(reviewBox).getByText(/Oren_CV\.pdf/i)).toBeInTheDocument();
     });
+
+    it('applies directional transition classes when navigating forward and backward between setup steps', () => {
+        render(
+            <TestWrapper>
+                <QuickSetupWizard />
+            </TestWrapper>
+        );
+
+        const step1Panel = screen.getByTestId('wizard-step-panel');
+        expect(step1Panel).toHaveAttribute('data-direction', 'forward');
+        expect(step1Panel).toHaveClass('onb-wizard__step-inner--forward');
+        expect(screen.getByTestId('wizard-timezone-picker')).toBeInTheDocument();
+
+        // Advance forward to Step 2
+        fireEvent.click(screen.getByRole('button', { name: /Next/i }));
+        const step2Panel = screen.getByTestId('wizard-step-panel');
+        expect(step2Panel).toHaveAttribute('data-direction', 'forward');
+        expect(step2Panel).toHaveClass('onb-wizard__step-inner--forward');
+
+        // Navigate backward to Step 1
+        fireEvent.click(screen.getByRole('button', { name: /^Back$/i }));
+        const backPanel = screen.getByTestId('wizard-step-panel');
+        expect(backPanel).toHaveAttribute('data-direction', 'backward');
+        expect(backPanel).toHaveClass('onb-wizard__step-inner--backward');
+    });
 });
