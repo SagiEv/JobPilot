@@ -914,8 +914,8 @@ describe('ApplicationsPage Integration Test', () => {
         });
 
         fireEvent.click(screen.getByRole('button', { name: /Edit Details/i }));
-        fireEvent.change(screen.getByLabelText('Location'), { target: { value: 'Tel Aviv' } });
-        fireEvent.change(screen.getByLabelText('Job Description / Notes'), {
+        fireEvent.change(screen.getByLabelText(/Location/i), { target: { value: 'Tel Aviv' } });
+        fireEvent.change(screen.getByLabelText(/^Description/i), {
             target: { value: 'Build modern React and TypeScript web applications.' },
         });
         fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));

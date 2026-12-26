@@ -665,12 +665,12 @@ describe('ApplicationDetailPage', () => {
 
         // Fill valid fields and submit
         fireEvent.change(screen.getByLabelText('Company *'), { target: { value: 'Alphabet' } });
-        fireEvent.change(screen.getByLabelText('Role / Title *'), { target: { value: 'Staff Frontend' } });
-        fireEvent.change(screen.getByLabelText('Location'), { target: { value: 'Tel Aviv' } });
-        fireEvent.change(screen.getByLabelText('Job Link'), { target: { value: 'https://careers.google.com/jobs/123' } });
-        fireEvent.change(screen.getByLabelText('Referral'), { target: { value: 'Jane Smith' } });
-        fireEvent.change(screen.getByLabelText('CV File Applied'), { target: { value: 'Master_CV.pdf' } });
-        fireEvent.change(screen.getByLabelText('Job Description / Notes'), {
+        fireEvent.change(screen.getByLabelText('Role ID / Title *'), { target: { value: 'Staff Frontend' } });
+        fireEvent.change(screen.getByLabelText(/Location/i), { target: { value: 'Tel Aviv' } });
+        fireEvent.change(screen.getByLabelText(/Job Link/i), { target: { value: 'https://careers.google.com/jobs/123' } });
+        fireEvent.change(screen.getByLabelText(/Referral Name/i), { target: { value: 'Jane Smith' } });
+        fireEvent.change(screen.getByLabelText(/CV File Applied/i), { target: { value: 'Master_CV.pdf' } });
+        fireEvent.change(screen.getByLabelText(/^Description/i), {
             target: { value: 'Lead frontend architecture and React systems.' },
         });
         fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
@@ -754,5 +754,30 @@ describe('ApplicationDetailPage', () => {
             el.textContent.trim()
         );
         expect(labels).toEqual(['Delete', 'Edit Details', 'View Insight', 'View Job Posting']);
+    });
+
+    it('renders distinct icons for Edit Details vs Update status and uses modal--wide in Edit Application modal', () => {
+        render(
+            <ApplicationDetailPage
+                app={mockApp}
+                onBack={mockOnBack}
+                onUpdate={mockOnUpdate}
+                onUpdateDetails={vi.fn()}
+            />
+        );
+
+        const editDetailsBtn = screen.getByRole('button', { name: /Edit Details/i });
+        const updateStatusBtn = screen.getByRole('button', { name: /Update/i });
+
+        const editSvgHtml = editDetailsBtn.querySelector('svg')?.innerHTML;
+        const updateSvgHtml = updateStatusBtn.querySelector('svg')?.innerHTML;
+        expect(editSvgHtml).toBeTruthy();
+        expect(updateSvgHtml).toBeTruthy();
+        expect(updateSvgHtml).not.toBe(editSvgHtml);
+
+        fireEvent.click(editDetailsBtn);
+        const dialog = screen.getByRole('dialog', { name: 'Edit Application Details' });
+        expect(dialog).toHaveClass('modal--wide');
+        expect(screen.getByRole('button', { name: 'Fetch' })).toBeInTheDocument();
     });
 });

@@ -272,6 +272,15 @@ export const UndoIcon = ({ size = 14, className = '', style }) => (
     </svg>
 );
 
+export const ArrowLeftRightIcon = ({ size = 14, className = '', style }) => (
+    <svg {...iconProps(size, className, style)}>
+        <polyline points="17 2 21 6 17 10" />
+        <path d="M3 6h18" />
+        <polyline points="7 22 3 18 7 14" />
+        <path d="M21 18H3" />
+    </svg>
+);
+
 export const BarChartIcon = ({ size = 14, className = '', style }) => (
     <svg {...iconProps(size, className, style)}>
         <line x1="18" y1="20" x2="18" y2="10" />
