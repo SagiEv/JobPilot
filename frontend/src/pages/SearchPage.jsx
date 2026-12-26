@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { useSearch } from '../hooks/useSearch';
+import { useSearch, normalizeKeywordKey } from '../hooks/useSearch';
 import { useRss } from '../hooks/useRss';
 import { useToast } from '../components/ToastProvider';
 import { useScrapedJobs } from '../hooks/useScrapedJobs';
@@ -674,7 +674,51 @@ const SearchPage = ({ initialView = null, onInitialViewConsumed } = {}) => {
     const [feedSearch, setFeedSearch] = useState('');
     const [isBulkTogglingSources, setIsBulkTogglingSources] = useState(false);
     const [activeContactsModal, setActiveContactsModal] = useState(null); // { company, contacts }
+    const [pulsingTags, setPulsingTags] = useState(null); // { type: 'keyword' | 'exclude', keys: string[] }
+    const pulseTimerRef = useRef(null);
     const showRunHistory = activeBottomDrawer === 'history';
+
+    useEffect(() => () => {
+        if (pulseTimerRef.current) clearTimeout(pulseTimerRef.current);
+    }, []);
+
+    const handleKeywordSubmit = (type, rawValue) => {
+        if (!String(rawValue || '').trim()) return;
+        const result = addTag(type, rawValue);
+        if (!result || typeof result !== 'object') return;
+
+        const { added = [], duplicates = [], duplicateKeys = [], conflicts = [] } = result;
+        const listLabel = type === 'keyword' ? 'Search Keywords' : 'Exclude Keywords';
+
+        if (duplicateKeys.length > 0) {
+            setPulsingTags({ type, keys: duplicateKeys });
+            if (pulseTimerRef.current) clearTimeout(pulseTimerRef.current);
+            pulseTimerRef.current = setTimeout(() => {
+                setPulsingTags(null);
+                pulseTimerRef.current = null;
+            }, 850);
+        }
+
+        if (duplicates.length > 0 && added.length === 0) {
+            addToast(
+                `"${duplicates[0]}" is already in ${listLabel} (matching is case-insensitive).`,
+                'info'
+            );
+        } else if (duplicates.length > 0 && added.length > 0) {
+            addToast(
+                `Added ${added.length}, skipped ${duplicates.length} duplicate${duplicates.length === 1 ? '' : 's'} (case-insensitive).`,
+                'info'
+            );
+        }
+
+        if (conflicts.length > 0) {
+            const otherLabel = type === 'keyword' ? 'Exclude Keywords' : 'Search Keywords';
+            addToast(
+                `"${conflicts[0]}" is also in ${otherLabel} — excluded terms always take priority.`,
+                'warn'
+            );
+        }
+    };
 
     useEffect(() => {
         const onTourAction = (e) => {
@@ -1703,7 +1747,7 @@ const SearchPage = ({ initialView = null, onInitialViewConsumed } = {}) => {
                                 />
                             )}
                             <div className="sp-shared-note">
-                                Shared rules — applied automatically to both <strong>Career Sites</strong> and <strong>RSS Alerts</strong>.
+                                Shared rules — <strong>case-insensitive</strong> matching applied automatically to both <strong>Career Sites</strong> and <strong>RSS Alerts</strong>.
                             </div>
                             <div className="sp-keywords-grid" data-tour="search-keywords">
                                 <div className="card sp-config-card">
@@ -1713,16 +1757,19 @@ const SearchPage = ({ initialView = null, onInitialViewConsumed } = {}) => {
                                                 Search Keywords
                                                 {loading && <span className="card-inline-spinner" />}
                                             </div>
-                                            <p className="sp-card-hint">Press Enter to add. Jobs must match at least one keyword (leave empty to collect all roles).</p>
+                                            <p className="sp-card-hint">Press Enter to add (comma-separated supported). Jobs must match at least one keyword (leave empty to collect all roles).</p>
                                         </div>
                                     </div>
                                     <div className="tags-box" onClick={() => document.getElementById('kw-inp')?.focus()}>
-                                        {searchSettings.keywords.map((kw, i) => (
-                                            <span key={`${kw}-${i}`} className="skill-tag-pill">
-                                                {kw}
-                                                <button type="button" className="tag-delete-btn" onClick={() => removeTag('keyword', i)} aria-label={`Remove ${kw}`}>✕</button>
-                                            </span>
-                                        ))}
+                                        {searchSettings.keywords.map((kw, i) => {
+                                            const isPulsing = pulsingTags?.type === 'keyword' && pulsingTags.keys.includes(normalizeKeywordKey(kw));
+                                            return (
+                                                <span key={`${kw}-${i}`} className={`skill-tag-pill ${isPulsing ? 'sp-tag-pill--pulse' : ''}`}>
+                                                    {kw}
+                                                    <button type="button" className="tag-delete-btn" onClick={() => removeTag('keyword', i)} aria-label={`Remove ${kw}`}>✕</button>
+                                                </span>
+                                            );
+                                        })}
                                         <input
                                             id="kw-inp"
                                             className="tag-inp"
@@ -1730,7 +1777,7 @@ const SearchPage = ({ initialView = null, onInitialViewConsumed } = {}) => {
                                             onKeyDown={(e) => {
                                                 if (e.key === 'Enter' && e.target.value.trim()) {
                                                     e.preventDefault();
-                                                    addTag('keyword', e.target.value.trim());
+                                                    handleKeywordSubmit('keyword', e.target.value);
                                                     e.target.value = '';
                                                 }
                                             }}
@@ -1745,19 +1792,22 @@ const SearchPage = ({ initialView = null, onInitialViewConsumed } = {}) => {
                                                 Exclude Keywords
                                                 {loading && <span className="card-inline-spinner card-inline-spinner--red" />}
                                             </div>
-                                            <p className="sp-card-hint">Press Enter to add. Any job matching an excluded term is automatically skipped.</p>
+                                            <p className="sp-card-hint">Press Enter to add (comma-separated supported). Any job matching an excluded term is automatically skipped.</p>
                                         </div>
                                     </div>
                                     <div
                                         className="tags-box tags-box-anti"
                                         onClick={() => document.getElementById('anti-inp')?.focus()}
                                     >
-                                        {searchSettings.excludeKeywords.map((kw, i) => (
-                                            <span key={`${kw}-${i}`} className="skill-tag-pill skill-tag-anti">
-                                                {kw}
-                                                <button type="button" className="tag-delete-btn" onClick={() => removeTag('exclude', i)} aria-label={`Remove ${kw}`}>✕</button>
-                                            </span>
-                                        ))}
+                                        {searchSettings.excludeKeywords.map((kw, i) => {
+                                            const isPulsing = pulsingTags?.type === 'exclude' && pulsingTags.keys.includes(normalizeKeywordKey(kw));
+                                            return (
+                                                <span key={`${kw}-${i}`} className={`skill-tag-pill skill-tag-anti ${isPulsing ? 'sp-tag-pill--pulse sp-tag-pill--pulse-anti' : ''}`}>
+                                                    {kw}
+                                                    <button type="button" className="tag-delete-btn" onClick={() => removeTag('exclude', i)} aria-label={`Remove ${kw}`}>✕</button>
+                                                </span>
+                                            );
+                                        })}
                                         <input
                                             id="anti-inp"
                                             className="tag-inp"
@@ -1765,7 +1815,7 @@ const SearchPage = ({ initialView = null, onInitialViewConsumed } = {}) => {
                                             onKeyDown={(e) => {
                                                 if (e.key === 'Enter' && e.target.value.trim()) {
                                                     e.preventDefault();
-                                                    addTag('exclude', e.target.value.trim());
+                                                    handleKeywordSubmit('exclude', e.target.value);
                                                     e.target.value = '';
                                                 }
                                             }}

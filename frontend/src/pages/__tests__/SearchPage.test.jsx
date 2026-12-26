@@ -1,7 +1,7 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import SearchPage from '../SearchPage';
-import { useSearch } from '../../hooks/useSearch';
+import { useSearch, prepareTagsAddition } from '../../hooks/useSearch';
 import { useRss } from '../../hooks/useRss';
 import { useScrapedJobs } from '../../hooks/useScrapedJobs';
 import { useContacts } from '../../hooks/useContacts';
@@ -9,7 +9,13 @@ import { useSettings } from '../../hooks/useSettings';
 import { useToast } from '../../components/ToastProvider';
 import { useConfirm } from '../../components/ConfirmProvider';
 
-vi.mock('../../hooks/useSearch', () => ({ useSearch: vi.fn() }));
+vi.mock('../../hooks/useSearch', async (importOriginal) => {
+    const actual = await importOriginal();
+    return {
+        ...actual,
+        useSearch: vi.fn(),
+    };
+});
 vi.mock('../../hooks/useRss', () => ({ useRss: vi.fn() }));
 vi.mock('../../hooks/useScrapedJobs', () => ({ useScrapedJobs: vi.fn() }));
 vi.mock('../../hooks/useContacts', () => ({ useContacts: vi.fn() }));
@@ -632,5 +638,75 @@ describe('SearchPage (Auto Search Overhaul)', () => {
         await waitFor(() => {
             expect(mockBulkToggleFeeds).toHaveBeenCalledWith([11], true);
         });
+    });
+
+    it('deduplicates keywords case-insensitively, supports comma-separated entry, pulses duplicates, and warns on cross-list conflicts', () => {
+        // Pure helper checks: case-insensitive dedup + comma-separated + cross-list conflict
+        const res = prepareTagsAddition(['senior'], ['Full Stack'], 'Senior, Staff, staff, full stack');
+        expect(res).toEqual({
+            added: ['Staff', 'full stack'],
+            duplicates: ['Senior', 'staff'],
+            duplicateKeys: ['senior', 'staff'],
+            conflicts: ['full stack'],
+        });
+
+        // UI integration: duplicate pulses existing pill + info toast; conflict triggers warn toast
+        const mockAddToast = vi.fn();
+        useToast.mockReturnValue({ addToast: mockAddToast });
+        const mockAddTag = vi.fn((type, raw) => {
+            if (type === 'exclude') {
+                return prepareTagsAddition(['Senior'], ['Full Stack', 'Backend'], raw);
+            }
+            return prepareTagsAddition(['Full Stack', 'Backend'], ['Senior'], raw);
+        });
+
+        useSearch.mockReturnValue({
+            loading: false,
+            searchSettings: {
+                id: 1,
+                keywords: ['Full Stack', 'Backend'],
+                excludeKeywords: ['Senior'],
+                targetSites: mockSites,
+                scheduleFrequency: 'daily',
+                lastResults: [],
+            },
+            addTag: mockAddTag,
+            removeTag: vi.fn(),
+            addSite: mockAddSite,
+            removeSite: vi.fn(),
+            updateSite: vi.fn(),
+            toggleSite: mockToggleSite,
+            updateSettings: vi.fn(),
+            clearResults: vi.fn(),
+            runSearch: vi.fn(),
+            isSearching: false,
+        });
+
+        render(<SearchPage initialView="config" />);
+        fireEvent.click(screen.getByRole('tab', { name: /Keywords & Filters/i }));
+
+        // Case-insensitivity note is visible
+        expect(screen.getByText(/case-insensitive/i)).toBeInTheDocument();
+
+        // Typing 'senior' when 'Senior' already exists pulses the pill and notifies user
+        const excludeInp = screen.getByPlaceholderText(/Senior, Staff, Manager/i);
+        fireEvent.change(excludeInp, { target: { value: 'senior' } });
+        fireEvent.keyDown(excludeInp, { key: 'Enter' });
+
+        expect(document.querySelector('.sp-tag-pill--pulse-anti')).toBeInTheDocument();
+        expect(mockAddToast).toHaveBeenCalledWith(
+            '"senior" is already in Exclude Keywords (matching is case-insensitive).',
+            'info'
+        );
+
+        // Adding 'senior' to Search Keywords when 'Senior' is in Exclude Keywords warns about precedence
+        const searchInp = screen.getByPlaceholderText(/Full Stack, Backend, Python/i);
+        fireEvent.change(searchInp, { target: { value: 'senior' } });
+        fireEvent.keyDown(searchInp, { key: 'Enter' });
+
+        expect(mockAddToast).toHaveBeenCalledWith(
+            '"senior" is also in Exclude Keywords — excluded terms always take priority.',
+            'warn'
+        );
     });
 });

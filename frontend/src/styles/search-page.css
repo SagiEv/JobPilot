@@ -798,6 +798,10 @@
   .sp-network-suggestions__chevron {
     transition: none !important;
   }
+
+  .sp-tag-pill--pulse {
+    animation: none !important;
+  }
 }
 
 /* ── Configuration Tab — Pill-Tab Morph Layout ────────────────── */
@@ -963,6 +967,44 @@
   border-radius: var(--r);
   background: var(--bg);
   border: 1px solid var(--border);
+}
+
+@keyframes spTagPulse {
+  0% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(26, 108, 245, 0.45);
+  }
+  40% {
+    transform: scale(1.07);
+    box-shadow: 0 0 0 4px rgba(26, 108, 245, 0.22);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(26, 108, 245, 0);
+  }
+}
+
+@keyframes spTagPulseAnti {
+  0% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(197, 48, 48, 0.45);
+  }
+  40% {
+    transform: scale(1.07);
+    box-shadow: 0 0 0 4px rgba(197, 48, 48, 0.22);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(197, 48, 48, 0);
+  }
+}
+
+.sp-tag-pill--pulse {
+  animation: spTagPulse 0.75s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sp-tag-pill--pulse-anti {
+  animation-name: spTagPulseAnti;
 }
 
 .sp-run-history-drawer {
