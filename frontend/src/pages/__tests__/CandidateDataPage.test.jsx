@@ -23,6 +23,7 @@ vi.mock('../../components/ConfirmProvider', () => ({
 describe('CandidateDataPage', () => {
     const mockHandleProfileChange = vi.fn();
     const mockAddSkill = vi.fn();
+    const mockUpdateSkill = vi.fn().mockResolvedValue({});
     const mockDeleteSkill = vi.fn();
     const mockAddProject = vi.fn();
     const mockUpdateProject = vi.fn();
@@ -77,6 +78,7 @@ describe('CandidateDataPage', () => {
             ],
             loading: false,
             addSkill: mockAddSkill,
+            updateSkill: mockUpdateSkill,
             deleteSkill: mockDeleteSkill,
         });
         useExperience.mockReturnValue({
@@ -341,5 +343,31 @@ describe('CandidateDataPage', () => {
         expect(container.querySelector('.candidate-tabs-wrap')).toBeInTheDocument();
         expect(container.querySelector('.project-tile--c0')).toHaveTextContent('JobPilot');
         expect(container.querySelector('.project-tile--c1')).toHaveTextContent('SnapJob');
+    });
+
+    it('supports editing an existing skill name and category via Edit Skill modal', async () => {
+        render(<CandidateDataPage initialSubTab="skills" />);
+
+        fireEvent.click(screen.getByLabelText('Edit TypeScript'));
+        expect(screen.getByRole('dialog', { name: 'Edit Skill' })).toBeInTheDocument();
+
+        const nameInput = screen.getByLabelText('Skill Name *');
+        const categorySelect = screen.getByLabelText('Category');
+
+        // Spaces-only validation prevents save
+        fireEvent.change(nameInput, { target: { value: '   ' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Save Skill' }));
+        expect(screen.getByRole('alert')).toHaveTextContent(/cannot be blank or spaces only/i);
+        expect(mockUpdateSkill).not.toHaveBeenCalled();
+
+        // Update name and category
+        fireEvent.change(nameInput, { target: { value: 'TypeScript 5' } });
+        fireEvent.change(categorySelect, { target: { value: 'Tools' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Save Skill' }));
+
+        expect(mockUpdateSkill).toHaveBeenCalledWith(10, {
+            name: 'TypeScript 5',
+            category: 'Tools',
+        });
     });
 });

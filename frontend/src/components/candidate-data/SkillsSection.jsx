@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import InlineSpinner from '../InlineSpinner';
 import { useToast } from '../ToastProvider';
-import { validateEntityName } from '../../utils/inputValidation';
+import { EditIcon } from '../Icons';
+import { validateEntityName, getFriendlyApiError } from '../../utils/inputValidation';
 
 const SKILL_CATEGORIES = ['Languages', 'Frameworks', 'Tools', 'Soft Skills', 'Other'];
 
@@ -13,11 +14,62 @@ const CATEGORY_THEME_SLUG = {
     Other: 'other',
 };
 
-const SkillsSection = ({ skills = [], loading, addSkill, deleteSkill }) => {
+const SkillsSection = ({ skills = [], loading, addSkill, updateSkill, deleteSkill }) => {
     const { addToast } = useToast() || {};
     const [newSkillName, setNewSkillName] = useState('');
     const [selectedCategory, setSelectedCategory] = useState('Languages');
     const [skillError, setSkillError] = useState('');
+    const [editingSkill, setEditingSkill] = useState(null);
+    const [editName, setEditName] = useState('');
+    const [editCategory, setEditCategory] = useState('Languages');
+    const [editError, setEditError] = useState('');
+    const [isSavingEdit, setIsSavingEdit] = useState(false);
+
+    const openEditModal = (skill) => {
+        setEditingSkill(skill);
+        setEditName(skill.name || '');
+        setEditCategory(SKILL_CATEGORIES.includes(skill.category) ? skill.category : 'Other');
+        setEditError('');
+    };
+
+    const closeEditModal = () => {
+        if (isSavingEdit) return;
+        setEditingSkill(null);
+        setEditError('');
+    };
+
+    const handleSaveEdit = async (e) => {
+        e.preventDefault();
+        if (!editingSkill || !updateSkill || isSavingEdit) return;
+
+        const check = validateEntityName(editName, {
+            label: 'Skill',
+            required: true,
+            minLen: 1,
+            maxLen: 60,
+        });
+        if (!check.valid) {
+            setEditError(check.error);
+            addToast?.(check.error, 'warn');
+            return;
+        }
+
+        if (check.value === editingSkill.name && editCategory === editingSkill.category) {
+            setEditingSkill(null);
+            return;
+        }
+
+        setIsSavingEdit(true);
+        try {
+            await updateSkill(editingSkill.id, { name: check.value, category: editCategory });
+            addToast?.(`Updated skill "${check.value}"`, 'success');
+            setEditingSkill(null);
+        } catch (err) {
+            addToast?.(`Failed to update skill: ${getFriendlyApiError(err, 'Please try again.')}`, 'error');
+        } finally {
+            setIsSavingEdit(false);
+        }
+    };
 
     const handleAdd = () => {
         const check = validateEntityName(newSkillName, {
@@ -111,7 +163,19 @@ const SkillsSection = ({ skills = [], loading, addSkill, deleteSkill }) => {
                                     {groupedSkills[cat]?.map((skill) => (
                                         <div key={skill.id} className={`skill-tag-pill skill-tag-pill--${slug}`}>
                                             <span>{skill.name}</span>
+                                            {updateSkill && (
+                                                <button
+                                                    type="button"
+                                                    className="tag-edit-btn"
+                                                    aria-label={`Edit ${skill.name}`}
+                                                    title={`Edit ${skill.name}`}
+                                                    onClick={() => openEditModal(skill)}
+                                                >
+                                                    <EditIcon size={11} />
+                                                </button>
+                                            )}
                                             <button
+                                                type="button"
                                                 className="tag-delete-btn"
                                                 aria-label={`Delete ${skill.name}`}
                                                 onClick={() => deleteSkill(skill.id)}
@@ -131,6 +195,81 @@ const SkillsSection = ({ skills = [], loading, addSkill, deleteSkill }) => {
                 })}
             </div>
             </div>
+
+            {editingSkill && (
+                <div className="modal-overlay" onClick={closeEditModal}>
+                    <div
+                        className="modal"
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label="Edit Skill"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="modal-header">
+                            <h2>Edit Skill</h2>
+                            <button
+                                type="button"
+                                className="modal-close"
+                                onClick={closeEditModal}
+                                disabled={isSavingEdit}
+                            >
+                                ✕
+                            </button>
+                        </div>
+                        <form onSubmit={handleSaveEdit} noValidate>
+                            <div className="modal-body">
+                                <div className="modal-section">
+                                    <label htmlFor="edit-skill-name">Skill Name *</label>
+                                    <input
+                                        id="edit-skill-name"
+                                        type="text"
+                                        className={`field-input${editError ? ' field-input--error' : ''}`}
+                                        aria-invalid={Boolean(editError)}
+                                        value={editName}
+                                        onChange={(e) => {
+                                            setEditName(e.target.value);
+                                            if (editError) setEditError('');
+                                        }}
+                                        autoFocus
+                                        required
+                                    />
+                                    {editError && <div role="alert" className="field-error-msg">{editError}</div>}
+                                </div>
+                                <div className="modal-section">
+                                    <label htmlFor="edit-skill-category">Category</label>
+                                    <select
+                                        id="edit-skill-category"
+                                        className="field-input"
+                                        value={editCategory}
+                                        onChange={(e) => setEditCategory(e.target.value)}
+                                    >
+                                        {SKILL_CATEGORIES.map((cat) => (
+                                            <option key={cat} value={cat}>{cat}</option>
+                                        ))}
+                                    </select>
+                                </div>
+                            </div>
+                            <div className="modal-footer">
+                                <button
+                                    type="button"
+                                    className="btn"
+                                    onClick={closeEditModal}
+                                    disabled={isSavingEdit}
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    type="submit"
+                                    className="btn btn-primary"
+                                    disabled={isSavingEdit}
+                                >
+                                    {isSavingEdit ? 'Saving…' : 'Save Skill'}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
         </div>
     );
 };

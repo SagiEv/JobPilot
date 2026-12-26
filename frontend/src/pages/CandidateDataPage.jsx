@@ -36,7 +36,7 @@ const CandidateDataPage = ({ initialSubTab = null, onInitialSubTabConsumed }) =>
         handleDownloadJSONResumeCV,
         isGeneratingCV,
     } = useProfile();
-    const { skills, loading: skillsLoading, error: skillsError, refetch: refetchSkills, addSkill, deleteSkill } = useSkills();
+    const { skills, loading: skillsLoading, error: skillsError, refetch: refetchSkills, addSkill, updateSkill, deleteSkill } = useSkills();
     const { projects, loading: projectsLoading, error: projectsError, refetch: refetchProjects, addProject, updateProject, deleteProject } = useExperience();
     const {
         versions: cvVersions,
@@ -251,6 +251,7 @@ const CandidateDataPage = ({ initialSubTab = null, onInitialSubTabConsumed }) =>
                                 skills={skills}
                                 loading={skillsLoading}
                                 addSkill={addSkill}
+                                updateSkill={updateSkill}
                                 deleteSkill={deleteSkill}
                             />
                         </>
