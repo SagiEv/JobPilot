@@ -1,12 +1,34 @@
-import React, { useState, useMemo, useEffect, useContext, useRef } from 'react';
+import React, { useState, useMemo, useEffect, useContext, useRef, useCallback } from 'react';
 import { QueryClientContext } from '@tanstack/react-query';
 import RejectModal from '../components/RejectModal';
 import { RescheduleEventModal, CancelEventModal } from '../components/EventActionModals';
 import LocalizedDateInput from '../components/LocalizedDateInput';
+import ModalPortal from '../components/ModalPortal';
+import ContactAutocompleteInput from '../components/ContactAutocompleteInput';
+import SnapJobFallbackCallout from '../components/SnapJobFallbackCallout';
 import { useToast } from '../components/ToastProvider';
+import { useConfirm } from '../components/ConfirmProvider';
 import { statusBadgeClass, formatDate, getTodayInTimezone, calculateCalendarDaysDiff, isActiveStatus, isArchivedStatus, getTextDirection } from '../utils/helpers';
 import { normalizeMultilineText } from '../utils/textNormalizer';
-import { getFriendlyApiError } from '../utils/inputValidation';
+import { fetchJobFromUrl } from '../services/dataService';
+import { parseApplicationJson } from '../utils/applicationJsonParser';
+import { getErrorHelpUrl } from '../utils/errorHelpLinks';
+import {
+    getFriendlyApiError,
+    validateEntityName,
+    validateCvFileName,
+    validateProseText,
+    validateOptionalUrl,
+    extractApiValidationError,
+} from '../utils/inputValidation';
+import {
+    normalizeFetchUrl,
+    looksLikeJobUrl,
+    getFailedUrlReason,
+    recordFailedUrl,
+    FAILED_URL_TTL_MS,
+    TRANSIENT_FAILED_URL_TTL_MS,
+} from '../utils/jobFetchGuard';
 import { buildApplicationProgress } from '../utils/applicationProgress';
 import { useSettings } from '../hooks/useSettings';
 import { useApplicationHistory } from '../hooks/useApplicationHistory';
@@ -16,7 +38,7 @@ import { GHOSTING_THRESHOLD_DAYS, INTERVIEW_STAGES as STAGES } from '../utils/co
 import RoleFitAnalysis from '../components/RoleFitAnalysis';
 import InlineSpinner from '../components/InlineSpinner';
 import apiClient from '../services/apiClient';
-import { applicationDetailQuery } from '../queries/queryDefinitions';
+import { QUERY_KEYS, applicationDetailQuery } from '../queries/queryDefinitions';
 import { getUserScopedKey } from '../utils/userScopedStorage';
 import {
     ClipboardIcon,
@@ -26,8 +48,11 @@ import {
     AwardIcon,
     TrophyIcon,
     UndoIcon,
+    ArrowLeftRightIcon,
+    AlertTriangleIcon,
     GhostIcon,
     EditIcon,
+    TrashIcon,
     UserIcon,
 } from '../components/Icons';
 
@@ -247,9 +272,71 @@ function StatusStepper({ steps = [], timezone }) {
 }
 
 // ── Main component ────────────────────────────────────────────────────────────
-const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {}, dismissGhosting = () => { }, backLabel = 'Back to Tracker', onHydrateInfo }) => {
+const ApplicationDetailPage = ({ app, onBack, onUpdate, onUpdateDetails, onDelete, onReanalyzeFit, isReanalyzingFit = false, contacts, cvVersions, dismissedGhostings = {}, dismissGhosting = () => { }, backLabel = 'Back to Tracker', onHydrateInfo }) => {
     const { addToast } = useToast();
+    const confirm = useConfirm();
     const { settings } = useSettings();
+    const queryClient = useContext(QueryClientContext);
+    const effectiveContacts = useMemo(
+        () => (Array.isArray(contacts) ? contacts : (queryClient?.getQueryData?.(QUERY_KEYS.CONTACTS) || [])),
+        [contacts, queryClient]
+    );
+    const effectiveCvVersions = useMemo(
+        () => (Array.isArray(cvVersions) ? cvVersions : (queryClient?.getQueryData?.(QUERY_KEYS.CV_VERSIONS)?.versions || [])),
+        [cvVersions, queryClient]
+    );
+    const [isDeletingApp, setIsDeletingApp] = useState(false);
+    const [isEditDetailsModalOpen, setIsEditDetailsModalOpen] = useState(false);
+    const [isSavingDetails, setIsSavingDetails] = useState(false);
+    const [isFetchingEditLink, setIsFetchingEditLink] = useState(false);
+    const [editFailedFetchVersion, setEditFailedFetchVersion] = useState(0);
+    const [editDetailsForm, setEditDetailsForm] = useState({
+        company: '',
+        role_id: '',
+        location: '',
+        link: '',
+        referal: '',
+        cv_file: '',
+        info: '',
+    });
+    const [editDetailsErrors, setEditDetailsErrors] = useState({});
+    const editInfoTextareaRef = useRef(null);
+    const scrollBodyRef = useRef(null);
+    const focusInfoOnOpenRef = useRef(false);
+    const initialEditDetailsRef = useRef(null);
+    const editDetailsFormRef = useRef(editDetailsForm);
+    const isFetchingEditLinkRef = useRef(false);
+    const editActiveFetchIdRef = useRef(0);
+
+    useEffect(() => {
+        editDetailsFormRef.current = editDetailsForm;
+    }, [editDetailsForm]);
+
+    const networkCompanies = useMemo(() => {
+        const seen = new Set();
+        const result = [];
+        for (const c of effectiveContacts) {
+            const comp = (c?.company || '').trim();
+            if (!comp) continue;
+            const key = comp.toLowerCase();
+            if (!seen.has(key)) {
+                seen.add(key);
+                result.push(comp);
+            }
+        }
+        return result.sort((a, b) => a.localeCompare(b));
+    }, [effectiveContacts]);
+
+    const normalizedEditLink = useMemo(
+        () => normalizeFetchUrl(editDetailsForm.link),
+        [editDetailsForm.link]
+    );
+    const editLinkFailure = useMemo(
+        () => (normalizedEditLink ? getFailedUrlReason(normalizedEditLink) : null),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [normalizedEditLink, editFailedFetchVersion]
+    );
+    const isEditFetchBlocked = Boolean(editLinkFailure);
     const [isActivityLogOpen, setIsActivityLogOpen] = useState(false);
     const { history, isLoading: historyLoading, addNote } = useApplicationHistory(app.id, { enabled: true });
     const { events, updateEvent } = useEvents();
@@ -265,6 +352,9 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
     );
 
     useEffect(() => {
+        if (scrollBodyRef.current) {
+            scrollBodyRef.current.scrollTop = 0;
+        }
         const scrollContainer = document.querySelector('.content');
         if (scrollContainer) {
             scrollContainer.scrollTop = 0;
@@ -399,7 +489,6 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
     };
 
     // Lazy-fetch full job description (`info`) only when omitted on archived rows
-    const queryClient = useContext(QueryClientContext);
     const [hydratedState, setHydratedState] = useState(null); // { appId, info, failed } | null
     const [hydrateNonce, setHydrateNonce] = useState(0);
     const hasHydratedForApp = hydratedState !== null && hydratedState.appId === app?.id;
@@ -512,19 +601,298 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
         : 0;
     const isGhosting = isAppActive && daysSinceActivity >= GHOSTING_THRESHOLD_DAYS && !dismissedGhostings[app.id];
     const isNonAutoRejected = app.STATUS?.toLowerCase() === 'rejected' && !app.AUTOMATIC_REJECTION;
+    const openEditDetailsModal = ({ focusDescription = false } = {}) => {
+        const snapshot = {
+            company: app.COMPANY || '',
+            role_id: app.ROLE_ID || '',
+            location: app.LOCATION || '',
+            link: app.LINK || '',
+            referal: app.REFERAL || '',
+            cv_file: app.CV_FILE || '',
+            info: resolvedInfo || '',
+        };
+        initialEditDetailsRef.current = snapshot;
+        editDetailsFormRef.current = snapshot;
+        setEditDetailsForm(snapshot);
+        setEditDetailsErrors({});
+        focusInfoOnOpenRef.current = focusDescription;
+        setIsEditDetailsModalOpen(true);
+    };
+
+    const handleFetchEditJobLink = useCallback(async (overrideUrl = null, { isAuto = false } = {}) => {
+        const rawUrl = (overrideUrl ?? editDetailsFormRef.current.link ?? '').trim();
+        if (!rawUrl) {
+            if (!isAuto) addToast?.('Paste a job URL first.', 'warn');
+            return;
+        }
+        const normalizedUrl = normalizeFetchUrl(rawUrl);
+        if (!normalizedUrl) {
+            if (!isAuto) addToast?.('Please enter a valid http(s) job link.', 'warn');
+            return;
+        }
+        const knownFailure = getFailedUrlReason(normalizedUrl);
+        if (knownFailure) {
+            if (!isAuto) addToast?.(knownFailure, 'error');
+            return;
+        }
+        if (isFetchingEditLinkRef.current) return;
+
+        const currentForm = editDetailsFormRef.current;
+        if (isAuto) {
+            const allFilled =
+                currentForm.company.trim() &&
+                currentForm.role_id.trim() &&
+                currentForm.location.trim() &&
+                currentForm.info.trim();
+            if (allFilled) return;
+        }
+
+        const fetchId = ++editActiveFetchIdRef.current;
+        isFetchingEditLinkRef.current = true;
+        setIsFetchingEditLink(true);
+        try {
+            const res = await fetchJobFromUrl(normalizedUrl);
+            if (editActiveFetchIdRef.current !== fetchId) return;
+            const job = res?.job || {};
+            const latest = editDetailsFormRef.current;
+            const filledLabels = [];
+            const nextPatch = { link: job.jobLink || normalizedUrl };
+
+            if (!latest.company.trim() && job.company) {
+                nextPatch.company = job.company;
+                filledLabels.push('Company');
+            }
+            if (!latest.role_id.trim() && job.roleTitle) {
+                nextPatch.role_id = job.roleTitle;
+                filledLabels.push('Role');
+            }
+            if (!latest.location.trim() && job.location) {
+                nextPatch.location = job.location;
+                filledLabels.push('Location');
+            }
+            if (!latest.info.trim() && job.description) {
+                nextPatch.info = normalizeMultilineText(job.description);
+                filledLabels.push('Description');
+            }
+
+            setEditDetailsForm((prev) => ({ ...prev, ...nextPatch }));
+            setEditDetailsErrors((prev) => {
+                const copy = { ...prev };
+                Object.keys(nextPatch).forEach((k) => { delete copy[k]; });
+                return copy;
+            });
+
+            if (filledLabels.length > 0) {
+                addToast?.(`Auto-filled ${filledLabels.join(', ')} from job link`, 'success');
+            } else if (!isAuto) {
+                addToast?.('All extractable fields are already filled.', 'info');
+            }
+        } catch (err) {
+            if (editActiveFetchIdRef.current !== fetchId) return;
+            const statusCode = err.response?.status;
+            const errCode = err.response?.data?.code;
+            const msg = extractApiValidationError(err, 'This site could not be fetched automatically.');
+            const isPermanentFailure =
+                errCode === 'SITE_NOT_FETCHABLE' ||
+                statusCode === 422 ||
+                statusCode === 400 ||
+                statusCode === 403 ||
+                statusCode === 404;
+
+            recordFailedUrl(
+                normalizedUrl,
+                msg,
+                isPermanentFailure ? FAILED_URL_TTL_MS : TRANSIENT_FAILED_URL_TTL_MS
+            );
+            setEditFailedFetchVersion((v) => v + 1);
+            addToast?.(msg, 'error');
+        } finally {
+            if (editActiveFetchIdRef.current === fetchId) {
+                isFetchingEditLinkRef.current = false;
+                setIsFetchingEditLink(false);
+            }
+        }
+    }, [addToast]);
+
+    useEffect(() => {
+        if (isEditDetailsModalOpen && focusInfoOnOpenRef.current) {
+            focusInfoOnOpenRef.current = false;
+            editInfoTextareaRef.current?.focus();
+        }
+    }, [isEditDetailsModalOpen]);
+
+    const handleSaveDetails = async (e) => {
+        e.preventDefault();
+        if (!onUpdateDetails || isSavingDetails) return;
+
+        const initial = initialEditDetailsRef.current || {};
+        const changed = (field) => editDetailsForm[field] !== (initial[field] ?? '');
+
+        const errors = {};
+        const payload = {};
+
+        if (changed('company') || !editDetailsForm.company.trim()) {
+            const companyCheck = validateEntityName(editDetailsForm.company, {
+                label: 'Company',
+                required: true,
+                minLen: 2,
+                maxLen: 120,
+            });
+            if (!companyCheck.valid) errors.company = companyCheck.error;
+            else if (changed('company')) payload.company = companyCheck.value;
+        }
+
+        if (changed('role_id') || !editDetailsForm.role_id.trim()) {
+            const roleCheck = validateEntityName(editDetailsForm.role_id, {
+                label: 'Role ID / Title',
+                required: true,
+                minLen: 2,
+                maxLen: 200,
+            });
+            if (!roleCheck.valid) errors.role_id = roleCheck.error;
+            else if (changed('role_id')) payload.role_id = roleCheck.value;
+        }
+
+        if (changed('location')) {
+            const locationCheck = validateEntityName(editDetailsForm.location, {
+                label: 'Location',
+                required: false,
+                minLen: 2,
+                maxLen: 120,
+                requireLetter: true,
+            });
+            if (!locationCheck.valid) errors.location = locationCheck.error;
+            else payload.location = locationCheck.value;
+        }
+
+        if (changed('link')) {
+            const linkCheck = validateOptionalUrl(editDetailsForm.link, { label: 'Job Link' });
+            if (!linkCheck.valid) errors.link = linkCheck.error;
+            else payload.link = linkCheck.value;
+        }
+
+        if (changed('referal')) {
+            const referralCheck = validateEntityName(editDetailsForm.referal, {
+                label: 'Referral Name',
+                required: false,
+                minLen: 2,
+                maxLen: 120,
+                requireLetter: true,
+            });
+            if (!referralCheck.valid) errors.referal = referralCheck.error;
+            else payload.referal = referralCheck.value;
+        }
+
+        if (changed('cv_file')) {
+            const cvCheck = validateCvFileName(editDetailsForm.cv_file, {
+                label: 'CV File Applied',
+                required: false,
+            });
+            if (!cvCheck.valid) errors.cv_file = cvCheck.error;
+            else payload.cv_file = cvCheck.value;
+        }
+
+        if (changed('info')) {
+            const infoCheck = validateProseText(editDetailsForm.info, {
+                label: 'Description',
+                required: false,
+                minLen: 10,
+                maxLen: 20000,
+            });
+            if (!infoCheck.valid) errors.info = infoCheck.error;
+            else payload.info = infoCheck.value;
+        }
+
+        if (Object.keys(errors).length > 0) {
+            setEditDetailsErrors(errors);
+            addToast?.(Object.values(errors)[0], 'warn');
+            return;
+        }
+
+        if (Object.keys(payload).length === 0) {
+            setIsEditDetailsModalOpen(false);
+            return;
+        }
+
+        setIsSavingDetails(true);
+        try {
+            await onUpdateDetails(app.id, payload);
+            if ('info' in payload) {
+                setHydratedState({ appId: app.id, info: payload.info, failed: false });
+                onHydrateInfo?.(app.id, payload.info);
+            }
+            setIsEditDetailsModalOpen(false);
+        } catch {
+            // Error toast is already surfaced by useApplications.updateApplicationDetails
+        } finally {
+            setIsSavingDetails(false);
+        }
+    };
+
+    const handleDeleteApplication = async () => {
+        if (!onDelete || isDeletingApp) return;
+        const confirmed = confirm
+            ? await confirm(
+                `Permanently delete your application for ${app.COMPANY}${app.ROLE_ID ? ` (${app.ROLE_ID})` : ''}? This also removes its activity history and cannot be undone.`,
+                {
+                    title: 'Delete Application',
+                    buttons: [
+                        { text: 'Cancel', value: false, style: 'secondary' },
+                        { text: 'Delete', value: true, style: 'danger' },
+                    ],
+                }
+            )
+            : true;
+        if (!confirmed) return;
+
+        setIsDeletingApp(true);
+        try {
+            await onDelete(app.id);
+            onBack?.();
+        } catch {
+            // Error toast is already surfaced by useApplications.deleteApplication
+        } finally {
+            setIsDeletingApp(false);
+        }
+    };
+
     const needsRejectionReason = isNonAutoRejected && !(app.REJECTION_REASON || '').trim() && !dismissedRejectionPrompts[app.id];
 
     return (
         <div className="adp-root section">
+            <div className="adp-sticky-header">
             {/* ── Top navigation ── */}
             <div className="adp-nav">
-                <button className="adp-btn-back" onClick={onBack}>
+                <button className="adp-btn-back" onClick={onBack} aria-label={backLabel}>
                     <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" width="14" height="14">
                         <path d="M13 4l-6 6 6 6" />
                     </svg>
-                    {backLabel}
+                    <span className="adp-btn-back-label">{backLabel}</span>
                 </button>
                 <div className="adp-nav__actions">
+                    {onDelete && (
+                        <button
+                            type="button"
+                            className="adp-btn-delete"
+                            onClick={handleDeleteApplication}
+                            disabled={isDeletingApp}
+                            title="Delete application"
+                            aria-label={isDeletingApp ? 'Deleting' : 'Delete'}
+                        >
+                            <TrashIcon size={14} /> <span className="adp-btn-text">{isDeletingApp ? 'Deleting…' : 'Delete'}</span>
+                        </button>
+                    )}
+                    {onUpdateDetails && (
+                        <button
+                            type="button"
+                            className="adp-btn-edit-details"
+                            onClick={() => openEditDetailsModal()}
+                            title="Edit application details"
+                            aria-label="Edit Details"
+                        >
+                            <EditIcon size={14} /> <span className="adp-btn-text">Edit Details</span>
+                        </button>
+                    )}
                     {linkedInsights.length > 0 && (
                         <button
                             type="button"
@@ -597,7 +965,7 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
                                         setIsEditing(true);
                                     }}
                                 >
-                                    <EditIcon size={13} /> Update
+                                    <ArrowLeftRightIcon size={13} /> Update
                                 </button>
                             </div>
                         </div>
@@ -651,7 +1019,9 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
                     )}
                 </div>
             </div>
+            </div>
 
+            <div className="adp-scroll-body" ref={scrollBodyRef}>
             {/* ── Screening / HR Notes (outside hero for stable layout) ── */}
             {isEditing && (
                 tempStatus?.toLowerCase() === 'screening' ||
@@ -994,7 +1364,12 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '20px', marginTop: '20px' }}>
                 {/* ── Role Fit Analysis ── */}
-                <RoleFitAnalysis app={app} />
+                <RoleFitAnalysis
+                    app={app}
+                    onReanalyze={onReanalyzeFit}
+                    isReanalyzing={isReanalyzingFit}
+                    hasJobDescription={Boolean(resolvedInfo && resolvedInfo.trim())}
+                />
                 {/* ── Notes card ── */}
                 <div className="adp-notes-card" style={{ margin: 0 }}>
                     <div className="adp-notes-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -1002,24 +1377,36 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
                             <span className="adp-notes-icon"><FileTextIcon size={16} /></span>
                             <h2 className="adp-notes-title">Description</h2>
                         </div>
-                        {resolvedInfo && (
-                            <button
-                                className="btn btn-sm"
-                                style={{ padding: '4px 8px', fontSize: '0.8rem', display: 'flex', alignItems: 'center', gap: '4px' }}
-                                onClick={async () => {
-                                    try {
-                                        if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
-                                        await navigator.clipboard.writeText(resolvedInfo);
-                                        addToast?.("Description copied to clipboard!", 'success');
-                                    } catch {
-                                        addToast?.('Could not copy description to clipboard.', 'error');
-                                    }
-                                }}
-                            >
-                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
-                                Copy
-                            </button>
-                        )}
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                            {onUpdateDetails && (
+                                <button
+                                    type="button"
+                                    className="btn btn-sm"
+                                    style={{ padding: '4px 8px', fontSize: '0.8rem', display: 'flex', alignItems: 'center', gap: '4px' }}
+                                    onClick={() => openEditDetailsModal({ focusDescription: true })}
+                                >
+                                    <EditIcon size={12} /> {resolvedInfo ? 'Edit Description' : 'Add Description'}
+                                </button>
+                            )}
+                            {resolvedInfo && (
+                                <button
+                                    className="btn btn-sm"
+                                    style={{ padding: '4px 8px', fontSize: '0.8rem', display: 'flex', alignItems: 'center', gap: '4px' }}
+                                    onClick={async () => {
+                                        try {
+                                            if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
+                                            await navigator.clipboard.writeText(resolvedInfo);
+                                            addToast?.("Description copied to clipboard!", 'success');
+                                        } catch {
+                                            addToast?.('Could not copy description to clipboard.', 'error');
+                                        }
+                                    }}
+                                >
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+                                    Copy
+                                </button>
+                            )}
+                        </div>
                     </div>
                     <div className="adp-notes-body">
                         {isFetchingInfo ? (
@@ -1099,6 +1486,256 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
                         <button type="button" className="btn btn-sm btn-primary" onClick={openRejectionReasonModal}>Add Reason</button>
                     </div>
                 </div>
+            )}
+            </div>
+
+            {/* ── Edit Application Details Modal (matches New Application modal layout) ── */}
+            {isEditDetailsModalOpen && (
+                <ModalPortal>
+                <div className="modal-overlay" onClick={() => !isSavingDetails && setIsEditDetailsModalOpen(false)}>
+                    <div className="modal modal--wide" role="dialog" aria-modal="true" aria-label="Edit Application Details" onClick={(e) => e.stopPropagation()}>
+                        <div className="modal-header">
+                            <h2>Edit Application</h2>
+                            <button
+                                type="button"
+                                className="modal-close"
+                                onClick={() => setIsEditDetailsModalOpen(false)}
+                                disabled={isSavingDetails}
+                            >
+                                ✕
+                            </button>
+                        </div>
+                        <form onSubmit={handleSaveDetails} noValidate>
+                            <div className="modal-body">
+                                <div className="modal-section">
+                                    <label htmlFor="edit-app-link">Job Link <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional — paste URL to auto-fill)</span></label>
+                                    <div className="app-link-fetch-row">
+                                        <input
+                                            id="edit-app-link"
+                                            className={`field-input${editDetailsErrors.link ? ' field-input--error' : ''}`}
+                                            aria-invalid={Boolean(editDetailsErrors.link)}
+                                            value={editDetailsForm.link}
+                                            onChange={(e) => {
+                                                const nextVal = e.target.value;
+                                                setEditDetailsForm((prev) => ({ ...prev, link: nextVal }));
+                                                if (editDetailsErrors.link) setEditDetailsErrors((prev) => ({ ...prev, link: null }));
+                                            }}
+                                            onPaste={(e) => {
+                                                const pastedText = e.clipboardData?.getData('text/plain') || '';
+                                                const trimmedPaste = pastedText.trim();
+                                                if (!trimmedPaste || trimmedPaste.startsWith('{') || trimmedPaste.startsWith('[') || parseApplicationJson(pastedText)) return;
+                                                const pastedUrl = looksLikeJobUrl(pastedText);
+                                                if (!pastedUrl) return;
+                                                e.preventDefault();
+                                                editDetailsFormRef.current = { ...editDetailsFormRef.current, link: pastedUrl };
+                                                setEditDetailsForm((prev) => ({ ...prev, link: pastedUrl }));
+                                                handleFetchEditJobLink(pastedUrl, { isAuto: true });
+                                            }}
+                                            placeholder="https://..."
+                                            dir="auto"
+                                            disabled={isFetchingEditLink}
+                                        />
+                                        <button
+                                            type="button"
+                                            className="btn app-link-fetch-btn"
+                                            onClick={() => handleFetchEditJobLink()}
+                                            disabled={isFetchingEditLink || isSavingDetails || isEditFetchBlocked}
+                                            title={
+                                                isEditFetchBlocked
+                                                    ? 'This URL could not be fetched automatically. Enter a different link to retry.'
+                                                    : 'Fetch empty company, role, location & description fields from this job link'
+                                            }
+                                        >
+                                            {isFetchingEditLink ? (
+                                                <>
+                                                    <InlineSpinner size="xs" tone="inherit" label="Fetching job details" />
+                                                    <span>Fetching…</span>
+                                                </>
+                                            ) : isEditFetchBlocked ? (
+                                                'Unavailable'
+                                            ) : (
+                                                'Fetch'
+                                            )}
+                                        </button>
+                                    </div>
+                                    {editDetailsErrors.link && <div role="alert" className="field-error-msg">{editDetailsErrors.link}</div>}
+                                    {editLinkFailure && (
+                                        <>
+                                            <div className="app-link-fetch-error" role="alert" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                                                <AlertTriangleIcon size={13} />
+                                                <span>{editLinkFailure}</span>
+                                                <a
+                                                    href={getErrorHelpUrl('url-fetch-blocked')}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    className="error-help-link"
+                                                >
+                                                    Learn why ↗
+                                                </a>
+                                            </div>
+                                            <SnapJobFallbackCallout
+                                                jobUrl={editDetailsForm.link}
+                                                pasteTarget="here to auto-fill empty fields"
+                                            />
+                                        </>
+                                    )}
+                                </div>
+
+                                <div className="modal-grid-2">
+                                    {/* Left column: Core Role & Location */}
+                                    <div className="modal-col">
+                                        <div className="modal-section">
+                                            <label htmlFor="edit-app-company">Company *</label>
+                                            <input
+                                                id="edit-app-company"
+                                                className={`field-input${editDetailsErrors.company ? ' field-input--error' : ''}`}
+                                                aria-invalid={Boolean(editDetailsErrors.company)}
+                                                list={networkCompanies.length > 0 ? 'edit-network-company-suggestions' : undefined}
+                                                value={editDetailsForm.company}
+                                                onChange={(e) => {
+                                                    setEditDetailsForm((prev) => ({ ...prev, company: e.target.value }));
+                                                    if (editDetailsErrors.company) setEditDetailsErrors((prev) => ({ ...prev, company: null }));
+                                                }}
+                                                placeholder="e.g. Google"
+                                                dir="auto"
+                                                required
+                                            />
+                                            {editDetailsErrors.company && <div role="alert" className="field-error-msg">{editDetailsErrors.company}</div>}
+                                            {networkCompanies.length > 0 && (
+                                                <datalist id="edit-network-company-suggestions">
+                                                    {networkCompanies.map((company) => (
+                                                        <option key={company} value={company} />
+                                                    ))}
+                                                </datalist>
+                                            )}
+                                        </div>
+                                        <div className="modal-section">
+                                            <label htmlFor="edit-app-role">Role ID / Title *</label>
+                                            <input
+                                                id="edit-app-role"
+                                                className={`field-input${editDetailsErrors.role_id ? ' field-input--error' : ''}`}
+                                                aria-invalid={Boolean(editDetailsErrors.role_id)}
+                                                value={editDetailsForm.role_id}
+                                                onChange={(e) => {
+                                                    setEditDetailsForm((prev) => ({ ...prev, role_id: e.target.value }));
+                                                    if (editDetailsErrors.role_id) setEditDetailsErrors((prev) => ({ ...prev, role_id: null }));
+                                                }}
+                                                placeholder="e.g. Frontend Engineer"
+                                                dir="auto"
+                                                required
+                                            />
+                                            {editDetailsErrors.role_id && <div role="alert" className="field-error-msg">{editDetailsErrors.role_id}</div>}
+                                        </div>
+                                        <div className="modal-section">
+                                            <label htmlFor="edit-app-location">Location <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></label>
+                                            <input
+                                                id="edit-app-location"
+                                                className={`field-input${editDetailsErrors.location ? ' field-input--error' : ''}`}
+                                                aria-invalid={Boolean(editDetailsErrors.location)}
+                                                value={editDetailsForm.location}
+                                                onChange={(e) => {
+                                                    setEditDetailsForm((prev) => ({ ...prev, location: e.target.value }));
+                                                    if (editDetailsErrors.location) setEditDetailsErrors((prev) => ({ ...prev, location: null }));
+                                                }}
+                                                placeholder="e.g. Tel Aviv / Remote"
+                                                dir="auto"
+                                            />
+                                            {editDetailsErrors.location && <div role="alert" className="field-error-msg">{editDetailsErrors.location}</div>}
+                                        </div>
+                                    </div>
+
+                                    {/* Right column: Referral, CV & Description */}
+                                    <div className="modal-col">
+                                        <div className="modal-section">
+                                            <label htmlFor="edit-app-referral">Referral Name <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional — type or pick from network)</span></label>
+                                            <ContactAutocompleteInput
+                                                id="edit-app-referral"
+                                                contacts={effectiveContacts}
+                                                value={editDetailsForm.referal}
+                                                companyContext={editDetailsForm.company}
+                                                onChange={(val) => {
+                                                    setEditDetailsForm((prev) => ({ ...prev, referal: val }));
+                                                    if (editDetailsErrors.referal) setEditDetailsErrors((prev) => ({ ...prev, referal: null }));
+                                                }}
+                                                onSelectContact={(contact) => {
+                                                    setEditDetailsForm((prev) => ({
+                                                        ...prev,
+                                                        referal: contact.name || prev.referal,
+                                                        company: prev.company.trim() ? prev.company : (contact.company || prev.company),
+                                                    }));
+                                                    if (editDetailsErrors.referal) setEditDetailsErrors((prev) => ({ ...prev, referal: null }));
+                                                }}
+                                                placeholder="e.g. Jane Smith"
+                                                ariaLabel="Referral Name"
+                                            />
+                                            {editDetailsErrors.referal && <div role="alert" className="field-error-msg">{editDetailsErrors.referal}</div>}
+                                        </div>
+                                        <div className="modal-section">
+                                            <label htmlFor="edit-app-cv">CV File Applied <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></label>
+                                            <input
+                                                id="edit-app-cv"
+                                                className={`field-input${editDetailsErrors.cv_file ? ' field-input--error' : ''}`}
+                                                aria-invalid={Boolean(editDetailsErrors.cv_file)}
+                                                list={effectiveCvVersions.length > 0 ? 'edit-cv-version-suggestions' : undefined}
+                                                value={editDetailsForm.cv_file}
+                                                onChange={(e) => {
+                                                    setEditDetailsForm((prev) => ({ ...prev, cv_file: e.target.value }));
+                                                    if (editDetailsErrors.cv_file) setEditDetailsErrors((prev) => ({ ...prev, cv_file: null }));
+                                                }}
+                                                placeholder="e.g. John_Doe_Resume_Backend.pdf"
+                                                dir="auto"
+                                            />
+                                            {effectiveCvVersions.length > 0 && (
+                                                <datalist id="edit-cv-version-suggestions">
+                                                    {effectiveCvVersions.map((v) => (
+                                                        <option key={v.id} value={v.name} />
+                                                    ))}
+                                                </datalist>
+                                            )}
+                                            {editDetailsErrors.cv_file && <div role="alert" className="field-error-msg">{editDetailsErrors.cv_file}</div>}
+                                        </div>
+                                        <div className="modal-section">
+                                            <label htmlFor="edit-app-info">Description <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></label>
+                                            <textarea
+                                                ref={editInfoTextareaRef}
+                                                id="edit-app-info"
+                                                className={`textarea${editDetailsErrors.info ? ' textarea--error' : ''}`}
+                                                aria-invalid={Boolean(editDetailsErrors.info)}
+                                                style={{ minHeight: '94px' }}
+                                                value={editDetailsForm.info}
+                                                onChange={(e) => {
+                                                    setEditDetailsForm((prev) => ({ ...prev, info: e.target.value }));
+                                                    if (editDetailsErrors.info) setEditDetailsErrors((prev) => ({ ...prev, info: null }));
+                                                }}
+                                                placeholder="Job description, notes, etc."
+                                                dir={getTextDirection(editDetailsForm.info)}
+                                            />
+                                            {editDetailsErrors.info && <div role="alert" className="field-error-msg">{editDetailsErrors.info}</div>}
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div className="modal-footer">
+                                <button
+                                    type="button"
+                                    className="btn"
+                                    onClick={() => setIsEditDetailsModalOpen(false)}
+                                    disabled={isSavingDetails}
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    type="submit"
+                                    className="btn btn-primary"
+                                    disabled={isSavingDetails}
+                                >
+                                    {isSavingDetails ? 'Saving…' : 'Save Changes'}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+                </ModalPortal>
             )}
 
             {/* ── Retro-Fill Rejection Reason Modal ── */}

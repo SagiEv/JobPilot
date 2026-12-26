@@ -45,7 +45,6 @@ def _generate_networking_message_sync(payload: MessageRequest) -> tuple[str, dic
     # Truncate inputs to avoid massive token limits (e.g. Groq 8k TPM limit)
     skills_trunc = json.dumps(payload.skills_pool, separators=(",", ":"))[:1000] if payload.skills_pool else ""
     projects_trunc = json.dumps(payload.projects_pool, separators=(",", ":"))[:2000] if payload.projects_pool else ""
-    exp_trunc = (payload.experience_text or "")[:2500]
     cv_trunc = (payload.cv_text or "")[:3500]
     jd_trunc = (payload.description or "")[:2000]
 
@@ -65,7 +64,6 @@ def _generate_networking_message_sync(payload: MessageRequest) -> tuple[str, dic
         wrap_untrusted("candidate_cv", cv_trunc, "No CV text provided."),
         wrap_untrusted("candidate_skills", skills_trunc, "None provided."),
         wrap_untrusted("candidate_projects", projects_trunc, "None provided."),
-        wrap_untrusted("candidate_experience", exp_trunc, "None provided."),
     ])
 
     if payload.purpose == "referral":
@@ -107,7 +105,6 @@ Remember: stay 100% truthful to the candidate's Career & Goals experience level 
     cleaned_message, exp_warnings = audit_and_sanitize_experience_claims(
         raw_message,
         base_cv=payload.cv_text or "",
-        experience_text=payload.experience_text or "",
         career_profile=payload.career_profile,
     )
     cleaned_message, placeholder_warnings = sanitize_message_placeholders(

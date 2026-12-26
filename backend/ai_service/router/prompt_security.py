@@ -176,13 +176,12 @@ def extract_max_claimed_years(text: str) -> float:
 def audit_and_sanitize_experience_claims(
     generated_text: str,
     base_cv: str = "",
-    experience_text: str = "",
     career_profile: Optional[Dict[str, Any]] = None,
 ) -> Tuple[str, List[str]]:
     """
     Deterministic post-generation hallucination guard (0 LLM cost).
     Detects newly-invented "N+ years of experience / building ..." claims that did NOT
-    exist in base_cv/experience_text and exceed the candidate's verified Career & Goals ceiling.
+    exist in base_cv and exceed the candidate's verified Career & Goals ceiling.
     """
     if not generated_text or not isinstance(generated_text, str):
         return generated_text or "", []
@@ -195,11 +194,8 @@ def audit_and_sanitize_experience_claims(
     if not isinstance(verified_raw, (int, float)):
         return generated_text, []
 
-    # Never strip legitimate years claims that the user already wrote in their own CV/experience notes
-    source_max = max(
-        extract_max_claimed_years(base_cv or ""),
-        extract_max_claimed_years(experience_text or ""),
-    )
+    # Never strip legitimate years claims that the user already wrote in their own CV
+    source_max = extract_max_claimed_years(base_cv or "")
     ceiling = max(float(verified_raw), source_max)
 
     warnings: List[str] = []

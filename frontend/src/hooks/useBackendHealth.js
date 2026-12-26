@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useQueryClient, onlineManager } from '@tanstack/react-query';
-import { checkBackendHealth } from '../services/apiService';
+import { checkHealth } from '../services/dataService';
 import {
     BACKEND_UNREACHABLE_EVENT,
     BACKEND_REACHABLE_EVENT,
@@ -211,7 +211,7 @@ export function useBackendHealth({ onRecovered = null, randomFn = Math.random } 
         setIsRetrying(true);
 
         try {
-            await checkBackendHealth();
+            await checkHealth();
             handleConnected();
             return true;
         } catch (err) {
@@ -303,7 +303,7 @@ export function useBackendHealth({ onRecovered = null, randomFn = Math.random } 
             lastProbeAtRef.current = now;
             writeSharedLastProbeAt(now);
             try {
-                await checkBackendHealth();
+                await checkHealth();
                 if (!cancelled) handleConnected();
             } catch (firstErr) {
                 if (cancelled) return;
@@ -315,7 +315,7 @@ export function useBackendHealth({ onRecovered = null, randomFn = Math.random } 
                 initialRetryTimeoutRef.current = window.setTimeout(async () => {
                     if (cancelled) return;
                     try {
-                        await checkBackendHealth();
+                        await checkHealth();
                         if (!cancelled) handleConnected();
                     } catch (secondErr) {
                         if (cancelled) return;

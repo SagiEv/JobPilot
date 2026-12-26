@@ -21,7 +21,7 @@ Provides external data storage (with Row Level Security) and authentication.
 - **Standard CRUD:** Node.js ↔ Supabase (PostgreSQL) / React ↔ Supabase (PostgreSQL)
 - **CV Versioning (`cv_versions`):** Node.js (`/api/cv/versions`) ↔ Supabase (max 10 versions/user, 1 active default mirrored to `profile`)
 - **Heavy AI Logic (CV Tailoring):** Node.js → NDJSON stream (`POST /tailor/stream`) → FastAPI (3-stage Deep LangGraph or Fast single-shot) → in-memory progress piggybacked on `GET /api/tailor/jobs/:id`
-- **Web Scraping:** Node.js (`utils/scraper/` via `utils/scraper.util.js` — public ATS APIs, direct HTML/JSON-LD, and Jina AI Reader fallback) or FastAPI (Playwright / BeautifulSoup)
+- **Web Scraping:** Node.js (`utils/scraper/` via `utils/scraper.util.js` — public ATS APIs, direct HTML/JSON-LD, and Jina AI Reader fallback)
 - **Background Polling (RSS/Email):** Node.js Cron (`cron/mailPollCron.js`, `cron/rssPollCron.js`, `cron/searchScrapeCron.js`) → API/IMAP Fetch → Python AI Classification → DB Write
 
 ## Backend (Node.js) Design Logic

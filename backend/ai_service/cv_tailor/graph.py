@@ -78,7 +78,6 @@ def build_graph(api_keys: dict, provider: str, model: str):
             cv_draft, _ = audit_and_sanitize_experience_claims(
                 cv_draft,
                 base_cv=state.get("base_cv") or "",
-                experience_text=state.get("experience_text") or "",
                 career_profile=state.get("career_profile"),
             )
             report, projected_score = build_tailoring_report(state)

@@ -86,7 +86,6 @@ def ats_polish_node(state: TailoringState, api_keys: dict, provider: str, model:
     final_cv, hallucination_warnings = audit_and_sanitize_experience_claims(
         raw_final_cv,
         base_cv=state.get("base_cv") or "",
-        experience_text=state.get("experience_text") or "",
         career_profile=state.get("career_profile"),
     )
     ats_score, found_kws, missing_kws = reconcile_ats_metrics(

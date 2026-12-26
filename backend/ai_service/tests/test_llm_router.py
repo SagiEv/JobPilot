@@ -335,7 +335,6 @@ class TestLLMRouter:
             "cv_data": {},
             "skills_pool": [],
             "projects_pool": [],
-            "experience_text": "",
             "ats_retry_count": 0,
         })
 

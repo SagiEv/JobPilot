@@ -20,7 +20,6 @@ class TestTailorRequest:
             cv_data={"summary": "test"},
             skills_pool=sample_skills_pool,
             projects_pool=sample_projects_pool,
-            experience_text="4 years",
             mode="full",
             pipeline_mode="standard",
         )

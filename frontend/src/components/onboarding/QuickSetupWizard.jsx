@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useLayoutEffect, useEffect, useCallback } from 'react';
 import { useOnboarding } from './OnboardingProvider';
 import { useCvVersions } from '../../hooks/useCvVersions';
 import { useApplications } from '../../hooks/useApplications';
@@ -48,6 +48,7 @@ const QuickSetupWizard = () => {
     const { settings, saveAiToken, saveTimezone, saving: savingSettings } = useSettings();
 
     const [step, setStep] = useState(0);
+    const [stepDirection, setStepDirection] = useState('forward');
     const [timezoneOverride, setTimezoneOverride] = useState(null);
     const [timezoneSaved, setTimezoneSaved] = useState(false);
     const [cvUploading, setCvUploading] = useState(false);
@@ -70,7 +71,150 @@ const QuickSetupWizard = () => {
 
     const cvInputRef = useRef(null);
     const sheetInputRef = useRef(null);
+    const wizardRef = useRef(null);
+    const bodyRef = useRef(null);
+    const innerRef = useRef(null);
+    const prevBodyHeightRef = useRef(null);
+    const heightTimerRef = useRef(null);
     const [apiKeyError, setApiKeyError] = useState('');
+
+    const isWizardOpen = Boolean(onboarding && onboarding.isWizardOpen);
+
+    const captureCurrentBodyHeight = useCallback(() => {
+        const body = bodyRef.current;
+        if (!body) return;
+        const rectHeight = body.getBoundingClientRect?.().height || body.offsetHeight || 0;
+        if (rectHeight > 0) {
+            prevBodyHeightRef.current = rectHeight;
+        }
+    }, []);
+
+    const goToStep = useCallback((nextStepOrUpdater) => {
+        captureCurrentBodyHeight();
+        setStep((prev) => {
+            const next = typeof nextStepOrUpdater === 'function' ? nextStepOrUpdater(prev) : nextStepOrUpdater;
+            if (next !== prev) {
+                setStepDirection(next > prev ? 'forward' : 'backward');
+            }
+            return next;
+        });
+    }, [captureCurrentBodyHeight]);
+
+    const animateBodyHeight = useCallback(() => {
+        const body = bodyRef.current;
+        const inner = innerRef.current;
+        if (!body || !inner) return;
+
+        const prefersReducedMotion =
+            typeof window !== 'undefined' &&
+            typeof window.matchMedia === 'function' &&
+            window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+        if (prefersReducedMotion) {
+            body.style.height = '';
+            body.style.overflowY = '';
+            return;
+        }
+
+        const fromHeight = prevBodyHeightRef.current;
+        const innerHeight = inner.offsetHeight || inner.scrollHeight || 0;
+        if (!innerHeight) return;
+
+        const computed = typeof window !== 'undefined' && typeof window.getComputedStyle === 'function'
+            ? window.getComputedStyle(body)
+            : null;
+        const padY = computed
+            ? (parseFloat(computed.paddingTop) || 0) + (parseFloat(computed.paddingBottom) || 0)
+            : 0;
+        const naturalHeight = innerHeight + padY;
+
+        // Clamp target height to the available viewport budget inside .onb-wizard
+        let maxBodyHeight = naturalHeight;
+        const wizard = wizardRef.current;
+        if (wizard && typeof window !== 'undefined' && window.innerHeight > 0) {
+            const chromeHeight = Array.from(wizard.children)
+                .filter((el) => el !== body)
+                .reduce((sum, el) => sum + (el.getBoundingClientRect?.().height || el.offsetHeight || 0), 0);
+            const budget = Math.floor(window.innerHeight * 0.92) - chromeHeight - 4;
+            if (budget > 160) {
+                maxBodyHeight = Math.min(naturalHeight, budget);
+            }
+        }
+
+        if (!fromHeight || Math.abs(fromHeight - maxBodyHeight) < 2) {
+            prevBodyHeightRef.current = maxBodyHeight;
+            return;
+        }
+
+        if (heightTimerRef.current) {
+            clearTimeout(heightTimerRef.current);
+            heightTimerRef.current = null;
+        }
+
+        body.style.transition = 'none';
+        body.style.height = `${Math.round(fromHeight)}px`;
+        body.style.overflowY = 'hidden';
+        // Force reflow so the browser commits the starting height before transitioning
+        void body.offsetHeight;
+
+        body.style.transition = '';
+        body.style.height = `${Math.round(maxBodyHeight)}px`;
+        prevBodyHeightRef.current = maxBodyHeight;
+
+        const releaseHeight = () => {
+            if (!bodyRef.current) return;
+            bodyRef.current.style.height = '';
+            bodyRef.current.style.overflowY = '';
+            prevBodyHeightRef.current =
+                bodyRef.current.getBoundingClientRect?.().height || bodyRef.current.offsetHeight || maxBodyHeight;
+            if (heightTimerRef.current) {
+                clearTimeout(heightTimerRef.current);
+                heightTimerRef.current = null;
+            }
+        };
+
+        const onTransitionEnd = (e) => {
+            if (e.target === body && e.propertyName === 'height') {
+                body.removeEventListener('transitionend', onTransitionEnd);
+                releaseHeight();
+            }
+        };
+        body.addEventListener('transitionend', onTransitionEnd);
+        heightTimerRef.current = setTimeout(() => {
+            body.removeEventListener('transitionend', onTransitionEnd);
+            releaseHeight();
+        }, 320);
+    }, []);
+
+    useEffect(() => () => {
+        if (heightTimerRef.current) {
+            clearTimeout(heightTimerRef.current);
+        }
+    }, []);
+
+    const hasAnyKeyNow =
+        Boolean(aiSavedProvider) ||
+        Boolean(
+            settings?.groq_token_set ||
+            settings?.gemini_token_set ||
+            settings?.openai_token_set ||
+            settings?.claude_token_set
+        );
+
+    const showCandidateStep = Boolean(wantsAi || hasAnyKeyNow);
+    const totalSteps = showCandidateStep ? 5 : 4;
+    const currentStep = Math.min(step, totalSteps - 1);
+
+    useLayoutEffect(() => {
+        if (!isWizardOpen) {
+            prevBodyHeightRef.current = null;
+            return;
+        }
+        if (bodyRef.current) {
+            bodyRef.current.scrollTop = 0;
+        }
+        animateBodyHeight();
+    }, [isWizardOpen, currentStep, wantsAi, hasAnyKeyNow, importedCvResult, appsImported, animateBodyHeight]);
 
     const selectedTimezone =
         timezoneOverride ||
@@ -91,7 +235,7 @@ const QuickSetupWizard = () => {
         }
     };
 
-    if (!onboarding || !onboarding.isWizardOpen) return null;
+    if (!isWizardOpen) return null;
 
     const handleCvFileChange = async (e) => {
         const file = e.target.files?.[0];
@@ -209,19 +353,6 @@ const QuickSetupWizard = () => {
         }
     };
 
-    const hasAnyKeyNow =
-        Boolean(aiSavedProvider) ||
-        Boolean(
-            settings?.groq_token_set ||
-            settings?.gemini_token_set ||
-            settings?.openai_token_set ||
-            settings?.claude_token_set
-        );
-
-    const showCandidateStep = Boolean(wantsAi || hasAnyKeyNow);
-    const totalSteps = showCandidateStep ? 5 : 4;
-    const currentStep = Math.min(step, totalSteps - 1);
-
     const hasCvReady = Boolean(
         importedCvName ||
         defaultVersion?.name ||
@@ -272,9 +403,9 @@ const QuickSetupWizard = () => {
                 aria-label="JobPilot Quick Setup Wizard"
                 data-testid="quick-setup-wizard"
             >
-                <div className="onb-wizard">
+                <div className="onb-wizard" ref={wizardRef}>
                     <div className="onb-wizard__header">
-                        <div>
+                        <div key={`hdr-${currentStep}`} className="onb-wizard__header-text">
                             <div className="onb-wizard__eyebrow">Quick Setup · Step {currentStep + 1} of {totalSteps}</div>
                             <h2 className="onb-wizard__title">{stepTitles[currentStep]}</h2>
                         </div>
@@ -300,7 +431,14 @@ const QuickSetupWizard = () => {
                         ))}
                     </div>
 
-                    <div className="onb-wizard__body">
+                    <div className="onb-wizard__body" ref={bodyRef}>
+                        <div
+                            key={currentStep}
+                            ref={innerRef}
+                            className={`onb-wizard__step-inner onb-wizard__step-inner--${stepDirection}`}
+                            data-testid="wizard-step-panel"
+                            data-direction={stepDirection}
+                        >
                         {currentStep === 0 && (
                             <>
                                 <p className="onb-wizard__lead">
@@ -488,7 +626,10 @@ const QuickSetupWizard = () => {
                                             id="onb-wants-ai-toggle"
                                             type="checkbox"
                                             checked={wantsAi || hasAnyKeyNow}
-                                            onChange={(e) => setWantsAi(e.target.checked)}
+                                            onChange={(e) => {
+                                                captureCurrentBodyHeight();
+                                                setWantsAi(e.target.checked);
+                                            }}
                                         />
                                         <span className="smtp-toggle-track" />
                                     </label>
@@ -596,7 +737,7 @@ const QuickSetupWizard = () => {
                                                 <button
                                                     type="button"
                                                     className="btn btn-sm"
-                                                    onClick={() => setStep(1)}
+                                                    onClick={() => goToStep(1)}
                                                 >
                                                     Upload CV
                                                 </button>
@@ -691,6 +832,7 @@ const QuickSetupWizard = () => {
                                 </label>
                             </>
                         )}
+                        </div>
                     </div>
 
                     <div className="onb-wizard__footer">
@@ -716,7 +858,7 @@ const QuickSetupWizard = () => {
                                 <button
                                     type="button"
                                     className="btn btn-sm"
-                                    onClick={() => setStep((s) => Math.max(0, s - 1))}
+                                    onClick={() => goToStep((s) => Math.max(0, s - 1))}
                                 >
                                     Back
                                 </button>
@@ -725,7 +867,7 @@ const QuickSetupWizard = () => {
                                 <button
                                     type="button"
                                     className="btn btn-primary btn-sm"
-                                    onClick={() => setStep((s) => Math.min(totalSteps - 1, s + 1))}
+                                    onClick={() => goToStep((s) => Math.min(totalSteps - 1, s + 1))}
                                 >
                                     Next →
                                 </button>

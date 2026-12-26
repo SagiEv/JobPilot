@@ -85,46 +85,4 @@ describe('experience.service', () => {
             await expect(experienceService.deleteProject('u', 1)).rejects.toThrow('fail');
         });
     });
-
-    describe('getExperienceText', () => {
-        it('should return data on success', async () => {
-            experienceRepository.findExperienceText.mockResolvedValue({
-                data: { text: 'My experience' }, error: null,
-            });
-            const result = await experienceService.getExperienceText('user-123');
-            expect(result.text).toBe('My experience');
-        });
-
-        it('should return { text: "" } fallback when PGRST116', async () => {
-            experienceRepository.findExperienceText.mockResolvedValue({
-                data: null, error: { code: 'PGRST116', message: 'Not found' },
-            });
-            const result = await experienceService.getExperienceText('user-123');
-            expect(result).toEqual({ text: '' });
-        });
-
-        it('should throw on non-PGRST116 error', async () => {
-            experienceRepository.findExperienceText.mockResolvedValue({
-                data: null, error: { code: 'OTHER', message: 'real error' },
-            });
-            await expect(experienceService.getExperienceText('u')).rejects.toThrow('real error');
-        });
-    });
-
-    describe('saveExperienceText', () => {
-        it('should return saved data', async () => {
-            experienceRepository.upsertExperienceText.mockResolvedValue({
-                data: { text: 'saved' }, error: null,
-            });
-            const result = await experienceService.saveExperienceText('user-123', 1, 'saved');
-            expect(result.text).toBe('saved');
-        });
-
-        it('should throw on error', async () => {
-            experienceRepository.upsertExperienceText.mockResolvedValue({
-                data: null, error: { message: 'upsert fail' },
-            });
-            await expect(experienceService.saveExperienceText('u', 1, '')).rejects.toThrow('upsert fail');
-        });
-    });
 });

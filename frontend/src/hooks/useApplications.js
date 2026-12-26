@@ -13,6 +13,8 @@ import {
     QUERY_KEYS,
     applicationsQuery,
     fromDbApplication as fromDb,
+    upsertApplicationInCache,
+    removeApplicationFromCache,
 } from '../queries/queryDefinitions';
 
 export { fromDb };
@@ -191,6 +193,97 @@ export function useApplications() {
             queryClient.invalidateQueries({ queryKey: QUERY_KEYS.ANALYTICS_METRICS });
             queryClient.invalidateQueries({ queryKey: QUERY_KEYS.NOTIFICATIONS });
             queryClient.invalidateQueries({ queryKey: QUERY_KEYS.NOTIFICATIONS_UNREAD });
+        }
+    });
+
+    const updateApplicationDetailsMutation = useMutation({
+        mutationFn: async ({ id, fields }) => {
+            const payload = {};
+            if (fields.company !== undefined) payload.company = fields.company;
+            if (fields.role_id !== undefined) payload.role_id = fields.role_id;
+            if (fields.location !== undefined) payload.location = fields.location;
+            if (fields.link !== undefined) payload.link = fields.link;
+            if (fields.referal !== undefined) payload.referal = fields.referal;
+            if (fields.cv_file !== undefined) payload.cv_file = fields.cv_file;
+            if (fields.info !== undefined) payload.info = normalizeMultilineText(fields.info);
+            const { data } = await apiClient.put(`/api/applications/${id}`, payload);
+            return data;
+        },
+        onSuccess: (updatedRow, variables) => {
+            if (updatedRow) {
+                upsertApplicationInCache(queryClient, fromDb(updatedRow));
+            }
+            const company = updatedRow?.company || variables?.fields?.company || 'Application';
+            addToast?.(`Updated details for ${company}`, 'success');
+        },
+        onError: (err) => {
+            addToast?.(`Failed to update details: ${getFriendlyApiError(err, 'Please try again.')}`, 'error');
+        },
+        onSettled: (_data, _error, variables) => {
+            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.APPLICATIONS });
+            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.APPLICATION_DETAIL(variables.id) });
+            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.ANALYTICS_METRICS });
+        }
+    });
+
+    const deleteApplicationMutation = useMutation({
+        mutationFn: async (id) => {
+            await apiClient.delete(`/api/applications/${id}`);
+            return id;
+        },
+        onMutate: async (id) => {
+            await queryClient.cancelQueries({ queryKey: QUERY_KEYS.APPLICATIONS });
+            await queryClient.cancelQueries({ queryKey: QUERY_KEYS.DAILY_STATS });
+            const previousApps = queryClient.getQueryData(QUERY_KEYS.APPLICATIONS);
+            const targetApp = previousApps?.find((a) => a.id === id);
+            removeApplicationFromCache(queryClient, id);
+            return { previousApps, targetCompany: targetApp?.COMPANY || 'Application' };
+        },
+        onSuccess: (_id, _vars, context) => {
+            addToast?.(`Deleted application for ${context?.targetCompany || 'Application'}`, 'info');
+        },
+        onError: (err, _id, context) => {
+            if (context?.previousApps) {
+                queryClient.setQueryData(QUERY_KEYS.APPLICATIONS, context.previousApps);
+            }
+            addToast?.(`Failed to delete application: ${getFriendlyApiError(err, 'Please try again.')}`, 'error');
+        },
+        onSettled: () => {
+            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.APPLICATIONS });
+            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.DAILY_STATS, refetchType: 'all' });
+            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.ANALYTICS_METRICS });
+            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.NOTIFICATIONS });
+            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.NOTIFICATIONS_UNREAD });
+        }
+    });
+
+    const reanalyzeFitMutation = useMutation({
+        mutationFn: async (id) => {
+            const { data } = await apiClient.post(`/api/applications/${id}/analyze-fit`);
+            return data;
+        },
+        onSuccess: (updatedRow) => {
+            if (updatedRow) {
+                upsertApplicationInCache(queryClient, fromDb(updatedRow));
+            }
+            if (updatedRow?.ai_status === 'completed') {
+                addToast?.('Role-Fit analysis refreshed.', 'success');
+            } else if (updatedRow?.ai_status === 'failed') {
+                addToast?.(
+                    `Profile match refreshed; AI breakdown unavailable (${updatedRow.ai_error || 'provider error'}).`,
+                    'warn'
+                );
+            } else {
+                addToast?.('Profile match estimate refreshed (add an AI key in Settings for AI breakdown).', 'info');
+            }
+        },
+        onError: (err) => {
+            addToast?.(`Failed to analyze Role-Fit: ${getFriendlyApiError(err, 'Please try again.')}`, 'error');
+        },
+        onSettled: (_data, _error, id) => {
+            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.APPLICATIONS });
+            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.APPLICATION_DETAIL(id) });
+            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.ANALYTICS_METRICS });
         }
     });
 
@@ -384,6 +477,18 @@ export function useApplications() {
         updateApplicationMutation.mutate({ id, newStatus });
     };
 
+    const updateApplicationDetails = async (id, fields) => {
+        return await updateApplicationDetailsMutation.mutateAsync({ id, fields });
+    };
+
+    const deleteApplication = async (id) => {
+        return await deleteApplicationMutation.mutateAsync(id);
+    };
+
+    const reanalyzeFit = async (id) => {
+        return await reanalyzeFitMutation.mutateAsync(id);
+    };
+
     return {
         applications,
         stats,
@@ -391,6 +496,9 @@ export function useApplications() {
         error: queryError ? 'Failed to load applications.' : null,
         refetch,
         isAdding: addApplicationMutation.isPending,
+        isUpdatingDetails: updateApplicationDetailsMutation.isPending,
+        isDeleting: deleteApplicationMutation.isPending,
+        isReanalyzingFit: reanalyzeFitMutation.isPending,
         isUploadingCsv: isUploadingCsv || bulkAddMutation.isPending,
         isImportingCsv: bulkAddMutation.isPending,
         pendingCsvImport,
@@ -401,7 +509,10 @@ export function useApplications() {
         handleUpload,
         updateAppStatus,
         updateApplication,
+        updateApplicationDetails,
         addApplication,
+        deleteApplication,
+        reanalyzeFit,
         conflict,
         handleConflictResolution,
         dismissedGhostings,

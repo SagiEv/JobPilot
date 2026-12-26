@@ -10,7 +10,6 @@ jest.mock('../../repositories/skills.repository', () => ({
 }));
 jest.mock('../../repositories/experience.repository', () => ({
     findAllProjects: jest.fn(),
-    findExperienceText: jest.fn(),
 }));
 jest.mock('../../services/settings.service', () => ({
     getAllAiConfigs: jest.fn(),
@@ -63,7 +62,6 @@ describe('messages.service — Career & Goals, active CV content, and real conta
         experienceRepository.findAllProjects.mockResolvedValue({
             data: [{ name: 'JobPilot', tech: 'React, Node.js', bullets: ['Built tracker'] }],
         });
-        experienceRepository.findExperienceText.mockResolvedValue({ data: { text: '' } });
         axios.post.mockResolvedValue({
             data: { message: 'Hi Wix team, excited to apply!', meta: { provider_used: 'groq' } },
         });

@@ -20,6 +20,16 @@ export function useSkills({ enabled = true } = {}) {
         }
     });
 
+    const updateSkillMutation = useMutation({
+        mutationFn: async ({ id, payload }) => {
+            const { data } = await apiClient.put(`/api/skills/${id}`, payload);
+            return data;
+        },
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.SKILLS });
+        }
+    });
+
     const deleteSkillMutation = useMutation({
         mutationFn: async (id) => {
             await apiClient.delete(`/api/skills/${id}`);
@@ -34,6 +44,14 @@ export function useSkills({ enabled = true } = {}) {
         return addSkillMutation.mutateAsync({ name: name.trim(), category, level });
     };
 
+    const updateSkill = async (id, updates) => {
+        const payload = {};
+        if (updates?.name !== undefined) payload.name = String(updates.name).trim();
+        if (updates?.category !== undefined) payload.category = updates.category;
+        if (updates?.level !== undefined) payload.level = updates.level;
+        return updateSkillMutation.mutateAsync({ id, payload });
+    };
+
     const deleteSkill = async (id) => {
         return deleteSkillMutation.mutateAsync(id);
     };
@@ -44,6 +62,7 @@ export function useSkills({ enabled = true } = {}) {
         error: queryError ? 'Failed to load skills.' : null,
         refetch,
         addSkill,
+        updateSkill,
         deleteSkill,
     };
 }

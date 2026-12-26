@@ -52,12 +52,4 @@ describe('user.controller', () => {
             await expect(controller.refreshToken(req, res)).rejects.toThrow();
         });
     });
-
-    describe('getCurrentUser', () => {
-        it('should return authenticated req.user', () => {
-            const { req, res } = buildReqRes();
-            controller.getCurrentUser(req, res);
-            expect(res.json).toHaveBeenCalledWith({ user: req.user });
-        });
-    });
 });

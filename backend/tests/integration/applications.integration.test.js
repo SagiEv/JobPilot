@@ -377,4 +377,74 @@ describe('Integration: Applications API ↔ Database', () => {
             expect(res.body).toHaveProperty('count', 2);
         });
     });
+
+    // ── POST /api/applications/:id/analyze-fit ────────────────────────────
+
+    describe('POST /api/applications/:id/analyze-fit', () => {
+        it('should return 400 when application has no job description', async () => {
+            const appNoJd = buildApplication({ id: 55, info: '' });
+            sandbox.onTable('applications').forSelect({ data: appNoJd, error: null });
+
+            const res = await request(app)
+                .post('/api/applications/55/analyze-fit')
+                .set('Authorization', AUTH_HEADER)
+                .expect(400);
+
+            expect(res.body.code).toBe('MISSING_JOB_DESCRIPTION');
+        });
+
+        it('should recompute deterministic fit and persist AI analysis when available', async () => {
+            const fitAnalysisService = require('../../services/fitAnalysis.service');
+            const existingApp = buildApplication({
+                id: 56,
+                info: 'Looking for a Node.js and React engineer with 2+ years experience.',
+            });
+            const aiPayload = {
+                ai_score: 88,
+                short_summary: 'Strong backend and frontend alignment.',
+                percentage_matches: { 'Skills Match': '92%', 'Experience Match': '85%' },
+            };
+
+            sandbox.onTable('applications')
+                .forSelect({ data: existingApp, error: null })
+                .forUpdate({
+                    data: { ...existingApp, fit_score_deterministic: 82, fit_analysis_ai: aiPayload },
+                    error: null,
+                });
+
+            const contextSpy = jest.spyOn(fitAnalysisService, 'getFitContext').mockResolvedValue({
+                candidateData: {
+                    profile: { summary: 'Fullstack' },
+                    skills: [{ name: 'Node.js' }, { name: 'React' }],
+                    experiences: [{ years: 3 }],
+                },
+                fitConfig: { enabled: true, provider: 'groq' },
+            });
+            const aiRunSpy = jest.spyOn(fitAnalysisService, 'runAiFitAnalysis').mockResolvedValue({
+                aiResult: aiPayload,
+                status: 'completed',
+            });
+
+            try {
+                const res = await request(app)
+                    .post('/api/applications/56/analyze-fit')
+                    .set('Authorization', AUTH_HEADER)
+                    .expect(200);
+
+                expect(res.body.ai_status).toBe('completed');
+                expect(res.body.fit_analysis_ai).toEqual(aiPayload);
+                expect(aiRunSpy).toHaveBeenCalledWith(
+                    user.id,
+                    '56',
+                    existingApp.info,
+                    expect.anything(),
+                    expect.anything(),
+                    { persist: false }
+                );
+            } finally {
+                contextSpy.mockRestore();
+                aiRunSpy.mockRestore();
+            }
+        });
+    });
 });

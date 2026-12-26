@@ -161,7 +161,6 @@ def sample_pipeline_state(
         "cv_data": sample_cv_data,
         "skills_pool": sample_skills_pool,
         "projects_pool": sample_projects_pool,
-        "experience_text": "4 years building full-stack web apps.",
         "retrieved_projects": sample_projects_pool[:2],
         "retrieved_skills": sample_skills_pool[:5],
         "job_analysis": sample_job_analysis,

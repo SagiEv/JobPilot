@@ -42,7 +42,6 @@ describe('messages.controller', () => {
             profileRepository.findFirstProfile.mockResolvedValue({ data: { cv: 'cv text' } });
             skillsRepository.findAll.mockResolvedValue({ data: [] });
             experienceRepository.findAllProjects.mockResolvedValue({ data: [] });
-            experienceRepository.findExperienceText.mockResolvedValue({ data: { text: '' } });
             axios.post.mockResolvedValue({ data: { message: 'Hello recruiter...' } });
 
             await controller.generateMessage(req, res);
@@ -68,7 +67,6 @@ describe('messages.controller', () => {
             profileRepository.findFirstProfile.mockResolvedValue({ data: {} });
             skillsRepository.findAll.mockResolvedValue({ data: [] });
             experienceRepository.findAllProjects.mockResolvedValue({ data: [] });
-            experienceRepository.findExperienceText.mockResolvedValue({ data: {} });
             axios.post.mockRejectedValue(new Error('Connection refused'));
 
             await expect(controller.generateMessage(req, res)).rejects.toThrow(

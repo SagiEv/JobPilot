@@ -1,9 +1,48 @@
 import React from 'react';
-import { TargetIcon } from './Icons';
+import { TargetIcon, RefreshIcon } from './Icons';
+import InlineSpinner from './InlineSpinner';
 
-const RoleFitAnalysis = ({ app }) => {
-    if (app.fit_score_deterministic == null) {
-        return null;
+const RoleFitAnalysis = ({ app, onReanalyze, isReanalyzing = false, hasJobDescription = Boolean(app?.INFO?.trim()) }) => {
+    const hasScore = app.fit_score_deterministic != null;
+
+    if (!hasScore) {
+        if (!onReanalyze || !hasJobDescription) {
+            return null;
+        }
+        return (
+            <div className="adp-notes-card" style={{ margin: 0 }}>
+                <div className="adp-notes-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <span className="adp-notes-icon"><TargetIcon size={16} /></span>
+                        <h2 className="adp-notes-title">Role Fit Analysis</h2>
+                    </div>
+                    <button
+                        type="button"
+                        className="btn btn-sm btn-primary"
+                        style={{ padding: '4px 10px', fontSize: '0.8rem', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+                        onClick={() => onReanalyze(app.id)}
+                        disabled={isReanalyzing}
+                    >
+                        {isReanalyzing ? (
+                            <>
+                                <InlineSpinner size="xs" tone="inherit" label="Analyzing Role-Fit" />
+                                <span>Analyzing…</span>
+                            </>
+                        ) : (
+                            <>
+                                <RefreshIcon size={12} />
+                                <span>Run Role-Fit</span>
+                            </>
+                        )}
+                    </button>
+                </div>
+                <div className="adp-notes-body">
+                    <p style={{ margin: 0, fontSize: '13px', color: 'var(--text-muted)' }}>
+                        This application hasn&apos;t been scored yet. Run Role-Fit analysis against your current Candidate Data &amp; Active CV.
+                    </p>
+                </div>
+            </div>
+        );
     }
 
     const aiData = app.fit_analysis_ai;
@@ -23,7 +62,7 @@ const RoleFitAnalysis = ({ app }) => {
 
     return (
         <div className="adp-notes-card" style={{ margin: 0 }}>
-            <div className="adp-notes-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div className="adp-notes-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                     <span className="adp-notes-icon"><TargetIcon size={16} /></span>
                     <h2 className="adp-notes-title">Role Fit Analysis</h2>
@@ -31,6 +70,29 @@ const RoleFitAnalysis = ({ app }) => {
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                     <div style={{ fontSize: '1.2rem', fontWeight: 'bold' }}>{score}%</div>
                     <span className={`badge ${badgeClass}`}>{label}</span>
+                    {onReanalyze && hasJobDescription && (
+                        <button
+                            type="button"
+                            className="btn btn-sm"
+                            style={{ padding: '4px 9px', fontSize: '0.78rem', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+                            onClick={() => onReanalyze(app.id)}
+                            disabled={isReanalyzing}
+                            title="Re-run Role-Fit analysis using your latest CV, skills, and experience"
+                            aria-label="Re-run Role-Fit analysis"
+                        >
+                            {isReanalyzing ? (
+                                <>
+                                    <InlineSpinner size="xs" tone="inherit" label="Analyzing Role-Fit" />
+                                    <span>Analyzing…</span>
+                                </>
+                            ) : (
+                                <>
+                                    <RefreshIcon size={12} />
+                                    <span>Re-analyze</span>
+                                </>
+                            )}
+                        </button>
+                    )}
                 </div>
             </div>
             <div className="adp-notes-body">

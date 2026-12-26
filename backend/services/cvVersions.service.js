@@ -12,7 +12,6 @@ const {
 } = require('../utils/cvPdfParser.util');
 const {
     MAX_VERSION_NAME_LEN,
-    validatePdfBuffer,
     validateCvFileBuffer,
     validateExtractedCvText,
     sanitizeCvData,
@@ -432,58 +431,6 @@ const importCvFileVersion = async (userId, file, options = {}, client) => {
     };
 };
 
-const importPdfVersion = async (userId, file, options = {}, client) => {
-    validatePdfBuffer(file);
-
-    let parsedText = '';
-    let parsedLinks = [];
-    try {
-        const pdfData = await parsePdfBuffer(file.buffer);
-        parsedText = pdfData?.text || '';
-        parsedLinks = Array.isArray(pdfData?.links) ? pdfData.links : [];
-    } catch (_err) {
-        throw new AppError('Failed to parse uploaded PDF file. Please ensure it is a valid PDF.', 400);
-    }
-
-    validateExtractedCvText(parsedText);
-    const cvData = parsePdfTextToCvData(parsedText);
-    const personalInfoHints = extractPersonalInfoHints(parsedText, parsedLinks);
-    const defaultName = resolveImportedVersionName(options.name || file.originalname, 'pdf');
-
-    let effectiveReplaceId = options.replaceVersionId || null;
-    let effectiveSetAsDefault = options.setAsDefault === true || options.setAsDefault === 'true';
-    if (!effectiveReplaceId && effectiveSetAsDefault) {
-        const existing = await listVersions(userId, client);
-        if (existing.length === 1 && isUntouchedEmptyPlaceholder(existing[0])) {
-            effectiveReplaceId = existing[0].id;
-        }
-    }
-
-    const created = await createVersion(
-        userId,
-        {
-            name: defaultName,
-            mode: 'imported',
-            cvData,
-            source: 'imported',
-            setAsDefault: effectiveSetAsDefault,
-            replaceVersionId: effectiveReplaceId,
-        },
-        client
-    );
-
-    const shouldFillProfile = options.fillEmptyProfile !== false && options.fillEmptyProfile !== 'false';
-    const filledProfileFields = shouldFillProfile
-        ? await fillEmptyProfileFields(userId, personalInfoHints, client)
-        : [];
-
-    return {
-        ...created,
-        personalInfoHints,
-        filledProfileFields,
-    };
-};
-
 const updateVersion = async (userId, versionId, patch = {}, client) => {
     const { data: current, error: fetchErr } = await cvVersionsRepo.findById(userId, versionId, client);
     if (fetchErr || !current) {
@@ -580,7 +527,6 @@ module.exports = {
     getDefaultVersion,
     getVersionOrDefault,
     createVersion,
-    importPdfVersion,
     importCvFileVersion,
     updateVersion,
     setDefaultVersion,

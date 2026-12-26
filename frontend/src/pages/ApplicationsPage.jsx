@@ -116,7 +116,11 @@ const ApplicationsPage = ({
         stats,
         handleUpload,
         updateApplication,
+        updateApplicationDetails,
         addApplication,
+        deleteApplication,
+        reanalyzeFit,
+        isReanalyzingFit,
         isAdding,
         isUploadingCsv,
         isImportingCsv,
@@ -601,6 +605,12 @@ const ApplicationsPage = ({
                     app={currentApp}
                     onBack={() => setViewingAppId(null)}
                     onUpdate={updateApplication}
+                    onUpdateDetails={updateApplicationDetails}
+                    onDelete={deleteApplication}
+                    onReanalyzeFit={reanalyzeFit}
+                    isReanalyzingFit={isReanalyzingFit}
+                    contacts={contacts}
+                    cvVersions={cvVersions}
                     dismissedGhostings={dismissedGhostings}
                     dismissGhosting={dismissGhosting}
                     onHydrateInfo={handleHydrateApplicationInfo}

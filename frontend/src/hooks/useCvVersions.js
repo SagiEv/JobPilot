@@ -42,25 +42,6 @@ export function useCvVersions({ enabled = true } = {}) {
         },
     });
 
-    const importPdfMutation = useMutation({
-        mutationFn: async ({ file, name, setAsDefault = false, replaceVersionId = null }) => {
-            const formData = new FormData();
-            formData.append('cv_file', file);
-            if (name) formData.append('name', name);
-            if (setAsDefault) formData.append('setAsDefault', 'true');
-            if (replaceVersionId) formData.append('replaceVersionId', replaceVersionId);
-            const res = await apiClient.post('/api/cv/versions/import-pdf', formData);
-            return res.data;
-        },
-        onSuccess: (created, vars) => {
-            if (created?.isDefault || vars?.setAsDefault || (created?.filledProfileFields?.length > 0)) {
-                invalidateAll();
-            } else {
-                invalidateVersionsOnly();
-            }
-        },
-    });
-
     const importCvFileMutation = useMutation({
         mutationFn: async ({
             file,
@@ -149,7 +130,6 @@ export function useCvVersions({ enabled = true } = {}) {
 
     const isMutating =
         createMutation.isPending ||
-        importPdfMutation.isPending ||
         importCvFileMutation.isPending ||
         updateMutation.isPending ||
         setDefaultMutation.isPending ||
@@ -166,7 +146,6 @@ export function useCvVersions({ enabled = true } = {}) {
         refetch,
         isMutating,
         createVersion: createMutation.mutateAsync,
-        importPdfVersion: importPdfMutation.mutateAsync,
         importCvFile: importCvFileMutation.mutateAsync,
         updateVersion: updateMutation.mutateAsync,
         setDefaultVersion: setDefaultMutation.mutateAsync,

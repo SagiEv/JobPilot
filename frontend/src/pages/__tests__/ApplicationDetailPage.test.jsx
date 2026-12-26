@@ -586,4 +586,225 @@ describe('ApplicationDetailPage', () => {
         });
         expect(mockOnUpdate).toHaveBeenCalledWith(1, 'Ignored', '', expect.any(String));
     });
+
+    it('deletes application after confirmation and navigates back', async () => {
+        const mockOnDelete = vi.fn().mockResolvedValue('1');
+        const mockConfirm = vi.fn().mockResolvedValue(true);
+        useConfirm.mockReturnValue(mockConfirm);
+
+        render(
+            <ApplicationDetailPage
+                app={mockApp}
+                onBack={mockOnBack}
+                onUpdate={mockOnUpdate}
+                onDelete={mockOnDelete}
+            />
+        );
+
+        fireEvent.click(screen.getByRole('button', { name: /Delete/i }));
+
+        await waitFor(() => {
+            expect(mockConfirm).toHaveBeenCalled();
+            expect(mockOnDelete).toHaveBeenCalledWith('1');
+            expect(mockOnBack).toHaveBeenCalled();
+        });
+    });
+
+    it('does not delete application when confirmation is cancelled', async () => {
+        const mockOnDelete = vi.fn();
+        const mockConfirm = vi.fn().mockResolvedValue(false);
+        useConfirm.mockReturnValue(mockConfirm);
+
+        render(
+            <ApplicationDetailPage
+                app={mockApp}
+                onBack={mockOnBack}
+                onUpdate={mockOnUpdate}
+                onDelete={mockOnDelete}
+            />
+        );
+
+        fireEvent.click(screen.getByRole('button', { name: /Delete/i }));
+
+        await waitFor(() => {
+            expect(mockConfirm).toHaveBeenCalled();
+        });
+        expect(mockOnDelete).not.toHaveBeenCalled();
+        expect(mockOnBack).not.toHaveBeenCalled();
+    });
+
+    it('opens Edit Details modal, validates inputs, and submits updated metadata and job description', async () => {
+        const mockOnUpdateDetails = vi.fn().mockResolvedValue({
+            id: '1',
+            company: 'Alphabet',
+            role_id: 'Staff Frontend',
+            location: 'Tel Aviv',
+            link: 'https://careers.google.com/jobs/123',
+            referal: 'Jane Smith',
+            cv_file: 'Master_CV.pdf',
+            info: 'Lead frontend architecture and React systems.',
+        });
+
+        render(
+            <ApplicationDetailPage
+                app={mockApp}
+                onBack={mockOnBack}
+                onUpdate={mockOnUpdate}
+                onUpdateDetails={mockOnUpdateDetails}
+            />
+        );
+
+        fireEvent.click(screen.getByRole('button', { name: /Edit Details/i }));
+        expect(screen.getByRole('dialog', { name: 'Edit Application Details' })).toBeInTheDocument();
+
+        // Validation: clearing company blocks submit
+        fireEvent.change(screen.getByLabelText('Company *'), { target: { value: '' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+        expect(mockOnUpdateDetails).not.toHaveBeenCalled();
+        expect(screen.getByRole('alert')).toBeInTheDocument();
+
+        // Fill valid fields and submit
+        fireEvent.change(screen.getByLabelText('Company *'), { target: { value: 'Alphabet' } });
+        fireEvent.change(screen.getByLabelText('Role ID / Title *'), { target: { value: 'Staff Frontend' } });
+        fireEvent.change(screen.getByLabelText(/Location/i), { target: { value: 'Tel Aviv' } });
+        fireEvent.change(screen.getByLabelText(/Job Link/i), { target: { value: 'https://careers.google.com/jobs/123' } });
+        fireEvent.change(screen.getByLabelText(/Referral Name/i), { target: { value: 'Jane Smith' } });
+        fireEvent.change(screen.getByLabelText(/CV File Applied/i), { target: { value: 'Master_CV.pdf' } });
+        fireEvent.change(screen.getByLabelText(/^Description/i), {
+            target: { value: 'Lead frontend architecture and React systems.' },
+        });
+        fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+
+        await waitFor(() => {
+            expect(mockOnUpdateDetails).toHaveBeenCalledWith('1', {
+                company: 'Alphabet',
+                role_id: 'Staff Frontend',
+                location: 'Tel Aviv',
+                link: 'https://careers.google.com/jobs/123',
+                referal: 'Jane Smith',
+                cv_file: 'Master_CV.pdf',
+                info: 'Lead frontend architecture and React systems.',
+            });
+        });
+        expect(screen.queryByRole('dialog', { name: 'Edit Application Details' })).not.toBeInTheDocument();
+    });
+
+    it('opens Edit Details modal from Add Description button when description is empty', () => {
+        const mockOnUpdateDetails = vi.fn();
+        render(
+            <ApplicationDetailPage
+                app={{ ...mockApp, INFO: '' }}
+                onBack={mockOnBack}
+                onUpdate={mockOnUpdate}
+                onUpdateDetails={mockOnUpdateDetails}
+            />
+        );
+
+        fireEvent.click(screen.getByRole('button', { name: /Add Description/i }));
+        expect(screen.getByRole('dialog', { name: 'Edit Application Details' })).toBeInTheDocument();
+    });
+
+    it('renders Re-analyze button on scored app and Run Role-Fit button on unscored app with JD', () => {
+        const mockReanalyze = vi.fn();
+
+        const { rerender } = render(
+            <ApplicationDetailPage
+                app={{ ...mockApp, fit_score_deterministic: 72, INFO: 'Senior React engineer role.' }}
+                onBack={mockOnBack}
+                onUpdate={mockOnUpdate}
+                onReanalyzeFit={mockReanalyze}
+            />
+        );
+
+        const reanalyzeBtn = screen.getByRole('button', { name: /Re-run Role-Fit analysis/i });
+        fireEvent.click(reanalyzeBtn);
+        expect(mockReanalyze).toHaveBeenCalledWith('1');
+
+        mockReanalyze.mockClear();
+        rerender(
+            <ApplicationDetailPage
+                app={{ ...mockApp, fit_score_deterministic: null, INFO: 'Senior React engineer role.' }}
+                onBack={mockOnBack}
+                onUpdate={mockOnUpdate}
+                onReanalyzeFit={mockReanalyze}
+            />
+        );
+
+        const runBtn = screen.getByRole('button', { name: /Run Role-Fit/i });
+        fireEvent.click(runBtn);
+        expect(mockReanalyze).toHaveBeenCalledWith('1');
+    });
+
+    it('renders top nav action buttons left-to-right as Delete, Edit Details, View Insight, View Job Posting', () => {
+        useInterviews.mockReturnValue({
+            interviews: [{ id: 7, application_id: 1, date: '2026-06-01' }],
+        });
+
+        const { container } = render(
+            <ApplicationDetailPage
+                app={{ ...mockApp, id: 1 }}
+                onBack={mockOnBack}
+                onUpdate={mockOnUpdate}
+                onUpdateDetails={vi.fn()}
+                onDelete={vi.fn()}
+            />
+        );
+
+        const labels = Array.from(container.querySelectorAll('.adp-nav__actions > *')).map((el) =>
+            el.textContent.trim()
+        );
+        expect(labels).toEqual(['Delete', 'Edit Details', 'View Insight', 'View Job Posting']);
+    });
+
+    it('renders distinct icons for Edit Details vs Update status and uses modal--wide in Edit Application modal', () => {
+        render(
+            <ApplicationDetailPage
+                app={mockApp}
+                onBack={mockOnBack}
+                onUpdate={mockOnUpdate}
+                onUpdateDetails={vi.fn()}
+            />
+        );
+
+        const editDetailsBtn = screen.getByRole('button', { name: /Edit Details/i });
+        const updateStatusBtn = screen.getByRole('button', { name: /Update/i });
+
+        const editSvgHtml = editDetailsBtn.querySelector('svg')?.innerHTML;
+        const updateSvgHtml = updateStatusBtn.querySelector('svg')?.innerHTML;
+        expect(editSvgHtml).toBeTruthy();
+        expect(updateSvgHtml).toBeTruthy();
+        expect(updateSvgHtml).not.toBe(editSvgHtml);
+
+        fireEvent.click(editDetailsBtn);
+        const dialog = screen.getByRole('dialog', { name: 'Edit Application Details' });
+        expect(dialog).toHaveClass('modal--wide');
+        expect(screen.getByRole('button', { name: 'Fetch' })).toBeInTheDocument();
+    });
+
+    it('renders persistent sticky header with nav + hero and scrollable body below with mobile-ready icon labels', () => {
+        const { container } = render(
+            <ApplicationDetailPage
+                app={mockApp}
+                onBack={mockOnBack}
+                onUpdate={mockOnUpdate}
+                onUpdateDetails={vi.fn()}
+                onDelete={vi.fn()}
+            />
+        );
+
+        const stickyHeader = container.querySelector('.adp-sticky-header');
+        const scrollBody = container.querySelector('.adp-scroll-body');
+        expect(stickyHeader).toBeInTheDocument();
+        expect(scrollBody).toBeInTheDocument();
+
+        expect(stickyHeader.querySelector('.adp-nav')).toBeInTheDocument();
+        expect(stickyHeader.querySelector('.adp-hero')).toBeInTheDocument();
+        expect(scrollBody.querySelector('.adp-stepper-card')).toBeInTheDocument();
+        expect(scrollBody.querySelector('.adp-notes-card')).toBeInTheDocument();
+
+        const deleteBtn = screen.getByRole('button', { name: /^Delete$/i });
+        const editBtn = screen.getByRole('button', { name: /^Edit Details$/i });
+        expect(deleteBtn.querySelector('.adp-btn-text')).toHaveTextContent('Delete');
+        expect(editBtn.querySelector('.adp-btn-text')).toHaveTextContent('Edit Details');
+    });
 });

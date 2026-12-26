@@ -56,8 +56,8 @@
 
 .onb-wizard {
   width: 100%;
-  max-width: 620px;
-  max-height: 90vh;
+  max-width: 660px;
+  max-height: 92vh;
   background: var(--bg);
   border-radius: 14px;
   border: 1px solid var(--border);
@@ -65,6 +65,18 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  animation: onbWizardEnter 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes onbWizardEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 
 .onb-wizard__header {
@@ -74,6 +86,22 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
+  flex-shrink: 0;
+}
+
+.onb-wizard__header-text {
+  animation: onbHeaderFade 0.2s ease-out;
+}
+
+@keyframes onbHeaderFade {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .onb-wizard__eyebrow {
@@ -96,6 +124,7 @@
   display: flex;
   gap: 6px;
   padding: 10px 22px 0;
+  flex-shrink: 0;
 }
 
 .onb-wizard__step-bar {
@@ -103,7 +132,7 @@
   height: 4px;
   border-radius: 999px;
   background: var(--bg3);
-  transition: background-color 0.2s ease;
+  transition: background-color 0.24s ease;
 }
 
 .onb-wizard__step-bar.is-done {
@@ -115,12 +144,53 @@
 }
 
 .onb-wizard__body {
-  padding: 18px 22px;
+  padding: 16px 22px;
   overflow-y: auto;
-  flex: 1;
+  overflow-x: hidden;
+  flex: 0 1 auto;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
+  box-sizing: border-box;
+  transition: height 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: height;
+}
+
+.onb-wizard__step-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.onb-wizard__step-inner--forward {
+  animation: onbStepInForward 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.onb-wizard__step-inner--backward {
+  animation: onbStepInBackward 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes onbStepInForward {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes onbStepInBackward {
+  from {
+    opacity: 0;
+    transform: translateX(-16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
 }
 
 .onb-wizard__lead {
@@ -241,6 +311,7 @@
   gap: 10px;
   flex-wrap: wrap;
   background: var(--bg2);
+  flex-shrink: 0;
 }
 
 .onb-wizard__footer-left,
@@ -1419,7 +1490,7 @@
 }
 
 .onb-tz-row {
-  margin-top: 14px;
+  margin-top: 0;
   padding: 12px 14px;
   border: 1px solid var(--border);
   border-radius: var(--r-lg);
@@ -1449,6 +1520,19 @@
   font-size: 12px;
   color: var(--t2);
   line-height: 1.4;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .onb-wizard,
+  .onb-wizard__header-text,
+  .onb-wizard__step-inner--forward,
+  .onb-wizard__step-inner--backward {
+    animation: none;
+  }
+
+  .onb-wizard__body {
+    transition: none;
+  }
 }
 
 .onb-tz-row__control {

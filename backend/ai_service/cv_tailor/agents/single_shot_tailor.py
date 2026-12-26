@@ -95,8 +95,6 @@ def single_shot_tailor_node(payload, api_keys: dict, provider: str, model: str) 
         elif len(base_cv) < 200 and "## " not in base_cv:
             base_cv = f"{base_cv}\n\n{formatted_cv_data}"
 
-    experience_text = (payload.experience_text or "").strip()
-
     projects_compact = (
         json.dumps(payload.projects_pool, separators=(",", ":"))
         if payload.projects_pool
@@ -123,8 +121,6 @@ def single_shot_tailor_node(payload, api_keys: dict, provider: str, model: str) 
 {wrap_untrusted("candidate_career_profile", career_profile_block)}
 
 {wrap_untrusted("candidate_cv", base_cv, "No base CV provided.")}
-
-{wrap_untrusted("candidate_experience", experience_text, "No additional experience details provided.")}
 
 {wrap_untrusted("candidate_projects", projects_compact, "No projects available.")}
 
@@ -155,7 +151,6 @@ Perform the full analysis and restructuring strictly honoring the TAILORING FOCU
         sanitized_cv, hallucination_warnings = audit_and_sanitize_experience_claims(
             response.tailored_cv_markdown,
             base_cv=base_cv,
-            experience_text=experience_text,
             career_profile=career_profile,
         )
 

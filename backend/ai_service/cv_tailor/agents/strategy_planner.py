@@ -33,8 +33,6 @@ PROMPT_TEMPLATE = """Analyze this job and candidate profile, then output a singl
 
 {base_cv_block}
 
-{experience_block}
-
 {projects_block}
 
 {skills_block}
@@ -124,7 +122,6 @@ def strategy_planner_node(state: TailoringState, api_keys: dict, provider: str, 
         job_description_block=wrap_untrusted("job_description", state.get("job_description_raw", ""), "No job description provided."),
         career_profile_block=wrap_untrusted("candidate_career_profile", format_career_profile(state.get("career_profile"))),
         base_cv_block=wrap_untrusted("candidate_cv", base_cv, "No base CV provided."),
-        experience_block=wrap_untrusted("candidate_experience", (state.get("experience_text") or "")[:4000], "None"),
         projects_block=wrap_untrusted("candidate_projects", _fmt_projects(state.get("projects_pool", [])), "None"),
         skills_block=wrap_untrusted("candidate_skills", _fmt_skills(state.get("skills_pool", [])), "None"),
     )

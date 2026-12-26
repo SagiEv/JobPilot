@@ -11,9 +11,6 @@ export const uploadCSV = async (file, type = '') => {
     return response.data;
 };
 
-export const saveApplications = (applications) =>
-    apiClient.post('/api/applications/save', { applications }).then(r => r.data);
-
 export const checkHealth = () =>
     apiClient.get('/api/health', {
         timeout: 5000,

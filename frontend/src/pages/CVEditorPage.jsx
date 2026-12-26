@@ -71,7 +71,6 @@ const CVEditorPage = () => {
         isFallbackMode,
         isMutating,
         createVersion,
-        importPdfVersion,
         importCvFile,
         updateVersion,
         setDefaultVersion,
@@ -301,11 +300,10 @@ const CVEditorPage = () => {
     const handleQuickImportFile = async (e) => {
         const file = e.target.files?.[0];
         if (!file) return;
-        const uploader = importCvFile || importPdfVersion;
-        if (!uploader) return;
+        if (!importCvFile) return;
         setIsQuickImporting(true);
         try {
-            const created = await uploader({
+            const created = await importCvFile({
                 file,
                 name: file.name,
                 setAsDefault: isActiveCvEmpty || !hasRealVersion,
@@ -754,7 +752,7 @@ const CVEditorPage = () => {
                 maxVersions={maxVersions}
                 canCreateMore={canCreateMore}
                 onCreateVersion={createVersion}
-                onImportPdf={importCvFile || importPdfVersion}
+                onImportPdf={importCvFile}
                 onCreated={(created) => {
                     if (created?.id) setSelectedVersionId(created.id);
                     if (created?.source === 'imported') {

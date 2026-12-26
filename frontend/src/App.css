@@ -2850,6 +2850,24 @@ td:nth-child(3) {
   transform: translateY(-1px);
 }
 
+.tag-edit-btn {
+  background: none;
+  border: none;
+  color: var(--t3);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  opacity: 0.75;
+  transition: color 0.15s ease, opacity 0.15s ease;
+}
+
+.tag-edit-btn:hover {
+  color: var(--accent);
+  opacity: 1;
+}
+
 .tag-delete-btn {
   background: none;
   border: none;
