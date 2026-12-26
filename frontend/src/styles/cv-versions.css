@@ -70,31 +70,54 @@
   align-items: center;
 }
 
-.cv-ver-trigger {
+.cv-ver-switcher-group {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  width: 260px;
   height: 34px;
-  padding: 0 11px;
+  box-sizing: border-box;
   border-radius: 8px;
   border: 1px solid var(--border, #e2e8f0);
   background: var(--card, #ffffff);
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.cv-ver-switcher-group:hover,
+.cv-ver-switcher-group.is-open,
+.cv-ver-switcher-group.is-editing {
+  border-color: var(--border2, #cbd5e1);
+}
+
+.cv-ver-switcher-group.is-error {
+  border-color: #dc2626;
+}
+
+.cv-ver-trigger {
+  flex: 1;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 100%;
+  padding: 0 9px 0 11px;
+  border-radius: 7px;
+  border: none;
+  background: transparent;
   color: var(--t1, #0f172a);
   font-size: 12.5px;
   font-weight: 500;
+  font-family: inherit;
   cursor: pointer;
-  transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
-  max-width: 260px;
+  transition: background 0.15s ease;
 }
 
-.cv-ver-trigger:hover {
-  border-color: var(--border2, #cbd5e1);
+.cv-ver-trigger:hover:not(:disabled) {
   background: var(--bg2, #f8fafc);
 }
 
-.cv-ver-trigger.open {
-  border-color: var(--accent, #2563eb);
-  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.12);
+.cv-ver-trigger:disabled {
+  cursor: default;
 }
 
 .cv-ver-trigger__icon {
@@ -103,6 +126,9 @@
 }
 
 .cv-ver-trigger__name {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -125,89 +151,111 @@
   transform: rotate(180deg);
 }
 
-.cv-ver-switcher-group {
-  display: inline-flex;
-  align-items: center;
-}
-
 .cv-ver-trigger--joined {
   border-top-right-radius: 0;
   border-bottom-right-radius: 0;
-  border-right: none;
 }
 
 .cv-ver-rename-trigger {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
   width: 30px;
-  height: 34px;
-  border: 1px solid var(--border, #e2e8f0);
-  border-top-right-radius: 8px;
-  border-bottom-right-radius: 8px;
-  background: var(--card, #ffffff);
+  height: 100%;
+  border: none;
+  border-left: 1px solid var(--border, #e2e8f0);
+  border-radius: 0 7px 7px 0;
+  background: transparent;
   color: var(--t3, #64748b);
   cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  transition: background 0.15s ease, color 0.15s ease;
 }
 
 .cv-ver-rename-trigger:hover:not(:disabled) {
   background: var(--bg2, #f8fafc);
-  color: var(--accent, #2563eb);
-  border-color: var(--border2, #cbd5e1);
+  color: var(--t1, #0f172a);
 }
 
 .cv-ver-rename-form {
-  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+}
+
+.cv-ver-rename-field {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 7px;
+  padding: 0 4px 0 11px;
 }
 
 .cv-ver-rename-input {
-  height: 34px;
-  width: 210px;
-  max-width: 52vw;
-  padding: 0 9px;
-  border-radius: 8px;
-  border: 1px solid var(--accent, #2563eb);
-  background: var(--card, #ffffff);
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  margin: 0;
+  border: none;
+  background: transparent;
   color: var(--t1, #0f172a);
+  caret-color: var(--t1, #0f172a);
   font-size: 12.5px;
   font-weight: 500;
   font-family: inherit;
+  line-height: 1;
   outline: none;
-  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.12);
+  box-shadow: none;
 }
 
-.cv-ver-rename-input.is-error {
-  border-color: #dc2626;
-  box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.14);
+.cv-ver-rename-input::selection {
+  background: rgba(15, 23, 42, 0.12);
+}
+
+.cv-ver-rename-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  padding: 0 3px;
+  height: 100%;
+  border-left: 1px solid var(--border, #e2e8f0);
+  flex-shrink: 0;
 }
 
 .cv-ver-rename-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 30px;
-  border-radius: 7px;
-  border: 1px solid var(--border, #e2e8f0);
-  background: var(--card, #ffffff);
-  color: var(--t2, #475569);
-  font-size: 12px;
-  font-weight: 600;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 5px;
+  border: none;
+  background: transparent;
+  color: var(--t3, #64748b);
   cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
 }
 
-.cv-ver-rename-btn--save {
-  background: var(--accent, #2563eb);
-  border-color: var(--accent, #2563eb);
-  color: #ffffff;
+.cv-ver-rename-btn--save:hover:not(:disabled) {
+  background: rgba(16, 185, 129, 0.12);
+  color: #059669;
 }
 
-.cv-ver-rename-btn:hover:not(:disabled) {
-  opacity: 0.9;
+.cv-ver-rename-btn--cancel:hover:not(:disabled) {
+  background: var(--bg2, #f1f5f9);
+  color: var(--t1, #0f172a);
+}
+
+.cv-ver-rename-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 .cv-ver-rename-error {
@@ -852,9 +900,20 @@
     white-space: nowrap;
   }
 
+  .cv-ver-switcher-group {
+    width: 205px;
+  }
+
   .cv-ver-trigger {
-    max-width: 175px;
-    padding: 0 9px;
+    padding: 0 7px 0 9px;
+    font-size: 12px;
+  }
+
+  .cv-ver-rename-field {
+    padding: 0 4px 0 9px;
+  }
+
+  .cv-ver-rename-input {
     font-size: 12px;
   }
 
@@ -936,19 +995,24 @@
     max-width: 100%;
   }
 
-  .cv-editor-toolbar__left .cv-ver-trigger {
-    height: 34px;
-    padding: 0 10px;
-    gap: 6px;
-    font-size: 12px;
+  .cv-editor-toolbar__left .cv-ver-switcher-group {
     width: 100%;
-    max-width: 100%;
-    justify-content: space-between;
+    min-width: 0;
   }
 
-  .cv-editor-toolbar__left .cv-ver-trigger__name {
-    flex: 1;
-    text-align: left;
+  .cv-editor-toolbar__left .cv-ver-trigger {
+    padding: 0 8px 0 10px;
+    gap: 6px;
+    font-size: 12px;
+  }
+
+  .cv-editor-toolbar__left .cv-ver-rename-field {
+    padding: 0 4px 0 10px;
+    gap: 6px;
+  }
+
+  .cv-editor-toolbar__left .cv-ver-rename-input {
+    font-size: 12px;
   }
 
   .cv-editor-toolbar__actions {

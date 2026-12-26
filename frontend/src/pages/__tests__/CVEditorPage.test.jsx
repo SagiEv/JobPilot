@@ -107,6 +107,33 @@ describe('CVEditorPage', () => {
         expect(mockHandleProfileChange).toHaveBeenCalledWith('cv', 'Alex_Staff_CV.pdf');
     });
 
+    it('keeps the persistent switcher shell mounted during inline rename and cancels cleanly on Escape or outside click', () => {
+        const { container } = render(<CVEditorPage />);
+
+        const shell = container.querySelector('.cv-ver-switcher-group');
+        expect(shell).toBeInTheDocument();
+        expect(shell).not.toHaveClass('is-editing');
+
+        fireEvent.click(screen.getByRole('button', { name: 'Rename CV version' }));
+        expect(container.querySelector('.cv-ver-switcher-group')).toBe(shell);
+        expect(shell).toHaveClass('is-editing');
+
+        const input = screen.getByLabelText('CV File Name');
+        expect(input.selectionStart).toBe('Alex_Morgan_Backend'.length);
+        expect(input.selectionEnd).toBe('Alex_Morgan_Backend'.length);
+
+        fireEvent.keyDown(input, { key: 'Escape' });
+        expect(shell).not.toHaveClass('is-editing');
+        expect(screen.getByRole('button', { name: 'Select CV Version' })).toBeInTheDocument();
+
+        // Clicking outside also exits rename mode without saving
+        fireEvent.click(screen.getByRole('button', { name: 'Rename CV version' }));
+        expect(shell).toHaveClass('is-editing');
+        fireEvent.mouseDown(document.body);
+        expect(shell).not.toHaveClass('is-editing');
+        expect(mockHandleProfileChange).not.toHaveBeenCalled();
+    });
+
     it('triggers Download CV action', () => {
         render(<CVEditorPage />);
 
