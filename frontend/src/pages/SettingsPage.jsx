@@ -1809,12 +1809,12 @@ const SettingsPage = ({
                                 <button
                                     type="button"
                                     className="email-filters-helper__toggle"
-                                    aria-expanded={filtersHelperOpen}
+                                    aria-expanded={isMobileFiltersViewport ? filtersHelperOpen : undefined}
                                     aria-haspopup={!isMobileFiltersViewport ? 'dialog' : undefined}
                                     onClick={() => setFiltersHelperOpen((v) => !v)}
                                 >
                                     <span>Ready-Made Forwarding Filters (Gmail XML &amp; Copy)</span>
-                                    <ChevronIcon open={isMobileFiltersViewport && filtersHelperOpen} />
+                                    {isMobileFiltersViewport && <ChevronIcon open={filtersHelperOpen} />}
                                 </button>
 
                                 {isMobileFiltersViewport && (
