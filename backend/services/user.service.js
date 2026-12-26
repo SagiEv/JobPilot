@@ -1,5 +1,6 @@
 const userRepository = require('../repositories/user.repository.js');
 const { verifyLiveSession, evictTokenFromAuthCache } = require('../utils/authSession.util');
+const { assertDeliverableEmailDomain } = require('../utils/emailDomainGuard.util');
 const AppError = require('../utils/AppError');
 const logger = require('../utils/logger');
 
@@ -9,14 +10,25 @@ const PASSWORD_RESET_RESPONSE_MESSAGE =
 const SAFE_USER_ID_RE = /^[a-zA-Z0-9_-]{4,128}$/;
 const deletingUsers = new Set();
 
-const registerUser = async (email, password) => {
-    const { data, error } = await userRepository.signUp(email, password);
+const registerUser = async (email, password, options = {}) => {
+    const normalizedEmail = String(email || '').trim().toLowerCase();
+    await assertDeliverableEmailDomain(normalizedEmail);
+
+    const signUpOptions = {};
+    if (options.emailRedirectTo) signUpOptions.emailRedirectTo = options.emailRedirectTo;
+    if (options.captchaToken) signUpOptions.captchaToken = options.captchaToken;
+
+    const { data, error } = Object.keys(signUpOptions).length > 0
+        ? await userRepository.signUp(normalizedEmail, password, signUpOptions)
+        : await userRepository.signUp(normalizedEmail, password);
     if (error) throw new AppError(error.message, error.status || 400, error.code);
     return data;
 };
 
-const loginUser = async (email, password) => {
-    const { data, error } = await userRepository.signIn(email, password);
+const loginUser = async (email, password, options = {}) => {
+    const { data, error } = options.captchaToken
+        ? await userRepository.signIn(email, password, { captchaToken: options.captchaToken })
+        : await userRepository.signIn(email, password);
     if (error) throw new AppError(error.message, error.status || 401, error.code);
     return {
         access_token: data.session.access_token,
@@ -31,7 +43,7 @@ const refreshUserSession = async (refresh_token) => {
     return data.session;
 };
 
-const requestPasswordReset = async (email, redirectTo) => {
+const requestPasswordReset = async (email, redirectTo, options = {}) => {
     const normalizedEmail = String(email || '').trim().toLowerCase();
     const neutralResponse = { ok: true, message: PASSWORD_RESET_RESPONSE_MESSAGE };
 
@@ -56,7 +68,9 @@ const requestPasswordReset = async (email, redirectTo) => {
         return neutralResponse;
     }
 
-    const { error } = await userRepository.resetPasswordForEmail(normalizedEmail, redirectTo);
+    const { error } = options.captchaToken
+        ? await userRepository.resetPasswordForEmail(normalizedEmail, redirectTo, options.captchaToken)
+        : await userRepository.resetPasswordForEmail(normalizedEmail, redirectTo);
     if (error) {
         if (error.status === 429 || error.code === 'over_email_send_rate_limit') {
             logger.warn({ error: error.message, code: error.code }, '[AUTH] Supabase password reset rate limit hit');

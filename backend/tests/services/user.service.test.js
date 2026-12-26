@@ -13,17 +13,40 @@ describe('user.service', () => {
     beforeEach(() => jest.clearAllMocks());
 
     describe('registerUser', () => {
-        it('should return data on success', async () => {
+        it('should return data on success and normalize email', async () => {
             // Arrange
             const data = { user: { id: '1' }, session: {} };
             userRepository.signUp.mockResolvedValue({ data, error: null });
 
             // Act
-            const result = await userService.registerUser('a@b.com', 'password');
+            const result = await userService.registerUser('  A@B.com ', 'password');
 
             // Assert
             expect(result).toEqual(data);
             expect(userRepository.signUp).toHaveBeenCalledWith('a@b.com', 'password');
+        });
+
+        it('should forward emailRedirectTo and captchaToken options to userRepository.signUp', async () => {
+            const data = { user: { id: '2' }, session: {} };
+            userRepository.signUp.mockResolvedValue({ data, error: null });
+
+            await userService.registerUser('alice@gmail.com', 'password123', {
+                emailRedirectTo: 'https://jobpilot-tracker.vercel.app/',
+                captchaToken: 'cf-tok',
+            });
+
+            expect(userRepository.signUp).toHaveBeenCalledWith('alice@gmail.com', 'password123', {
+                emailRedirectTo: 'https://jobpilot-tracker.vercel.app/',
+                captchaToken: 'cf-tok',
+            });
+        });
+
+        it('should reject reserved and disposable domains before calling Supabase signUp', async () => {
+            await expect(userService.registerUser('nobody@example.com', 'password123'))
+                .rejects.toMatchObject({ status: 400, code: 'INVALID_EMAIL_DOMAIN' });
+            await expect(userService.registerUser('temp@mailinator.com', 'password123'))
+                .rejects.toMatchObject({ status: 400, code: 'DISPOSABLE_EMAIL_DOMAIN' });
+            expect(userRepository.signUp).not.toHaveBeenCalled();
         });
 
         it('should throw on error', async () => {
@@ -49,6 +72,19 @@ describe('user.service', () => {
                 access_token: 'at',
                 refresh_token: 'rt',
                 user: data.user,
+            });
+        });
+
+        it('should forward captchaToken when provided', async () => {
+            const data = {
+                user: { id: '1', email: 'a@b.com' },
+                session: { access_token: 'at', refresh_token: 'rt' },
+            };
+            userRepository.signIn.mockResolvedValue({ data, error: null });
+
+            await userService.loginUser('a@b.com', 'password', { captchaToken: 'cf-login' });
+            expect(userRepository.signIn).toHaveBeenCalledWith('a@b.com', 'password', {
+                captchaToken: 'cf-login',
             });
         });
 

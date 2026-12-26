@@ -1,12 +1,19 @@
 const supabase = require('../supabaseClient');
 const { adminSupabase } = require('../supabaseClient');
 
-const signUp = async (email, password) => {
-    return await supabase.auth.signUp({ email, password });
+const signUp = async (email, password, { emailRedirectTo, captchaToken } = {}) => {
+    const options = {};
+    if (emailRedirectTo) options.emailRedirectTo = emailRedirectTo;
+    if (captchaToken) options.captchaToken = captchaToken;
+    const payload = Object.keys(options).length > 0 ? { email, password, options } : { email, password };
+    return await supabase.auth.signUp(payload);
 };
 
-const signIn = async (email, password) => {
-    return await supabase.auth.signInWithPassword({ email, password });
+const signIn = async (email, password, { captchaToken } = {}) => {
+    const payload = captchaToken
+        ? { email, password, options: { captchaToken } }
+        : { email, password };
+    return await supabase.auth.signInWithPassword(payload);
 };
 
 const refresh = async (refresh_token) => {
@@ -76,8 +83,10 @@ const getAuthProvidersByEmail = async (email) => {
     throw error;
 };
 
-const resetPasswordForEmail = async (email, redirectTo) => {
-    return await supabase.auth.resetPasswordForEmail(email, { redirectTo });
+const resetPasswordForEmail = async (email, redirectTo, captchaToken) => {
+    const options = { redirectTo };
+    if (captchaToken) options.captchaToken = captchaToken;
+    return await supabase.auth.resetPasswordForEmail(email, options);
 };
 
 const NON_CASCADE_FALLBACK_TABLES = [
