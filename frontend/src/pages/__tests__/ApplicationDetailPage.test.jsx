@@ -734,4 +734,25 @@ describe('ApplicationDetailPage', () => {
         fireEvent.click(runBtn);
         expect(mockReanalyze).toHaveBeenCalledWith('1');
     });
+
+    it('renders top nav action buttons left-to-right as Delete, Edit Details, View Insight, View Job Posting', () => {
+        useInterviews.mockReturnValue({
+            interviews: [{ id: 7, application_id: 1, date: '2026-06-01' }],
+        });
+
+        const { container } = render(
+            <ApplicationDetailPage
+                app={{ ...mockApp, id: 1 }}
+                onBack={mockOnBack}
+                onUpdate={mockOnUpdate}
+                onUpdateDetails={vi.fn()}
+                onDelete={vi.fn()}
+            />
+        );
+
+        const labels = Array.from(container.querySelectorAll('.adp-nav__actions > *')).map((el) =>
+            el.textContent.trim()
+        );
+        expect(labels).toEqual(['Delete', 'Edit Details', 'View Insight', 'View Job Posting']);
+    });
 });

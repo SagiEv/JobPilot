@@ -709,6 +709,27 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, onUpdateDetails, onDelet
                     {backLabel}
                 </button>
                 <div className="adp-nav__actions">
+                    {onDelete && (
+                        <button
+                            type="button"
+                            className="adp-btn-delete"
+                            onClick={handleDeleteApplication}
+                            disabled={isDeletingApp}
+                            title="Delete application"
+                        >
+                            <TrashIcon size={13} /> {isDeletingApp ? 'Deleting…' : 'Delete'}
+                        </button>
+                    )}
+                    {onUpdateDetails && (
+                        <button
+                            type="button"
+                            className="adp-btn-edit-details"
+                            onClick={() => openEditDetailsModal()}
+                            title="Edit application details"
+                        >
+                            <EditIcon size={13} /> Edit Details
+                        </button>
+                    )}
                     {linkedInsights.length > 0 && (
                         <button
                             type="button"
@@ -732,27 +753,6 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, onUpdateDetails, onDelet
                         <a href={jobLink} target="_blank" rel="noopener noreferrer" className="adp-btn-job-link">
                             <IconLink /> View Job Posting
                         </a>
-                    )}
-                    {onUpdateDetails && (
-                        <button
-                            type="button"
-                            className="adp-btn-edit-details"
-                            onClick={() => openEditDetailsModal()}
-                            title="Edit application details"
-                        >
-                            <EditIcon size={13} /> Edit Details
-                        </button>
-                    )}
-                    {onDelete && (
-                        <button
-                            type="button"
-                            className="adp-btn-delete"
-                            onClick={handleDeleteApplication}
-                            disabled={isDeletingApp}
-                            title="Delete application"
-                        >
-                            <TrashIcon size={13} /> {isDeletingApp ? 'Deleting…' : 'Delete'}
-                        </button>
                     )}
                 </div>
             </div>
