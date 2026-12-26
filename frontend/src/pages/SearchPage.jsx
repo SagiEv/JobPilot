@@ -98,6 +98,32 @@ const formatRelativeShort = (isoDate) => {
     return `${diffDays}d ago`;
 };
 
+const formatNextRetryShort = (isoDate) => {
+    if (!isoDate) return '';
+    const ts = new Date(isoDate).getTime();
+    if (Number.isNaN(ts)) return '';
+    const diffMin = Math.max(0, Math.ceil((ts - Date.now()) / 60000));
+    if (diffMin < 1) return 'soon';
+    if (diffMin < 60) return `in ${diffMin}m`;
+    const diffHr = Math.round(diffMin / 60);
+    if (diffHr < 24) return `in ${diffHr}h`;
+    const diffDays = Math.round(diffHr / 24);
+    return `in ${diffDays}d`;
+};
+
+const getFailureCap = (source, sourceType) => {
+    const status = source?.last_status;
+    const err = String(source?.last_error || '').toLowerCase();
+    if (status === 'invalid') return 2;
+    if (status === 'blocked' || status === 'unsupported') return 3;
+    if (sourceType === 'site' && status === 'empty') return 3;
+    if (status === 'error') {
+        if (/404|410|dns|not found/.test(err)) return 2;
+        if (/ssl|tls|certificate/.test(err)) return 3;
+    }
+    return sourceType === 'rss' ? 5 : 4;
+};
+
 const getPausedStatusLabel = (status, sourceType) => {
     if (status === 'blocked') return 'Auto-paused · Blocked';
     if (status === 'invalid') return sourceType === 'rss' ? 'Auto-paused · Invalid feed' : 'Auto-paused · Invalid URL';
@@ -249,12 +275,16 @@ const SourceHealthBadge = ({ source, sourceType }) => {
     }
 
     if (inBackoff) {
+        const failures = Number(source.consecutive_failures) || 0;
+        const cap = Math.max(failures + 1, getFailureCap(source, sourceType));
+        const nextRetryShort = formatNextRetryShort(source.next_retry_at);
+        const retryTiming = nextRetryShort ? ` · Next retry ${nextRetryShort}` : '';
         return (
             <span
                 className="sp-source-health-pill sp-source-health-pill--backoff"
-                title={`${source.last_error || 'Temporary fetch error'} — will retry automatically later.`}
+                title={`${source.last_error || 'Temporary fetch error'} · Attempt ${failures}/${cap}${retryTiming} (auto-pauses after ${cap} consecutive failures).`}
             >
-                Retrying later
+                {failures > 0 ? `Retrying (${failures}/${cap})` : 'Retrying later'}
             </span>
         );
     }

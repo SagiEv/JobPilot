@@ -429,6 +429,16 @@ describe('SearchPage (Auto Search Overhaul)', () => {
                 excludeKeywords: [],
                 targetSites: [
                     { id: 1, name: 'BlockedCorp', url: 'https://blocked.example.com/careers', enabled: false, last_status: 'blocked', last_error: 'Blocked by site security (HTTP 403)', consecutive_failures: 3 },
+                    {
+                        id: 2,
+                        name: 'FlakyCorp',
+                        url: 'https://flaky.example.com/careers',
+                        enabled: true,
+                        last_status: 'empty',
+                        last_error: 'No job links could be extracted',
+                        consecutive_failures: 2,
+                        next_retry_at: new Date(Date.now() + 6 * 60 * 60 * 1000).toISOString(),
+                    },
                 ],
                 scheduleFrequency: 'daily',
                 lastResults: [],
@@ -472,6 +482,9 @@ describe('SearchPage (Auto Search Overhaul)', () => {
         expect(screen.getByRole('tab', { name: /Career Sites/i })).toHaveAttribute('aria-selected', 'true');
         expect(screen.getByText('Auto-paused · Blocked')).toBeInTheDocument();
         expect(screen.getByText(/Blocked by site security \(HTTP 403\)/i)).toBeInTheDocument();
+        const retryPill = screen.getByText('Retrying (2/3)');
+        expect(retryPill).toBeInTheDocument();
+        expect(retryPill).toHaveAttribute('title', expect.stringMatching(/Attempt 2\/3.*Next retry in 6h.*auto-pauses after 3/i));
 
         // Retry button re-enables paused site
         fireEvent.click(screen.getByLabelText('Retry BlockedCorp'));

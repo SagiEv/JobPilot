@@ -327,6 +327,17 @@ const pollFeedList = async (feedsToPoll = []) => {
                     { sourceType: 'rss', now }
                 );
                 if (autoPaused) summary.autoPaused++;
+                logger.warn({
+                    feedId: feed.id,
+                    userId: feed.user_id,
+                    feedUrl,
+                    status: patch.last_status,
+                    category: fetchError.category,
+                    consecutiveFailures: patch.consecutive_failures,
+                    nextRetryAt: patch.next_retry_at,
+                    autoPaused,
+                    error: patch.last_error,
+                }, '[RSS Poller] Feed failure recorded');
                 if (typeof rssRepo.updateFeedHealth === 'function') {
                     await rssRepo.updateFeedHealth(feed.id, patch).catch(() => {});
                 }
