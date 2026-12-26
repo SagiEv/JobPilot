@@ -881,4 +881,52 @@ describe('ApplicationsPage Integration Test', () => {
             expect(screen.getByText('Stripe')).toBeInTheDocument();
         });
     });
+
+    it('edits application metadata and job description via PUT /api/applications/:id and updates cache', async () => {
+        let receivedPatch = null;
+        let currentApp = {
+            id: 1,
+            company: 'Google',
+            role_id: 'Frontend',
+            status: 'Applied',
+            date: '2026-01-01',
+            location: 'Remote',
+            info: '',
+        };
+        server.use(
+            http.get(`${API_URL}/api/applications`, () => HttpResponse.json([currentApp])),
+            http.get(`${API_URL}/api/applications/1`, () => HttpResponse.json(currentApp)),
+            http.put(`${API_URL}/api/applications/1`, async ({ request }) => {
+                receivedPatch = await request.json();
+                currentApp = { ...currentApp, ...receivedPatch, fit_score_deterministic: 84 };
+                return HttpResponse.json(currentApp);
+            })
+        );
+
+        renderWithProviders(<ApplicationsPage />);
+        await waitFor(() => {
+            expect(screen.getByText('Google')).toBeInTheDocument();
+        });
+
+        fireEvent.click(screen.getByText('Google'));
+        await waitFor(() => {
+            expect(screen.getByText('Back to Tracker')).toBeInTheDocument();
+        });
+
+        fireEvent.click(screen.getByRole('button', { name: /Edit Details/i }));
+        fireEvent.change(screen.getByLabelText('Location'), { target: { value: 'Tel Aviv' } });
+        fireEvent.change(screen.getByLabelText('Job Description / Notes'), {
+            target: { value: 'Build modern React and TypeScript web applications.' },
+        });
+        fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+
+        await waitFor(() => {
+            expect(receivedPatch).toEqual({
+                location: 'Tel Aviv',
+                info: 'Build modern React and TypeScript web applications.',
+            });
+            expect(screen.getByText('Tel Aviv')).toBeInTheDocument();
+            expect(screen.getByText('Build modern React and TypeScript web applications.')).toBeInTheDocument();
+        });
+    });
 });

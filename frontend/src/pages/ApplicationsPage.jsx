@@ -116,6 +116,7 @@ const ApplicationsPage = ({
         stats,
         handleUpload,
         updateApplication,
+        updateApplicationDetails,
         addApplication,
         deleteApplication,
         isAdding,
@@ -602,6 +603,7 @@ const ApplicationsPage = ({
                     app={currentApp}
                     onBack={() => setViewingAppId(null)}
                     onUpdate={updateApplication}
+                    onUpdateDetails={updateApplicationDetails}
                     onDelete={deleteApplication}
                     dismissedGhostings={dismissedGhostings}
                     dismissGhosting={dismissGhosting}

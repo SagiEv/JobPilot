@@ -32,6 +32,28 @@
   box-shadow: 0 2px 8px rgba(109, 40, 217, 0.18);
 }
 
+.adp-btn-edit-details {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--t1);
+  background: var(--bg2, #f8fafc);
+  border: 1px solid var(--border2);
+  border-radius: var(--r);
+  padding: 6px 12px;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background .15s, border-color .15s, box-shadow .15s;
+}
+
+.adp-btn-edit-details:hover {
+  background: var(--bg3, #eef2f7);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
 .adp-btn-delete {
   display: inline-flex;
   align-items: center;

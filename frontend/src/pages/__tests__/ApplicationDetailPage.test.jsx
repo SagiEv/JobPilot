@@ -632,4 +632,75 @@ describe('ApplicationDetailPage', () => {
         expect(mockOnDelete).not.toHaveBeenCalled();
         expect(mockOnBack).not.toHaveBeenCalled();
     });
+
+    it('opens Edit Details modal, validates inputs, and submits updated metadata and job description', async () => {
+        const mockOnUpdateDetails = vi.fn().mockResolvedValue({
+            id: '1',
+            company: 'Alphabet',
+            role_id: 'Staff Frontend',
+            location: 'Tel Aviv',
+            link: 'https://careers.google.com/jobs/123',
+            referal: 'Jane Smith',
+            cv_file: 'Master_CV.pdf',
+            info: 'Lead frontend architecture and React systems.',
+        });
+
+        render(
+            <ApplicationDetailPage
+                app={mockApp}
+                onBack={mockOnBack}
+                onUpdate={mockOnUpdate}
+                onUpdateDetails={mockOnUpdateDetails}
+            />
+        );
+
+        fireEvent.click(screen.getByRole('button', { name: /Edit Details/i }));
+        expect(screen.getByRole('dialog', { name: 'Edit Application Details' })).toBeInTheDocument();
+
+        // Validation: clearing company blocks submit
+        fireEvent.change(screen.getByLabelText('Company *'), { target: { value: '' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+        expect(mockOnUpdateDetails).not.toHaveBeenCalled();
+        expect(screen.getByRole('alert')).toBeInTheDocument();
+
+        // Fill valid fields and submit
+        fireEvent.change(screen.getByLabelText('Company *'), { target: { value: 'Alphabet' } });
+        fireEvent.change(screen.getByLabelText('Role / Title *'), { target: { value: 'Staff Frontend' } });
+        fireEvent.change(screen.getByLabelText('Location'), { target: { value: 'Tel Aviv' } });
+        fireEvent.change(screen.getByLabelText('Job Link'), { target: { value: 'https://careers.google.com/jobs/123' } });
+        fireEvent.change(screen.getByLabelText('Referral'), { target: { value: 'Jane Smith' } });
+        fireEvent.change(screen.getByLabelText('CV File Applied'), { target: { value: 'Master_CV.pdf' } });
+        fireEvent.change(screen.getByLabelText('Job Description / Notes'), {
+            target: { value: 'Lead frontend architecture and React systems.' },
+        });
+        fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+
+        await waitFor(() => {
+            expect(mockOnUpdateDetails).toHaveBeenCalledWith('1', {
+                company: 'Alphabet',
+                role_id: 'Staff Frontend',
+                location: 'Tel Aviv',
+                link: 'https://careers.google.com/jobs/123',
+                referal: 'Jane Smith',
+                cv_file: 'Master_CV.pdf',
+                info: 'Lead frontend architecture and React systems.',
+            });
+        });
+        expect(screen.queryByRole('dialog', { name: 'Edit Application Details' })).not.toBeInTheDocument();
+    });
+
+    it('opens Edit Details modal from Add Description button when description is empty', () => {
+        const mockOnUpdateDetails = vi.fn();
+        render(
+            <ApplicationDetailPage
+                app={{ ...mockApp, INFO: '' }}
+                onBack={mockOnBack}
+                onUpdate={mockOnUpdate}
+                onUpdateDetails={mockOnUpdateDetails}
+            />
+        );
+
+        fireEvent.click(screen.getByRole('button', { name: /Add Description/i }));
+        expect(screen.getByRole('dialog', { name: 'Edit Application Details' })).toBeInTheDocument();
+    });
 });

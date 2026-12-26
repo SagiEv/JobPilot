@@ -13,6 +13,7 @@ import {
     QUERY_KEYS,
     applicationsQuery,
     fromDbApplication as fromDb,
+    upsertApplicationInCache,
     removeApplicationFromCache,
 } from '../queries/queryDefinitions';
 
@@ -192,6 +193,36 @@ export function useApplications() {
             queryClient.invalidateQueries({ queryKey: QUERY_KEYS.ANALYTICS_METRICS });
             queryClient.invalidateQueries({ queryKey: QUERY_KEYS.NOTIFICATIONS });
             queryClient.invalidateQueries({ queryKey: QUERY_KEYS.NOTIFICATIONS_UNREAD });
+        }
+    });
+
+    const updateApplicationDetailsMutation = useMutation({
+        mutationFn: async ({ id, fields }) => {
+            const payload = {};
+            if (fields.company !== undefined) payload.company = fields.company;
+            if (fields.role_id !== undefined) payload.role_id = fields.role_id;
+            if (fields.location !== undefined) payload.location = fields.location;
+            if (fields.link !== undefined) payload.link = fields.link;
+            if (fields.referal !== undefined) payload.referal = fields.referal;
+            if (fields.cv_file !== undefined) payload.cv_file = fields.cv_file;
+            if (fields.info !== undefined) payload.info = normalizeMultilineText(fields.info);
+            const { data } = await apiClient.put(`/api/applications/${id}`, payload);
+            return data;
+        },
+        onSuccess: (updatedRow, variables) => {
+            if (updatedRow) {
+                upsertApplicationInCache(queryClient, fromDb(updatedRow));
+            }
+            const company = updatedRow?.company || variables?.fields?.company || 'Application';
+            addToast?.(`Updated details for ${company}`, 'success');
+        },
+        onError: (err) => {
+            addToast?.(`Failed to update details: ${getFriendlyApiError(err, 'Please try again.')}`, 'error');
+        },
+        onSettled: (_data, _error, variables) => {
+            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.APPLICATIONS });
+            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.APPLICATION_DETAIL(variables.id) });
+            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.ANALYTICS_METRICS });
         }
     });
 
@@ -416,6 +447,10 @@ export function useApplications() {
         updateApplicationMutation.mutate({ id, newStatus });
     };
 
+    const updateApplicationDetails = async (id, fields) => {
+        return await updateApplicationDetailsMutation.mutateAsync({ id, fields });
+    };
+
     const deleteApplication = async (id) => {
         return await deleteApplicationMutation.mutateAsync(id);
     };
@@ -427,6 +462,7 @@ export function useApplications() {
         error: queryError ? 'Failed to load applications.' : null,
         refetch,
         isAdding: addApplicationMutation.isPending,
+        isUpdatingDetails: updateApplicationDetailsMutation.isPending,
         isDeleting: deleteApplicationMutation.isPending,
         isUploadingCsv: isUploadingCsv || bulkAddMutation.isPending,
         isImportingCsv: bulkAddMutation.isPending,
@@ -438,6 +474,7 @@ export function useApplications() {
         handleUpload,
         updateAppStatus,
         updateApplication,
+        updateApplicationDetails,
         addApplication,
         deleteApplication,
         conflict,
