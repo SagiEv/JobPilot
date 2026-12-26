@@ -13,6 +13,7 @@ import TailoredCvModal from '../components/TailoredCvModal';
 import SaveTailoredVersionModal from '../components/SaveTailoredVersionModal';
 import AiCandidateNudge from '../components/onboarding/AiCandidateNudge';
 import SnapJobFallbackCallout, { isDesktopBrowser } from '../components/SnapJobFallbackCallout';
+import QuickPasteButton from '../components/QuickPasteButton';
 import { FileTextIcon, ZapIcon, EditIcon, AlertTriangleIcon } from '../components/Icons';
 import { SNAPJOB_EXTENSION_URL } from '../utils/constants';
 import { parseJobJson } from '../utils/jobInputNormalizer';
@@ -377,15 +378,27 @@ const TailorPage = () => {
 
                     <div className="tailor-desc-label-row">
                         <div className="field-label">Job Requirements</div>
-                        {(jobDescription || jobUrl || jobMetadata) && (
-                            <button
-                                type="button"
-                                className="tailor-clear-link"
-                                onClick={actions.clearJobInput}
-                            >
-                                Clear
-                            </button>
-                        )}
+                        <div className="tailor-desc-label-actions">
+                            <QuickPasteButton
+                                variant="label"
+                                label="Paste"
+                                ariaLabel="Paste into Job Requirements"
+                                title="Paste from clipboard into Job Requirements"
+                                onPasteText={(text) => {
+                                    setUrlInputError('');
+                                    actions.setJobDescription(text);
+                                }}
+                            />
+                            {(jobDescription || jobUrl || jobMetadata) && (
+                                <button
+                                    type="button"
+                                    className="tailor-clear-link"
+                                    onClick={actions.clearJobInput}
+                                >
+                                    Clear
+                                </button>
+                            )}
+                        </div>
                     </div>
 
                     <textarea

@@ -4,7 +4,14 @@ import { useToast } from '../ToastProvider';
 import { EditIcon } from '../Icons';
 import { validateEntityName, getFriendlyApiError } from '../../utils/inputValidation';
 
-const SKILL_CATEGORIES = ['Languages', 'Frameworks', 'Tools', 'Soft Skills', 'Other'];
+export const SKILL_CATEGORIES = ['Languages', 'Frameworks', 'Tools', 'Soft Skills', 'Other'];
+
+export const normalizeSkillCategory = (rawCategory) => {
+    const trimmed = String(rawCategory || '').trim().toLowerCase();
+    if (!trimmed) return 'Other';
+    const matched = SKILL_CATEGORIES.find((cat) => cat.toLowerCase() === trimmed);
+    return matched || 'Other';
+};
 
 const CATEGORY_THEME_SLUG = {
     Languages: 'languages',
@@ -28,7 +35,7 @@ const SkillsSection = ({ skills = [], loading, addSkill, updateSkill, deleteSkil
     const openEditModal = (skill) => {
         setEditingSkill(skill);
         setEditName(skill.name || '');
-        setEditCategory(SKILL_CATEGORIES.includes(skill.category) ? skill.category : 'Other');
+        setEditCategory(normalizeSkillCategory(skill.category));
         setEditError('');
     };
 
@@ -95,8 +102,9 @@ const SkillsSection = ({ skills = [], loading, addSkill, updateSkill, deleteSkil
     };
 
     const groupedSkills = skills.reduce((acc, skill) => {
-        if (!acc[skill.category]) acc[skill.category] = [];
-        acc[skill.category].push(skill);
+        const category = normalizeSkillCategory(skill.category);
+        if (!acc[category]) acc[category] = [];
+        acc[category].push(skill);
         return acc;
     }, {});
 

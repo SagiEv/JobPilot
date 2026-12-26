@@ -131,6 +131,14 @@ describe('DashboardPage quick application search', () => {
             fireEvent.click(within(menu).getByRole('menuitem', { name: /New Application/i }));
             expect(events[2]).toEqual({ tab: 'applications', openNewModal: true });
             expect(screen.queryByRole('menu', { name: 'Quick create menu' })).not.toBeInTheDocument();
+
+            // Mobile Speed-Dial FAB also opens Quick Message Sender as a modal
+            fireEvent.click(fabBtn);
+            const menu2 = screen.getByRole('menu', { name: 'Quick create menu' });
+            fireEvent.click(within(menu2).getByRole('menuitem', { name: /Quick Message/i }));
+            expect(screen.getByRole('dialog', { name: 'Quick Message Sender' })).toBeInTheDocument();
+            fireEvent.click(screen.getByRole('button', { name: 'Close quick message sender' }));
+            expect(screen.queryByRole('dialog', { name: 'Quick Message Sender' })).not.toBeInTheDocument();
         } finally {
             window.removeEventListener('jobpilot:navigate', listener);
         }

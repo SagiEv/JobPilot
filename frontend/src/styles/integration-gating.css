@@ -140,6 +140,33 @@
   gap: 0.65rem;
 }
 
+.integration-setup-banner--compact {
+  padding: 0.55rem 0.85rem;
+  gap: 0.3rem;
+  margin: auto 0;
+}
+
+.integration-setup-banner--compact .integration-setup-banner__title {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: #78350f;
+  line-height: 1.25;
+}
+
+.integration-setup-banner--compact .integration-setup-banner__desc {
+  font-size: 0.76rem;
+  color: #92400e;
+  line-height: 1.32;
+  max-width: 100%;
+}
+
+.integration-setup-banner--compact .integration-setup-banner__cta {
+  padding: 4px 11px;
+  font-size: 0.76rem;
+  line-height: 1.25;
+  margin-top: 2px;
+}
+
 .integration-setup-banner__text {
   display: flex;
   align-items: center;

@@ -39,7 +39,7 @@ export function useSkills({ enabled = true } = {}) {
         }
     });
 
-    const addSkill = async (name, category = 'Technical', level = 'Intermediate') => {
+    const addSkill = async (name, category = 'Other', level = 'Intermediate') => {
         if (!name.trim()) return;
         return addSkillMutation.mutateAsync({ name: name.trim(), category, level });
     };

@@ -283,6 +283,9 @@ describe('SettingsPage', () => {
 
         fireEvent.click(screen.getByRole('button', { name: /Ready-Made Forwarding Filters/i }));
 
+        // On desktop, opens in a modal dialog rather than expanding inline down the page
+        expect(screen.getByRole('dialog', { name: /Ready-Made Forwarding Filters/i })).toBeInTheDocument();
+
         const forwardInput = screen.getByLabelText(/Forward-to Email/i);
         expect(forwardInput).toHaveValue('my.jobs@gmail.com');
 

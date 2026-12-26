@@ -4,6 +4,7 @@ import {
     MAX_CACHED_MESSAGES,
     readMessageHistory,
     deriveMessageLabel,
+    getDisplayMessageLabel,
     createCachedMessageEntry,
     prependCachedMessage,
     updateCachedMessageText,
@@ -116,6 +117,26 @@ describe('messageHistoryCache', () => {
                 timezone: 'UTC',
             });
             expect(label).toBe('Application — AI Fullstack Engineer');
+        });
+
+        it('extracts company/role from truncated JSON without falling back to raw brace', () => {
+            const label = deriveMessageLabel({
+                description: '{\n  "company": "Matrix",\n  "roleTitle": "Systems Analyst"',
+                purpose: 'referral',
+                createdAt: '2026-12-26T12:30:00Z',
+                timezone: 'UTC',
+            });
+            expect(label).toBe('Referral — Matrix · Systems Analyst');
+        });
+
+        it('sanitizes legacy broken "{" cached labels via getDisplayMessageLabel', () => {
+            const clean = getDisplayMessageLabel({
+                label: '{',
+                purpose: 'referral',
+                message: 'Subject: Referral Request for Senior Systems Analyst\n\nHi there,',
+                createdAt: '2026-12-26T12:30:00Z',
+            }, 'UTC');
+            expect(clean).toBe('Referral — Senior Systems Analyst');
         });
     });
 });

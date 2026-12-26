@@ -9,25 +9,23 @@ import { useRss } from '../hooks/useRss';
 import { useScrapedJobs } from '../hooks/useScrapedJobs';
 import { useSearch } from '../hooks/useSearch';
 import apiClient from '../services/apiClient';
-import ProviderBadge from '../components/ProviderBadge';
 import SetupGateIndicator from '../components/SetupGateIndicator';
-import { useAiHealth, navigateToSettings, prettyProviderName } from '../components/AiHealthProvider';
+import { useAiHealth, navigateToSettings } from '../components/AiHealthProvider';
 import InlineSpinner from '../components/InlineSpinner';
 import ConflictModal from '../components/ConflictModal';
 import ApplicationSearchPicker from '../components/ApplicationSearchPicker';
 import DashboardCalendar from '../components/DashboardCalendar';
 import { RescheduleEventModal, CancelEventModal, LinkEventToApplicationModal } from '../components/EventActionModals';
 import GeneratedMessageModal from '../components/GeneratedMessageModal';
+import QuickMessageSender from '../components/QuickMessageSender';
 import ModalPortal from '../components/ModalPortal';
 import LocalizedDateInput from '../components/LocalizedDateInput';
 import ApplicationDetailPage from './ApplicationDetailPage';
 import { useSettings } from '../hooks/useSettings';
 import { useIntegrationStatus } from '../hooks/useIntegrationStatus';
 import AiCandidateNudge from '../components/onboarding/AiCandidateNudge';
-import { StarIcon, EyeIcon, BuildingIcon, SparklesIcon } from '../components/Icons';
-import { getAiErrorHelpUrl } from '../utils/errorHelpLinks';
+import { StarIcon, EyeIcon, BuildingIcon } from '../components/Icons';
 import {
-    MAX_CACHED_MESSAGES,
     readMessageHistory,
     writeMessageHistory,
     createCachedMessageEntry,
@@ -267,6 +265,7 @@ const DashboardPage = () => {
     const [messageHistory, setMessageHistory] = useState(() => readMessageHistory());
     const [activeMessageId, setActiveMessageId] = useState(() => readMessageHistory()[0]?.id || null);
     const [isMessageModalOpen, setIsMessageModalOpen] = useState(false);
+    const [isQuickMessageModalOpen, setIsQuickMessageModalOpen] = useState(false);
     const [messageAiError, setMessageAiError] = useState(null);
 
     const mailAi = getFeatureAiState('mailCreator');
@@ -665,6 +664,18 @@ const DashboardPage = () => {
         }));
     };
 
+    const handleQuickOpenMessageModal = () => {
+        setIsMobileFabOpen(false);
+        setIsQuickMessageModalOpen(true);
+    };
+
+    const handleOpenMessageHistory = () => {
+        if (!activeMessageId && messageHistory[0]) {
+            setActiveMessageId(messageHistory[0].id);
+        }
+        setIsMessageModalOpen(true);
+    };
+
     const handleEventSubmit = async (e) => {
         e.preventDefault();
         const errors = {};
@@ -990,16 +1001,16 @@ const DashboardPage = () => {
                                     <InlineSpinner size="sm" tone="green" label="Loading notifications" />
                                 </div>
                             ) : !settingsLoading && !isEmailConfigured ? (
-                                <div className="integration-setup-banner integration-setup-banner--centered" data-testid="email-sync-setup-callout">
+                                <div className="integration-setup-banner integration-setup-banner--centered integration-setup-banner--compact" data-testid="email-sync-setup-callout">
                                     <SetupGateIndicator
                                         type="email"
-                                        size={16}
+                                        size={13}
                                         tooltip="Connect your inbox via IMAP in Settings to enable automated status updates."
                                     />
-                                    <div style={{ fontWeight: 600, color: '#78350f' }}>
+                                    <div className="integration-setup-banner__title">
                                         Email integration not configured
                                     </div>
-                                    <div style={{ fontSize: '0.82rem', color: '#92400e', maxWidth: '300px' }}>
+                                    <div className="integration-setup-banner__desc">
                                         Connect your email in Settings to automatically track recruiter replies, interview invites, and status updates here.
                                     </div>
                                     <button
@@ -1568,217 +1579,53 @@ const DashboardPage = () => {
                     </div>
                 </div>
 
-                {/* Fast Mail Creation */}
-                <div className="card dashboard-bottom-card dashboard-msg-card" data-tour="dashboard-message-sender">
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', marginBottom: '0.4rem', flexWrap: 'wrap', flexShrink: 0 }}>
-                        <h2 style={{ fontSize: '1.05rem', color: '#333', margin: 0, display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-                            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
-                            Quick Message Sender
-                            {needsMailAiSetup && (
-                                <SetupGateIndicator
-                                    type="ai"
-                                    interactive
-                                    size={14}
-                                    placement="bottom"
-                                    tooltip="Configure at least one AI API key in Settings → AI Integration to select a provider and generate messages."
-                                    ariaLabel="Quick Message Sender requires an AI API key. Open AI Settings."
-                                    onClick={() => navigateToSettings('ai')}
-                                />
-                            )}
-                        </h2>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-                            {messageHistory.length > 0 && (
-                                <button
-                                    type="button"
-                                    className="msg-cache-btn"
-                                    onClick={() => {
-                                        if (!activeMessageId && messageHistory[0]) {
-                                            setActiveMessageId(messageHistory[0].id);
-                                        }
-                                        setIsMessageModalOpen(true);
-                                    }}
-                                    title="View your last 5 generated messages"
-                                >
-                                    Recent ({messageHistory.length}/{MAX_CACHED_MESSAGES})
-                                </button>
-                            )}
-                            <ProviderBadge feature="mailCreator" align="right" />
-                        </div>
-                    </div>
-
-                    <div className="dashboard-card-scroll dashboard-msg-body custom-scrollbar">
-                        {needsMailAiSetup && (
-                            <div className="integration-setup-banner" style={{ marginBottom: '0.25rem' }} data-testid="quick-message-setup-banner">
-                                <span className="integration-setup-banner__text">
-                                    Add an AI API key in Settings to choose a provider and generate personalized messages.
-                                </span>
-                                <button
-                                    type="button"
-                                    className="integration-setup-banner__cta"
-                                    onClick={() => navigateToSettings('ai')}
-                                >
-                                    Configure AI Key →
-                                </button>
-                            </div>
-                        )}
-
-                        {(messageAiError || activeMailHealth) && !needsMailAiSetup && (() => {
-                            const switchTarget = messageAiError?.suggestedProvider || (mailAi.isInvalid ? mailAi.alternativeProvider : null);
-                            const isInvalidBanner = messageAiError?.code === 'INVALID_API_KEY' || activeMailHealth?.status === 'invalid';
-                            return (
-                                <div
-                                    className={`ai-health-banner ${isInvalidBanner ? 'ai-health-banner--error' : 'ai-health-banner--warn'}`}
-                                    style={{ marginBottom: '0.25rem' }}
-                                    role="alert"
-                                >
-                                    <span>{messageAiError?.message || activeMailHealth?.message}</span>
-                                    <div className="ai-health-banner__actions">
-                                        {switchTarget && (
-                                            <button
-                                                type="button"
-                                                className="btn btn-sm"
-                                                onClick={async () => {
-                                                    try {
-                                                        await saveAiRouting({
-                                                            ...settings?.ai_routing,
-                                                            mailCreator: { provider: switchTarget, model: '' },
-                                                        });
-                                                        setMessageAiError(null);
-                                                    } catch {
-                                                        addToast('Failed to switch AI provider. Please try again.', 'error');
-                                                    }
-                                                }}
-                                            >
-                                                Switch to {prettyProviderName(switchTarget)}
-                                            </button>
-                                        )}
-                                        <button
-                                            type="button"
-                                            className="btn btn-sm"
-                                            onClick={() => navigateToSettings('ai', messageAiError?.provider || activeMailProvider)}
-                                        >
-                                            {isInvalidBanner ? 'Update Key in Settings' : 'Open Settings'}
-                                        </button>
-                                        <a
-                                            href={getAiErrorHelpUrl(messageAiError?.code || activeMailHealth?.status, messageAiError?.message || activeMailHealth?.message)}
-                                            target="_blank"
-                                            rel="noopener noreferrer"
-                                            className="error-help-link"
-                                        >
-                                            Learn why ↗
-                                        </a>
-                                    </div>
-                                </div>
-                            );
-                        })()}
-
-                        <div style={{ display: 'flex', gap: '0.85rem', alignItems: 'center', flexWrap: 'wrap' }}>
-                            <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.84rem', cursor: 'pointer' }}>
-                                <input type="radio" name="purpose" value="referral" checked={emailComposer.purpose === 'referral'} onChange={() => setEmailComposer({ ...emailComposer, purpose: 'referral' })} /> Ask for Referral
-                            </label>
-                            <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.84rem', cursor: 'pointer' }}>
-                                <input type="radio" name="purpose" value="application" checked={emailComposer.purpose === 'application'} onChange={() => setEmailComposer({ ...emailComposer, purpose: 'application' })} /> Application Message
-                            </label>
-                            <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                                <span style={{ fontSize: '0.8rem', color: '#555' }}>Lang:</span>
-                                <select className="field-input" style={{ padding: '0.18rem 0.45rem', height: 'auto', width: 'auto', fontSize: '0.82rem' }} value={emailComposer.language} onChange={e => setEmailComposer({ ...emailComposer, language: e.target.value })}>
-                                    <option value="En">English</option>
-                                    <option value="He">Hebrew</option>
-                                </select>
-                            </div>
-                        </div>
-
-                        <div className="dashboard-msg-grid">
-                            <input type="text" className="field-input" placeholder="Job Link" value={emailComposer.jobLink} onChange={e => setEmailComposer({ ...emailComposer, jobLink: e.target.value })} />
-                            <div>
-                                <input
-                                    type="text"
-                                    list="app-search-list"
-                                    placeholder="Or select application..."
-                                    className="field-input"
-                                    onChange={(e) => {
-                                        const selected = applications.find(a => `${a.COMPANY || 'Unknown'} - ${a.ROLE_ID || a.TITLE || 'Unknown'}` === e.target.value);
-                                        if (selected) {
-                                            setEmailComposer(prev => ({
-                                                ...prev,
-                                                jobLink: selected.LINK || prev.jobLink,
-                                                description: selected.INFO || selected.DESCRIPTION || prev.description,
-                                            }));
-                                            e.target.value = '';
-                                        }
-                                    }}
-                                />
-                                <datalist id="app-search-list">
-                                    {applications.map(a => (
-                                        <option key={a.id} value={`${a.COMPANY || 'Unknown'} - ${a.ROLE_ID || a.TITLE || 'Unknown'}`} />
-                                    ))}
-                                </datalist>
-                            </div>
-                        </div>
-
-                        <div className="dashboard-msg-grid">
-                            <input type="text" className="field-input" placeholder="Recipient Full Name" value={emailComposer.addresseeName} onChange={e => setEmailComposer({ ...emailComposer, addresseeName: e.target.value })} />
-                            <input type="email" className="field-input" placeholder="Recipient Email" value={emailComposer.recipientEmail} onChange={e => setEmailComposer({ ...emailComposer, recipientEmail: e.target.value })} />
-                        </div>
-
-                        <div className="dashboard-msg-grid">
-                            <input type="text" className="field-input" placeholder="GitHub Portfolio (Optional)" value={emailComposer.githubPortfolio} onChange={e => setEmailComposer({ ...emailComposer, githubPortfolio: e.target.value })} />
-                            <input
-                                type="file"
-                                className="field-input"
-                                accept=".pdf"
-                                title="Upload CV (Optional — defaults to your Candidate Data CV)"
-                                aria-label="Upload CV (Optional)"
-                                style={{ padding: '4px 8px', fontSize: '0.8rem' }}
-                                onChange={e => setEmailComposer({ ...emailComposer, cvFile: e.target.files[0] })}
-                            />
-                        </div>
-
-                        <textarea className="textarea dashboard-msg-textarea" placeholder="Job Description (Optional if link provided)" value={emailComposer.description} onChange={e => setEmailComposer({ ...emailComposer, description: e.target.value })}></textarea>
-                    </div>
-
-                    <div className="dashboard-msg-footer">
-                        <span style={{ fontSize: '0.75rem', color: '#0f6e56', display: 'inline-flex', alignItems: 'center', flexWrap: 'wrap', gap: '3px' }}>
-                            <SparklesIcon size={12} style={{ marginRight: '1px' }} />
-                            <span>Uses your</span>
-                            <button
-                                type="button"
-                                className="dashboard-inline-link"
-                                onClick={() => window.dispatchEvent(new CustomEvent('jobpilot:navigate', { detail: { tab: 'candidate-data' } }))}
-                                title="Manage the CV, career goals, skills, and projects sent to AI"
-                            >
-                                Candidate Data
-                            </button>
-                            <span>(CV, skills &amp; projects) automatically</span>
-                        </span>
-                        <div style={{ display: 'flex', gap: '0.45rem', flexShrink: 0 }}>
-                            {messageHistory.length > 0 && (
-                                <button
-                                    type="button"
-                                    className="btn btn-sm"
-                                    onClick={() => {
-                                        if (!activeMessageId && messageHistory[0]) {
-                                            setActiveMessageId(messageHistory[0].id);
-                                        }
-                                        setIsMessageModalOpen(true);
-                                    }}
-                                >
-                                    View Last
-                                </button>
-                            )}
-                            <button
-                                type="button"
-                                className={`btn btn-primary btn-sm${isMailBlocked && !settingsLoading ? (mailAi.isInvalid ? ' btn-ai-blocked btn-ai-blocked--invalid' : ' btn-ai-blocked') : ''}`}
-                                onClick={handleGenerateMessage}
-                                disabled={isComposing || isMailBlocked || settingsLoading}
-                                title={isMailBlocked && !settingsLoading ? (mailAi.blockReason || undefined) : undefined}
-                            >
-                                {isComposing ? 'Generating...' : 'Generate Message'}
-                            </button>
-                        </div>
-                    </div>
-                </div>
+                {/* Fast Mail Creation (desktop inline card; on mobile accessible via '+' FAB modal) */}
+                <QuickMessageSender
+                    variant="card"
+                    emailComposer={emailComposer}
+                    setEmailComposer={setEmailComposer}
+                    applications={applications}
+                    isComposing={isComposing}
+                    messageHistory={messageHistory}
+                    onOpenHistory={handleOpenMessageHistory}
+                    onGenerate={handleGenerateMessage}
+                    needsMailAiSetup={needsMailAiSetup}
+                    isMailBlocked={isMailBlocked}
+                    mailAi={mailAi}
+                    activeMailProvider={activeMailProvider}
+                    activeMailHealth={activeMailHealth}
+                    messageAiError={messageAiError}
+                    setMessageAiError={setMessageAiError}
+                    settings={settings}
+                    settingsLoading={settingsLoading}
+                    saveAiRouting={saveAiRouting}
+                    addToast={addToast}
+                />
             </div>
+
+            <QuickMessageSender
+                variant="modal"
+                isOpen={isQuickMessageModalOpen}
+                onClose={() => setIsQuickMessageModalOpen(false)}
+                emailComposer={emailComposer}
+                setEmailComposer={setEmailComposer}
+                applications={applications}
+                isComposing={isComposing}
+                messageHistory={messageHistory}
+                onOpenHistory={handleOpenMessageHistory}
+                onGenerate={handleGenerateMessage}
+                needsMailAiSetup={needsMailAiSetup}
+                isMailBlocked={isMailBlocked}
+                mailAi={mailAi}
+                activeMailProvider={activeMailProvider}
+                activeMailHealth={activeMailHealth}
+                messageAiError={messageAiError}
+                setMessageAiError={setMessageAiError}
+                settings={settings}
+                settingsLoading={settingsLoading}
+                saveAiRouting={saveAiRouting}
+                addToast={addToast}
+            />
 
             <GeneratedMessageModal
                 isOpen={isMessageModalOpen}
@@ -2054,6 +1901,18 @@ const DashboardPage = () => {
                 <div className="dashboard-fab-wrap">
                     {isMobileFabOpen && (
                         <div className="dashboard-fab-menu" role="menu" aria-label="Quick create menu">
+                            <button
+                                type="button"
+                                role="menuitem"
+                                className="dashboard-fab-action dashboard-fab-action--message"
+                                onClick={handleQuickOpenMessageModal}
+                            >
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                    <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" />
+                                    <polyline points="22,6 12,13 2,6" />
+                                </svg>
+                                <span>Quick Message</span>
+                            </button>
                             <button
                                 type="button"
                                 role="menuitem"

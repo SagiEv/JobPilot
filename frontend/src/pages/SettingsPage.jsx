@@ -265,11 +265,32 @@ const SettingsPage = ({
 
     // Ready-made forwarding filters helper state
     const [filtersHelperOpen, setFiltersHelperOpen] = useState(false);
+    const [isMobileFiltersViewport, setIsMobileFiltersViewport] = useState(() => {
+        if (typeof window === 'undefined' || !window.matchMedia) return false;
+        return window.matchMedia('(max-width: 768px), (orientation: landscape) and (max-height: 500px) and (max-width: 960px)').matches;
+    });
     const [filterForwardEmailOverride, setFilterForwardEmailOverride] = useState(null);
     const [filterForwardEmailError, setFilterForwardEmailError] = useState('');
     const [filterLabel, setFilterLabel] = useState(DEFAULT_GMAIL_FILTER_LABEL);
     const [includeHebrewOverride, setIncludeHebrewOverride] = useState(null);
     const [copiedFilterId, setCopiedFilterId] = useState(null);
+
+    useEffect(() => {
+        if (typeof window === 'undefined' || !window.matchMedia) return undefined;
+        const mq = window.matchMedia('(max-width: 768px), (orientation: landscape) and (max-height: 500px) and (max-width: 960px)');
+        const onChange = (e) => setIsMobileFiltersViewport(e.matches);
+        mq.addEventListener?.('change', onChange);
+        return () => mq.removeEventListener?.('change', onChange);
+    }, []);
+
+    useEffect(() => {
+        if (!filtersHelperOpen || isMobileFiltersViewport) return undefined;
+        const onKeyDown = (e) => {
+            if (e.key === 'Escape') setFiltersHelperOpen(false);
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [filtersHelperOpen, isMobileFiltersViewport]);
 
     // Account & Security state
     const [authProviders, setAuthProviders] = useState([]);
@@ -550,6 +571,104 @@ const SettingsPage = ({
             flash('error', 'Could not copy to clipboard.');
         }
     };
+
+    const renderForwardingFiltersBody = (isModal = false) => (
+        <div className={`email-filters-helper__body${isModal ? ' email-filters-helper__body--modal' : ''}`}>
+            <p className="email-filters-helper__desc">
+                Download a personalized Gmail filter file (with your own dedicated inbox) or copy the 2 precision queries to paste into Gmail, Outlook, or Yahoo.
+            </p>
+
+            <div className="email-filters-helper__fields">
+                <div>
+                    <label className="field-label" htmlFor="filter-forward-email" style={{ marginBottom: 3, fontSize: '11.5px' }}>
+                        Forward-to Email (your dedicated inbox)
+                    </label>
+                    <input
+                        id="filter-forward-email"
+                        type="email"
+                        className={`field-input${filterForwardEmailError ? ' field-input--error' : ''}`}
+                        aria-invalid={Boolean(filterForwardEmailError)}
+                        placeholder="yourname.jobs@gmail.com"
+                        value={effectiveFilterForwardEmail}
+                        onChange={(e) => {
+                            setFilterForwardEmailOverride(e.target.value);
+                            if (filterForwardEmailError) setFilterForwardEmailError('');
+                        }}
+                        autoComplete="off"
+                    />
+                    {filterForwardEmailError && (
+                        <div role="alert" className="field-error-msg" style={{ marginTop: 3 }}>
+                            {filterForwardEmailError}
+                        </div>
+                    )}
+                </div>
+
+                <div>
+                    <label className="field-label" htmlFor="filter-gmail-label" style={{ marginBottom: 3, fontSize: '11.5px' }}>
+                        Gmail Label
+                    </label>
+                    <input
+                        id="filter-gmail-label"
+                        type="text"
+                        className="field-input"
+                        placeholder={DEFAULT_GMAIL_FILTER_LABEL}
+                        value={filterLabel}
+                        onChange={(e) => setFilterLabel(e.target.value)}
+                    />
+                </div>
+            </div>
+
+            <label className="email-filters-helper__check">
+                <input
+                    type="checkbox"
+                    checked={includeHebrewFilters}
+                    onChange={(e) => setIncludeHebrewOverride(e.target.checked)}
+                />
+                <span>Include Hebrew recruiter keywords</span>
+            </label>
+
+            <div className="email-filters-helper__download-row">
+                <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={handleDownloadGmailFiltersXml}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                >
+                    <DownloadIcon size={13} />
+                    Download Gmail XML (.xml)
+                </button>
+            </div>
+
+            <ol className="email-filters-helper__howto">
+                <li>First add &amp; verify your dedicated address in <strong>Gmail → Settings → Forwarding and POP/IMAP</strong>.</li>
+                <li>Open <strong>Settings → Filters and Blocked Addresses → Import filters</strong>.</li>
+                <li>Select <code>jobpilot-gmail-filters.xml</code> and click <strong>Create filters</strong>.</li>
+            </ol>
+
+            <div className="email-filters-helper__queries">
+                <div className="email-filters-helper__subhead">Or copy queries individually (paste into &ldquo;Has the words&rdquo;):</div>
+                {forwardingFilters.map((filter) => (
+                    <div key={filter.id} className="email-filter-card">
+                        <div className="email-filter-card__top">
+                            <div>
+                                <div className="email-filter-card__name">{filter.name}</div>
+                                <div className="email-filter-card__desc">{filter.description}</div>
+                            </div>
+                            <button
+                                type="button"
+                                className="btn btn-sm"
+                                onClick={() => handleCopyFilterQuery(filter)}
+                                style={{ flexShrink: 0 }}
+                            >
+                                {copiedFilterId === filter.id ? 'Copied ✓' : 'Copy'}
+                            </button>
+                        </div>
+                        <code className="email-filter-card__code">{filter.query}</code>
+                    </div>
+                ))}
+            </div>
+        </div>
+    );
 
     const handleDownloadGmailFiltersXml = () => {
         const trimmedEmail = effectiveFilterForwardEmail.trim();
@@ -1690,109 +1809,71 @@ const SettingsPage = ({
                                 <button
                                     type="button"
                                     className="email-filters-helper__toggle"
-                                    aria-expanded={filtersHelperOpen}
+                                    aria-expanded={isMobileFiltersViewport ? filtersHelperOpen : undefined}
+                                    aria-haspopup={!isMobileFiltersViewport ? 'dialog' : undefined}
                                     onClick={() => setFiltersHelperOpen((v) => !v)}
                                 >
                                     <span>Ready-Made Forwarding Filters (Gmail XML &amp; Copy)</span>
-                                    <ChevronIcon open={filtersHelperOpen} />
+                                    {isMobileFiltersViewport && <ChevronIcon open={filtersHelperOpen} />}
                                 </button>
 
-                                {filtersHelperOpen && (
-                                    <div className="email-filters-helper__body">
-                                        <p className="email-filters-helper__desc">
-                                            Download a personalized Gmail filter file (with your own dedicated inbox) or copy the 2 precision queries to paste into Gmail, Outlook, or Yahoo.
-                                        </p>
-
-                                        <div className="email-filters-helper__fields">
-                                            <div>
-                                                <label className="field-label" htmlFor="filter-forward-email" style={{ marginBottom: 3, fontSize: '11.5px' }}>
-                                                    Forward-to Email (your dedicated inbox)
-                                                </label>
-                                                <input
-                                                    id="filter-forward-email"
-                                                    type="email"
-                                                    className={`field-input${filterForwardEmailError ? ' field-input--error' : ''}`}
-                                                    aria-invalid={Boolean(filterForwardEmailError)}
-                                                    placeholder="yourname.jobs@gmail.com"
-                                                    value={effectiveFilterForwardEmail}
-                                                    onChange={(e) => {
-                                                        setFilterForwardEmailOverride(e.target.value);
-                                                        if (filterForwardEmailError) setFilterForwardEmailError('');
-                                                    }}
-                                                    autoComplete="off"
-                                                />
-                                                {filterForwardEmailError && (
-                                                    <div role="alert" className="field-error-msg" style={{ marginTop: 3 }}>
-                                                        {filterForwardEmailError}
-                                                    </div>
-                                                )}
-                                            </div>
-
-                                            <div>
-                                                <label className="field-label" htmlFor="filter-gmail-label" style={{ marginBottom: 3, fontSize: '11.5px' }}>
-                                                    Gmail Label
-                                                </label>
-                                                <input
-                                                    id="filter-gmail-label"
-                                                    type="text"
-                                                    className="field-input"
-                                                    placeholder={DEFAULT_GMAIL_FILTER_LABEL}
-                                                    value={filterLabel}
-                                                    onChange={(e) => setFilterLabel(e.target.value)}
-                                                />
-                                            </div>
-                                        </div>
-
-                                        <label className="email-filters-helper__check">
-                                            <input
-                                                type="checkbox"
-                                                checked={includeHebrewFilters}
-                                                onChange={(e) => setIncludeHebrewOverride(e.target.checked)}
-                                            />
-                                            <span>Include Hebrew recruiter keywords</span>
-                                        </label>
-
-                                        <div className="email-filters-helper__download-row">
-                                            <button
-                                                type="button"
-                                                className="btn btn-primary btn-sm"
-                                                onClick={handleDownloadGmailFiltersXml}
-                                                style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                                            >
-                                                <DownloadIcon size={13} />
-                                                Download Gmail XML (.xml)
-                                            </button>
-                                        </div>
-
-                                        <ol className="email-filters-helper__howto">
-                                            <li>First add &amp; verify your dedicated address in <strong>Gmail → Settings → Forwarding and POP/IMAP</strong>.</li>
-                                            <li>Open <strong>Settings → Filters and Blocked Addresses → Import filters</strong>.</li>
-                                            <li>Select <code>jobpilot-gmail-filters.xml</code> and click <strong>Create filters</strong>.</li>
-                                        </ol>
-
-                                        <div className="email-filters-helper__queries">
-                                            <div className="email-filters-helper__subhead">Or copy queries individually (paste into &ldquo;Has the words&rdquo;):</div>
-                                            {forwardingFilters.map((filter) => (
-                                                <div key={filter.id} className="email-filter-card">
-                                                    <div className="email-filter-card__top">
-                                                        <div>
-                                                            <div className="email-filter-card__name">{filter.name}</div>
-                                                            <div className="email-filter-card__desc">{filter.description}</div>
-                                                        </div>
-                                                        <button
-                                                            type="button"
-                                                            className="btn btn-sm"
-                                                            onClick={() => handleCopyFilterQuery(filter)}
-                                                            style={{ flexShrink: 0 }}
-                                                        >
-                                                            {copiedFilterId === filter.id ? 'Copied ✓' : 'Copy'}
-                                                        </button>
-                                                    </div>
-                                                    <code className="email-filter-card__code">{filter.query}</code>
-                                                </div>
-                                            ))}
+                                {isMobileFiltersViewport && (
+                                    <div
+                                        className={`email-filters-helper__collapse${filtersHelperOpen ? ' is-open' : ''}`}
+                                        aria-hidden={!filtersHelperOpen}
+                                    >
+                                        <div className="email-filters-helper__collapse-inner">
+                                            {renderForwardingFiltersBody(false)}
                                         </div>
                                     </div>
+                                )}
+
+                                {!isMobileFiltersViewport && filtersHelperOpen && (
+                                    <ModalPortal>
+                                        <div
+                                            className="modal-overlay email-filters-modal-overlay"
+                                            role="dialog"
+                                            aria-modal="true"
+                                            aria-label="Ready-Made Forwarding Filters"
+                                            onClick={(e) => {
+                                                if (e.target === e.currentTarget) setFiltersHelperOpen(false);
+                                            }}
+                                        >
+                                            <div
+                                                className="modal modal--wide email-filters-modal"
+                                                onClick={(e) => e.stopPropagation()}
+                                            >
+                                                <div className="modal-header">
+                                                    <div>
+                                                        <h2 style={{ margin: 0, fontSize: '1.1rem' }}>Ready-Made Forwarding Filters</h2>
+                                                        <div style={{ fontSize: '12px', color: 'var(--t2)', marginTop: '2px' }}>
+                                                            Gmail XML export &amp; copyable recruiter filter queries
+                                                        </div>
+                                                    </div>
+                                                    <button
+                                                        type="button"
+                                                        className="modal-close"
+                                                        aria-label="Close forwarding filters"
+                                                        onClick={() => setFiltersHelperOpen(false)}
+                                                    >
+                                                        ✕
+                                                    </button>
+                                                </div>
+                                                <div className="modal-body">
+                                                    {renderForwardingFiltersBody(true)}
+                                                </div>
+                                                <div className="modal-footer">
+                                                    <button
+                                                        type="button"
+                                                        className="btn"
+                                                        onClick={() => setFiltersHelperOpen(false)}
+                                                    >
+                                                        Close
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </ModalPortal>
                                 )}
                             </div>
                         </aside>

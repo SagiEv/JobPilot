@@ -340,7 +340,9 @@ describe('CandidateDataPage', () => {
         const { container } = render(<CandidateDataPage initialSubTab="portfolio" />);
 
         expect(container.querySelector('.candidate-topbar-shell.page-topbar-shell--tabbed')).toBeInTheDocument();
+        expect(container.querySelector('.candidate-topbar')).toBeInTheDocument();
         expect(container.querySelector('.candidate-tabs-wrap')).toBeInTheDocument();
+        expect(screen.getByText('Used for built-in Role-Fit scoring and AI-powered tools across JobPilot.')).toBeInTheDocument();
         expect(container.querySelector('.project-tile--c0')).toHaveTextContent('JobPilot');
         expect(container.querySelector('.project-tile--c1')).toHaveTextContent('SnapJob');
     });
@@ -369,5 +371,29 @@ describe('CandidateDataPage', () => {
             name: 'TypeScript 5',
             category: 'Tools',
         });
+    });
+
+    it('surfaces legacy/unknown skill categories (e.g. "Technical") under Other instead of hiding them', () => {
+        useSkills.mockReturnValue({
+            skills: [
+                { id: 38, name: 'c++', category: 'Technical' },
+                { id: 39, name: 'java', category: 'Technical' },
+                { id: 40, name: 'postgresql', category: 'Technical' },
+            ],
+            loading: false,
+            addSkill: mockAddSkill,
+            updateSkill: mockUpdateSkill,
+            deleteSkill: mockDeleteSkill,
+        });
+
+        const { container } = render(<CandidateDataPage initialSubTab="skills" />);
+
+        expect(screen.getByRole('tab', { name: /Skills/i })).toHaveTextContent('3');
+        const otherCard = container.querySelector('.matrix-card--other');
+        expect(otherCard).toBeInTheDocument();
+        expect(otherCard).toHaveTextContent('3');
+        expect(screen.getByText('c++')).toBeInTheDocument();
+        expect(screen.getByText('java')).toBeInTheDocument();
+        expect(screen.getByText('postgresql')).toBeInTheDocument();
     });
 });

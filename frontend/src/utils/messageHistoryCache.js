@@ -170,8 +170,14 @@ const extractStructuredContextFromDescription = (description = '') => {
             if (company) return truncateWordBoundary(company, 26);
             if (role) return truncateWordBoundary(role, 26);
         } catch {
-            // Fall through to structured header regexes
+            // Regex fallback for truncated/partial JSON so we never fall back to raw "{"
+            const jsonCompany = raw.match(/"(?:company|companyName)"\s*:\s*"([^"]{2,60})"/i)?.[1]?.trim() || '';
+            const jsonRole = raw.match(/"(?:roleTitle|role|title|position)"\s*:\s*"([^"]{2,60})"/i)?.[1]?.trim() || '';
+            if (jsonCompany && jsonRole) return truncateWordBoundary(`${jsonCompany} · ${jsonRole}`, 30);
+            if (jsonCompany) return truncateWordBoundary(jsonCompany, 26);
+            if (jsonRole) return truncateWordBoundary(jsonRole, 26);
         }
+        return '';
     }
 
     // 2. Explicit key-value headers only (never slice arbitrary prose!)
@@ -213,6 +219,32 @@ export const deriveMessageLabel = ({
 
     const formattedTime = formatMessageTimestamp(createdAt, timezone);
     return formattedTime ? `${purposeLabel} · ${formattedTime}` : purposeLabel;
+};
+
+const isCorruptedCachedLabel = (label = '') => {
+    const trimmed = String(label || '').trim();
+    if (!trimmed) return true;
+    // Detect old broken labels derived from raw JSON braces or punctuation-only strings
+    if (/^[{}[\]]+$/.test(trimmed)) return true;
+    if (/^[\s{}[\].,:;|\-–—/\\]+$/.test(trimmed)) return true;
+    if (/^(?:referral|application)\s*[—\-·:]\s*[{}[\]]+$/i.test(trimmed)) return true;
+    return !/[\p{L}\p{N}]/u.test(trimmed);
+};
+
+export const getDisplayMessageLabel = (entry = {}, timezone = undefined) => {
+    const rawLabel = String(entry?.label || '').trim();
+    if (!isCorruptedCachedLabel(rawLabel)) {
+        return rawLabel;
+    }
+    return deriveMessageLabel({
+        recipientName: entry?.recipientName,
+        jobLink: entry?.jobLink,
+        description: '',
+        message: entry?.message,
+        purpose: entry?.purpose,
+        createdAt: entry?.createdAt,
+        timezone,
+    });
 };
 
 export const createCachedMessageEntry = ({
