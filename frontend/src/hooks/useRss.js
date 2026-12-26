@@ -147,6 +147,38 @@ export function useRss() {
         updateFeedMutation.mutate({ id, payload: { enabled: !currentStatus } });
     };
 
+    const bulkToggleFeeds = async (ids, enabled) => {
+        if (!Array.isArray(ids) || ids.length === 0) return;
+        const idSet = new Set(ids);
+        const previous = queryClient.getQueryData(QUERY_KEYS.RSS_FEEDS);
+
+        queryClient.setQueryData(QUERY_KEYS.RSS_FEEDS, (old) =>
+            old ? old.map((f) => (idSet.has(f.id) ? { ...f, enabled } : f)) : old
+        );
+
+        const results = await Promise.allSettled(
+            ids.map((id) => apiClient.put(`/api/rss-feeds/feeds/${id}`, { enabled }))
+        );
+        const failed = results.filter((r) => r.status === 'rejected').length;
+        const succeeded = results.length - failed;
+
+        if (failed > 0) {
+            if (previous !== undefined && succeeded === 0) {
+                queryClient.setQueryData(QUERY_KEYS.RSS_FEEDS, previous);
+            }
+            addToast?.(
+                succeeded > 0
+                    ? `${enabled ? 'Enabled' : 'Disabled'} ${succeeded} feed${succeeded === 1 ? '' : 's'} (${failed} failed).`
+                    : `Failed to ${enabled ? 'enable' : 'disable'} RSS feeds.`,
+                succeeded > 0 ? 'warn' : 'error'
+            );
+        } else if (succeeded > 0) {
+            addToast?.(`${enabled ? 'Enabled' : 'Disabled'} ${succeeded} RSS feed${succeeded === 1 ? '' : 's'}`, 'success');
+        }
+
+        queryClient.invalidateQueries({ queryKey: QUERY_KEYS.RSS_FEEDS });
+    };
+
     const deleteFeed = async (id) => {
         deleteFeedMutation.mutate(id);
     };
@@ -179,6 +211,7 @@ export function useRss() {
         isPolling: pollFeedsMutation.isPending,
         addFeed,
         toggleFeed,
+        bulkToggleFeeds,
         deleteFeed,
         updateFeed,
         pollFeeds,

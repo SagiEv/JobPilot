@@ -793,7 +793,9 @@
   .sp-job-slot--grid,
   .sp-job-card,
   .sp-unseen-dot,
-  .sp-icon-action {
+  .sp-icon-action,
+  .sp-drawer-collapse,
+  .sp-network-suggestions__chevron {
     transition: none !important;
   }
 }
@@ -897,6 +899,12 @@
   animation: spPanelFadeIn .16s ease;
 }
 
+.sp-config-panel--viewport {
+  overflow: hidden;
+  padding-right: 0;
+  padding-bottom: 0;
+}
+
 @keyframes spPanelFadeIn {
   from {
     opacity: 0;
@@ -958,9 +966,10 @@
 }
 
 .sp-run-history-drawer {
-  margin-top: 10px;
-  padding-top: 9px;
+  margin-top: 8px;
+  padding-top: 7px;
   border-top: 1px dashed var(--border2);
+  flex-shrink: 0;
 }
 
 .sp-run-history-drawer__header {
@@ -1215,11 +1224,37 @@
   flex-shrink: 0;
 }
 
+.sp-config-card--viewport {
+  flex: 1;
+  min-height: 0;
+  flex-shrink: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.sp-config-card--viewport .sp-engine-header,
+.sp-config-card--viewport .sp-add-bar,
+.sp-config-card--viewport .sp-add-bar__error {
+  flex-shrink: 0;
+}
+
 .sp-config-card .sites-list {
   min-width: 0;
   max-width: 100%;
   overflow-x: hidden;
   margin: 6px 0;
+}
+
+.sp-config-card--viewport .sites-list {
+  flex: 1;
+  min-height: 110px;
+  max-height: none;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
+  -webkit-overflow-scrolling: touch;
+  margin: 4px 0 2px;
+  padding: 2px 4px 2px 0;
 }
 
 /* ── Unified Top Quick-Add Bar (Career Sites & RSS Feeds) ─────── */
@@ -1308,13 +1343,199 @@
   margin-bottom: 8px;
 }
 
-.sp-config-card--sites .sites-list {
-  max-height: clamp(110px, calc(100vh - 430px), 220px);
+/* ── Source List Toolbar (All/Active/Off + Filter + Bulk Toggle) ── */
+.sp-source-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 6px;
+  flex-shrink: 0;
+}
+
+.sp-source-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--r);
+  background: var(--bg2);
+  border: 1px solid var(--border);
+}
+
+.sp-source-pill {
+  border: none;
+  background: transparent;
+  color: var(--t2);
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 4px 9px;
+  border-radius: 5px;
+  cursor: pointer;
+  font-family: inherit;
+  white-space: nowrap;
+  transition: background .12s ease, color .12s ease, box-shadow .12s ease;
+}
+
+.sp-source-pill:hover {
+  color: var(--t1);
+}
+
+.sp-source-pill--active {
+  background: var(--bg);
+  color: var(--accent);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+.sp-source-pill--warn {
+  color: #b91c1c;
+}
+
+.sp-source-pill--warn.sp-source-pill--active {
+  color: #b91c1c;
+}
+
+.sp-source-toolbar__right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  justify-content: flex-end;
+  min-width: 180px;
+}
+
+.sp-source-search {
+  height: 28px;
+  padding: 0 9px;
+  font-size: 12px;
+  width: 100%;
+  max-width: 210px;
+}
+
+.sp-bulk-toggle-btn {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 11.5px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* ── 2-Column Compact Source Grid & ON/OFF Hierarchy ─────────── */
+.sp-sites-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  align-content: start;
+}
+
+.sp-sites-grid__full,
+.sp-site-edit-wrap {
+  grid-column: 1 / -1;
+  width: 100%;
+}
+
+.sp-source-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 20px 12px;
+  color: var(--t3);
+  font-size: 12.5px;
 }
 
 .sp-config-card .site-item {
   min-width: 0;
   max-width: 100%;
+}
+
+.sp-sites-grid .site-item {
+  padding: 8px 10px;
+  gap: 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  background: var(--bg);
+  transition: border-color .14s ease, background .14s ease, box-shadow .14s ease;
+}
+
+.sp-sites-grid .site-item:last-child {
+  border-bottom: 1px solid var(--border);
+}
+
+.sp-sites-grid .site-item:hover {
+  border-color: var(--border2);
+}
+
+.sp-sites-grid .sp-site-item--active {
+  background: var(--bg);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.sp-sites-grid .sp-site-item--disabled {
+  background: var(--bg2);
+}
+
+.sp-sites-grid .sp-site-item--disabled .site-info {
+  opacity: 0.62;
+  filter: saturate(0.25);
+  transition: opacity .14s ease, filter .14s ease;
+}
+
+.sp-sites-grid .sp-site-item--disabled:hover .site-info {
+  opacity: 0.86;
+  filter: saturate(0.55);
+}
+
+.sp-site-name {
+  font-size: 13px;
+  color: var(--t1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.site-url--link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  text-decoration: none;
+  color: var(--t3);
+  margin-top: 2px;
+}
+
+.site-url--link span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.site-url--link:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.sp-sites-grid .site-row-actions {
+  opacity: 0.55;
+  gap: 2px;
+}
+
+.sp-sites-grid .site-item:hover .site-row-actions,
+.sp-sites-grid .site-item:focus-within .site-row-actions {
+  opacity: 1;
+}
+
+.sp-sites-grid .site-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 5px;
 }
 
 .sp-card-header {
@@ -1331,7 +1552,7 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px;
 }
 
 .sp-site-item--disabled {
@@ -1339,7 +1560,7 @@
 }
 
 .sp-site-item--paused {
-  background: #fff7f7;
+  background: #fff7f7 !important;
   border-color: #f5c2c2 !important;
   border-left: 3px solid var(--danger-c, #c53030) !important;
 }
@@ -1496,9 +1717,10 @@
 
 /* ── Network Careers Suggestions ──────────────────────────────── */
 .sp-network-suggestions {
-  margin-top: 10px;
-  padding-top: 9px;
+  margin-top: 8px;
+  padding-top: 7px;
   border-top: 1px dashed var(--border2);
+  flex-shrink: 0;
 }
 
 .sp-network-suggestions__header {
@@ -1524,17 +1746,53 @@
 }
 
 .sp-network-suggestions__chevron {
+  display: inline-block;
   color: var(--t3);
   font-size: 12px;
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), color 150ms ease;
+}
+
+.sp-network-suggestions__chevron.is-open {
+  transform: rotate(90deg);
+  color: var(--accent);
+}
+
+.sp-drawer-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    grid-template-rows 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 160ms ease,
+    visibility 0s linear 220ms;
+}
+
+.sp-drawer-collapse.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition:
+    grid-template-rows 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 200ms ease 40ms,
+    visibility 0s linear 0s;
+}
+
+.sp-drawer-collapse__inner {
+  overflow: hidden;
+  min-height: 0;
 }
 
 .sp-network-suggestions__list {
-  margin-top: 10px;
+  margin-top: 8px;
   display: flex;
   flex-direction: column;
   gap: 6px;
-  max-height: 260px;
+  max-height: clamp(100px, 22vh, 185px);
   overflow-y: auto;
+  scrollbar-gutter: stable;
 }
 
 .sp-network-suggestions__item {
@@ -1570,14 +1828,17 @@
 /* ── RSS Help & Run History ───────────────────────────────────── */
 .sp-rss-help {
   background: var(--success-bg);
-  padding: 12px 14px;
+  padding: 9px 12px;
   border-radius: var(--r);
-  margin-bottom: 12px;
+  margin-bottom: 8px;
   border-left: 4px solid var(--success-c);
   font-size: 12px;
   color: var(--t1);
   min-width: 0;
   overflow-wrap: break-word;
+  flex-shrink: 0;
+  max-height: 145px;
+  overflow-y: auto;
 }
 
 .sp-rss-help strong {
@@ -1595,10 +1856,11 @@
 .sp-run-history {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  max-height: 280px;
+  gap: 6px;
+  max-height: clamp(100px, 22vh, 185px);
   overflow-y: auto;
   overflow-x: hidden;
+  scrollbar-gutter: stable;
   min-width: 0;
   max-width: 100%;
 }
@@ -1629,6 +1891,12 @@
   color: var(--t2);
   min-width: 0;
   overflow-wrap: break-word;
+}
+
+@media (max-width: 960px) {
+  .sp-sites-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 @media (max-width: 820px) {
@@ -1987,6 +2255,42 @@
   .sp-config-card {
     padding: 12px 13px;
     border-radius: 10px;
+  }
+
+  .sp-source-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+
+  .sp-source-pills {
+    width: 100%;
+    display: flex;
+  }
+
+  .sp-source-pill {
+    flex: 1;
+    text-align: center;
+    padding: 5px 4px;
+  }
+
+  .sp-source-toolbar__right {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .sp-source-search {
+    max-width: none;
+    flex: 1;
+    height: 32px;
+  }
+
+  .sp-bulk-toggle-btn {
+    height: 32px;
+  }
+
+  .sp-sites-grid .site-row-actions {
+    opacity: 0.85;
   }
 
   .sp-config-card .skills-input-wrapper {

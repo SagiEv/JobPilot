@@ -152,6 +152,42 @@ export function useSearch() {
         updateSiteMutation.mutate({ id, payload: { enabled: nextEnabled }, previous });
     };
 
+    const bulkToggleSites = async (ids, enabled) => {
+        if (!Array.isArray(ids) || ids.length === 0) return;
+        const idSet = new Set(ids);
+        const previous = queryClient.getQueryData(QUERY_KEYS.SEARCH_SETTINGS);
+
+        queryClient.setQueryData(QUERY_KEYS.SEARCH_SETTINGS, (prev) => {
+            if (!prev) return prev;
+            return {
+                ...prev,
+                targetSites: prev.targetSites.map((s) => (idSet.has(s.id) ? { ...s, enabled } : s)),
+            };
+        });
+
+        const results = await Promise.allSettled(
+            ids.map((id) => apiClient.put(`/api/search-settings/sites/${id}`, { enabled }))
+        );
+        const failed = results.filter((r) => r.status === 'rejected').length;
+        const succeeded = results.length - failed;
+
+        if (failed > 0) {
+            if (previous !== undefined && succeeded === 0) {
+                queryClient.setQueryData(QUERY_KEYS.SEARCH_SETTINGS, previous);
+            }
+            addToast?.(
+                succeeded > 0
+                    ? `${enabled ? 'Enabled' : 'Disabled'} ${succeeded} site${succeeded === 1 ? '' : 's'} (${failed} failed).`
+                    : `Failed to ${enabled ? 'enable' : 'disable'} career sites.`,
+                succeeded > 0 ? 'warn' : 'error'
+            );
+        } else if (succeeded > 0) {
+            addToast?.(`${enabled ? 'Enabled' : 'Disabled'} ${succeeded} career site${succeeded === 1 ? '' : 's'}`, 'success');
+        }
+
+        queryClient.invalidateQueries({ queryKey: QUERY_KEYS.SEARCH_SETTINGS });
+    };
+
     const addSite = async (name, url) => {
         if (!name || !url) return;
         return addSiteMutation.mutateAsync({ name, url });
@@ -251,6 +287,7 @@ export function useSearch() {
         removeSite, 
         updateSite, 
         toggleSite, 
+        bulkToggleSites,
         clearResults,
         runSearch,
         searchProgress,

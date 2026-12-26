@@ -532,4 +532,105 @@ describe('SearchPage (Auto Search Overhaul)', () => {
         expect(screen.getByText('Exclude Keywords')).toBeInTheDocument();
         expect(screen.queryByLabelText('Search schedule')).not.toBeInTheDocument();
     });
+
+    it('filters Career Sites & RSS Feeds by status/search, bulk toggles, shortens URLs, and coordinates bottom drawers', async () => {
+        const mockBulkToggleSites = vi.fn().mockResolvedValue(undefined);
+        const mockBulkToggleFeeds = vi.fn().mockResolvedValue(undefined);
+
+        useSearch.mockReturnValue({
+            loading: false,
+            searchSettings: {
+                id: 1,
+                keywords: ['Full Stack'],
+                excludeKeywords: [],
+                targetSites: [
+                    { id: 1, name: 'JFrog', url: 'https://join.jfrog.com/positions/?location=israel&sort=desc', enabled: true },
+                    { id: 2, name: 'Stripe', url: 'https://www.stripe.com/jobs?team=core', enabled: false },
+                ],
+                scheduleFrequency: 'daily',
+                lastResults: [{ date: '2026-12-26T10:00:00Z', totalFound: 4, sitesScraped: 1 }],
+            },
+            addTag: vi.fn(),
+            removeTag: vi.fn(),
+            addSite: mockAddSite,
+            removeSite: vi.fn(),
+            updateSite: vi.fn(),
+            toggleSite: mockToggleSite,
+            bulkToggleSites: mockBulkToggleSites,
+            updateSettings: vi.fn(),
+            clearResults: vi.fn(),
+            runSearch: vi.fn(),
+            isSearching: false,
+        });
+
+        useRss.mockReturnValue({
+            feeds: [
+                { id: 10, url: 'https://feeds.example.com/backend.xml?token=abc', category: 'Backend', enabled: true },
+                { id: 11, url: 'https://feeds.example.com/frontend.xml', category: 'Frontend', enabled: false },
+            ],
+            jobs: [],
+            feedsLoading: false,
+            jobsLoading: false,
+            isPolling: false,
+            addFeed: vi.fn(),
+            toggleFeed: vi.fn(),
+            bulkToggleFeeds: mockBulkToggleFeeds,
+            deleteFeed: vi.fn(),
+            updateFeed: vi.fn(),
+            pollFeeds: vi.fn(),
+        });
+
+        render(<SearchPage initialView="config" />);
+
+        // Clean short URL links strip query string and www.
+        expect(screen.getByRole('link', { name: /join\.jfrog\.com\/positions/i })).toHaveAttribute(
+            'href',
+            'https://join.jfrog.com/positions/?location=israel&sort=desc'
+        );
+        expect(screen.getByRole('link', { name: /stripe\.com\/jobs/i })).toHaveAttribute(
+            'href',
+            'https://www.stripe.com/jobs?team=core'
+        );
+
+        // Status filter pills: All (2), Active (1), Off (1)
+        const siteNames = () =>
+            Array.from(document.querySelectorAll('.sites-list .site-item strong')).map((el) => el.textContent);
+
+        expect(siteNames()).toEqual(['JFrog', 'Stripe']);
+        fireEvent.click(screen.getByRole('tab', { name: 'Active (1)' }));
+        expect(siteNames()).toEqual(['JFrog']);
+        fireEvent.click(screen.getByRole('tab', { name: 'Off (1)' }));
+        expect(siteNames()).toEqual(['Stripe']);
+
+        // Bulk enable off site
+        fireEvent.click(screen.getByRole('button', { name: 'Enable all (1)' }));
+        await waitFor(() => {
+            expect(mockBulkToggleSites).toHaveBeenCalledWith([2], true);
+        });
+
+        // Reset to All and filter by search query
+        fireEvent.click(screen.getByRole('tab', { name: 'All (2)' }));
+        fireEvent.change(screen.getByLabelText('Filter sites'), { target: { value: 'jfrog' } });
+        expect(siteNames()).toEqual(['JFrog']);
+
+        // Mutually exclusive bottom drawers: opening Run History closes Suggested from Your Network
+        const suggestionsBtn = screen.getByRole('button', { name: /Suggested from Your Network/i });
+        const historyBtn = screen.getByRole('button', { name: /Run History/i });
+        fireEvent.click(suggestionsBtn);
+        expect(suggestionsBtn).toHaveAttribute('aria-expanded', 'true');
+        expect(historyBtn).toHaveAttribute('aria-expanded', 'false');
+
+        fireEvent.click(historyBtn);
+        expect(historyBtn).toHaveAttribute('aria-expanded', 'true');
+        expect(suggestionsBtn).toHaveAttribute('aria-expanded', 'false');
+
+        // RSS Alerts tab has matching All/Active/Off toolbar & bulk toggle
+        fireEvent.click(screen.getByRole('tab', { name: /RSS Alerts/i }));
+        fireEvent.click(screen.getByRole('tab', { name: 'Off (1)' }));
+        expect(siteNames()).toEqual(['Frontend']);
+        fireEvent.click(screen.getByRole('button', { name: 'Enable all (1)' }));
+        await waitFor(() => {
+            expect(mockBulkToggleFeeds).toHaveBeenCalledWith([11], true);
+        });
+    });
 });

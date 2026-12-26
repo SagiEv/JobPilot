@@ -10,7 +10,14 @@ import NetworkSiteSuggestions from '../components/search/NetworkSiteSuggestions'
 import CompanyContactsModal from '../components/search/CompanyContactsModal';
 import InlineSpinner from '../components/InlineSpinner';
 import EmptyStateGuide from '../components/onboarding/EmptyStateGuide';
-import { UserIcon, SearchIcon } from '../components/Icons';
+import {
+    UserIcon,
+    SearchIcon,
+    EditIcon,
+    TrashIcon,
+    RefreshIcon,
+    ExternalLinkIcon,
+} from '../components/Icons';
 import { validateEntityName, validateOptionalUrl, getFriendlyApiError } from '../utils/inputValidation';
 
 const AUTO_PAUSED_STATUSES = new Set(['blocked', 'invalid', 'unsupported', 'error']);
@@ -106,6 +113,122 @@ const normalizeSuggestionUrl = (raw = '') => {
     } catch {
         return String(raw || '').trim().toLowerCase();
     }
+};
+
+const toSafeHref = (raw = '') => {
+    const trimmed = String(raw || '').trim();
+    if (!trimmed) return '';
+    try {
+        const parsed = new URL(/^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`);
+        return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.href : '';
+    } catch {
+        return '';
+    }
+};
+
+const formatDisplayUrl = (raw = '') => {
+    const trimmed = String(raw || '').trim();
+    if (!trimmed) return '';
+    try {
+        const parsed = new URL(/^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`);
+        const host = parsed.hostname.replace(/^www\./i, '');
+        const cleanPath = parsed.pathname.replace(/\/+$/, '');
+        if (!cleanPath || cleanPath === '/') return host;
+        const compactPath = cleanPath.length > 28 ? `${cleanPath.slice(0, 27)}…` : cleanPath;
+        return `${host}${compactPath}`;
+    } catch {
+        return trimmed.length > 44 ? `${trimmed.slice(0, 43)}…` : trimmed;
+    }
+};
+
+const SourceListToolbar = ({
+    itemLabel,
+    statusFilter,
+    onStatusFilterChange,
+    searchQuery,
+    onSearchChange,
+    totalCount,
+    activeCount,
+    pausedCount,
+    visibleItems,
+    onBulkToggle,
+    disabled = false,
+}) => {
+    if (totalCount === 0) return null;
+    const offCount = Math.max(0, totalCount - activeCount);
+    const visibleDisabled = visibleItems.filter((item) => !item.enabled);
+    const shouldEnable = visibleDisabled.length > 0;
+    const bulkTargetIds = shouldEnable
+        ? visibleDisabled.map((item) => item.id)
+        : visibleItems.map((item) => item.id);
+
+    return (
+        <div className="sp-source-toolbar">
+            <div className="sp-source-pills" role="tablist" aria-label={`Filter ${itemLabel} by status`}>
+                <button
+                    type="button"
+                    role="tab"
+                    aria-selected={statusFilter === 'all'}
+                    className={`sp-source-pill ${statusFilter === 'all' ? 'sp-source-pill--active' : ''}`}
+                    onClick={() => onStatusFilterChange('all')}
+                >
+                    All ({totalCount})
+                </button>
+                <button
+                    type="button"
+                    role="tab"
+                    aria-selected={statusFilter === 'active'}
+                    className={`sp-source-pill ${statusFilter === 'active' ? 'sp-source-pill--active' : ''}`}
+                    onClick={() => onStatusFilterChange('active')}
+                >
+                    Active ({activeCount})
+                </button>
+                <button
+                    type="button"
+                    role="tab"
+                    aria-selected={statusFilter === 'off'}
+                    className={`sp-source-pill ${statusFilter === 'off' ? 'sp-source-pill--active' : ''}`}
+                    onClick={() => onStatusFilterChange('off')}
+                >
+                    Off ({offCount})
+                </button>
+                {pausedCount > 0 && (
+                    <button
+                        type="button"
+                        role="tab"
+                        aria-selected={statusFilter === 'paused'}
+                        className={`sp-source-pill sp-source-pill--warn ${statusFilter === 'paused' ? 'sp-source-pill--active' : ''}`}
+                        onClick={() => onStatusFilterChange('paused')}
+                    >
+                        Paused ({pausedCount})
+                    </button>
+                )}
+            </div>
+
+            <div className="sp-source-toolbar__right">
+                <input
+                    type="text"
+                    className="field-input sp-source-search"
+                    placeholder={`Filter ${itemLabel}…`}
+                    aria-label={`Filter ${itemLabel}`}
+                    value={searchQuery}
+                    onChange={(e) => onSearchChange(e.target.value)}
+                />
+                {visibleItems.length > 0 && (
+                    <button
+                        type="button"
+                        className="btn btn-sm sp-bulk-toggle-btn"
+                        disabled={disabled}
+                        onClick={() => onBulkToggle?.(bulkTargetIds, shouldEnable)}
+                    >
+                        {shouldEnable
+                            ? `Enable all (${visibleDisabled.length})`
+                            : `Disable all (${visibleItems.length})`}
+                    </button>
+                )}
+            </div>
+        </div>
+    );
 };
 
 const SourceHealthBadge = ({ source, sourceType }) => {
@@ -206,7 +329,7 @@ const SiteRow = ({ site, referralContacts = [], onToggle, onDelete, onSave, onOp
 
     if (editing) {
         return (
-            <div style={{ width: '100%' }}>
+            <div className="sp-site-edit-wrap">
                 <div className="site-item site-item-editing">
                     <input
                         className={`field-input site-edit-inp${editErrors.name ? ' field-input--error' : ''}`}
@@ -246,7 +369,9 @@ const SiteRow = ({ site, referralContacts = [], onToggle, onDelete, onSave, onOp
 
     const rowClass = autoPaused
         ? 'site-item sp-site-item--paused'
-        : `site-item ${!site.enabled ? 'sp-site-item--disabled' : ''}`;
+        : `site-item ${site.enabled ? 'sp-site-item--active' : 'sp-site-item--disabled'}`;
+    const safeHref = toSafeHref(site.url);
+    const displayUrl = formatDisplayUrl(site.url);
 
     return (
         <div className={rowClass}>
@@ -260,7 +385,7 @@ const SiteRow = ({ site, referralContacts = [], onToggle, onDelete, onSave, onOp
             />
             <div className="site-info" style={{ minWidth: 0, overflow: 'hidden', flex: 1 }}>
                 <div className="sp-site-name-row">
-                    <strong style={{ opacity: site.enabled || autoPaused ? 1 : 0.5 }}>{site.name}</strong>
+                    <strong className="sp-site-name" title={site.name}>{site.name}</strong>
                     <SourceHealthBadge source={site} sourceType="site" />
                     {referralContacts.length > 0 && (() => {
                         const contactNames = referralContacts.map((c) => (typeof c === 'string' ? c : c.name)).filter(Boolean);
@@ -279,13 +404,20 @@ const SiteRow = ({ site, referralContacts = [], onToggle, onDelete, onSave, onOp
                         );
                     })()}
                 </div>
-                <span
-                    className="site-url"
-                    style={{ opacity: site.enabled ? 1 : 0.55, display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
-                    title={site.url}
-                >
-                    {site.url}
-                </span>
+                {safeHref ? (
+                    <a
+                        href={safeHref}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="site-url site-url--link"
+                        title={site.url}
+                    >
+                        <span>{displayUrl}</span>
+                        <ExternalLinkIcon size={10} />
+                    </a>
+                ) : (
+                    <span className="site-url" title={site.url}>{displayUrl}</span>
+                )}
                 {autoPaused && (
                     <div className="sp-source-error-line" title={site.last_error || undefined}>
                         {site.last_error || 'Could not extract jobs from this URL'} — skipped from Auto Search
@@ -301,11 +433,27 @@ const SiteRow = ({ site, referralContacts = [], onToggle, onDelete, onSave, onOp
                         title="Re-enable and retry"
                         aria-label={`Retry ${site.name}`}
                     >
-                        ↻
+                        <RefreshIcon size={13} />
                     </button>
                 )}
-                <button type="button" className="site-action-btn" onClick={() => setEditing(true)} title="Edit">✎</button>
-                <button type="button" className="site-action-btn site-action-del" onClick={() => onDelete(site.id)} title="Delete">✕</button>
+                <button
+                    type="button"
+                    className="site-action-btn"
+                    onClick={() => setEditing(true)}
+                    title="Edit"
+                    aria-label={`Edit ${site.name}`}
+                >
+                    <EditIcon size={13} />
+                </button>
+                <button
+                    type="button"
+                    className="site-action-btn site-action-del"
+                    onClick={() => onDelete(site.id)}
+                    title="Delete"
+                    aria-label={`Delete ${site.name}`}
+                >
+                    <TrashIcon size={13} />
+                </button>
             </div>
         </div>
     );
@@ -347,7 +495,7 @@ const RssFeedRow = ({ feed, onToggle, onDelete, onSave, addToast }) => {
 
     if (editing) {
         return (
-            <div style={{ width: '100%' }}>
+            <div className="sp-site-edit-wrap">
                 <div className="site-item site-item-editing">
                     <input
                         className="field-input site-edit-inp"
@@ -379,7 +527,9 @@ const RssFeedRow = ({ feed, onToggle, onDelete, onSave, addToast }) => {
 
     const rowClass = autoPaused
         ? 'site-item sp-site-item--paused'
-        : `site-item ${!feed.enabled ? 'sp-site-item--disabled' : ''}`;
+        : `site-item ${feed.enabled ? 'sp-site-item--active' : 'sp-site-item--disabled'}`;
+    const safeHref = toSafeHref(feed.url);
+    const displayUrl = formatDisplayUrl(feed.url);
 
     return (
         <div className={rowClass}>
@@ -393,16 +543,23 @@ const RssFeedRow = ({ feed, onToggle, onDelete, onSave, addToast }) => {
             />
             <div className="site-info" style={{ minWidth: 0, overflow: 'hidden', flex: 1 }}>
                 <div className="sp-site-name-row">
-                    <strong style={{ opacity: feed.enabled || autoPaused ? 1 : 0.5 }}>{feed.category || 'General'}</strong>
+                    <strong className="sp-site-name" title={feed.category || 'General'}>{feed.category || 'General'}</strong>
                     <SourceHealthBadge source={feed} sourceType="rss" />
                 </div>
-                <span
-                    className="site-url"
-                    style={{ opacity: feed.enabled ? 1 : 0.55, display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
-                    title={feed.url}
-                >
-                    {feed.url}
-                </span>
+                {safeHref ? (
+                    <a
+                        href={safeHref}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="site-url site-url--link"
+                        title={feed.url}
+                    >
+                        <span>{displayUrl}</span>
+                        <ExternalLinkIcon size={10} />
+                    </a>
+                ) : (
+                    <span className="site-url" title={feed.url}>{displayUrl}</span>
+                )}
                 {autoPaused && (
                     <div className="sp-source-error-line" title={feed.last_error || undefined}>
                         {feed.last_error || 'Feed failed repeatedly'} — skipped from RSS polling
@@ -418,11 +575,27 @@ const RssFeedRow = ({ feed, onToggle, onDelete, onSave, addToast }) => {
                         title="Re-enable and retry"
                         aria-label={`Retry ${feed.category || 'Feed'}`}
                     >
-                        ↻
+                        <RefreshIcon size={13} />
                     </button>
                 )}
-                <button type="button" className="site-action-btn" onClick={() => setEditing(true)} title="Edit">✎</button>
-                <button type="button" className="site-action-btn site-action-del" onClick={() => onDelete(feed.id)} title="Delete">✕</button>
+                <button
+                    type="button"
+                    className="site-action-btn"
+                    onClick={() => setEditing(true)}
+                    title="Edit"
+                    aria-label={`Edit ${feed.category || 'Feed'}`}
+                >
+                    <EditIcon size={13} />
+                </button>
+                <button
+                    type="button"
+                    className="site-action-btn site-action-del"
+                    onClick={() => onDelete(feed.id)}
+                    title="Delete"
+                    aria-label={`Delete ${feed.category || 'Feed'}`}
+                >
+                    <TrashIcon size={13} />
+                </button>
             </div>
         </div>
     );
@@ -437,7 +610,7 @@ const SearchPage = ({ initialView = null, onInitialViewConsumed } = {}) => {
     const {
         loading,
         searchSettings, addTag, removeTag,
-        addSite, removeSite, updateSite, toggleSite,
+        addSite, removeSite, updateSite, toggleSite, bulkToggleSites,
         updateSettings,
         clearResults,
         runSearch, searchProgress, isSearching
@@ -464,6 +637,7 @@ const SearchPage = ({ initialView = null, onInitialViewConsumed } = {}) => {
         isPolling = false,
         addFeed,
         toggleFeed,
+        bulkToggleFeeds,
         deleteFeed,
         updateFeed,
         pollFeeds,
@@ -493,8 +667,14 @@ const SearchPage = ({ initialView = null, onInitialViewConsumed } = {}) => {
     const [newFeed, setNewFeed] = useState({ url: '', category: '' });
     const [showRssHelp, setShowRssHelp] = useState(false);
     const [configSection, setConfigSection] = useState('sites'); // 'sites' | 'rss' | 'keywords'
-    const [showRunHistory, setShowRunHistory] = useState(false);
+    const [activeBottomDrawer, setActiveBottomDrawer] = useState(null); // null | 'suggestions' | 'history'
+    const [siteStatusFilter, setSiteStatusFilter] = useState('all'); // 'all' | 'active' | 'off' | 'paused'
+    const [siteSearch, setSiteSearch] = useState('');
+    const [feedStatusFilter, setFeedStatusFilter] = useState('all'); // 'all' | 'active' | 'off' | 'paused'
+    const [feedSearch, setFeedSearch] = useState('');
+    const [isBulkTogglingSources, setIsBulkTogglingSources] = useState(false);
     const [activeContactsModal, setActiveContactsModal] = useState(null); // { company, contacts }
+    const showRunHistory = activeBottomDrawer === 'history';
 
     useEffect(() => {
         const onTourAction = (e) => {
@@ -584,6 +764,69 @@ const SearchPage = ({ initialView = null, onInitialViewConsumed } = {}) => {
         [feeds]
     );
     const pausedCount = pausedSites.length + pausedFeeds.length;
+
+    const filteredSites = useMemo(() => {
+        const q = siteSearch.trim().toLowerCase();
+        return (searchSettings.targetSites || []).filter((site) => {
+            if (siteStatusFilter === 'active' && !site.enabled) return false;
+            if (siteStatusFilter === 'off' && site.enabled) return false;
+            if (siteStatusFilter === 'paused' && !isAutoPausedSource(site)) return false;
+            if (q) {
+                const hay = `${site.name || ''} ${site.url || ''}`.toLowerCase();
+                if (!hay.includes(q)) return false;
+            }
+            return true;
+        });
+    }, [searchSettings.targetSites, siteStatusFilter, siteSearch]);
+
+    const filteredFeeds = useMemo(() => {
+        const q = feedSearch.trim().toLowerCase();
+        return (feeds || []).filter((feed) => {
+            if (feedStatusFilter === 'active' && !feed.enabled) return false;
+            if (feedStatusFilter === 'off' && feed.enabled) return false;
+            if (feedStatusFilter === 'paused' && !isAutoPausedSource(feed)) return false;
+            if (q) {
+                const hay = `${feed.category || 'general'} ${feed.url || ''}`.toLowerCase();
+                if (!hay.includes(q)) return false;
+            }
+            return true;
+        });
+    }, [feeds, feedStatusFilter, feedSearch]);
+
+    const handleBulkToggleSites = async (ids, enabled) => {
+        if (!ids?.length) return;
+        setIsBulkTogglingSources(true);
+        try {
+            if (bulkToggleSites) {
+                await bulkToggleSites(ids, enabled);
+            } else {
+                for (const id of ids) {
+                    toggleSite?.(id);
+                }
+            }
+        } finally {
+            setIsBulkTogglingSources(false);
+        }
+    };
+
+    const handleBulkToggleFeeds = async (ids, enabled) => {
+        if (!ids?.length) return;
+        setIsBulkTogglingSources(true);
+        try {
+            if (bulkToggleFeeds) {
+                await bulkToggleFeeds(ids, enabled);
+            } else {
+                for (const id of ids) {
+                    const f = (feeds || []).find((item) => item.id === id);
+                    if (f && Boolean(f.enabled) !== enabled) {
+                        toggleFeed?.(id, f.enabled);
+                    }
+                }
+            }
+        } finally {
+            setIsBulkTogglingSources(false);
+        }
+    };
 
     const unseenJobsCount = useMemo(
         () => unifiedJobs.filter(j => !j.seen).length,
@@ -1059,7 +1302,7 @@ const SearchPage = ({ initialView = null, onInitialViewConsumed } = {}) => {
 
                     {/* ── Sub-Tab 1: Career Sites ─────────────────────── */}
                     {configSection === 'sites' && (
-                        <div className="sp-config-panel" role="tabpanel">
+                        <div className="sp-config-panel sp-config-panel--viewport" role="tabpanel">
                             {!loading && searchSettings.targetSites.length === 0 && (
                                 <EmptyStateGuide
                                     guideId="search-config-sites"
@@ -1069,7 +1312,7 @@ const SearchPage = ({ initialView = null, onInitialViewConsumed } = {}) => {
                                     description="Paste the careers page URL of companies you want to track (works best with Greenhouse, Lever, Comeet, Ashby, or direct /careers pages) — or import companies from your Network Edge contacts below. Pick a Schedule (Daily/Weekly) or click Run Search anytime."
                                 />
                             )}
-                            <div className="card sp-config-card sp-config-card--sites" data-tour="search-sites" ref={targetSitesCardRef}>
+                            <div className="card sp-config-card sp-config-card--viewport sp-config-card--sites" data-tour="search-sites" ref={targetSitesCardRef}>
                                 <div className="sp-engine-header">
                                     <div className="sp-engine-header__title-group">
                                         <div className="card-title" style={{ marginBottom: 0 }}>Career Sites</div>
@@ -1157,9 +1400,25 @@ const SearchPage = ({ initialView = null, onInitialViewConsumed } = {}) => {
                                     </div>
                                 )}
 
-                                <div className="sites-list">
+                                {!loading && (
+                                    <SourceListToolbar
+                                        itemLabel="sites"
+                                        statusFilter={siteStatusFilter}
+                                        onStatusFilterChange={setSiteStatusFilter}
+                                        searchQuery={siteSearch}
+                                        onSearchChange={setSiteSearch}
+                                        totalCount={searchSettings.targetSites.length}
+                                        activeCount={activeSitesCount}
+                                        pausedCount={pausedSites.length}
+                                        visibleItems={filteredSites}
+                                        onBulkToggle={handleBulkToggleSites}
+                                        disabled={isBulkTogglingSources}
+                                    />
+                                )}
+
+                                <div className="sites-list sp-sites-grid">
                                     {loading ? (
-                                        <div className="search-skeleton-box search-skeleton-box--col">
+                                        <div className="search-skeleton-box search-skeleton-box--col sp-sites-grid__full">
                                             <span className="sk-site-row" />
                                             <span className="sk-site-row sk-site-row--short" />
                                             <span className="sk-site-row" />
@@ -1167,9 +1426,24 @@ const SearchPage = ({ initialView = null, onInitialViewConsumed } = {}) => {
                                     ) : (
                                         <>
                                             {searchSettings.targetSites.length === 0 && (
-                                                <p className="empty-hint" style={{ padding: '8px 0' }}>No sites yet — add one above or import from your Network</p>
+                                                <p className="empty-hint sp-sites-grid__full" style={{ padding: '8px 0' }}>No sites yet — add one above or import from your Network</p>
                                             )}
-                                            {searchSettings.targetSites.map(site => (
+                                            {searchSettings.targetSites.length > 0 && filteredSites.length === 0 && (
+                                                <div className="sp-source-empty sp-sites-grid__full">
+                                                    <span>No career sites match this filter.</span>
+                                                    <button
+                                                        type="button"
+                                                        className="btn btn-sm"
+                                                        onClick={() => {
+                                                            setSiteStatusFilter('all');
+                                                            setSiteSearch('');
+                                                        }}
+                                                    >
+                                                        Show all ({searchSettings.targetSites.length})
+                                                    </button>
+                                                </div>
+                                            )}
+                                            {filteredSites.map(site => (
                                                 <SiteRow
                                                     key={site.id}
                                                     site={site}
@@ -1185,25 +1459,27 @@ const SearchPage = ({ initialView = null, onInitialViewConsumed } = {}) => {
                                     )}
                                 </div>
 
-                                {/* Network Careers Suggestions */}
+                                {/* Network Careers Suggestions (mutually exclusive bottom drawer) */}
                                 <NetworkSiteSuggestions
                                     contacts={contacts}
                                     targetSites={searchSettings.targetSites}
                                     onAddSite={handleAddSuggestedSite}
                                     onAddMultipleSites={handleAddAllSuggestedSites}
+                                    expanded={activeBottomDrawer === 'suggestions'}
+                                    onToggleExpand={(open) => setActiveBottomDrawer(open ? 'suggestions' : null)}
                                 />
 
-                                {/* Collapsible Run History Drawer */}
+                                {/* Collapsible Run History Drawer (mutually exclusive bottom drawer) */}
                                 <div className="sp-run-history-drawer">
                                     <div className="sp-run-history-drawer__header">
                                         <button
                                             type="button"
                                             className="sp-run-history-drawer__toggle"
                                             aria-expanded={showRunHistory}
-                                            onClick={() => setShowRunHistory(prev => !prev)}
+                                            onClick={() => setActiveBottomDrawer((prev) => (prev === 'history' ? null : 'history'))}
                                         >
-                                            <span className="sp-network-suggestions__chevron" aria-hidden="true">
-                                                {showRunHistory ? '▾' : '▸'}
+                                            <span className={`sp-network-suggestions__chevron ${showRunHistory ? 'is-open' : ''}`} aria-hidden="true">
+                                                ▸
                                             </span>
                                             <span>Run History</span>
                                             <span className="count-badge">{searchSettings.lastResults.length}</span>
@@ -1213,27 +1489,29 @@ const SearchPage = ({ initialView = null, onInitialViewConsumed } = {}) => {
                                         )}
                                     </div>
 
-                                    {showRunHistory && (
-                                        <div className="sp-run-history" style={{ marginTop: '10px' }}>
-                                            {searchSettings.lastResults.length === 0 ? (
-                                                <div className="empty-results">No runs recorded yet</div>
-                                            ) : (
-                                                searchSettings.lastResults.map((res, i) => (
-                                                    <div key={i} className="sp-run-history__item">
-                                                        <span className="sp-run-history__date">{new Date(res.date).toLocaleString()}</span>
-                                                        <span className="sp-run-history__summary">
-                                                            Found <strong>{res.totalFound}</strong> jobs across <strong>{res.sitesScraped}</strong> sites
-                                                            {res.autoPausedSites > 0 && (
-                                                                <span style={{ color: '#b91c1c', marginLeft: '6px' }}>
-                                                                    ({res.autoPausedSites} paused)
-                                                                </span>
-                                                            )}
-                                                        </span>
-                                                    </div>
-                                                ))
-                                            )}
+                                    <div className={`sp-drawer-collapse ${showRunHistory ? 'is-open' : ''}`} aria-hidden={!showRunHistory}>
+                                        <div className="sp-drawer-collapse__inner">
+                                            <div className="sp-run-history" style={{ marginTop: '8px' }}>
+                                                {searchSettings.lastResults.length === 0 ? (
+                                                    <div className="empty-results">No runs recorded yet</div>
+                                                ) : (
+                                                    searchSettings.lastResults.map((res, i) => (
+                                                        <div key={i} className="sp-run-history__item">
+                                                            <span className="sp-run-history__date">{new Date(res.date).toLocaleString()}</span>
+                                                            <span className="sp-run-history__summary">
+                                                                Found <strong>{res.totalFound}</strong> jobs across <strong>{res.sitesScraped}</strong> sites
+                                                                {res.autoPausedSites > 0 && (
+                                                                    <span style={{ color: '#b91c1c', marginLeft: '6px' }}>
+                                                                        ({res.autoPausedSites} paused)
+                                                                    </span>
+                                                                )}
+                                                            </span>
+                                                        </div>
+                                                    ))
+                                                )}
+                                            </div>
                                         </div>
-                                    )}
+                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -1241,7 +1519,7 @@ const SearchPage = ({ initialView = null, onInitialViewConsumed } = {}) => {
 
                     {/* ── Sub-Tab 2: Google Alerts RSS ────────────────── */}
                     {configSection === 'rss' && (
-                        <div className="sp-config-panel" role="tabpanel">
+                        <div className="sp-config-panel sp-config-panel--viewport" role="tabpanel">
                             {!feedsLoading && feeds.length === 0 && (
                                 <EmptyStateGuide
                                     guideId="search-config-rss"
@@ -1255,7 +1533,7 @@ const SearchPage = ({ initialView = null, onInitialViewConsumed } = {}) => {
                                     } : null}
                                 />
                             )}
-                            <div className="card sp-config-card" data-tour="search-rss-card" ref={rssFeedsCardRef}>
+                            <div className="card sp-config-card sp-config-card--viewport sp-config-card--rss" data-tour="search-rss-card" ref={rssFeedsCardRef}>
                                 <div className="sp-engine-header">
                                     <div className="sp-engine-header__title-group">
                                         <div className="card-title" style={{ marginBottom: 0 }}>Google Alerts RSS</div>
@@ -1353,18 +1631,49 @@ const SearchPage = ({ initialView = null, onInitialViewConsumed } = {}) => {
                                 </div>
                                 {feedError && <div role="alert" className="field-error-msg sp-add-bar__error">{feedError}</div>}
 
-                                <div className="sites-list">
+                                {!feedsLoading && (
+                                    <SourceListToolbar
+                                        itemLabel="feeds"
+                                        statusFilter={feedStatusFilter}
+                                        onStatusFilterChange={setFeedStatusFilter}
+                                        searchQuery={feedSearch}
+                                        onSearchChange={setFeedSearch}
+                                        totalCount={feeds.length}
+                                        activeCount={activeFeedsCount}
+                                        pausedCount={pausedFeeds.length}
+                                        visibleItems={filteredFeeds}
+                                        onBulkToggle={handleBulkToggleFeeds}
+                                        disabled={isBulkTogglingSources}
+                                    />
+                                )}
+
+                                <div className="sites-list sp-sites-grid">
                                     {feedsLoading ? (
-                                        <div className="search-skeleton-box search-skeleton-box--col">
+                                        <div className="search-skeleton-box search-skeleton-box--col sp-sites-grid__full">
                                             <span className="sk-site-row" />
                                             <span className="sk-site-row sk-site-row--short" />
                                         </div>
                                     ) : (
                                         <>
                                             {feeds.length === 0 && (
-                                                <p className="empty-hint" style={{ padding: '8px 0' }}>No feeds yet — add an RSS URL above</p>
+                                                <p className="empty-hint sp-sites-grid__full" style={{ padding: '8px 0' }}>No feeds yet — add an RSS URL above</p>
                                             )}
-                                            {feeds.map(feed => (
+                                            {feeds.length > 0 && filteredFeeds.length === 0 && (
+                                                <div className="sp-source-empty sp-sites-grid__full">
+                                                    <span>No RSS feeds match this filter.</span>
+                                                    <button
+                                                        type="button"
+                                                        className="btn btn-sm"
+                                                        onClick={() => {
+                                                            setFeedStatusFilter('all');
+                                                            setFeedSearch('');
+                                                        }}
+                                                    >
+                                                        Show all ({feeds.length})
+                                                    </button>
+                                                </div>
+                                            )}
+                                            {filteredFeeds.map(feed => (
                                                 <RssFeedRow
                                                     key={feed.id}
                                                     feed={feed}

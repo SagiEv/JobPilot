@@ -25,10 +25,27 @@ const toValidHref = (raw = '') => {
     }
 };
 
-const NetworkSiteSuggestions = ({ contacts = [], targetSites = [], onAddSite, onAddMultipleSites }) => {
-    const [isExpanded, setIsExpanded] = useState(false);
+const NetworkSiteSuggestions = ({
+    contacts = [],
+    targetSites = [],
+    onAddSite,
+    onAddMultipleSites,
+    expanded,
+    onToggleExpand,
+}) => {
+    const [internalExpanded, setInternalExpanded] = useState(false);
+    const isControlled = typeof expanded === 'boolean';
+    const isExpanded = isControlled ? expanded : internalExpanded;
     const [addingKey, setAddingKey] = useState(null);
     const [isAddingAll, setIsAddingAll] = useState(false);
+
+    const handleToggleExpand = () => {
+        if (isControlled) {
+            onToggleExpand?.(!isExpanded);
+        } else {
+            setInternalExpanded((prev) => !prev);
+        }
+    };
 
     const suggestions = useMemo(() => {
         const existingUrls = new Set((targetSites || []).map(s => normalizeUrl(s.url)).filter(Boolean));
@@ -88,10 +105,10 @@ const NetworkSiteSuggestions = ({ contacts = [], targetSites = [], onAddSite, on
                 <button
                     type="button"
                     className="sp-network-suggestions__toggle"
-                    onClick={() => setIsExpanded(prev => !prev)}
+                    onClick={handleToggleExpand}
                     aria-expanded={isExpanded}
                 >
-                    <span className="sp-network-suggestions__chevron">{isExpanded ? '▾' : '▸'}</span>
+                    <span className={`sp-network-suggestions__chevron ${isExpanded ? 'is-open' : ''}`} aria-hidden="true">▸</span>
                     <span>Suggested from Your Network</span>
                     <span className="count-badge">{suggestions.length} available</span>
                 </button>
@@ -105,33 +122,36 @@ const NetworkSiteSuggestions = ({ contacts = [], targetSites = [], onAddSite, on
                 </button>
             </div>
 
-            {isExpanded && (
-                <div className="sp-network-suggestions__list">
-                    {suggestions.map((item) => (
-                        <div key={item.key} className="sp-network-suggestions__item">
-                            <div className="sp-network-suggestions__info">
-                                <div className="sp-network-suggestions__name-row">
-                                    <strong>{item.name}</strong>
-                                    {item.contacts.length > 0 && (
-                                        <span className="sp-referral-badge" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                                            <UserIcon size={11} /> {item.contacts.join(', ')}
-                                        </span>
-                                    )}
+            <div className={`sp-drawer-collapse ${isExpanded ? 'is-open' : ''}`} aria-hidden={!isExpanded}>
+                <div className="sp-drawer-collapse__inner">
+                    <div className="sp-network-suggestions__list">
+                        {suggestions.map((item) => (
+                            <div key={item.key} className="sp-network-suggestions__item">
+                                <div className="sp-network-suggestions__info">
+                                    <div className="sp-network-suggestions__name-row">
+                                        <strong>{item.name}</strong>
+                                        {item.contacts.length > 0 && (
+                                            <span className="sp-referral-badge" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                                <UserIcon size={11} /> {item.contacts.join(', ')}
+                                            </span>
+                                        )}
+                                    </div>
+                                    <span className="site-url" title={item.url}>{item.url}</span>
                                 </div>
-                                <span className="site-url" title={item.url}>{item.url}</span>
+                                <button
+                                    type="button"
+                                    className="btn btn-sm"
+                                    onClick={() => handleAddOne(item)}
+                                    disabled={addingKey === item.key || isAddingAll}
+                                    tabIndex={isExpanded ? 0 : -1}
+                                >
+                                    {addingKey === item.key ? 'Adding…' : '+ Add'}
+                                </button>
                             </div>
-                            <button
-                                type="button"
-                                className="btn btn-sm"
-                                onClick={() => handleAddOne(item)}
-                                disabled={addingKey === item.key || isAddingAll}
-                            >
-                                {addingKey === item.key ? 'Adding…' : '+ Add'}
-                            </button>
-                        </div>
-                    ))}
+                        ))}
+                    </div>
                 </div>
-            )}
+            </div>
         </div>
     );
 };
