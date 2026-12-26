@@ -117,8 +117,16 @@ const QuickSetupWizard = () => {
         }
 
         const fromHeight = prevBodyHeightRef.current;
-        const naturalHeight = inner.offsetHeight || inner.scrollHeight || 0;
-        if (!naturalHeight) return;
+        const innerHeight = inner.offsetHeight || inner.scrollHeight || 0;
+        if (!innerHeight) return;
+
+        const computed = typeof window !== 'undefined' && typeof window.getComputedStyle === 'function'
+            ? window.getComputedStyle(body)
+            : null;
+        const padY = computed
+            ? (parseFloat(computed.paddingTop) || 0) + (parseFloat(computed.paddingBottom) || 0)
+            : 0;
+        const naturalHeight = innerHeight + padY;
 
         // Clamp target height to the available viewport budget inside .onb-wizard
         let maxBodyHeight = naturalHeight;
@@ -127,7 +135,7 @@ const QuickSetupWizard = () => {
             const chromeHeight = Array.from(wizard.children)
                 .filter((el) => el !== body)
                 .reduce((sum, el) => sum + (el.getBoundingClientRect?.().height || el.offsetHeight || 0), 0);
-            const budget = Math.floor(window.innerHeight * 0.94) - chromeHeight - 4;
+            const budget = Math.floor(window.innerHeight * 0.92) - chromeHeight - 4;
             if (budget > 160) {
                 maxBodyHeight = Math.min(naturalHeight, budget);
             }
