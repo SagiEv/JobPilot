@@ -310,6 +310,7 @@
   position: fixed;
   inset: 0;
   z-index: 1300;
+  overflow: hidden;
   pointer-events: auto;
 }
 

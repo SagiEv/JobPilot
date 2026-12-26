@@ -6,11 +6,26 @@ const {
     INTERVIEW_STAGES,
     stripInvisibleAndTrim,
     validateEntityName,
+    validateCvFileName,
     validateProseText,
     validateOptionalUrl,
     normalizeApplicationStatus,
     normalizeInterviewStage,
 } = require('../utils/inputValidation.util');
+
+const optionalCvFileField = (label = 'CV File Applied') =>
+    z
+        .union([z.string(), z.null()])
+        .optional()
+        .transform((val, ctx) => {
+            if (val === undefined || val === null) return val;
+            const check = validateCvFileName(val, { label, required: false });
+            if (!check.valid) {
+                ctx.addIssue({ code: z.ZodIssueCode.custom, message: check.error });
+                return z.NEVER;
+            }
+            return check.value;
+        });
 
 const optionalTrimmedEntity = ({ label, minLen = 2, maxLen = 120, requireLetter = false }) =>
     z
@@ -114,7 +129,7 @@ const createApplicationSchema = z
         info: optionalDescriptionField,
         referal: optionalTrimmedEntity({ label: 'Referral Name', minLen: 2, maxLen: 120, requireLetter: true }),
         location: optionalTrimmedEntity({ label: 'Location', minLen: 2, maxLen: 120, requireLetter: true }),
-        cv_file: optionalTrimmedEntity({ label: 'CV File Applied', minLen: 2, maxLen: 150 }),
+        cv_file: optionalCvFileField('CV File Applied'),
         notes: optionalNotesField,
         salary_range: z.union([z.string(), z.null()]).optional(),
         color: z.union([z.string(), z.null()]).optional(),
@@ -151,7 +166,7 @@ const updateApplicationSchema = z
         info: optionalDescriptionField,
         referal: optionalTrimmedEntity({ label: 'Referral Name', minLen: 2, maxLen: 120, requireLetter: true }),
         location: optionalTrimmedEntity({ label: 'Location', minLen: 2, maxLen: 120, requireLetter: true }),
-        cv_file: optionalTrimmedEntity({ label: 'CV File Applied', minLen: 2, maxLen: 150 }),
+        cv_file: optionalCvFileField('CV File Applied'),
         notes: optionalNotesField,
         with_who: optionalTrimmedEntity({ label: 'With who', minLen: 2, maxLen: 120, requireLetter: true }),
         rejection_reason: optionalNotesField,

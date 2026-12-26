@@ -16,7 +16,7 @@ const {
     validateExtractedCvText,
     sanitizeCvData,
 } = require('../utils/cvInputGuard.util');
-const { validateEntityName } = require('../utils/inputValidation.util');
+const { validateCvFileName } = require('../utils/inputValidation.util');
 
 const MAX_CV_VERSIONS = 10;
 
@@ -49,6 +49,19 @@ const sanitizeVersionName = (name, fallback = 'Main_CV.pdf') => {
         .trim()
         .slice(0, MAX_VERSION_NAME_LEN);
     return cleaned || fallback;
+};
+
+/**
+ * Resolves a clean initial version name for an imported CV file.
+ * Never rejects a valid CV upload because of an invalid OS filename (e.g. "x.pdf", "1.docx", "____.pdf"):
+ * falls back cleanly to "CV.pdf" / "CV.docx" (which is then deduplicated via resolveUniqueVersionName).
+ */
+const resolveImportedVersionName = (rawName, format = 'pdf') => {
+    const fallback = format === 'docx' ? 'CV.docx' : 'CV.pdf';
+    const cleaned = sanitizeVersionName(rawName, '');
+    if (!cleaned) return fallback;
+    const check = validateCvFileName(cleaned, { label: 'CV File Name', required: true });
+    return check.valid ? cleaned : fallback;
 };
 
 const splitNameExtension = (filename = '') => {
@@ -245,11 +258,27 @@ const createVersion = async (userId, payload = {}, client) => {
         resolvedSource = source || (mode === 'tailored' ? 'tailored' : 'manual');
     }
 
+    const isImported = mode === 'imported' || source === 'imported';
+    let validatedName = null;
+    if (name !== undefined && name !== null && String(name).trim() !== '') {
+        const cleanedInput = sanitizeVersionName(name, '');
+        const nameCheck = validateCvFileName(cleanedInput, { label: 'CV File Name', required: true });
+        if (!nameCheck.valid) {
+            if (isImported) {
+                validatedName = /\.docx$/i.test(String(name)) ? 'CV.docx' : 'CV.pdf';
+            } else {
+                throw new AppError(nameCheck.error, 400, 'INVALID_CV_NAME');
+            }
+        } else {
+            validatedName = cleanedInput;
+        }
+    }
+
     // Replace existing version path (allowed even when at MAX_CV_VERSIONS)
     if (replaceVersionId) {
         const target = existing.find((v) => v.id === replaceVersionId);
         if (!target) throw new AppError('Target CV version to replace not found.', 404);
-        const rawNextName = name ? sanitizeVersionName(name, target.name) : target.name;
+        const rawNextName = validatedName || target.name;
         const nextName = resolveUniqueVersionName(rawNextName, existing, replaceVersionId);
         return await updateVersion(
             userId,
@@ -273,7 +302,7 @@ const createVersion = async (userId, payload = {}, client) => {
         );
     }
 
-    const baseName = sanitizeVersionName(name, `CV_Version_${existing.length + 1}.pdf`);
+    const baseName = validatedName || `CV_Version_${existing.length + 1}.pdf`;
     const versionName = resolveUniqueVersionName(baseName, existing);
     const makeDefault = Boolean(setAsDefault) || existing.length === 0;
 
@@ -366,8 +395,7 @@ const importCvFileVersion = async (userId, file, options = {}, client) => {
     validateExtractedCvText(parsedText);
     const cvData = parsePdfTextToCvData(parsedText);
     const personalInfoHints = extractPersonalInfoHints(parsedText, parsedLinks);
-    const fallbackName = format === 'docx' ? 'Imported_CV.docx' : 'Imported_CV.pdf';
-    const defaultName = sanitizeVersionName(options.name || file.originalname, fallbackName);
+    const defaultName = resolveImportedVersionName(options.name || file.originalname, format);
 
     let effectiveReplaceId = options.replaceVersionId || null;
     let effectiveSetAsDefault = options.setAsDefault === true || options.setAsDefault === 'true';
@@ -419,7 +447,7 @@ const importPdfVersion = async (userId, file, options = {}, client) => {
     validateExtractedCvText(parsedText);
     const cvData = parsePdfTextToCvData(parsedText);
     const personalInfoHints = extractPersonalInfoHints(parsedText, parsedLinks);
-    const defaultName = sanitizeVersionName(options.name || file.originalname, 'Imported_CV.pdf');
+    const defaultName = resolveImportedVersionName(options.name || file.originalname, 'pdf');
 
     let effectiveReplaceId = options.replaceVersionId || null;
     let effectiveSetAsDefault = options.setAsDefault === true || options.setAsDefault === 'true';
@@ -463,7 +491,7 @@ const updateVersion = async (userId, versionId, patch = {}, client) => {
 
     const dbPatch = {};
     if (patch.name !== undefined) {
-        const nameCheck = validateEntityName(patch.name, { label: 'CV File Name', required: true, minLen: 2, maxLen: MAX_VERSION_NAME_LEN });
+        const nameCheck = validateCvFileName(patch.name, { label: 'CV File Name', required: true });
         if (!nameCheck.valid) {
             throw new AppError(nameCheck.error, 400, 'INVALID_CV_NAME');
         }
@@ -546,6 +574,7 @@ const deleteVersion = async (userId, versionId, client) => {
 module.exports = {
     MAX_CV_VERSIONS,
     resolveUniqueVersionName,
+    resolveImportedVersionName,
     listVersions,
     getDefaultVersion,
     getVersionOrDefault,

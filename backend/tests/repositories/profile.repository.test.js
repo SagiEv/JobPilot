@@ -88,7 +88,7 @@ describe('profile.repository', () => {
         expect(res.data).toEqual({ id: 7, user_id: userId });
     });
 
-    it('syncUserExperiences normalizes empty role_id and date strings to null', async () => {
+    it('syncUserExperiences normalizes empty role_id and date strings to null and omits custom_role when unused', async () => {
         const userId = '3f8a9c10-1234-4abc-9def-0123456789ab';
         const { client, deleteMock, expInsertMock } = createMockSupabase();
 
@@ -105,6 +105,41 @@ describe('profile.repository', () => {
                 role_id: null,
                 status: 'current',
                 years: null,
+                start_date: null,
+                end_date: null,
+            },
+        ]);
+    });
+
+    it('syncUserExperiences includes custom_role across rows when any entry has custom_role', async () => {
+        const userId = '3f8a9c10-1234-4abc-9def-0123456789ab';
+        const { client, expInsertMock } = createMockSupabase();
+
+        await profileRepository.syncUserExperiences(
+            userId,
+            [
+                { role_id: 5, status: 'current', years: 2 },
+                { role_id: null, custom_role: 'Robotics Lead', status: 'previous', years: 3 },
+            ],
+            client
+        );
+
+        expect(expInsertMock).toHaveBeenCalledWith([
+            {
+                user_id: userId,
+                role_id: 5,
+                custom_role: null,
+                status: 'current',
+                years: 2,
+                start_date: null,
+                end_date: null,
+            },
+            {
+                user_id: userId,
+                role_id: null,
+                custom_role: 'Robotics Lead',
+                status: 'previous',
+                years: 3,
                 start_date: null,
                 end_date: null,
             },

@@ -5,12 +5,12 @@ import { QUERY_KEYS, cvVersionsQuery } from '../queries/queryDefinitions';
 
 export const MAX_CV_VERSIONS = 10;
 
-export function useCvVersions() {
+export function useCvVersions({ enabled = true } = {}) {
     const queryClient = useQueryClient();
 
     const { data, isLoading: loading, error: queryError, refetch } = useQuery({
         ...cvVersionsQuery,
-        enabled: !!getAccessToken(),
+        enabled: enabled && !!getAccessToken(),
     });
 
     const versions = useMemo(() => data?.versions || [], [data]);
@@ -22,6 +22,10 @@ export function useCvVersions() {
     );
     const canCreateMore = !isFallbackMode && versions.length < maxVersions;
 
+    const invalidateVersionsOnly = () => {
+        queryClient.invalidateQueries({ queryKey: QUERY_KEYS.CV_VERSIONS });
+    };
+
     const invalidateAll = () => {
         queryClient.invalidateQueries({ queryKey: QUERY_KEYS.CV_VERSIONS });
         queryClient.invalidateQueries({ queryKey: QUERY_KEYS.PROFILE });
@@ -32,7 +36,10 @@ export function useCvVersions() {
             const res = await apiClient.post('/api/cv/versions', payload);
             return res.data;
         },
-        onSuccess: invalidateAll,
+        onSuccess: (created, vars) => {
+            if (created?.isDefault || vars?.setAsDefault) invalidateAll();
+            else invalidateVersionsOnly();
+        },
     });
 
     const importPdfMutation = useMutation({
@@ -45,7 +52,13 @@ export function useCvVersions() {
             const res = await apiClient.post('/api/cv/versions/import-pdf', formData);
             return res.data;
         },
-        onSuccess: invalidateAll,
+        onSuccess: (created, vars) => {
+            if (created?.isDefault || vars?.setAsDefault || (created?.filledProfileFields?.length > 0)) {
+                invalidateAll();
+            } else {
+                invalidateVersionsOnly();
+            }
+        },
     });
 
     const importCvFileMutation = useMutation({
@@ -65,7 +78,13 @@ export function useCvVersions() {
             const res = await apiClient.post('/api/cv/versions/import-file', formData);
             return res.data;
         },
-        onSuccess: invalidateAll,
+        onSuccess: (created, vars) => {
+            if (created?.isDefault || vars?.setAsDefault || (created?.filledProfileFields?.length > 0)) {
+                invalidateAll();
+            } else {
+                invalidateVersionsOnly();
+            }
+        },
     });
 
     const updateMutation = useMutation({
@@ -91,7 +110,10 @@ export function useCvVersions() {
                 };
             });
         },
-        onSettled: invalidateAll,
+        onSettled: (updated, _err, vars) => {
+            if (updated?.isDefault || vars?.setAsDefault) invalidateAll();
+            else invalidateVersionsOnly();
+        },
     });
 
     const setDefaultMutation = useMutation({
@@ -119,7 +141,10 @@ export function useCvVersions() {
             const res = await apiClient.delete(`/api/cv/versions/${id}`);
             return res.data;
         },
-        onSuccess: invalidateAll,
+        onSuccess: (res) => {
+            if (res?.newDefaultId) invalidateAll();
+            else invalidateVersionsOnly();
+        },
     });
 
     const isMutating =

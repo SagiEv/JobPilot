@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
     validateEntityName,
+    validateCvFileName,
     validateProseText,
     validateInsightLines,
     validateOptionalUrl,
@@ -40,6 +41,11 @@ describe('frontend inputValidation', () => {
         expect(validateCvSectionHtml('<p>AWS</p>', { label: 'Technical Skills' }).valid).toBe(true);
         expect(validateCvSectionHtml('<p>x</p>', { label: 'Summary' }).valid).toBe(false);
         expect(validateCvSectionHtml('<p>!!!!!</p>', { label: 'Summary' }).valid).toBe(false);
+
+        expect(validateCvFileName('CV.pdf', { required: true }).valid).toBe(true);
+        expect(validateCvFileName('x.pdf', { required: true }).valid).toBe(false);
+        expect(validateCvFileName('a', { required: true }).valid).toBe(false);
+        expect(validateCvFileName('', { required: false }).valid).toBe(true);
     });
 
     it('validates enums, contact fields, prose, and API error extraction', () => {

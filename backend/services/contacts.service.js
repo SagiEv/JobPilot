@@ -44,7 +44,18 @@ const deleteContact = async (userId, id, supabaseClient) => {
 };
 
 const bulkCreateContacts = async (userId, contacts, supabaseClient) => {
-    const { data, error } = await contactRepository.bulkInsert(userId, contacts, supabaseClient);
+    const validContacts = Array.isArray(contacts)
+        ? contacts
+            .filter((c) => c && typeof c === 'object' && String(c.name || '').trim().length > 0)
+            .map((c) => ({
+                ...c,
+                name: String(c.name).trim(),
+            }))
+        : [];
+    if (validContacts.length === 0) {
+        throw new AppError('No valid contacts found to import.', 400, 'EMPTY_CONTACTS_IMPORT');
+    }
+    const { data, error } = await contactRepository.bulkInsert(userId, validContacts, supabaseClient);
     if (error) {
         console.error("Bulk Insert Error (Contacts):", error);
         throw error;

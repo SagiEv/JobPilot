@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useApplications } from '../hooks/useApplications';
 import { QUERY_KEYS, applicationDetailQuery, upsertApplicationInCache } from '../queries/queryDefinitions';
 import { useSettings } from '../hooks/useSettings';
-import { useProfile } from '../hooks/useProfile';
+import { useCvVersions } from '../hooks/useCvVersions';
 import { useContacts } from '../hooks/useContacts';
 import { useNotifications } from '../hooks/useNotifications';
 import ApplicationDetailPage from './ApplicationDetailPage';
@@ -27,6 +27,7 @@ import { parseApplicationJson, UNSUPPORTED_PASTE_MESSAGE } from '../utils/applic
 import { getErrorHelpUrl } from '../utils/errorHelpLinks';
 import {
     validateEntityName,
+    validateCvFileName,
     validateProseText,
     validateOptionalUrl,
     normalizeApplicationStatus,
@@ -131,7 +132,7 @@ const ApplicationsPage = ({
         dismissGhosting,
     } = useApplications();
     const { settings } = useSettings();
-    const { profile } = useProfile();
+    const { versions: cvVersions = [], defaultVersion } = useCvVersions();
     const { contacts = [] } = useContacts();
 
     const networkCompanies = useMemo(() => {
@@ -248,7 +249,12 @@ const ApplicationsPage = ({
     const [jsonInput, setJsonInput] = useState('');
     const [jsonError, setJsonError] = useState('');
     */
-    const effectiveCvFile = cvFileOverride !== null ? cvFileOverride : (profile?.cv || '');
+    const defaultValidCvName = useMemo(() => {
+        const candidate = defaultVersion?.name || '';
+        if (!candidate) return '';
+        return validateCvFileName(candidate, { required: false }).valid ? candidate : '';
+    }, [defaultVersion?.name]);
+    const effectiveCvFile = cvFileOverride !== null ? cvFileOverride : defaultValidCvName;
 
     /*
     const resetJsonBox = useCallback(() => {
@@ -997,11 +1003,9 @@ const ApplicationsPage = ({
                             });
                             if (!locationCheck.valid) errors.LOCATION = locationCheck.error;
 
-                            const cvCheck = validateEntityName(effectiveCvFile, {
+                            const cvCheck = validateCvFileName(effectiveCvFile, {
                                 label: 'CV File Applied',
                                 required: false,
-                                minLen: 2,
-                                maxLen: 150,
                             });
                             if (!cvCheck.valid) errors.CV_FILE = cvCheck.error;
 
@@ -1324,6 +1328,7 @@ const ApplicationsPage = ({
                                             <input
                                                 className={`field-input${appFormErrors.CV_FILE ? ' field-input--error' : ''}`}
                                                 aria-invalid={Boolean(appFormErrors.CV_FILE)}
+                                                list={cvVersions.length > 0 ? 'cv-version-suggestions' : undefined}
                                                 value={effectiveCvFile}
                                                 onChange={e => {
                                                     setCvFileOverride(e.target.value);
@@ -1332,6 +1337,13 @@ const ApplicationsPage = ({
                                                 placeholder="e.g. John_Doe_Resume_Backend.pdf"
                                                 dir="auto"
                                             />
+                                            {cvVersions.length > 0 && (
+                                                <datalist id="cv-version-suggestions">
+                                                    {cvVersions.map((v) => (
+                                                        <option key={v.id} value={v.name} />
+                                                    ))}
+                                                </datalist>
+                                            )}
                                             {appFormErrors.CV_FILE && <div role="alert" className="field-error-msg">{appFormErrors.CV_FILE}</div>}
                                         </div>
                                         <div className="modal-section">

@@ -173,7 +173,7 @@ exports.getFitContext = async (userId, supabaseClient) => {
         }));
 
         const cleanExperiences = (experiencesRes.data || []).map(exp => ({
-            role: exp.roles_dictionary?.name || exp.role_id,
+            role: exp.custom_role || exp.roles_dictionary?.name || exp.role_name || exp.role_id,
             status: exp.status,
             years: exp.years,
             start_date: exp.start_date,

@@ -812,6 +812,7 @@ const DashboardPage = () => {
                 jobLink: emailComposer.jobLink,
                 description: emailComposer.description,
                 provider: res.data?.ai_meta?.provider_used || activeMailProvider || '',
+                timezone: settings?.timezone,
             });
             setMessageHistory((prev) => prependCachedMessage(prev, entry));
             setActiveMessageId(entry.id);
@@ -1560,7 +1561,7 @@ const DashboardPage = () => {
                 </div>
 
                 {/* Fast Mail Creation */}
-                <div className="card dashboard-bottom-card" data-tour="dashboard-message-sender">
+                <div className="card dashboard-bottom-card dashboard-msg-card" data-tour="dashboard-message-sender">
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', marginBottom: '0.4rem', flexWrap: 'wrap', flexShrink: 0 }}>
                         <h2 style={{ fontSize: '1.05rem', color: '#333', margin: 0, display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
                             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
@@ -1597,7 +1598,7 @@ const DashboardPage = () => {
                         </div>
                     </div>
 
-                    <div className="dashboard-card-scroll custom-scrollbar" style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                    <div className="dashboard-card-scroll dashboard-msg-body custom-scrollbar">
                         {needsMailAiSetup && (
                             <div className="integration-setup-banner" style={{ marginBottom: '0.25rem' }} data-testid="quick-message-setup-banner">
                                 <span className="integration-setup-banner__text">
@@ -1725,47 +1726,47 @@ const DashboardPage = () => {
                             />
                         </div>
 
-                        <textarea className="textarea" placeholder="Job Description (Optional if link provided)" value={emailComposer.description} onChange={e => setEmailComposer({ ...emailComposer, description: e.target.value })} style={{ minHeight: '56px', flex: 1 }}></textarea>
+                        <textarea className="textarea dashboard-msg-textarea" placeholder="Job Description (Optional if link provided)" value={emailComposer.description} onChange={e => setEmailComposer({ ...emailComposer, description: e.target.value })}></textarea>
+                    </div>
 
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', marginTop: 'auto', paddingTop: '2px' }}>
-                            <span style={{ fontSize: '0.75rem', color: '#0f6e56', display: 'inline-flex', alignItems: 'center', flexWrap: 'wrap', gap: '3px' }}>
-                                <SparklesIcon size={12} style={{ marginRight: '1px' }} />
-                                <span>Uses your</span>
+                    <div className="dashboard-msg-footer">
+                        <span style={{ fontSize: '0.75rem', color: '#0f6e56', display: 'inline-flex', alignItems: 'center', flexWrap: 'wrap', gap: '3px' }}>
+                            <SparklesIcon size={12} style={{ marginRight: '1px' }} />
+                            <span>Uses your</span>
+                            <button
+                                type="button"
+                                className="dashboard-inline-link"
+                                onClick={() => window.dispatchEvent(new CustomEvent('jobpilot:navigate', { detail: { tab: 'candidate-data' } }))}
+                                title="Manage the CV, career goals, skills, and projects sent to AI"
+                            >
+                                Candidate Data
+                            </button>
+                            <span>(CV, skills &amp; projects) automatically</span>
+                        </span>
+                        <div style={{ display: 'flex', gap: '0.45rem', flexShrink: 0 }}>
+                            {messageHistory.length > 0 && (
                                 <button
                                     type="button"
-                                    className="dashboard-inline-link"
-                                    onClick={() => window.dispatchEvent(new CustomEvent('jobpilot:navigate', { detail: { tab: 'candidate-data' } }))}
-                                    title="Manage the CV, career goals, skills, and projects sent to AI"
+                                    className="btn btn-sm"
+                                    onClick={() => {
+                                        if (!activeMessageId && messageHistory[0]) {
+                                            setActiveMessageId(messageHistory[0].id);
+                                        }
+                                        setIsMessageModalOpen(true);
+                                    }}
                                 >
-                                    Candidate Data
+                                    View Last
                                 </button>
-                                <span>(CV, skills &amp; projects) automatically</span>
-                            </span>
-                            <div style={{ display: 'flex', gap: '0.45rem', flexShrink: 0 }}>
-                                {messageHistory.length > 0 && (
-                                    <button
-                                        type="button"
-                                        className="btn btn-sm"
-                                        onClick={() => {
-                                            if (!activeMessageId && messageHistory[0]) {
-                                                setActiveMessageId(messageHistory[0].id);
-                                            }
-                                            setIsMessageModalOpen(true);
-                                        }}
-                                    >
-                                        View Last
-                                    </button>
-                                )}
-                                <button
-                                    type="button"
-                                    className={`btn btn-primary btn-sm${isMailBlocked && !settingsLoading ? (mailAi.isInvalid ? ' btn-ai-blocked btn-ai-blocked--invalid' : ' btn-ai-blocked') : ''}`}
-                                    onClick={handleGenerateMessage}
-                                    disabled={isComposing || isMailBlocked || settingsLoading}
-                                    title={isMailBlocked && !settingsLoading ? (mailAi.blockReason || undefined) : undefined}
-                                >
-                                    {isComposing ? 'Generating...' : 'Generate Message'}
-                                </button>
-                            </div>
+                            )}
+                            <button
+                                type="button"
+                                className={`btn btn-primary btn-sm${isMailBlocked && !settingsLoading ? (mailAi.isInvalid ? ' btn-ai-blocked btn-ai-blocked--invalid' : ' btn-ai-blocked') : ''}`}
+                                onClick={handleGenerateMessage}
+                                disabled={isComposing || isMailBlocked || settingsLoading}
+                                title={isMailBlocked && !settingsLoading ? (mailAi.blockReason || undefined) : undefined}
+                            >
+                                {isComposing ? 'Generating...' : 'Generate Message'}
+                            </button>
                         </div>
                     </div>
                 </div>

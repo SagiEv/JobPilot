@@ -5,12 +5,15 @@ const csvController = require('../controllers/csv.controller');
 const { authenticate } = require('../middleware/auth');
 const { asyncHandler } = require('../middleware/asyncHandler');
 
-const ALLOWED_EXTENSIONS = ['.csv', '.xlsx', '.xls'];
+const ALLOWED_EXTENSIONS = ['.csv', '.xlsx', '.xls', '.vcf'];
 const ALLOWED_MIME_TYPES = new Set([
     'text/csv',
     'application/csv',
     'application/vnd.ms-excel',
     'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'text/vcard',
+    'text/x-vcard',
+    'text/directory',
 ]);
 
 const upload = multer({
@@ -22,7 +25,7 @@ const upload = multer({
         if (hasAllowedExt || ALLOWED_MIME_TYPES.has(file.mimetype)) {
             cb(null, true);
         } else {
-            cb(new Error('Only CSV, XLSX, and XLS files are allowed'), false);
+            cb(new Error('Only CSV, XLSX, XLS, and VCF files are allowed'), false);
         }
     }
 });

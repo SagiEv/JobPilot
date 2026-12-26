@@ -32,7 +32,7 @@ describe('NewCvVersionModal — duplicate CV name warning & auto-increment', () 
             />
         );
 
-        const input = screen.getByPlaceholderText(/Sagi_Backend_CV\.pdf/i);
+        const input = screen.getByPlaceholderText(/John_Doe_Backend_CV\.pdf/i);
         fireEvent.change(input, { target: { value: 'Main_CV.pdf' } });
 
         const warning = screen.getByTestId('duplicate-cv-name-warning');
@@ -64,11 +64,31 @@ describe('NewCvVersionModal — duplicate CV name warning & auto-increment', () 
             />
         );
 
-        const input = screen.getByPlaceholderText(/Sagi_Backend_CV\.pdf/i);
+        const input = screen.getByPlaceholderText(/John_Doe_Backend_CV\.pdf/i);
         fireEvent.change(input, { target: { value: 'Main_CV.pdf' } });
         expect(screen.getByTestId('duplicate-cv-name-warning')).toBeInTheDocument();
 
         fireEvent.change(input, { target: { value: 'Backend_CV.pdf' } });
         expect(screen.queryByTestId('duplicate-cv-name-warning')).not.toBeInTheDocument();
+    });
+
+    it('prefills clean unique CV.pdf default when user selects an uploaded file with a 1-char name like x.pdf', () => {
+        render(
+            <NewCvVersionModal
+                isOpen={true}
+                onClose={vi.fn()}
+                versions={[{ id: 'v1', name: 'CV.pdf', isDefault: true }]}
+                onCreateVersion={vi.fn()}
+                onImportPdf={vi.fn()}
+            />
+        );
+
+        fireEvent.click(screen.getByRole('button', { name: /Import PDF \/ DOCX/i }));
+        const fileInput = document.querySelector('input[type="file"]');
+        const badNameFile = new window.File(['%PDF-1.4 content'], 'x.pdf', { type: 'application/pdf' });
+        fireEvent.change(fileInput, { target: { files: [badNameFile] } });
+
+        const nameInput = screen.getByPlaceholderText(/John_Doe_Backend_CV\.pdf/i);
+        expect(nameInput.value).toBe('CV (1).pdf');
     });
 });

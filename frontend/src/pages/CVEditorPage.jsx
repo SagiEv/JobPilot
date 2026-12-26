@@ -127,6 +127,15 @@ const CVEditorPage = () => {
         return defaultVersion || versions[0];
     }, [versions, selectedVersionId, defaultVersion]);
 
+    const dropdownVersions = useMemo(() => {
+        if (versions && versions.length > 0) return versions;
+        if (!versionsLoading && !loading) {
+            return [{ id: 'profile-fallback', name: profile.cv || 'Main_CV.pdf', isDefault: true, _fallback: true }];
+        }
+        return [];
+    }, [versions, versionsLoading, loading, profile.cv]);
+    const dropdownActiveVersion = activeVersion || dropdownVersions[0] || null;
+
     const hasRealVersion = Boolean(activeVersion && !activeVersion._fallback);
     const activeCvData = hasRealVersion ? activeVersion.cvData : profile.cvData;
     const activeCvName = hasRealVersion ? activeVersion.name : (profile.cv || '');
@@ -209,15 +218,21 @@ const CVEditorPage = () => {
         handleProfileChange(`cvData.${sectionKey}`, htmlValue);
     };
 
-    const handleCvFileNameChange = (newName) => {
-        if (personalErrors.cv) setPersonalErrors(prev => ({ ...prev, cv: null }));
-        if (hasRealVersion) {
-            updateVersion({ id: activeVersion.id, name: newName }).catch((err) => {
-                addToast(extractApiValidationError(err, 'Failed to rename CV version'), 'error');
-            });
+    const handleRenameVersion = async (targetVersion, newName) => {
+        if (!targetVersion) return;
+        if (!targetVersion._fallback && targetVersion.id) {
+            try {
+                await updateVersion({ id: targetVersion.id, name: newName });
+                addToast(`Renamed CV to "${newName}".`, 'success');
+            } catch (err) {
+                const msg = extractApiValidationError(err, 'Failed to rename CV version');
+                addToast(msg, 'error');
+                throw err;
+            }
             return;
         }
         handleProfileChange('cv', newName);
+        addToast(`Renamed CV to "${newName}".`, 'success');
     };
 
     const validatePersonalFieldOnBlur = (field, rawVal) => {
@@ -232,8 +247,6 @@ const CVEditorPage = () => {
             check = validateOptionalUrl(rawVal, { label: 'LinkedIn URL' });
         } else if (field === 'github') {
             check = validateOptionalUrl(rawVal, { label: 'GitHub URL' });
-        } else if (field === 'cv') {
-            check = validateEntityName(rawVal, { label: 'CV File Name', required: false, minLen: 2, maxLen: 120 });
         }
         if (!check) return;
         setPersonalErrors(prev => ({ ...prev, [field]: check.valid ? null : check.error }));
@@ -361,6 +374,9 @@ const CVEditorPage = () => {
             >
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
                     Personal Info
+                    <span className="tailor-hint-badge" style={{ fontSize: '10.5px', fontWeight: 500, textTransform: 'none', letterSpacing: 0 }}>
+                        Shared across all CVs
+                    </span>
                     {loading && <InlineSpinner size="xs" label="Loading personal info" />}
                 </span>
                 {layoutMode === 'vertical' && (
@@ -377,8 +393,8 @@ const CVEditorPage = () => {
                         </div>
                     ) : (
                         <div className="personal-info-grid">
-                            <div className="field-group">
-                                <div className="field-label">Full Name <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></div>
+                            <div className="field-group personal-info-field--contact personal-info-field--name">
+                                <div className="field-label">Full Name</div>
                                 <input
                                     className={`field-input${personalErrors.name ? ' field-input--error' : ''}`}
                                     aria-invalid={Boolean(personalErrors.name)}
@@ -391,8 +407,8 @@ const CVEditorPage = () => {
                                 />
                                 {personalErrors.name && <div role="alert" className="field-error-msg">{personalErrors.name}</div>}
                             </div>
-                            <div className="field-group">
-                                <div className="field-label">Email Address <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></div>
+                            <div className="field-group personal-info-field--contact">
+                                <div className="field-label">Email Address</div>
                                 <input
                                     className={`field-input${personalErrors.email ? ' field-input--error' : ''}`}
                                     aria-invalid={Boolean(personalErrors.email)}
@@ -406,8 +422,8 @@ const CVEditorPage = () => {
                                 />
                                 {personalErrors.email && <div role="alert" className="field-error-msg">{personalErrors.email}</div>}
                             </div>
-                            <div className="field-group">
-                                <div className="field-label">Phone <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></div>
+                            <div className="field-group personal-info-field--contact">
+                                <div className="field-label">Phone</div>
                                 <input
                                     className={`field-input${personalErrors.phone ? ' field-input--error' : ''}`}
                                     aria-invalid={Boolean(personalErrors.phone)}
@@ -420,8 +436,8 @@ const CVEditorPage = () => {
                                 />
                                 {personalErrors.phone && <div role="alert" className="field-error-msg">{personalErrors.phone}</div>}
                             </div>
-                            <div className="field-group">
-                                <div className="field-label">LinkedIn URL <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></div>
+                            <div className="field-group personal-info-field--link">
+                                <div className="field-label">LinkedIn URL</div>
                                 <input
                                     className={`field-input${personalErrors.linkedin ? ' field-input--error' : ''}`}
                                     aria-invalid={Boolean(personalErrors.linkedin)}
@@ -434,8 +450,8 @@ const CVEditorPage = () => {
                                 />
                                 {personalErrors.linkedin && <div role="alert" className="field-error-msg">{personalErrors.linkedin}</div>}
                             </div>
-                            <div className="field-group">
-                                <div className="field-label">GitHub URL <span style={{ opacity: 0.55, fontWeight: 400 }}>(optional)</span></div>
+                            <div className="field-group personal-info-field--link">
+                                <div className="field-label">GitHub URL</div>
                                 <input
                                     className={`field-input${personalErrors.github ? ' field-input--error' : ''}`}
                                     aria-invalid={Boolean(personalErrors.github)}
@@ -447,19 +463,6 @@ const CVEditorPage = () => {
                                     onBlur={(e) => validatePersonalFieldOnBlur('github', e.target.value)}
                                 />
                                 {personalErrors.github && <div role="alert" className="field-error-msg">{personalErrors.github}</div>}
-                            </div>
-                            <div className="field-group">
-                                <div className="field-label">CV File Name</div>
-                                <input
-                                    className={`field-input${personalErrors.cv ? ' field-input--error' : ''}`}
-                                    aria-invalid={Boolean(personalErrors.cv)}
-                                    aria-label="CV File Name"
-                                    placeholder="e.g. John_Doe_CV.pdf"
-                                    value={activeCvName}
-                                    onChange={(e) => handleCvFileNameChange(e.target.value)}
-                                    onBlur={(e) => validatePersonalFieldOnBlur('cv', e.target.value)}
-                                />
-                                {personalErrors.cv && <div role="alert" className="field-error-msg">{personalErrors.cv}</div>}
                             </div>
                         </div>
                     )}
@@ -475,14 +478,15 @@ const CVEditorPage = () => {
                     <h2 className="section-title desktop-only" style={{ margin: 0 }}>CV Editor</h2>
                     <div data-tour="cv-version-dropdown">
                         <CvVersionDropdown
-                            versions={versions}
-                            activeVersion={activeVersion}
+                            versions={dropdownVersions}
+                            activeVersion={dropdownActiveVersion}
                             maxVersions={maxVersions}
                             canCreateMore={canCreateMore}
                             isFallbackMode={isFallbackMode}
                             isMutating={isMutating}
                             loading={isCvLoading}
                             onSelectVersion={setSelectedVersionId}
+                            onRenameVersion={handleRenameVersion}
                             onSetDefault={handleSetDefault}
                             onDeleteVersion={handleDeleteVersion}
                             onOpenNewModal={() => setShowNewVersionModal(true)}
@@ -775,7 +779,7 @@ const CVEditorPage = () => {
             />
 
             {showPreviewModal && (
-                <div style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', backgroundColor: 'rgba(0,0,0,0.6)', zIndex: 1000, display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
+                <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.6)', zIndex: 1000, display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
                     <div className="card" style={{ width: '90%', maxWidth: '900px', height: '90vh', display: 'flex', flexDirection: 'column', padding: '20px' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
                             <h3 style={{ margin: 0 }}>CV Preview {activeCvName ? `— ${activeCvName}` : ''}</h3>

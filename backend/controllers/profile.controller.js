@@ -1,7 +1,8 @@
 const profileService = require('../services/profile.service');
 
 const getProfile = async (req, res) => {
-    const profile = await profileService.getProfile(req.user.id, req.supabase);
+    const includeCvData = req.query?.includeCvData === '1' || req.query?.includeCvData === 'true';
+    const profile = await profileService.getProfile(req.user.id, req.supabase, { includeCvData });
     res.json(profile);
 };
 

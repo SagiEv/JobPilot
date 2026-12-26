@@ -3,6 +3,7 @@ const XLSX = require('xlsx');
 const AppError = require('../utils/AppError');
 const settingsService = require('./settings.service');
 const { DEFAULT_TIMEZONE, parseDateToDay } = require('../utils/timezone.util');
+const { parseVcfText } = require('../utils/vcardParser.util');
 
 const MANDATORY_APPLICATION_FIELDS = ['COMPANY', 'ROLE_ID', 'DATE', 'STATUS'];
 const OPTIONAL_APPLICATION_FIELDS = ['STAGE', 'LOCATION', 'INFO', 'REFERAL', 'LINK', 'CV_FILE'];
@@ -42,6 +43,11 @@ const normalizeHeaderKey = (header) =>
 const isExcelFilename = (filename = '') => {
     const lower = String(filename || '').toLowerCase();
     return lower.endsWith('.xlsx') || lower.endsWith('.xls');
+};
+
+const isVcfFilename = (filename = '') => {
+    const lower = String(filename || '').toLowerCase();
+    return lower.endsWith('.vcf');
 };
 
 /**
@@ -366,9 +372,19 @@ const normalizeDates = (records, userTimezone, explicitDateHeader = null) => {
  */
 const processUploadedCsv = async (fileBuffer, userId, supabaseClient, options = {}) => {
     const { filename = '', type = '' } = options || {};
+    const normalizedType = String(type || '').toLowerCase();
 
     let parsed;
-    if (isExcelFilename(filename)) {
+    if (isVcfFilename(filename)) {
+        if (normalizedType === 'applications') {
+            throw new AppError(
+                'vCard (.vcf) files can only be imported into Network Edge contacts, not Applications.',
+                400,
+                'UNSUPPORTED_FILE_TYPE'
+            );
+        }
+        parsed = parseVcfText(fileBuffer.toString('utf-8'));
+    } else if (isExcelFilename(filename)) {
         parsed = parseExcelBuffer(fileBuffer);
     } else {
         const csvText = fileBuffer.toString('utf-8');
@@ -379,12 +395,14 @@ const processUploadedCsv = async (fileBuffer, userId, supabaseClient, options = 
     const userTimezone = await resolveUserTimezone(userId, supabaseClient);
 
     let analysis = null;
-    if (String(type || '').toLowerCase() === 'applications') {
+    if (normalizedType === 'applications') {
         analysis = analyzeApplicationSpreadsheet(headers, parsedRecords, userTimezone);
     }
 
     const dateHeaderToNormalize = analysis?.autoMapping?.DATE || null;
-    const records = normalizeDates(parsedRecords, userTimezone, dateHeaderToNormalize);
+    const records = isVcfFilename(filename)
+        ? parsedRecords
+        : normalizeDates(parsedRecords, userTimezone, dateHeaderToNormalize);
 
     return {
         records,

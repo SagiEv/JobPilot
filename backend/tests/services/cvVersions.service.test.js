@@ -222,4 +222,44 @@ describe('cvVersions.service', () => {
             {}
         );
     });
+
+    it('rejects 1-character or gibberish names when manually creating a CV version', async () => {
+        cvVersionsRepo.findAllByUser.mockResolvedValue({
+            data: [makeRow('v1', 'Main_CV.pdf', true)],
+            error: null,
+        });
+
+        await expect(
+            service.createVersion('u1', { name: 'a', mode: 'blank' }, {})
+        ).rejects.toThrow(/at least 2 characters/i);
+
+        await expect(
+            service.createVersion('u1', { name: 'x.pdf', mode: 'blank' }, {})
+        ).rejects.toThrow(/at least 2 characters/i);
+    });
+
+    it('succeeds importing a valid CV file named x.pdf by assigning clean CV.pdf (and auto-incrementing duplicates)', async () => {
+        cvVersionsRepo.findAllByUser.mockResolvedValue({
+            data: [makeRow('v1', 'CV.pdf', true)],
+            error: null,
+        });
+        cvVersionsRepo.create.mockImplementation(async (_uid, record) => ({
+            data: makeRow('v2', record.name, record.is_default, record.cv_data),
+            error: null,
+        }));
+        cvPdfParser.parsePdfBuffer.mockResolvedValue({
+            text: 'Alex Morgan\nSummary\nExperienced Software Engineer.\nSkills\nNode.js, Python',
+        });
+        cvPdfParser.parsePdfTextToCvData.mockReturnValue({ summary: '<p>Experienced Dev</p>' });
+        cvPdfParser.extractPersonalInfoHints.mockReturnValue({});
+
+        const imported = await service.importCvFileVersion(
+            'u1',
+            { buffer: Buffer.from('%PDF-1.4\nbody'), originalname: 'x.pdf', mimetype: 'application/pdf' },
+            { setAsDefault: false, fillEmptyProfile: false },
+            {}
+        );
+
+        expect(imported.name).toBe('CV (1).pdf');
+    });
 });

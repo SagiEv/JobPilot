@@ -95,10 +95,6 @@ export const OnboardingProvider = ({ children, activeTab = 'dashboard', isAuthen
     const { settings, loading: settingsLoading, saveOnboardingState } = useSettings();
     const { hasAnyAiKey, isEmailConfigured } = useIntegrationStatus();
     const { applications = [], loading: appsLoading } = useApplications();
-    const { profile = {}, loading: profileLoading } = useProfile();
-    const { defaultVersion, loading: cvLoading } = useCvVersions();
-    const { skills = [], loading: skillsLoading } = useSkills();
-    const { projects = [], loading: projectsLoading } = useExperience();
 
     const [localState, setLocalState] = useState(() => ({
         ...DEFAULT_STATE,
@@ -123,6 +119,23 @@ export const OnboardingProvider = ({ children, activeTab = 'dashboard', isAuthen
             writeLocalState(merged);
         }
     }
+
+    // Only eagerly load candidate data (profile, cv_versions, skills, projects) when onboarding
+    // actually needs it (wizard open/pending or active AI nudge), avoiding 4 redundant cold-boot calls.
+    const effectiveWizardStatus = localState.wizardStatus || 'not_started';
+    const wizardNeedsCandidateData =
+        wizardOverride === true ||
+        wizardLatchedOpen ||
+        (effectiveWizardStatus !== 'completed' && effectiveWizardStatus !== 'skipped');
+    const nudgeNeedsCandidateData = Boolean(hasAnyAiKey && !localState.dismissedAiCandidateNudge);
+    const shouldFetchCandidateData = Boolean(
+        isAuthenticated && (wizardNeedsCandidateData || nudgeNeedsCandidateData)
+    );
+
+    const { profile = {}, loading: profileLoading } = useProfile({ enabled: shouldFetchCandidateData });
+    const { defaultVersion, loading: cvLoading } = useCvVersions({ enabled: shouldFetchCandidateData });
+    const { skills = [], loading: skillsLoading } = useSkills({ enabled: shouldFetchCandidateData });
+    const { projects = [], loading: projectsLoading } = useExperience({ enabled: shouldFetchCandidateData });
 
     // Sync per-user local onboarding state on login/logout transitions
     if (prevAuthenticated !== isAuthenticated) {

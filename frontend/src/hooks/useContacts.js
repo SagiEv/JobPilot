@@ -60,21 +60,35 @@ export function useContacts() {
 
         setIsUploadingCsv(true);
         try {
+            const isVcf = /\.vcf$/i.test(file.name || '');
             const result = await uploadCSV(file, 'network');
 
-            const normalizedContacts = result.data.map((row) => ({
-                name: row.Contact || row.contact || row['Contact'] || row['contact'] || '',
-                company: row['COMPANY'] || row['Company'] || row['company'] || row.Company || row.company || '',
-                phone: row['Phone Number'] || row['phone number'] || row.Phone || row.phone || '',
-                email: row['Email'] || row['email'] || row.Email || row.email || '',
-                linkedin: row['LinkedIn'] || row['linkedin'] || row.LinkedIn || row.linkedin || '',
-                link: row['Link'] || row['link'] || row['Careers Link'] || row.Link || row.link || '',
-                relation: row.relation || row.Relation || 'Contact'
-            }));
+            const normalizedContacts = (result.data || [])
+                .map((row) => ({
+                    name: row.Contact || row.contact || row['Contact'] || row['contact'] || row.Name || row.name || '',
+                    company: row['COMPANY'] || row['Company'] || row['company'] || row.Company || row.company || '',
+                    phone: row['Phone Number'] || row['phone number'] || row.Phone || row.phone || '',
+                    email: row['Email'] || row['email'] || row.Email || row.email || '',
+                    linkedin: row['LinkedIn'] || row['linkedin'] || row.LinkedIn || row.linkedin || '',
+                    link: row['Link'] || row['link'] || row['Careers Link'] || row.Link || row.link || '',
+                    relation: row.relation || row.Relation || 'Contact',
+                    connected_by: row['Connected By'] || row.connected_by || '',
+                }))
+                .filter((c) => String(c.name || '').trim().length > 0);
+
+            if (normalizedContacts.length === 0) {
+                addToast?.('No valid contacts found in the uploaded file.', 'warn');
+                return;
+            }
 
             await bulkAddMutation.mutateAsync(normalizedContacts);
 
-            addToast?.(`Imported ${normalizedContacts.length} contact${normalizedContacts.length === 1 ? '' : 's'} from CSV`, 'success');
+            const formatLabel = isVcf ? 'vCard (.vcf)' : 'CSV';
+            const suffix = result.warning ? ` (${result.warning})` : '';
+            addToast?.(
+                `Imported ${normalizedContacts.length} contact${normalizedContacts.length === 1 ? '' : 's'} from ${formatLabel}${suffix}`,
+                'success'
+            );
         } catch (error) {
             const msg = getFriendlyApiError(error, 'Please check the file and try again.');
             addToast?.(`Import failed: ${msg}`, 'error');

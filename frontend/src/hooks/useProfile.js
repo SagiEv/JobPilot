@@ -14,14 +14,14 @@ export function resolveCvFilename(cvName, fallback) {
     return /\.pdf$/i.test(base) ? base : `${base}.pdf`;
 }
 
-export function useProfile() {
+export function useProfile({ enabled = true } = {}) {
     const { addToast } = useToast();
     const queryClient = useQueryClient();
     const [isGeneratingCV, setIsGeneratingCV] = useState(false);
 
     const { data: profile = {}, isLoading: loading, error: queryError, refetch } = useQuery({
         ...profileQuery,
-        enabled: !!getAccessToken(),
+        enabled: enabled && !!getAccessToken(),
     });
 
     const error = queryError ? 'Failed to load profile data.' : null;
@@ -50,19 +50,22 @@ export function useProfile() {
 
     const handleProfileChange = useCallback((field, value) => {
         const previousProfile = queryClient.getQueryData(QUERY_KEYS.PROFILE);
-        let updated;
+        let patchPayload = null;
         queryClient.setQueryData(QUERY_KEYS.PROFILE, (prev = {}) => {
-            updated = { ...prev };
+            const updated = { ...prev };
+            const basePatch = prev?.id !== undefined && prev?.id !== null ? { id: prev.id } : {};
             if (field.includes('.')) {
                 const [parent, child] = field.split('.');
                 updated[parent] = { ...updated[parent], [child]: value };
+                patchPayload = { ...basePatch, [parent]: updated[parent] };
             } else {
                 updated[field] = value;
+                patchPayload = { ...basePatch, [field]: value };
             }
             return updated;
         });
-        if (updated) {
-            updateProfileMutation.mutate({ updatedProfile: updated, previousProfile });
+        if (patchPayload) {
+            updateProfileMutation.mutate({ updatedProfile: patchPayload, previousProfile });
         }
     }, [queryClient, updateProfileMutation]);
 
