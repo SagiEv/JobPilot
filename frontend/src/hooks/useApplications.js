@@ -13,6 +13,7 @@ import {
     QUERY_KEYS,
     applicationsQuery,
     fromDbApplication as fromDb,
+    removeApplicationFromCache,
 } from '../queries/queryDefinitions';
 
 export { fromDb };
@@ -186,6 +187,37 @@ export function useApplications() {
             return data;
         },
         onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.APPLICATIONS });
+            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.DAILY_STATS, refetchType: 'all' });
+            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.ANALYTICS_METRICS });
+            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.NOTIFICATIONS });
+            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.NOTIFICATIONS_UNREAD });
+        }
+    });
+
+    const deleteApplicationMutation = useMutation({
+        mutationFn: async (id) => {
+            await apiClient.delete(`/api/applications/${id}`);
+            return id;
+        },
+        onMutate: async (id) => {
+            await queryClient.cancelQueries({ queryKey: QUERY_KEYS.APPLICATIONS });
+            await queryClient.cancelQueries({ queryKey: QUERY_KEYS.DAILY_STATS });
+            const previousApps = queryClient.getQueryData(QUERY_KEYS.APPLICATIONS);
+            const targetApp = previousApps?.find((a) => a.id === id);
+            removeApplicationFromCache(queryClient, id);
+            return { previousApps, targetCompany: targetApp?.COMPANY || 'Application' };
+        },
+        onSuccess: (_id, _vars, context) => {
+            addToast?.(`Deleted application for ${context?.targetCompany || 'Application'}`, 'info');
+        },
+        onError: (err, _id, context) => {
+            if (context?.previousApps) {
+                queryClient.setQueryData(QUERY_KEYS.APPLICATIONS, context.previousApps);
+            }
+            addToast?.(`Failed to delete application: ${getFriendlyApiError(err, 'Please try again.')}`, 'error');
+        },
+        onSettled: () => {
             queryClient.invalidateQueries({ queryKey: QUERY_KEYS.APPLICATIONS });
             queryClient.invalidateQueries({ queryKey: QUERY_KEYS.DAILY_STATS, refetchType: 'all' });
             queryClient.invalidateQueries({ queryKey: QUERY_KEYS.ANALYTICS_METRICS });
@@ -384,6 +416,10 @@ export function useApplications() {
         updateApplicationMutation.mutate({ id, newStatus });
     };
 
+    const deleteApplication = async (id) => {
+        return await deleteApplicationMutation.mutateAsync(id);
+    };
+
     return {
         applications,
         stats,
@@ -391,6 +427,7 @@ export function useApplications() {
         error: queryError ? 'Failed to load applications.' : null,
         refetch,
         isAdding: addApplicationMutation.isPending,
+        isDeleting: deleteApplicationMutation.isPending,
         isUploadingCsv: isUploadingCsv || bulkAddMutation.isPending,
         isImportingCsv: bulkAddMutation.isPending,
         pendingCsvImport,
@@ -402,6 +439,7 @@ export function useApplications() {
         updateAppStatus,
         updateApplication,
         addApplication,
+        deleteApplication,
         conflict,
         handleConflictResolution,
         dismissedGhostings,

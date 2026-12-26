@@ -73,6 +73,7 @@ const DashboardPage = () => {
         applications,
         loading: appsLoading,
         updateApplication,
+        deleteApplication,
         conflict,
         handleConflictResolution,
         dismissedGhostings,
@@ -846,6 +847,7 @@ const DashboardPage = () => {
                     app={selectedQuickApp}
                     onBack={() => setViewingAppId(null)}
                     onUpdate={updateApplication}
+                    onDelete={deleteApplication}
                     dismissedGhostings={dismissedGhostings}
                     dismissGhosting={dismissGhosting}
                     backLabel="Back to Dashboard"

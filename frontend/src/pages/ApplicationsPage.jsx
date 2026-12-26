@@ -117,6 +117,7 @@ const ApplicationsPage = ({
         handleUpload,
         updateApplication,
         addApplication,
+        deleteApplication,
         isAdding,
         isUploadingCsv,
         isImportingCsv,
@@ -601,6 +602,7 @@ const ApplicationsPage = ({
                     app={currentApp}
                     onBack={() => setViewingAppId(null)}
                     onUpdate={updateApplication}
+                    onDelete={deleteApplication}
                     dismissedGhostings={dismissedGhostings}
                     dismissGhosting={dismissGhosting}
                     onHydrateInfo={handleHydrateApplicationInfo}

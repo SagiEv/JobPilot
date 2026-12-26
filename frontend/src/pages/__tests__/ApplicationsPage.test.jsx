@@ -837,4 +837,48 @@ describe('ApplicationsPage Integration Test', () => {
         });
         expect(fullListFetches).toBe(listFetchesBeforeBack);
     });
+
+    it('deletes an application from detail view via DELETE /api/applications/:id and returns to tracker', async () => {
+        let deletedId = null;
+        let currentApps = [
+            { id: 1, company: 'Google', role_id: 'Frontend', status: 'Applied', date: '2026-01-01' },
+            { id: 2, company: 'Stripe', role_id: 'Backend', status: 'Applied', date: '2026-01-02' },
+        ];
+        server.use(
+            http.get(`${API_URL}/api/applications`, () => HttpResponse.json(currentApps)),
+            http.delete(`${API_URL}/api/applications/:id`, ({ params }) => {
+                deletedId = Number(params.id);
+                currentApps = currentApps.filter((a) => a.id !== deletedId);
+                return HttpResponse.json({ success: true });
+            })
+        );
+
+        renderWithProviders(<ApplicationsPage />);
+
+        await waitFor(() => {
+            expect(screen.getByText('Google')).toBeInTheDocument();
+        });
+
+        // Open Google application detail view
+        fireEvent.click(screen.getByText('Google'));
+        await waitFor(() => {
+            expect(screen.getByText('Back to Tracker')).toBeInTheDocument();
+        });
+
+        // Click Delete and confirm in ConfirmProvider dialog
+        fireEvent.click(screen.getByRole('button', { name: /^Delete$/i }));
+        const dialog = await screen.findByRole('dialog', { name: 'Delete Application' });
+        const confirmDeleteBtn = dialog.querySelectorAll('button')[1];
+        fireEvent.click(confirmDeleteBtn);
+
+        await waitFor(() => {
+            expect(deletedId).toBe(1);
+            expect(screen.queryByText('Back to Tracker')).not.toBeInTheDocument();
+        });
+
+        await waitFor(() => {
+            expect(screen.queryByText('Google')).not.toBeInTheDocument();
+            expect(screen.getByText('Stripe')).toBeInTheDocument();
+        });
+    });
 });

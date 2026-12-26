@@ -4,6 +4,7 @@ import RejectModal from '../components/RejectModal';
 import { RescheduleEventModal, CancelEventModal } from '../components/EventActionModals';
 import LocalizedDateInput from '../components/LocalizedDateInput';
 import { useToast } from '../components/ToastProvider';
+import { useConfirm } from '../components/ConfirmProvider';
 import { statusBadgeClass, formatDate, getTodayInTimezone, calculateCalendarDaysDiff, isActiveStatus, isArchivedStatus, getTextDirection } from '../utils/helpers';
 import { normalizeMultilineText } from '../utils/textNormalizer';
 import { getFriendlyApiError } from '../utils/inputValidation';
@@ -28,6 +29,7 @@ import {
     UndoIcon,
     GhostIcon,
     EditIcon,
+    TrashIcon,
     UserIcon,
 } from '../components/Icons';
 
@@ -247,9 +249,11 @@ function StatusStepper({ steps = [], timezone }) {
 }
 
 // ── Main component ────────────────────────────────────────────────────────────
-const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {}, dismissGhosting = () => { }, backLabel = 'Back to Tracker', onHydrateInfo }) => {
+const ApplicationDetailPage = ({ app, onBack, onUpdate, onDelete, dismissedGhostings = {}, dismissGhosting = () => { }, backLabel = 'Back to Tracker', onHydrateInfo }) => {
     const { addToast } = useToast();
+    const confirm = useConfirm();
     const { settings } = useSettings();
+    const [isDeletingApp, setIsDeletingApp] = useState(false);
     const [isActivityLogOpen, setIsActivityLogOpen] = useState(false);
     const { history, isLoading: historyLoading, addNote } = useApplicationHistory(app.id, { enabled: true });
     const { events, updateEvent } = useEvents();
@@ -512,6 +516,33 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
         : 0;
     const isGhosting = isAppActive && daysSinceActivity >= GHOSTING_THRESHOLD_DAYS && !dismissedGhostings[app.id];
     const isNonAutoRejected = app.STATUS?.toLowerCase() === 'rejected' && !app.AUTOMATIC_REJECTION;
+    const handleDeleteApplication = async () => {
+        if (!onDelete || isDeletingApp) return;
+        const confirmed = confirm
+            ? await confirm(
+                `Permanently delete your application for ${app.COMPANY}${app.ROLE_ID ? ` (${app.ROLE_ID})` : ''}? This also removes its activity history and cannot be undone.`,
+                {
+                    title: 'Delete Application',
+                    buttons: [
+                        { text: 'Cancel', value: false, style: 'secondary' },
+                        { text: 'Delete', value: true, style: 'danger' },
+                    ],
+                }
+            )
+            : true;
+        if (!confirmed) return;
+
+        setIsDeletingApp(true);
+        try {
+            await onDelete(app.id);
+            onBack?.();
+        } catch {
+            // Error toast is already surfaced by useApplications.deleteApplication
+        } finally {
+            setIsDeletingApp(false);
+        }
+    };
+
     const needsRejectionReason = isNonAutoRejected && !(app.REJECTION_REASON || '').trim() && !dismissedRejectionPrompts[app.id];
 
     return (
@@ -548,6 +579,17 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, dismissedGhostings = {},
                         <a href={jobLink} target="_blank" rel="noopener noreferrer" className="adp-btn-job-link">
                             <IconLink /> View Job Posting
                         </a>
+                    )}
+                    {onDelete && (
+                        <button
+                            type="button"
+                            className="adp-btn-delete"
+                            onClick={handleDeleteApplication}
+                            disabled={isDeletingApp}
+                            title="Delete application"
+                        >
+                            <TrashIcon size={13} /> {isDeletingApp ? 'Deleting…' : 'Delete'}
+                        </button>
                     )}
                 </div>
             </div>

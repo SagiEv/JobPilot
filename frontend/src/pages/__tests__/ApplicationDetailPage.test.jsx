@@ -586,4 +586,50 @@ describe('ApplicationDetailPage', () => {
         });
         expect(mockOnUpdate).toHaveBeenCalledWith(1, 'Ignored', '', expect.any(String));
     });
+
+    it('deletes application after confirmation and navigates back', async () => {
+        const mockOnDelete = vi.fn().mockResolvedValue('1');
+        const mockConfirm = vi.fn().mockResolvedValue(true);
+        useConfirm.mockReturnValue(mockConfirm);
+
+        render(
+            <ApplicationDetailPage
+                app={mockApp}
+                onBack={mockOnBack}
+                onUpdate={mockOnUpdate}
+                onDelete={mockOnDelete}
+            />
+        );
+
+        fireEvent.click(screen.getByRole('button', { name: /Delete/i }));
+
+        await waitFor(() => {
+            expect(mockConfirm).toHaveBeenCalled();
+            expect(mockOnDelete).toHaveBeenCalledWith('1');
+            expect(mockOnBack).toHaveBeenCalled();
+        });
+    });
+
+    it('does not delete application when confirmation is cancelled', async () => {
+        const mockOnDelete = vi.fn();
+        const mockConfirm = vi.fn().mockResolvedValue(false);
+        useConfirm.mockReturnValue(mockConfirm);
+
+        render(
+            <ApplicationDetailPage
+                app={mockApp}
+                onBack={mockOnBack}
+                onUpdate={mockOnUpdate}
+                onDelete={mockOnDelete}
+            />
+        );
+
+        fireEvent.click(screen.getByRole('button', { name: /Delete/i }));
+
+        await waitFor(() => {
+            expect(mockConfirm).toHaveBeenCalled();
+        });
+        expect(mockOnDelete).not.toHaveBeenCalled();
+        expect(mockOnBack).not.toHaveBeenCalled();
+    });
 });
