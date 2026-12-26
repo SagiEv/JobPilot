@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import InlineSpinner from './InlineSpinner';
 import { TrashIcon } from './Icons';
+import { validateCvFileName } from '../utils/inputValidation';
 import '../styles/cv-versions.css';
 
 const SOURCE_LABELS = {
@@ -18,12 +19,17 @@ const CvVersionDropdown = ({
     isMutating = false,
     loading = false,
     onSelectVersion,
+    onRenameVersion,
     onSetDefault,
     onDeleteVersion,
     onOpenNewModal,
 }) => {
     const [isOpen, setIsOpen] = useState(false);
+    const [renamingVersion, setRenamingVersion] = useState(null);
+    const [renameDraft, setRenameDraft] = useState('');
+    const [renameError, setRenameError] = useState('');
     const wrapRef = useRef(null);
+    const renameInputRef = useRef(null);
 
     useEffect(() => {
         if (!isOpen) return undefined;
@@ -42,6 +48,50 @@ const CvVersionDropdown = ({
             window.removeEventListener('keydown', handleKey);
         };
     }, [isOpen]);
+
+    useEffect(() => {
+        if (renamingVersion && renameInputRef.current) {
+            renameInputRef.current.focus();
+            renameInputRef.current.select();
+        }
+    }, [renamingVersion]);
+
+    const startRename = (target) => {
+        if (!target) return;
+        setIsOpen(false);
+        setRenamingVersion(target);
+        setRenameDraft(target.name || '');
+        setRenameError('');
+    };
+
+    const cancelRename = () => {
+        setRenamingVersion(null);
+        setRenameDraft('');
+        setRenameError('');
+    };
+
+    const commitRename = async (e) => {
+        if (e) e.preventDefault();
+        if (!renamingVersion || !onRenameVersion) {
+            cancelRename();
+            return;
+        }
+        const check = validateCvFileName(renameDraft, { label: 'CV File Name', required: true });
+        if (!check.valid) {
+            setRenameError(check.error);
+            return;
+        }
+        if (check.value === renamingVersion.name) {
+            cancelRename();
+            return;
+        }
+        try {
+            await onRenameVersion(renamingVersion, check.value);
+            cancelRename();
+        } catch (err) {
+            setRenameError(err?.response?.data?.message || err?.message || 'Failed to rename CV version.');
+        }
+    };
 
     if (loading && (!versions || versions.length === 0)) {
         return (
@@ -63,48 +113,124 @@ const CvVersionDropdown = ({
 
     return (
         <div className="cv-ver-wrap" ref={wrapRef} data-testid="cv-versions-bar">
-            <button
-                type="button"
-                className={`cv-ver-trigger ${isOpen ? 'open' : ''}`}
-                aria-haspopup="listbox"
-                aria-expanded={isOpen}
-                aria-label="Select CV Version"
-                onClick={() => setIsOpen((v) => !v)}
-            >
-                <svg
-                    className="cv-ver-trigger__icon"
-                    width="14"
-                    height="14"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                >
-                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                    <polyline points="14 2 14 8 20 8" />
-                </svg>
-                <span className="cv-ver-trigger__name">
-                    {activeVersion?.name || 'Main CV'}
-                </span>
-                {activeVersion?.isDefault && (
-                    <span className="cv-ver-trigger__star" title="Default CV">★</span>
-                )}
-                <svg
-                    className="cv-ver-trigger__chevron"
-                    width="13"
-                    height="13"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                >
-                    <polyline points="6 9 12 15 18 9" />
-                </svg>
-            </button>
+            {renamingVersion ? (
+                <form className="cv-ver-rename-form" onSubmit={commitRename} noValidate>
+                    <input
+                        ref={renameInputRef}
+                        type="text"
+                        className={`cv-ver-rename-input${renameError ? ' is-error' : ''}`}
+                        aria-label="CV File Name"
+                        aria-invalid={Boolean(renameError)}
+                        placeholder="e.g. John_Doe_CV.pdf"
+                        value={renameDraft}
+                        disabled={isMutating}
+                        onChange={(e) => {
+                            setRenameDraft(e.target.value);
+                            if (renameError) setRenameError('');
+                        }}
+                        onKeyDown={(e) => {
+                            if (e.key === 'Escape') {
+                                e.preventDefault();
+                                cancelRename();
+                            }
+                        }}
+                    />
+                    <button
+                        type="submit"
+                        className="cv-ver-rename-btn cv-ver-rename-btn--save"
+                        disabled={isMutating}
+                        title="Save name"
+                        aria-label="Save CV name"
+                    >
+                        ✓
+                    </button>
+                    <button
+                        type="button"
+                        className="cv-ver-rename-btn"
+                        disabled={isMutating}
+                        title="Cancel rename"
+                        aria-label="Cancel rename"
+                        onClick={cancelRename}
+                    >
+                        ✕
+                    </button>
+                    {renameError && (
+                        <div role="alert" className="cv-ver-rename-error">
+                            {renameError}
+                        </div>
+                    )}
+                </form>
+            ) : (
+                <div className="cv-ver-switcher-group">
+                    <button
+                        type="button"
+                        className={`cv-ver-trigger ${isOpen ? 'open' : ''}${onRenameVersion ? ' cv-ver-trigger--joined' : ''}`}
+                        aria-haspopup="listbox"
+                        aria-expanded={isOpen}
+                        aria-label="Select CV Version"
+                        onClick={() => setIsOpen((v) => !v)}
+                    >
+                        <svg
+                            className="cv-ver-trigger__icon"
+                            width="14"
+                            height="14"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                        >
+                            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                            <polyline points="14 2 14 8 20 8" />
+                        </svg>
+                        <span className="cv-ver-trigger__name">
+                            {activeVersion?.name || 'Main CV'}
+                        </span>
+                        {activeVersion?.isDefault && (
+                            <span className="cv-ver-trigger__star" title="Default CV">★</span>
+                        )}
+                        <svg
+                            className="cv-ver-trigger__chevron"
+                            width="13"
+                            height="13"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2.2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                        >
+                            <polyline points="6 9 12 15 18 9" />
+                        </svg>
+                    </button>
+                    {onRenameVersion && activeVersion && (
+                        <button
+                            type="button"
+                            className="cv-ver-rename-trigger"
+                            disabled={isMutating}
+                            title={`Rename "${activeVersion.name || 'CV'}"`}
+                            aria-label="Rename CV version"
+                            onClick={() => startRename(activeVersion)}
+                        >
+                            <svg
+                                width="13"
+                                height="13"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="2"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                aria-hidden="true"
+                            >
+                                <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+                                <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+                            </svg>
+                        </button>
+                    )}
+                </div>
+            )}
 
             {isOpen && (
                 <div className="cv-ver-menu" role="listbox" aria-label="My CVs">
@@ -149,6 +275,18 @@ const CvVersionDropdown = ({
                                             className="cv-ver-row__actions"
                                             onClick={(e) => e.stopPropagation()}
                                         >
+                                            {onRenameVersion && (
+                                                <button
+                                                    type="button"
+                                                    className="cv-ver-icon-btn"
+                                                    disabled={isMutating}
+                                                    title={`Rename "${v.name}"`}
+                                                    aria-label={`Rename ${v.name}`}
+                                                    onClick={() => startRename(v)}
+                                                >
+                                                    ✎
+                                                </button>
+                                            )}
                                             {!v.isDefault && (
                                                 <button
                                                     type="button"

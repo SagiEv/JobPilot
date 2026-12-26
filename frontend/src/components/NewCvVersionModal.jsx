@@ -3,7 +3,7 @@ import ModalPortal from './ModalPortal';
 import { FileTextIcon } from './Icons';
 import { useToast } from './ToastProvider';
 import { hasDuplicateVersionName, resolveUniqueVersionName } from '../utils/cvVersionName';
-import { getFriendlyApiError } from '../utils/inputValidation';
+import { getFriendlyApiError, validateCvFileName } from '../utils/inputValidation';
 
 const NewCvVersionModal = ({
     isOpen,
@@ -41,7 +41,16 @@ const NewCvVersionModal = ({
         if (!file) return;
         setPdfFile(file);
         if (!name.trim()) {
-            setName(file.name);
+            const rawName = String(file.name || '').trim();
+            const isDocx = /\.docx$/i.test(rawName);
+            const check = validateCvFileName(rawName, { label: 'CV File Name', required: true });
+            if (check.valid) {
+                setName(rawName);
+            } else {
+                const fallbackBase = isDocx ? 'CV.docx' : 'CV.pdf';
+                setName(resolveUniqueVersionName(fallbackBase, versions, effectiveReplaceId || null));
+            }
+            if (formErrors.name) setFormErrors((prev) => ({ ...prev, name: null }));
         }
     };
 
@@ -49,13 +58,22 @@ const NewCvVersionModal = ({
         e.preventDefault();
         const trimmedName = name.trim();
         const errors = {};
-        if (!trimmedName && !effectiveReplaceId) {
-            errors.name = name.length > 0
-                ? 'CV file name cannot be blank or spaces only.'
-                : 'Please enter a CV file / version name.';
-        }
         if (creationMode === 'import' && !pdfFile) {
             errors.file = 'Please select a PDF or DOCX file to import.';
+        }
+        if (trimmedName || !effectiveReplaceId) {
+            // For imports, allow blank name (auto-falls back to CV.pdf/CV.docx on backend)
+            if (creationMode === 'import' && !trimmedName) {
+                // OK: backend resolves valid filename or clean CV.pdf/CV.docx fallback
+            } else {
+                const nameCheck = validateCvFileName(name, {
+                    label: 'CV File Name',
+                    required: !effectiveReplaceId,
+                });
+                if (!nameCheck.valid) {
+                    errors.name = nameCheck.error;
+                }
+            }
         }
         if (Object.keys(errors).length > 0) {
             setFormErrors(errors);
@@ -70,7 +88,7 @@ const NewCvVersionModal = ({
             if (creationMode === 'import') {
                 created = await onImportPdf({
                     file: pdfFile,
-                    name: trimmedName || pdfFile.name,
+                    name: trimmedName || undefined,
                     setAsDefault,
                     replaceVersionId: effectiveReplaceId || null,
                     fillEmptyProfile: true,
@@ -223,7 +241,7 @@ const NewCvVersionModal = ({
                             <input
                                 className={`field-input${formErrors.name ? ' field-input--error' : ''}`}
                                 aria-invalid={Boolean(formErrors.name)}
-                                placeholder="e.g. Sagi_Backend_CV.pdf"
+                                placeholder="e.g. John_Doe_Backend_CV.pdf"
                                 value={name}
                                 onChange={(e) => {
                                     setName(e.target.value);

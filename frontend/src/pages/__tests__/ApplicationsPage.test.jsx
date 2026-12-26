@@ -158,15 +158,16 @@ describe('ApplicationsPage Integration Test', () => {
         expect(getRowCompanies()).toEqual(['LowFitCo', 'MidFitCo', 'HighAiCo', 'UnscoredCo']);
     });
 
-    it('pre-fills CV File Applied from profile.cv by default and allows overriding it', async () => {
+    it('pre-fills CV File Applied from default CV version and allows overriding it', async () => {
         const submittedBodies = [];
         server.use(
-            http.get(`${API_URL}/api/profile`, () => {
+            http.get(`${API_URL}/api/cv/versions`, () => {
                 return HttpResponse.json({
-                    name: 'Jane Doe',
-                    cv: 'Jane_Default_CV.pdf',
-                    experiences: [],
-                    cvData: {},
+                    versions: [
+                        { id: 'v1', name: 'Jane_Default_CV.pdf', isDefault: true, cvData: {} },
+                        { id: 'v2', name: 'Jane_Stripe_Tailored.pdf', isDefault: false, cvData: {} },
+                    ],
+                    maxVersions: 10,
                 });
             }),
             http.post(`${API_URL}/api/applications`, async ({ request }) => {

@@ -95,13 +95,15 @@ describe('CVEditorPage', () => {
         expect(screen.queryByText('Current Position')).not.toBeInTheDocument();
     });
 
-    it('updates profile.cv when editing CV File Name', () => {
+    it('updates profile.cv when renaming CV File Name from the top toolbar', () => {
         render(<CVEditorPage />);
 
+        fireEvent.click(screen.getByRole('button', { name: 'Rename CV version' }));
         const cvFileInput = screen.getByLabelText('CV File Name');
         expect(cvFileInput).toHaveValue('Alex_Morgan_Backend.pdf');
 
         fireEvent.change(cvFileInput, { target: { value: 'Alex_Staff_CV.pdf' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Save CV name' }));
         expect(mockHandleProfileChange).toHaveBeenCalledWith('cv', 'Alex_Staff_CV.pdf');
     });
 
@@ -112,7 +114,7 @@ describe('CVEditorPage', () => {
         expect(mockHandleMakeCV).toHaveBeenCalledTimes(1);
     });
 
-    it('renders CV version selector bar, switches versions, and updates version name via CV File Name', () => {
+    it('renders CV version selector bar, switches versions, and updates version name via CV File Name', async () => {
         const versions = [
             { id: 'v1', name: 'Alex_Main.pdf', isDefault: true, cvData: { summary: '<p>Main</p>' }, source: 'manual' },
             { id: 'v2', name: 'Alex_Backend.pdf', isDefault: false, cvData: { summary: '<p>Backend</p>' }, source: 'tailored' },
@@ -143,10 +145,18 @@ describe('CVEditorPage', () => {
 
         // Select second version
         fireEvent.click(screen.getByRole('option', { name: /Alex_Backend\.pdf/i }));
-        expect(screen.getByLabelText('CV File Name')).toHaveValue('Alex_Backend.pdf');
+        expect(screen.getByRole('button', { name: 'Select CV Version' })).toHaveTextContent('Alex_Backend.pdf');
 
-        // Reopen popover and set second version as default
-        fireEvent.click(screen.getByRole('button', { name: 'Select CV Version' }));
+        // Rename active version cleanly from top toolbar
+        fireEvent.click(screen.getByRole('button', { name: 'Rename CV version' }));
+        const renameInput = screen.getByLabelText('CV File Name');
+        expect(renameInput).toHaveValue('Alex_Backend.pdf');
+        fireEvent.change(renameInput, { target: { value: 'Alex_Backend_2026.pdf' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Save CV name' }));
+        expect(mockUpdateVersion).toHaveBeenCalledWith({ id: 'v2', name: 'Alex_Backend_2026.pdf' });
+
+        // Reopen popover once async rename finishes and set second version as default
+        fireEvent.click(await screen.findByRole('button', { name: 'Select CV Version' }));
         fireEvent.click(screen.getByRole('button', { name: 'Set Alex_Backend.pdf as default' }));
         expect(mockSetDefaultVersion).toHaveBeenCalledWith('v2');
     });

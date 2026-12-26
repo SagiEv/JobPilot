@@ -4,13 +4,13 @@ import { QUERY_KEYS, experienceQuery } from '../queries/queryDefinitions';
 import { useToast } from '../components/ToastProvider';
 import { getFriendlyApiError } from '../utils/inputValidation';
 
-export function useExperience() {
+export function useExperience({ enabled = true } = {}) {
     const queryClient = useQueryClient();
     const { addToast } = useToast() || {};
 
     const { data: { projects = [] } = {}, isLoading: loading, error: queryError, refetch } = useQuery({
         ...experienceQuery,
-        enabled: !!getAccessToken(),
+        enabled: enabled && !!getAccessToken(),
     });
 
     const addProjectMutation = useMutation({

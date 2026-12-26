@@ -14,6 +14,9 @@ test.describe('CV Editor & Candidate Data', () => {
 
     await expect(page.locator('.profile-grid')).toBeVisible({ timeout: 15000 });
     await expect(page.getByText('Personal Info').first()).toBeVisible({ timeout: 10000 });
+    const renameBtn = page.getByRole('button', { name: 'Rename CV version' });
+    await expect(renameBtn).toBeVisible({ timeout: 10000 });
+    await renameBtn.click();
     await expect(page.getByLabel('CV File Name')).toBeVisible({ timeout: 10000 });
   });
 

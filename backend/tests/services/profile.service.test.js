@@ -190,5 +190,47 @@ describe('profile.service', () => {
             // Act & Assert
             await expect(profileService.upsertProfile('u', {})).rejects.toThrow('upsert fail');
         });
+
+        it('should accept valid free-text custom_role and skip profile update when only experiences changed', async () => {
+            profileRepository.syncUserExperiences.mockResolvedValue();
+
+            await profileService.upsertProfile('user-123', {
+                id: 1,
+                experiences: [
+                    { custom_role: 'QA Automation Lead', status: 'previous', start_date: '2022-01-01', end_date: '2024-01-01' },
+                ],
+            });
+
+            expect(profileRepository.updateProfile).not.toHaveBeenCalled();
+            expect(profileRepository.syncUserExperiences).toHaveBeenCalledWith(
+                'user-123',
+                [
+                    expect.objectContaining({
+                        role_id: null,
+                        custom_role: 'QA Automation Lead',
+                        status: 'previous',
+                    }),
+                ],
+                undefined
+            );
+        });
+
+        it('should reject more than 5 past positions and gibberish role titles', async () => {
+            const sixPast = Array.from({ length: 6 }, (_, i) => ({
+                custom_role: `Engineer Role ${i + 1}`,
+                status: 'previous',
+            }));
+
+            await expect(
+                profileService.upsertProfile('user-123', { id: 1, experiences: sixPast })
+            ).rejects.toThrow(/up to 5 past positions/i);
+
+            await expect(
+                profileService.upsertProfile('user-123', {
+                    id: 1,
+                    experiences: [{ custom_role: 'aaaaa', status: 'previous' }],
+                })
+            ).rejects.toThrow(/valid text/i);
+        });
     });
 });

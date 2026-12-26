@@ -2,12 +2,12 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import apiClient, { getAccessToken } from '../services/apiClient';
 import { QUERY_KEYS, skillsQuery } from '../queries/queryDefinitions';
 
-export function useSkills() {
+export function useSkills({ enabled = true } = {}) {
     const queryClient = useQueryClient();
 
     const { data: skills = [], isLoading: loading, error: queryError, refetch } = useQuery({
         ...skillsQuery,
-        enabled: !!getAccessToken(),
+        enabled: enabled && !!getAccessToken(),
     });
 
     const addSkillMutation = useMutation({

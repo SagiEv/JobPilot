@@ -554,14 +554,14 @@ const NetworkPage = ({ initialOpenNewModal = false, onInitialOpenNewModalConsume
                             className="btn net-action-btn"
                             data-tour="network-import-btn"
                             htmlFor="net-csv"
-                            title="Import Contacts CSV"
-                            aria-label="Import CSV"
+                            title="Import Contacts (CSV or vCard .vcf)"
+                            aria-label="Import CSV or VCF"
                             aria-busy={isUploadingCsv || undefined}
                             style={{ cursor: isUploadingCsv ? 'default' : 'pointer', ...(isUploadingCsv ? { opacity: 0.7, pointerEvents: 'none' } : {}) }}
                         >
                             {isUploadingCsv ? (
                                 <>
-                                    <InlineSpinner size="xs" tone="inherit" label="Importing CSV" />
+                                    <InlineSpinner size="xs" tone="inherit" label="Importing contacts" />
                                     <span>Importing…</span>
                                 </>
                             ) : (
@@ -581,10 +581,10 @@ const NetworkPage = ({ initialOpenNewModal = false, onInitialOpenNewModalConsume
                                         <polyline points="17 8 12 3 7 8" />
                                         <line x1="12" y1="3" x2="12" y2="15" />
                                     </svg>
-                                    <span>Import<span className="net-action-label-ext"> CSV</span></span>
+                                    <span>Import<span className="net-action-label-ext"> CSV / VCF</span></span>
                                 </>
                             )}
-                            <input id="net-csv" type="file" accept=".csv" disabled={isUploadingCsv} onChange={handleCSVUpload} style={{ display: 'none' }} />
+                            <input id="net-csv" type="file" accept=".csv,.vcf,text/vcard,text/x-vcard" disabled={isUploadingCsv} onChange={handleCSVUpload} style={{ display: 'none' }} />
                         </label>
                         <button type="button" className="btn btn-primary net-action-btn" data-tour="network-add-btn" onClick={openAddModal}>
                             + Add<span className="net-action-label-ext"> Contact</span>
@@ -681,10 +681,10 @@ const NetworkPage = ({ initialOpenNewModal = false, onInitialOpenNewModalConsume
                             guideId="network"
                             icon={<UsersIcon size={22} />}
                             title="Build your referral network"
-                            description="Add friends, former colleagues, or recruiters — or import a LinkedIn Connections CSV. JobPilot automatically highlights referrals in Applications and Auto Search."
+                            description="Add friends, former colleagues, or recruiters — or import a CSV or vCard (.vcf) contacts file. JobPilot automatically highlights referrals in Applications and Auto Search."
                             primaryAction={{ label: 'Add First Contact', onClick: openAddModal }}
                             secondaryAction={{
-                                label: 'Upload Contacts CSV',
+                                label: 'Upload CSV / VCF',
                                 onClick: () => document.getElementById('net-csv')?.click(),
                             }}
                             tourId="network"
@@ -699,10 +699,10 @@ const NetworkPage = ({ initialOpenNewModal = false, onInitialOpenNewModalConsume
                             guideId="network"
                             icon={<UsersIcon size={22} />}
                             title="Build your referral network"
-                            description="Add friends, former colleagues, or recruiters — or import a LinkedIn Connections CSV. JobPilot automatically highlights referrals in Applications and Auto Search."
+                            description="Add friends, former colleagues, or recruiters — or import a CSV or vCard (.vcf) contacts file. JobPilot automatically highlights referrals in Applications and Auto Search."
                             primaryAction={{ label: 'Add First Contact', onClick: openAddModal }}
                             secondaryAction={{
-                                label: 'Upload Contacts CSV',
+                                label: 'Upload CSV / VCF',
                                 onClick: () => document.getElementById('net-csv')?.click(),
                             }}
                             tourId="network"
@@ -715,7 +715,7 @@ const NetworkPage = ({ initialOpenNewModal = false, onInitialOpenNewModalConsume
                             </p>
                             <p className="net-empty__desc">
                                 {contacts.length === 0
-                                    ? 'Add contacts manually or import a CSV to track referrals and company connections.'
+                                    ? 'Add contacts manually or import a CSV / vCard (.vcf) file to track referrals and company connections.'
                                     : 'Try adjusting your search or relation filter.'}
                             </p>
                             {contacts.length === 0 ? (

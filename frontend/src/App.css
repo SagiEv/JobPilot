@@ -36,24 +36,34 @@
 }
 
 html,
-body,
-#root {
-  height: 100%;
-}
-
-html,
 body {
+  width: 100%;
+  max-width: 100%;
+  height: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  overscroll-behavior: none;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   background: var(--bg3);
   color: var(--t1);
   font-size: 14px;
-  line-height: 1.5
+  line-height: 1.5;
+}
+
+#root {
+  width: 100%;
+  max-width: 100%;
+  height: 100%;
+  overflow: hidden;
 }
 
 .app {
   display: flex;
+  width: 100%;
+  max-width: 100%;
   height: 100%;
-  min-height: 0
+  min-height: 0;
+  overflow: hidden;
 }
 
 .sidebar {
@@ -153,6 +163,8 @@ body {
 
 .main {
   flex: 1;
+  min-width: 0;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden
@@ -175,7 +187,11 @@ body {
 
 .content {
   flex: 1;
-  overflow-y: auto
+  min-width: 0;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .section {
@@ -3164,8 +3180,15 @@ td:nth-child(3) {
 
 /* Dashboard Option A: compact above-the-fold layout with equal-height top & bottom rows */
 .dashboard-page {
-  padding: 0.85rem 1.35rem !important;
-  gap: 0.85rem !important;
+  padding: 0.75rem 1.35rem !important;
+  gap: 0.7rem !important;
+  height: 100%;
+  min-height: 590px;
+  box-sizing: border-box;
+}
+
+.dashboard-header {
+  flex-shrink: 0;
 }
 
 .dashboard-top-grid {
@@ -3173,6 +3196,7 @@ td:nth-child(3) {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.9rem;
   align-items: stretch;
+  flex-shrink: 0;
 }
 
 .dashboard-top-card {
@@ -3181,8 +3205,8 @@ td:nth-child(3) {
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.05);
   display: flex;
   flex-direction: column;
-  height: 244px;
-  min-height: 244px;
+  height: clamp(204px, 31dvh, 244px);
+  min-height: 204px;
   max-height: 244px;
   margin-bottom: 0 !important;
   box-sizing: border-box;
@@ -3202,6 +3226,9 @@ td:nth-child(3) {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.9rem;
   align-items: stretch;
+  flex: 1;
+  min-height: 315px;
+  max-height: 460px;
 }
 
 .dashboard-bottom-card {
@@ -3212,17 +3239,49 @@ td:nth-child(3) {
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.05);
   display: flex;
   flex-direction: column;
-  height: 335px;
-  min-height: 335px;
+  height: 100%;
+  min-height: 0;
   margin-bottom: 0 !important;
   box-sizing: border-box;
   overflow: hidden;
 }
 
+.dashboard-msg-card {
+  padding: 0.75rem 1rem !important;
+}
+
+.dashboard-msg-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.dashboard-msg-card .field-input {
+  padding: 5px 10px;
+}
+
+.dashboard-msg-textarea {
+  min-height: 40px;
+  padding: 6px 10px;
+  flex: 1;
+  resize: none;
+}
+
+.dashboard-msg-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-shrink: 0;
+  padding-top: 0.4rem;
+  margin-top: 0.25rem;
+  border-top: 1px solid #f1f5f9;
+}
+
 .dashboard-msg-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.5rem;
+  gap: 0.38rem 0.5rem;
 }
 
 /* Reverted notification smooth fade-out & collapse (flex-shrink: 0 keeps list scrollable!) */
@@ -3297,7 +3356,8 @@ td:nth-child(3) {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  max-width: 190px;
+  max-width: 100%;
+  min-width: 0;
   padding: 3px 10px;
   border-radius: 999px;
   border: 1px solid #cbd5e1;
@@ -3315,6 +3375,10 @@ td:nth-child(3) {
   font-weight: 600;
 }
 
+.msg-cache-chip__idx {
+  flex-shrink: 0;
+}
+
 .msg-cache-chip__text {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3322,6 +3386,7 @@ td:nth-child(3) {
 }
 
 .msg-cache-chip__meta {
+  flex-shrink: 0;
   opacity: 0.78;
   font-size: 11px;
   white-space: nowrap;
@@ -3361,8 +3426,29 @@ td:nth-child(3) {
 }
 
 @media (max-width: 1080px) {
+  .dashboard-page {
+    height: auto;
+    min-height: 0;
+  }
+
   .dashboard-top-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .dashboard-bottom-grid {
+    flex: none;
+    min-height: 0;
+    max-height: none;
+  }
+
+  .dashboard-bottom-card {
+    height: auto;
+    min-height: 340px;
+  }
+
+  .dashboard-roles-card .dashboard-card-scroll {
+    max-height: 300px;
+    overflow-y: auto;
   }
 }
 
@@ -3393,6 +3479,11 @@ td:nth-child(3) {
 
   .dashboard-msg-grid {
     grid-template-columns: 1fr;
+  }
+
+  .dashboard-msg-textarea {
+    min-height: 72px;
+    resize: vertical;
   }
 }
 
@@ -4550,25 +4641,25 @@ td:nth-child(3) {
   .sidebar {
     position: fixed;
     top: 0;
-    left: -280px;
-    /* Hide off-screen */
+    left: 0;
+    transform: translateX(-100%);
+    visibility: hidden;
     width: 260px;
     height: 100vh;
+    height: 100dvh;
     z-index: 1001;
-    transition: left 0.3s ease;
+    transition: transform 0.28s ease, visibility 0.28s ease;
     box-shadow: 2px 0 10px rgba(0, 0, 0, 0.1);
   }
 
   .sidebar.mobile-open {
-    left: 0;
+    transform: translateX(0);
+    visibility: visible;
   }
 
   .mobile-sidebar-overlay {
     position: fixed;
-    top: 0;
-    left: 0;
-    width: 100vw;
-    height: 100vh;
+    inset: 0;
     background: rgba(0, 0, 0, 0.5);
     z-index: 1000;
     backdrop-filter: blur(2px);
@@ -5955,15 +6046,50 @@ td:nth-child(3) {
   border-bottom: none;
 }
 
-/* ── CV Editor Personal Info Grid ─────────────────────────── */
+/* ── CV Editor Personal Info Grid (3+2 Semantic Layout) ─────── */
 .personal-info-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0 18px;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px 16px;
 }
 
-.personal-info-grid .field-group:nth-last-child(-n+2) {
+.personal-info-grid .field-group {
   margin-bottom: 0;
+}
+
+.personal-info-field--contact {
+  grid-column: span 2;
+}
+
+.personal-info-field--link {
+  grid-column: span 3;
+}
+
+@media (max-width: 900px) {
+  .personal-info-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .personal-info-field--name {
+    grid-column: 1 / -1;
+  }
+
+  .personal-info-field--contact:not(.personal-info-field--name),
+  .personal-info-field--link {
+    grid-column: span 1;
+  }
+}
+
+@media (max-width: 640px) {
+  .personal-info-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .personal-info-field--name,
+  .personal-info-field--contact,
+  .personal-info-field--link {
+    grid-column: span 1;
+  }
 }
 
 /* ── Candidate Data Hub ──────────────────────────────────── */
@@ -6313,6 +6439,102 @@ td:nth-child(3) {
   border-radius: 8px;
   margin-bottom: 10px;
   background: var(--bg);
+}
+
+.experience-item-card--draft {
+  border-style: dashed;
+  border-color: var(--accent);
+}
+
+.experience-count-pill {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--t3);
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 1px 7px;
+  font-variant-numeric: tabular-nums;
+}
+
+.experience-duration-pill {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--accent-light);
+  border-radius: 999px;
+  padding: 1px 7px;
+}
+
+.position-combobox {
+  position: relative;
+}
+
+.position-combobox__input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.position-combobox__input {
+  padding-right: 30px;
+}
+
+.position-combobox__toggle {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 24px;
+  height: 24px;
+  border: none;
+  background: transparent;
+  color: var(--t3);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.position-combobox__toggle:hover {
+  color: var(--t1);
+  background: var(--bg2);
+}
+
+.position-combobox__menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 60;
+  max-height: 200px;
+  overflow-y: auto;
+  background: var(--bg);
+  border: 1px solid var(--border2);
+  border-radius: var(--r);
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.14);
+  padding: 4px;
+}
+
+.position-combobox__option {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 7px 9px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--t1);
+  font-size: 13px;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.position-combobox__option:hover,
+.position-combobox__option.is-active {
+  background: var(--accent-light);
+  color: var(--accent);
 }
 
 /* ── Settings Data Export Format Buttons (Uniform Solid) ─────── */
@@ -6679,14 +6901,6 @@ td:nth-child(3) {
   .career-positions-grid {
     grid-template-columns: 1fr;
     gap: 12px;
-  }
-
-  .personal-info-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .personal-info-grid .field-group:nth-last-child(2) {
-    margin-bottom: 12px;
   }
 
   .content:has(> .candidate-data-page) {

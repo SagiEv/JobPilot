@@ -89,6 +89,7 @@ const GeneratedMessageModal = ({
                         <div className="msg-cache-strip__chips" role="tablist" aria-label="Cached generated messages">
                             {messages.map((item, idx) => {
                                 const isActive = activeEntry?.id === item.id;
+                                const labelHasPurpose = /^(?:referral|application)\b/i.test(String(item.label || '').trim());
                                 return (
                                     <button
                                         key={item.id}
@@ -97,13 +98,15 @@ const GeneratedMessageModal = ({
                                         aria-selected={isActive}
                                         className={`msg-cache-chip${isActive ? ' is-active' : ''}`}
                                         onClick={() => onSelectId?.(item.id)}
-                                        title={`${item.label} (${item.purpose === 'application' ? 'Application' : 'Referral'})`}
+                                        title={labelHasPurpose ? item.label : `${item.label} (${item.purpose === 'application' ? 'Application' : 'Referral'})`}
                                     >
                                         <span className="msg-cache-chip__idx">{idx + 1}.</span>
                                         <span className="msg-cache-chip__text">{item.label}</span>
-                                        <span className="msg-cache-chip__meta">
-                                            · {item.purpose === 'application' ? 'App' : 'Ref'}
-                                        </span>
+                                        {!labelHasPurpose && (
+                                            <span className="msg-cache-chip__meta">
+                                                · {item.purpose === 'application' ? 'App' : 'Ref'}
+                                            </span>
+                                        )}
                                     </button>
                                 );
                             })}

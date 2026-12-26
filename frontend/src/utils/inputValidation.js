@@ -61,6 +61,45 @@ export const validateEntityName = (
     return { valid: true, value: cleaned, error: null };
 };
 
+export const CV_NAME_MIN_LEN = 2;
+export const CV_NAME_MAX_LEN = 120;
+
+export const splitCvFilename = (filename = '') => {
+    const cleaned = stripInvisibleAndTrim(filename);
+    const match = cleaned.match(/^(.*?)(\.(?:pdf|docx?))$/i);
+    if (match) {
+        return { stem: match[1].trim(), ext: match[2] };
+    }
+    return { stem: cleaned, ext: '' };
+};
+
+export const validateCvFileName = (
+    val,
+    { label = 'CV File Name', required = false, minLen = CV_NAME_MIN_LEN, maxLen = CV_NAME_MAX_LEN } = {}
+) => {
+    const rawStr = val === null || val === undefined ? '' : String(val);
+    const cleaned = stripInvisibleAndTrim(rawStr);
+    if (!cleaned) {
+        if (!required) return { valid: true, value: '', error: null };
+        return {
+            valid: false,
+            value: '',
+            error: rawStr.length > 0
+                ? `${label} is required (cannot be blank or spaces only).`
+                : `${label} is required.`,
+        };
+    }
+    if (cleaned.length > maxLen) {
+        return { valid: false, value: cleaned, error: `${label} must be at most ${maxLen} characters.` };
+    }
+    const { stem } = splitCvFilename(cleaned);
+    const stemCheck = validateEntityName(stem, { label, required: true, minLen, maxLen });
+    if (!stemCheck.valid) {
+        return { valid: false, value: cleaned, error: stemCheck.error };
+    }
+    return { valid: true, value: cleaned, error: null };
+};
+
 export const validateProseText = (
     val,
     { label = 'Text', required = false, minLen = 10, maxLen = 20000 } = {}

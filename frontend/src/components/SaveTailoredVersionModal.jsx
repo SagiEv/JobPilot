@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useToast } from './ToastProvider';
 import { hasDuplicateVersionName, resolveUniqueVersionName } from '../utils/cvVersionName';
-import { getFriendlyApiError } from '../utils/inputValidation';
+import { getFriendlyApiError, validateCvFileName } from '../utils/inputValidation';
 
 const suggestTailoredVersionName = (personalInfo, jobMetadata, report) => {
     const parts = [
@@ -65,13 +65,16 @@ const SaveTailoredVersionModal = ({
         e.preventDefault();
         if (!draftCvData) return;
         const cleanName = versionName.trim();
-        if (effectiveMode === 'new' && !cleanName) {
-            const msg = versionName.length > 0
-                ? 'CV version name cannot be blank or spaces only.'
-                : 'Enter a CV version name.';
-            setNameError(msg);
-            addToast(msg, 'warn');
-            return;
+        if (effectiveMode === 'new' || cleanName) {
+            const nameCheck = validateCvFileName(versionName, {
+                label: 'CV version name',
+                required: effectiveMode === 'new',
+            });
+            if (!nameCheck.valid) {
+                setNameError(nameCheck.error);
+                addToast(nameCheck.error, 'warn');
+                return;
+            }
         }
         setNameError('');
         if (effectiveMode === 'replace' && !effectiveReplaceId) {
@@ -186,7 +189,7 @@ const SaveTailoredVersionModal = ({
                                 className={`field-input${nameError ? ' field-input--error' : ''}`}
                                 aria-invalid={Boolean(nameError)}
                                 value={versionName}
-                                placeholder="e.g. Sagi_JFrog_Support_CV.pdf"
+                                placeholder="e.g. John_Doe_Acme_Backend_CV.pdf"
                                 onChange={(e) => {
                                     setVersionName(e.target.value);
                                     if (nameError) setNameError('');

@@ -23,6 +23,12 @@ export const restHandlers = [
       experiences: [],
       cvData: {},
     });
+  }),
+  http.get(`${API_URL}/api/cv/versions`, () => {
+    return HttpResponse.json({
+      versions: [{ id: 'v1', name: 'Jane_Doe_CV.pdf', isDefault: true, cvData: {} }],
+      maxVersions: 10,
+    });
   })
 ]
 

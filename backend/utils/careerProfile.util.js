@@ -33,7 +33,10 @@ const computeDurationMonths = (startDateStr, endDateStr, isCurrent = false, now 
 const normalizePosition = (exp = {}, now = new Date()) => {
     const status = String(exp.status || 'previous').toLowerCase();
     const isCurrent = status === 'current';
-    const role = cleanString(exp.roles_dictionary?.name || exp.role || exp.role_id || '', 160);
+    const role = cleanString(
+        exp.custom_role || exp.roles_dictionary?.name || exp.role_name || exp.role || exp.role_id || '',
+        160
+    );
     const rawYears = exp.years !== null && exp.years !== undefined && exp.years !== ''
         ? Number(exp.years)
         : null;
