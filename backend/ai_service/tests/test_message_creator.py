@@ -94,13 +94,13 @@ class TestMessageCreatorTruncation:
 
         long_skills = [{"name": f"Skill{i}", "level": "Advanced"} for i in range(500)]
         long_projects = [{"name": f"Project{i}", "desc": "x" * 100} for i in range(200)]
-        long_exp = "x" * 10000
+        long_cv = "x" * 10000
 
         payload = MessageRequest(
             purpose="apply",
             skills_pool=long_skills,
             projects_pool=long_projects,
-            experience_text=long_exp,
+            cv_text=long_cv,
             api_keys=fake_api_keys,
         )
         asyncio.get_event_loop().run_until_complete(generate_networking_message(payload))

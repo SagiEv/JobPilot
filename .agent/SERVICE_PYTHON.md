@@ -1,5 +1,5 @@
 ### FastAPI AI Architecture
-**Role:** AI CV tailoring (Deep 3-stage & Fast single-shot), Role-Fit analysis, Agentic workflows, Web Scraping (Playwright), AI Job Classification/Filtering, Interview Insights, Networking Messages.
+**Role:** AI CV tailoring (Deep 3-stage & Fast single-shot), Role-Fit analysis, Agentic workflows, AI Job Classification/Filtering, Interview Insights, Networking Messages.
 **Framework:** FastAPI (Uvicorn on `127.0.0.1:8001`), LangChain, LangGraph.
 **Location:** `/backend/ai_service`.
 
@@ -13,7 +13,6 @@
 **Execution:** Sync route handlers (`def`) / worker threads keep Uvicorn's event loop responsive during long-running LLM calls.
 **Rate Limiting:** Redis RPM limiter (`router/rate_limiter.py`) with a 5-minute fail-open circuit breaker when Redis is offline.
 **Statelessness:** FastAPI endpoints are stateless; LangGraph maintains workflow state per execution.
-**Scraping:** Playwright and BeautifulSoup used for automated job searches and data extraction.
 
 ### Integration
 **Security:** Runs in an internal network, called by the Node.js backend.

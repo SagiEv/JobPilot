@@ -75,8 +75,7 @@ const gatherUserContext = async (userId, supabaseClient) => {
         careerProfile,
         candidateContact,
         skills: cleanSkills,
-        projects: cleanProjects,
-        experienceText: ''
+        projects: cleanProjects
     };
 };
 
@@ -156,7 +155,6 @@ const generateMessage = async (userId, body, cvFile, supabaseClient) => {
             language: language || 'En',
             skills_pool: context.skills,
             projects_pool: context.projects,
-            experience_text: context.experienceText,
             career_profile: context.careerProfile,
             candidate_contact: candidateContact,
             api_keys: {

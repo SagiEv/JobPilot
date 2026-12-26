@@ -28,9 +28,6 @@ FULL SKILLS POOL (all skills in database, not just those in the CV):
 FULL PROJECTS POOL:
 {projects_pool}
 
-EXPERIENCE TEXT (raw):
-{experience_text}
-
 Return JSON:
 {{
   "skills_to_highlight": ["skill names to prominently feature"],
@@ -66,7 +63,6 @@ def profile_selector_node(state: TailoringState, api_keys: dict, provider: str, 
         cv_score=json.dumps(state["cv_score"], indent=2),
         skills_pool=fmt_skills(state.get("skills_pool", [])),
         projects_pool=fmt_projects(state.get("projects_pool", [])),
-        experience_text=state.get("experience_text", "") or "No experience text available",
     )
     messages = [SystemMessage(content=SYSTEM), HumanMessage(content=prompt)]
     # Let network/API errors bubble up to the router

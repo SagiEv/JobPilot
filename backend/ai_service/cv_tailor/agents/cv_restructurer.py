@@ -50,8 +50,6 @@ PROMPT_TEMPLATE = """Produce a tailored CV strictly honoring the TAILORING FOCUS
 
 {skills_block}
 
-{experience_block}
-
 Instructions:
 1. Start with a strong tailored Summary section strictly respecting the Verified Experience Ceiling
 2. List Technical Skills — prominently feature the highlighted/added ones
@@ -112,7 +110,6 @@ def cv_restructurer_node(state: TailoringState, api_keys: dict, provider: str, m
         keyword_injections_block=wrap_untrusted("keyword_injections", json.dumps(state.get("keyword_injections", {}), separators=(",", ":"))),
         projects_block=wrap_untrusted("candidate_projects", fmt_projects(filtered_projects), "No projects data"),
         skills_block=wrap_untrusted("candidate_skills", fmt_skills(state.get("skills_pool", [])), "No skills"),
-        experience_block=wrap_untrusted("candidate_experience", state.get("experience_text", ""), "No experience text"),
     )
     messages = [SystemMessage(content=SYSTEM), HumanMessage(content=prompt)]
     # Let network/API errors bubble up to the router

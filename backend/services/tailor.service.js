@@ -260,7 +260,6 @@ const runTailoring = async (userId, jobDescription, mode = 'full', useProfile = 
     const normalizedJob = normalizeJobInput(jobDescription);
     const safeJobDesc = validateJobDescriptionInput(cleanText(normalizedJob.normalizedText)).substring(0, 15000);
     const safeBaseCv = cleanText(baseCvText).substring(0, 20000);
-    const safeExpText = '';
 
     // ── Vector Search (RAG) ──
     const jobEmbedding = await getEmbedding(safeJobDesc);
@@ -337,7 +336,6 @@ const runTailoring = async (userId, jobDescription, mode = 'full', useProfile = 
         cv_data: cvData,
         skills_pool: cleanSkills,
         projects_pool: cleanProjects,
-        experience_text: safeExpText,
         career_profile: careerProfile,
         mode: mode
     };

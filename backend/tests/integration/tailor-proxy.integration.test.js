@@ -267,7 +267,6 @@ describe('Integration: Tailor Proxy (Node.js ↔ FastAPI)', () => {
                 base_cv: expect.any(String),
                 skills_pool: expect.any(Array),
                 projects_pool: expect.any(Array),
-                experience_text: expect.any(String),
             }),
             expect.any(Object)
         );
