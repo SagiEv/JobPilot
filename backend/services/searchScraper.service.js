@@ -112,7 +112,16 @@ const scrapeAndSaveForUser = async (
             autoPaused: health.autoPaused,
             error: health.patch.last_error,
         });
-        logger.info({ userId, siteName: site.name, status: health.patch.last_status, autoPaused: health.autoPaused }, '[Scraper] No links found');
+        logger.info({
+            userId,
+            siteName: site.name,
+            url: site.url,
+            status: health.patch.last_status,
+            consecutiveFailures: health.patch.consecutive_failures,
+            nextRetryAt: health.patch.next_retry_at,
+            autoPaused: health.autoPaused,
+            error: health.patch.last_error,
+        }, '[Scraper] No links found');
         return 0;
     }
 

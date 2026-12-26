@@ -5,6 +5,45 @@ import { QUERY_KEYS, searchSettingsQuery } from '../queries/queryDefinitions';
 import { useToast } from '../components/ToastProvider';
 import { getFriendlyApiError } from '../utils/inputValidation';
 
+export const normalizeKeywordKey = (raw = '') =>
+    String(raw || '').trim().replace(/\s+/g, ' ').toLowerCase();
+
+/**
+ * Splits comma-separated input, trims/collapses whitespace, deduplicates
+ * case-insensitively against existing items and within the batch, and flags
+ * any terms that also exist in the opposite list (Search vs. Exclude).
+ */
+export const prepareTagsAddition = (existingList = [], oppositeList = [], rawInput = '') => {
+    const existingKeys = new Set((existingList || []).map(normalizeKeywordKey).filter(Boolean));
+    const oppositeKeys = new Set((oppositeList || []).map(normalizeKeywordKey).filter(Boolean));
+    const added = [];
+    const duplicates = [];
+    const duplicateKeys = [];
+    const conflicts = [];
+
+    const parts = String(rawInput || '')
+        .split(',')
+        .map((part) => part.trim().replace(/\s+/g, ' '))
+        .filter(Boolean);
+
+    for (const part of parts) {
+        const norm = normalizeKeywordKey(part);
+        if (!norm) continue;
+        if (existingKeys.has(norm)) {
+            duplicates.push(part);
+            if (!duplicateKeys.includes(norm)) duplicateKeys.push(norm);
+            continue;
+        }
+        existingKeys.add(norm);
+        added.push(part);
+        if (oppositeKeys.has(norm)) {
+            conflicts.push(part);
+        }
+    }
+
+    return { added, duplicates, duplicateKeys, conflicts };
+};
+
 export function useSearch() {
     const queryClient = useQueryClient();
     const { addToast } = useToast() || {};
@@ -106,18 +145,27 @@ export function useSearch() {
     };
 
     const addTag = (type, tag) => {
-        if (!tag.trim()) return;
         const key = type === 'keyword' ? 'keywords' : 'excludeKeywords';
+        const oppositeKey = type === 'keyword' ? 'excludeKeywords' : 'keywords';
         const previous = queryClient.getQueryData(QUERY_KEYS.SEARCH_SETTINGS);
+        const currentList = previous?.[key] ?? searchSettings[key] ?? [];
+        const oppositeList = previous?.[oppositeKey] ?? searchSettings[oppositeKey] ?? [];
+        const result = prepareTagsAddition(currentList, oppositeList, tag);
+
+        if (result.added.length === 0) {
+            return result;
+        }
+
         let next;
         queryClient.setQueryData(QUERY_KEYS.SEARCH_SETTINGS, (prev) => {
             if (!prev) return prev;
-            next = { ...prev, [key]: [...prev[key], tag.trim()] };
+            next = { ...prev, [key]: [...prev[key], ...result.added] };
             return next;
         });
         if (next) {
             setTimeout(() => saveSettingsMutation.mutate({ snapshot: next, previous }), 0);
         }
+        return result;
     };
 
     const removeTag = (type, index) => {
@@ -150,6 +198,42 @@ export function useSearch() {
         });
 
         updateSiteMutation.mutate({ id, payload: { enabled: nextEnabled }, previous });
+    };
+
+    const bulkToggleSites = async (ids, enabled) => {
+        if (!Array.isArray(ids) || ids.length === 0) return;
+        const idSet = new Set(ids);
+        const previous = queryClient.getQueryData(QUERY_KEYS.SEARCH_SETTINGS);
+
+        queryClient.setQueryData(QUERY_KEYS.SEARCH_SETTINGS, (prev) => {
+            if (!prev) return prev;
+            return {
+                ...prev,
+                targetSites: prev.targetSites.map((s) => (idSet.has(s.id) ? { ...s, enabled } : s)),
+            };
+        });
+
+        const results = await Promise.allSettled(
+            ids.map((id) => apiClient.put(`/api/search-settings/sites/${id}`, { enabled }))
+        );
+        const failed = results.filter((r) => r.status === 'rejected').length;
+        const succeeded = results.length - failed;
+
+        if (failed > 0) {
+            if (previous !== undefined && succeeded === 0) {
+                queryClient.setQueryData(QUERY_KEYS.SEARCH_SETTINGS, previous);
+            }
+            addToast?.(
+                succeeded > 0
+                    ? `${enabled ? 'Enabled' : 'Disabled'} ${succeeded} site${succeeded === 1 ? '' : 's'} (${failed} failed).`
+                    : `Failed to ${enabled ? 'enable' : 'disable'} career sites.`,
+                succeeded > 0 ? 'warn' : 'error'
+            );
+        } else if (succeeded > 0) {
+            addToast?.(`${enabled ? 'Enabled' : 'Disabled'} ${succeeded} career site${succeeded === 1 ? '' : 's'}`, 'success');
+        }
+
+        queryClient.invalidateQueries({ queryKey: QUERY_KEYS.SEARCH_SETTINGS });
     };
 
     const addSite = async (name, url) => {
@@ -251,6 +335,7 @@ export function useSearch() {
         removeSite, 
         updateSite, 
         toggleSite, 
+        bulkToggleSites,
         clearResults,
         runSearch,
         searchProgress,

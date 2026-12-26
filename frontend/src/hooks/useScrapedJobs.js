@@ -29,15 +29,21 @@ export function useScrapedJobs() {
 
             return { previousJobs };
         },
+        onSuccess: (updated, { id }) => {
+            if (updated && typeof updated === 'object') {
+                queryClient.setQueryData(QUERY_KEYS.SCRAPED_JOBS, (old) => {
+                    if (!old) return old;
+                    return old.map(job => (job.id === id ? { ...job, ...updated } : job));
+                });
+            }
+        },
         onError: (err, _vars, context) => {
             if (context?.previousJobs) {
                 queryClient.setQueryData(QUERY_KEYS.SCRAPED_JOBS, context.previousJobs);
             }
+            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.SCRAPED_JOBS });
             addToast?.(`Failed to update job: ${getFriendlyApiError(err, 'Please try again.')}`, 'error');
         },
-        onSettled: () => {
-            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.SCRAPED_JOBS });
-        }
     });
 
     const removeJobMutation = useMutation({
@@ -62,11 +68,9 @@ export function useScrapedJobs() {
             if (context?.previousJobs) {
                 queryClient.setQueryData(QUERY_KEYS.SCRAPED_JOBS, context.previousJobs);
             }
+            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.SCRAPED_JOBS });
             addToast?.(`Failed to remove job: ${getFriendlyApiError(err, 'Please try again.')}`, 'error');
         },
-        onSettled: () => {
-            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.SCRAPED_JOBS });
-        }
     });
 
     const bulkRemoveMutation = useMutation({
@@ -93,11 +97,9 @@ export function useScrapedJobs() {
             if (context?.previousJobs) {
                 queryClient.setQueryData(QUERY_KEYS.SCRAPED_JOBS, context.previousJobs);
             }
+            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.SCRAPED_JOBS });
             addToast?.(`Failed to remove selected jobs: ${getFriendlyApiError(err, 'Please try again.')}`, 'error');
         },
-        onSettled: () => {
-            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.SCRAPED_JOBS });
-        }
     });
 
     const toggleBookmark = (id, currentStatus) => {

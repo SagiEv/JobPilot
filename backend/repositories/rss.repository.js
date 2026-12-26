@@ -47,7 +47,8 @@ const findJobsByUser = async (userId, client) => {
         .select('*')
         .eq('user_id', userId)
         .eq('dismissed', false)
-        .order('created_at', { ascending: false });
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: false });
 };
 
 const updateJob = async (userId, id, updateData, client) => {
@@ -86,7 +87,11 @@ const findAllFeeds = async () => {
 };
 
 const findAllJobs = async () => {
-    return await adminSupabase.from('rss_jobs').select('*').order('created_at', { ascending: false });
+    return await adminSupabase
+        .from('rss_jobs')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: false });
 };
 
 const createJob = async (jobData) => {
