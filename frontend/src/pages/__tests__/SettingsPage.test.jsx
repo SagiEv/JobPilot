@@ -355,4 +355,60 @@ describe('SettingsPage', () => {
         expect(screen.getByText(/Email Address must be a valid email address/i)).toBeInTheDocument();
         expect(screen.getByText(/Port must be a number between 1 and 65535/i)).toBeInTheDocument();
     });
+
+    it('renders "Unmatched" instead of "0%" for unmatched email logs and percentage for matched logs', async () => {
+        const mockGetEmailLogs = vi.fn().mockResolvedValue([
+            {
+                id: 'log-1',
+                application_id: 101,
+                from_address: 'LinkedIn <jobs-noreply@linkedin.com>',
+                subject: 'Your application to Software Engineer at Twine Security',
+                received_at: '2026-12-25T10:00:00Z',
+                matched_company: 'Twine Security',
+                matched_role: 'Software Engineer',
+                classified_status: 'Rejected',
+                confidence_score: 1,
+            },
+            {
+                id: 'log-2',
+                application_id: null,
+                from_address: 'ServiceNow <noreply@careers.servicenow.com>',
+                subject: 'ServiceNow - Thank you for your application',
+                received_at: '2026-12-26T10:00:00Z',
+                matched_company: null,
+                matched_role: null,
+                classified_status: 'Applied',
+                confidence_score: 0,
+            },
+        ]);
+
+        useSettings.mockReturnValue({
+            settings: {
+                timezone: 'UTC',
+                smtp_enabled: true,
+                smtp_email: 'user@gmail.com',
+                smtp_password_set: true,
+                smtp_host: 'imap.gmail.com',
+                smtp_port: 993,
+            },
+            loading: false,
+            saving: false,
+            saveAiToken: vi.fn(),
+            saveAiRouting: vi.fn(),
+            saveTimezone: vi.fn(),
+            saveSmtpSettings: vi.fn(),
+            getEmailLogs: mockGetEmailLogs,
+        });
+
+        render(<SettingsPage initialMainTab="mail" />);
+        fireEvent.click(screen.getByRole('button', { name: /View Email Logs/i }));
+
+        await waitFor(() => {
+            expect(mockGetEmailLogs).toHaveBeenCalledTimes(1);
+        });
+
+        expect(await screen.findByText('100%')).toBeInTheDocument();
+        expect(screen.getByText('Unmatched')).toBeInTheDocument();
+        expect(screen.queryByText('0%')).not.toBeInTheDocument();
+    });
 });

@@ -340,6 +340,14 @@ describe('emailApplicationExtractor.util', () => {
                 subject: 'Thank you for applying for the Full Stack Engineer position at Jeen.ai',
                 bodyText: 'Thank you for applying. After careful consideration, we decided not to proceed.',
             }, { classifiedStatus: 'Applied' })).toBe(false);
+
+            // Polite indirect rejection ("move forward with candidates whose experience more closely aligns")
+            // must never pass as a fresh confirmation even if classifiedStatus were Applied.
+            expect(isFreshApplicationConfirmation({
+                from: 'Riverside <no-reply@careers.riverside.com>',
+                subject: 'Your Application for Junior Software Engineer at Riverside',
+                bodyText: "Dear Sagi, Thank you for applying for the Junior Software Engineer role at Riverside. After carefully reviewing your application, we’ve decided to move forward with candidates whose experience more closely aligns with the current needs of the role. While this isn’t the outcome you may have hoped for, we encourage you to stay in touch.",
+            }, { classifiedStatus: 'Applied' })).toBe(false);
         });
     });
 });
