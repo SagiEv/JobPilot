@@ -1761,6 +1761,7 @@ const SettingsPage = ({
                                             <div className="smtp-logs-list">
                                                 {logs.map(log => {
                                                     const sc = STATUS_COLORS[log.classified_status] || STATUS_COLORS.unknown;
+                                                    const isMatched = Boolean(log.application_id || log.matched_company);
                                                     return (
                                                         <div key={log.id} className="smtp-log-row">
                                                             <div className="smtp-log-meta">
@@ -1779,8 +1780,11 @@ const SettingsPage = ({
                                                                 <span className="smtp-log-status" style={{ background: sc.bg, color: sc.color }}>
                                                                     {log.classified_status}
                                                                 </span>
-                                                                <span className="smtp-log-confidence">
-                                                                    {Math.round((log.confidence_score || 0) * 100)}%
+                                                                <span
+                                                                    className="smtp-log-confidence"
+                                                                    title={isMatched ? 'Application match confidence' : 'No matching application found in JobPilot'}
+                                                                >
+                                                                    {isMatched ? `${Math.round((log.confidence_score || 0) * 100)}%` : 'Unmatched'}
                                                                 </span>
                                                             </div>
                                                         </div>

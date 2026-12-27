@@ -1400,5 +1400,29 @@ Noa Maman`;
             expect(unstructuredLi.applicationId).toBeNull();
             expect(unstructuredLi.confidence).toBe(0);
         });
+
+        test('[Polite Indirect Rejection] "Thank you for applying... we’ve decided to move forward with candidates whose experience more closely aligns... isn’t the outcome" → Rejected', () => {
+            const apps = [
+                { id: 530, company: 'Riverside', role_id: 'Junior Software Engineer', status: 'Applied', date: '2026-11-27T00:00:00+00:00' },
+                { id: 474, company: 'Riverside', role_id: 'Full Stack Engineer, AI Agents', status: 'Applied', date: '2026-10-31T00:00:00+00:00' },
+            ];
+            const res = classifyEmail({
+                from: 'Riverside <no-reply@careers.riverside.com>',
+                subject: 'Your Application for Junior Software Engineer at Riverside',
+                bodySnippet: [
+                    'Dear Sagi,',
+                    'Thank you for applying for the Junior Software Engineer role at Riverside. We truly appreciate the time and effort you put into your application.',
+                    'After carefully reviewing your application, we’ve decided to move forward with candidates whose experience more closely aligns with the current needs of the role.',
+                    'While this isn’t the outcome you may have hoped for, we encourage you to apply again in the future.',
+                ].join('\n'),
+            }, apps);
+
+            expect(res.applicationId).toBe(530);
+            expect(res.matchedCompany).toBe('Riverside');
+            expect(res.matchedRole).toBe('Junior Software Engineer');
+            expect(res.classifiedStatus).toBe('Rejected');
+            expect(res.confidence).toBeGreaterThanOrEqual(0.7);
+            expect(res.ambiguous).toBe(false);
+        });
     });
 });

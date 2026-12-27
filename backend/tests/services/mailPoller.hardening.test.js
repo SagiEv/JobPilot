@@ -311,4 +311,72 @@ describe('Phase 2 Hardening — IMAP Poller & Retention Cleanup', () => {
             expect.objectContaining({ smtp_last_uid: '1771' })
         );
     });
+
+    it('pollUserInbox auto-updates 30-day-old application to Rejected on polite rejection instead of unbinding and suggesting a duplicate', async () => {
+        const applicationsService = require('../../services/applications.service');
+        const notificationsService = require('../../services/notifications.service');
+        const updateSpy = jest.spyOn(applicationsService, 'updateApplication').mockResolvedValue({});
+        const notifSpy = jest.spyOn(notificationsService, 'createNotification').mockResolvedValue({ data: {} });
+
+        const fakeClient = {
+            connect: jest.fn().mockResolvedValue(undefined),
+            getMailboxLock: jest.fn().mockResolvedValue({ release: jest.fn() }),
+            fetch: jest.fn(async function* () {
+                yield { uid: 1800, size: 1024, source: Buffer.from('riverside-reject'), envelope: {} };
+            }),
+            logout: jest.fn().mockResolvedValue(undefined),
+        };
+        ImapFlow.mockImplementation(() => fakeClient);
+        emailLogsRepo.findByMessageId.mockResolvedValue({ data: null });
+        simpleParser.mockResolvedValue({
+            messageId: 'riverside-reject-1800',
+            from: { value: [{ address: 'no-reply@careers.riverside.com', name: 'Riverside' }] },
+            subject: 'Your Application for Junior Software Engineer at Riverside',
+            text: 'Dear Sagi,\n\nThank you for applying for the Junior Software Engineer role at Riverside. We truly appreciate the time and effort you put into your application.\n\nAfter carefully reviewing your application, we’ve decided to move forward with candidates whose experience more closely aligns with the current needs of the role.\n\nWhile this isn’t the outcome you may have hoped for, we encourage you to apply again.',
+            date: new Date('2026-12-27T07:02:27Z'),
+        });
+        applicationRepo.findAll.mockResolvedValue({
+            data: [
+                { id: 530, company: 'Riverside', role_id: 'Junior Software Engineer', status: 'Applied', date: '2026-11-27T00:00:00+00:00' },
+                { id: 474, company: 'Riverside', role_id: 'Full Stack Engineer, AI Agents', status: 'Applied', date: '2026-10-31T00:00:00+00:00' },
+            ],
+        });
+
+        await pollUserInbox({
+            user_id: 'user-1',
+            smtp_email: 'u@example.com',
+            smtp_host: 'imap.example.com',
+            smtp_port: 993,
+            smtp_password_encrypted: 'enc',
+            smtp_last_uid: '1799',
+            smtp_suggest_missing_apps: true,
+            smtp_auto_create_linkedin: true,
+        });
+
+        expect(updateSpy).toHaveBeenCalledTimes(1);
+        expect(updateSpy).toHaveBeenCalledWith(
+            'user-1',
+            530,
+            expect.objectContaining({ status: 'Rejected' }),
+            expect.anything()
+        );
+        expect(notifSpy).toHaveBeenCalledWith(
+            expect.objectContaining({ type: 'email_sync', application_id: 530 }),
+            expect.anything()
+        );
+        expect(notifSpy).not.toHaveBeenCalledWith(
+            expect.objectContaining({ type: 'email_app_suggestion' }),
+            expect.anything()
+        );
+        expect(emailLogsRepo.bulkInsert.mock.calls[0][0]).toEqual([
+            expect.objectContaining({
+                application_id: 530,
+                matched_company: 'Riverside',
+                classified_status: 'Rejected',
+            }),
+        ]);
+
+        updateSpy.mockRestore();
+        notifSpy.mockRestore();
+    });
 });
