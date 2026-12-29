@@ -884,4 +884,158 @@ bottom of page`;
         expect(result.job.description).not.toContain('Copyright © iFOR Fintech');
         expect(result.job.description).not.toContain('bottom of page');
     });
+
+    it('ignores placeholder website-builder titles ("My Framer Site") and detects single-city badge location (Norman AI)', async () => {
+        const normanMd = `###### [Home](https://norman-ai.com/)
+
+###### Developers
+
+###### [Join Us](https://norman-ai.com/join-us)
+
+# Full Stack Software Developer
+
+# Full Stack Software Developer
+
+Bnei-Brak
+
+Hybrid
+
+Hybrid
+
+Full-Time
+
+At Norman, we're on a mission to make AI accessible to everyone. We're searching for talented full-stack developers who share our vision and are eager to build innovative solutions that change the way the world interacts with AI.
+
+Your Technical Toolbox:
+
+Experience developing servers in a microservice architecture.
+
+Skilled in deploying code in containers and working with orchestration frameworks (Kubernetes, EKS).`;
+
+        axios.get.mockResolvedValueOnce({
+            status: 200,
+            data: '<html><head><title>Full Stack Software Developer - My Framer Site</title></head><body><div id="main"></div></body></html>',
+        });
+        axios.get.mockResolvedValueOnce({
+            status: 200,
+            data: {
+                data: {
+                    title: 'Full Stack Software Developer - My Framer Site',
+                    content: normanMd,
+                },
+            },
+        });
+
+        const result = await scrapeJobPage('https://norman-ai.com/join-us/full-stack-software-developer');
+        expect(result.source).toBe('jina');
+        expect(result.job.roleTitle).toBe('Full Stack Software Developer');
+        expect(result.job.company).toBe('Norman');
+        expect(result.job.location).toBe('Bnei-Brak');
+        expect(result.job.description).toContain('At Norman');
+    });
+
+    it('extracts company, role, location, and clean description from HiBob SPA pages (including X-No-Cache retry on empty cached snapshot)', async () => {
+        const hibobMd = `[![Image 1: Company logo](https://media-process.hibob.com/logo.png)](https://sapiens.com/)
+
+[Careers Homepage](https://sapiens.careers.hibob.com/)[Current Openings](https://sapiens.careers.hibob.com/)
+
+ Back Developer - eMerge
+
+Hybrid · Israel
+
+[Overview](https://sapiens.careers.hibob.com/)
+
+[Application](https://sapiens.careers.hibob.com/)
+
+About this job
+
+ Apply  Share job 
+
+Employment type
+
+Employee
+
+ Job description 
+
+Location: Holon
+Working Model: Our flexible work arrangement combines both remote and in-office work, optimizing flexibility and productivity.
+Job Description:
+Development of complex information systems in eMerge.
+Learning and expertise in SQL and with unique internal technology.
+
+Requirements:
+
+* Computer Science graduate – Must
+* SQL at a high level - Must
+* Ability to work both within a team and independently.
+
+About Sapiens:
+Sapiens International Corporation (NASDAQ and TASE: SPNS) is a global leader in intelligent insurance software solutions.`;
+
+        // Stage 2: Angular SPA shell with generic title "Careers"
+        axios.get.mockResolvedValueOnce({
+            status: 200,
+            data: '<html><head><title>Careers</title></head><body><careers-app-root></careers-app-root></body></html>',
+        });
+        // Stage 3a: Jina returns empty cached snapshot with warning
+        axios.get.mockResolvedValueOnce({
+            status: 200,
+            data: {
+                data: {
+                    title: 'Careers',
+                    content: '',
+                    warning: 'This is a cached snapshot of the original page, consider retry with caching opt-out.',
+                },
+            },
+        });
+        // Stage 3b: Jina retry with X-No-Cache returns full rendered markdown
+        axios.get.mockResolvedValueOnce({
+            status: 200,
+            data: {
+                data: {
+                    title: 'Careers',
+                    content: hibobMd,
+                },
+            },
+        });
+
+        const result = await scrapeJobPage('https://sapiens.careers.hibob.com/jobs/6066db3e-a766-4cdf-8a90-dde18b191ebf');
+        expect(result.source).toBe('jina');
+        expect(result.job.company).toBe('Sapiens');
+        expect(result.job.roleTitle).toBe('Developer - eMerge');
+        expect(result.job.location).toBe('Holon');
+        expect(result.job.description).toContain('Developer - eMerge');
+        expect(result.job.description).toContain('Location: Holon');
+        expect(result.job.description).toContain('Computer Science graduate');
+        expect(result.job.description).not.toContain('Careers Homepage');
+        expect(result.job.description).not.toContain('Current Openings');
+        expect(result.job.description).not.toContain('Back Developer');
+        expect(result.job.description).not.toContain('Apply Share job');
+        expect(result.job.description).not.toMatch(/^Overview$/m);
+        expect(result.job.description).not.toMatch(/^Application$/m);
+        expect(axios.get).toHaveBeenCalledTimes(3);
+        expect(axios.get.mock.calls[2][1].headers['X-No-Cache']).toBe('true');
+    });
+
+    it('preserves "Back End Developer" role titles without stripping the leading "Back"', async () => {
+        axios.get.mockResolvedValueOnce({
+            status: 200,
+            data: '<html><head><title>Careers</title></head><body><div id="root"></div></body></html>',
+        });
+        axios.get.mockResolvedValueOnce({
+            status: 200,
+            data: {
+                data: {
+                    title: 'Careers',
+                    content:
+                        'Back End Developer\n\nHybrid · Israel\n\nWe are looking for a Back End Developer to build distributed microservices, PostgreSQL data pipelines, and cloud APIs with Node.js and TypeScript.',
+                },
+            },
+        });
+
+        const result = await scrapeJobPage('https://acme.careers.hibob.com/jobs/11111111-2222-3333-4444-555555555555');
+        expect(result.job.company).toBe('Acme');
+        expect(result.job.roleTitle).toBe('Back End Developer');
+        expect(result.job.location).toBe('Israel');
+    });
 });

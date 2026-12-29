@@ -306,6 +306,29 @@ describe('emailApplicationExtractor.util', () => {
             });
         });
 
+        it('extracts company ("Solara", not recruiter name "Noa Levy") and role from Spark Hire Recruit / Comeet rejections', () => {
+            const solara = extractGenericApplicationCandidate({
+                from: 'Noa Levy <notifications@solaraenergy.comeet-notifications.com>',
+                subject: 'Thanks for your recent interest in joining us at Solara',
+                bodyText: [
+                    'Reply above to continue the conversation with Noa Levy',
+                    '. Sent by Spark Hire Recruit on behalf of Solara',
+                    'Hi,',
+                    'Thank you for your recent interest in joining us at Solara.',
+                    'Unfortunately, the Junior AI Implementation Specialist opportunity for which you were under consideration is no longer open.',
+                ].join('\n\n'),
+                receivedAt: '2026-12-29T12:19:27.000Z',
+            }, { classifiedStatus: 'Rejected' });
+
+            expect(solara).toMatchObject({
+                company: 'Solara',
+                roleTitle: 'Junior AI Implementation Specialist',
+                detectedStatus: 'Rejected',
+                suggestedStatus: 'Rejected',
+                isLifecycleRecovery: true,
+            });
+        });
+
         it('returns null for noise or unknown status emails', () => {
             expect(extractGenericApplicationCandidate({
                 from: 'newsletter@acme.com',

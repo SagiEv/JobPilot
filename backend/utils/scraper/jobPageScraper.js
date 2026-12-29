@@ -22,9 +22,11 @@ const {
     isNonJobLinkedInUrl,
     isLinkedInCompanyPage,
     isAuthWallOrBlocked,
+    sanitizeMetadataField,
 } = require('./contentGuards');
 const {
     extractLocationFromHeaderLines,
+    extractRoleTitleFromMarkdown,
     validateExtractedJob,
     extractJobPostingJsonLd,
     extractHtmlTitle,
@@ -188,17 +190,39 @@ const scrapeJobPage = async (rawUrl) => {
 
     try {
         const jinaUrl = `https://r.jina.ai/${cleanUrl}`;
-        const jinaRes = await scheduleJinaRequest(
-            () =>
-                axios.get(jinaUrl, {
-                    headers: buildJinaHeaders({
-                        Accept: 'application/json',
-                        'X-Return-Format': 'markdown',
+        const fetchJina = (extraHeaders = {}) =>
+            scheduleJinaRequest(
+                () =>
+                    axios.get(jinaUrl, {
+                        headers: buildJinaHeaders({
+                            Accept: 'application/json',
+                            'X-Return-Format': 'markdown',
+                            ...extraHeaders,
+                        }),
+                        timeout: 25000,
                     }),
-                    timeout: 25000,
-                }),
-            { priority: 'high' }
-        );
+                { priority: 'high' }
+            );
+
+        let jinaRes = await fetchJina();
+
+        // Retry once with caching opt-out when Jina returns an empty/unloaded cached SPA snapshot (e.g. HiBob)
+        if (
+            jinaRes?.status === 200 &&
+            typeof jinaRes.data === 'object' &&
+            jinaRes.data?.data &&
+            String(jinaRes.data.data.content || '').trim().length < 50 &&
+            /cached\s+snapshot|not\s+yet\s+fully\s+loaded/i.test(String(jinaRes.data.data.warning || ''))
+        ) {
+            try {
+                const freshRes = await fetchJina({ 'X-No-Cache': 'true' });
+                if (freshRes?.status === 200 && freshRes.data) {
+                    jinaRes = freshRes;
+                }
+            } catch {
+                // Keep initial response
+            }
+        }
 
         if (jinaRes?.status === 200 && jinaRes.data) {
             let rawMarkdown = '';
@@ -241,10 +265,19 @@ const scrapeJobPage = async (rawUrl) => {
                     jinaContent = cleanedMd;
                     const fallbackCompany = inferCompanyFallback(cleanUrl, rawMarkdown, htmlSiteName);
                     const parsedTitle = parseRoleAndCompanyFromTitle(jinaTitle || htmlTitle, cleanUrl, fallbackCompany);
-                    const headerLoc = parsedTitle.location || extractLocationFromHeaderLines(jinaContent);
+                    const resolvedCompany = parsedTitle.company || fallbackCompany;
+                    const resolvedRoleTitle =
+                        sanitizeMetadataField(parsedTitle.roleTitle, { isRole: true }) ||
+                        extractRoleTitleFromMarkdown(jinaContent, resolvedCompany);
+                    const headerLoc =
+                        parsedTitle.location ||
+                        extractLocationFromHeaderLines(jinaContent, {
+                            roleTitle: resolvedRoleTitle,
+                            company: resolvedCompany,
+                        });
                     jinaMeta = {
-                        roleTitle: parsedTitle.roleTitle,
-                        company: parsedTitle.company || fallbackCompany,
+                        roleTitle: resolvedRoleTitle,
+                        company: resolvedCompany,
                         location: headerLoc,
                     };
                     jinaBlocked = isAuthWallOrBlocked(jinaContent, jinaTitle);
@@ -275,11 +308,22 @@ const scrapeJobPage = async (rawUrl) => {
     if (htmlText && !htmlBlocked && !htmlExpired && !isDirectoryPage && !isCompanyProfilePage && !isNonJobMarketingHomepage(htmlText, htmlTitle, cleanUrl)) {
         const fallbackCompany = inferCompanyFallback(cleanUrl, htmlText, htmlSiteName);
         const parsedTitle = parseRoleAndCompanyFromTitle(htmlTitle, cleanUrl, fallbackCompany);
+        const resolvedCompany = htmlJsonLd?.company || parsedTitle.company || fallbackCompany;
+        const resolvedRoleTitle =
+            htmlJsonLd?.roleTitle ||
+            sanitizeMetadataField(parsedTitle.roleTitle, { isRole: true }) ||
+            extractRoleTitleFromMarkdown(htmlText, resolvedCompany);
         const htmlCandidate = validateExtractedJob(
             {
-                roleTitle: htmlJsonLd?.roleTitle || parsedTitle.roleTitle,
-                company: htmlJsonLd?.company || parsedTitle.company || fallbackCompany,
-                location: htmlJsonLd?.location || parsedTitle.location || extractLocationFromHeaderLines(htmlText),
+                roleTitle: resolvedRoleTitle,
+                company: resolvedCompany,
+                location:
+                    htmlJsonLd?.location ||
+                    parsedTitle.location ||
+                    extractLocationFromHeaderLines(htmlText, {
+                        roleTitle: resolvedRoleTitle,
+                        company: resolvedCompany,
+                    }),
                 jobLink: cleanUrl,
                 description: htmlText.slice(0, MAX_DESC_LEN),
             },

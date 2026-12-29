@@ -66,6 +66,9 @@ const EXPIRED_BODY_SIGNALS = [
 const NON_COMPANY_TITLE_SEGMENT =
     /^(?:(?:careers?|jobs?|open\s+positions?|openings?|hiring|join\s+us|apply|junior|senior|mid[- ]?level|staff|lead|intern|student|full[- ]?time|part[- ]?time|hybrid|remote|on[- ]?site)$|(?:job\s*id|req\s*id)\b.*|רמה\s*[א-ת]['׳]?$|(?:משרה|מס['׳"]?\s*משרה|מספר\s*משרה)(?:[\s:#-]|$).*)/i;
 
+const PLACEHOLDER_SITE_NAME =
+    /^(?:(?:my\s+)?(?:framer|wix|webflow|squarespace|wordpress|carrd|notion|canva|shopify|ghost)\s+(?:site|website|page|blog|portfolio)|untitled(?:\s+(?:site|page|document))?|home(?:\s*page)?|welcome(?:\s+to\s+my\s+site)?|website)$/i;
+
 const JOB_PROSE_SIGNAL_REGEX =
     /\b(?:responsibilities|requirements|qualifications|what you(?:'|’)ll do|what you bring|about the role|who you are|experience with|years of experience|b\.?sc\.?|computer science|software engineer|developer)\b|(?:תיאור\s+התפקיד|דרישות(?:\s+התפקיד)?|ניסיון\s+ב|פיתוח\s+תוכנה|תואר\s+במדעי|היקף\s+משרה)/i;
 
@@ -186,6 +189,8 @@ const cleanJinaMarkdown = (markdown = '') => {
         .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
         // Strip empty markdown links [](url) (nav logos, social icons)
         .replace(/\[\s*\]\([^)]*\)/g, '')
+        // Separate directly adjacent markdown links (e.g. "[Careers Homepage](url)[Current Openings](url)")
+        .replace(/(\]\(https?:\/\/[^)]+\))(?=\[)/g, '$1\n')
         // Keep link label text, drop long tracking URLs
         .replace(/\[([^\]]{1,120})\]\((https?:\/\/[^)]+)\)/g, '$1');
 
@@ -198,11 +203,44 @@ const cleanJinaMarkdown = (markdown = '') => {
         .filter((line) => {
             const t = line.trim();
             if (/^[-*•]\s*$/.test(t)) return false;
-            if (/^(?:<\s*back|back|skip\s+to\s+main\s+content\.?|top\s+of\s+page|bottom\s+of\s+page|use\s+tab\s+to\s+navigate\s+through\s+the\s+menu\s+items\.?|sign\s+in|log\s+in|search\s+for\s+jobs|apply|apply\s+now|save|share\s+(?:this\s+)?(?:position|job)|accessibility\s+mode|all\s+jobs|terms\s*&\s*policies(?:·cookies)?)$/i.test(t)) return false;
+            if (/^(?:<\s*back|back|skip\s+to\s+main\s+content\.?|top\s+of\s+page|bottom\s+of\s+page|use\s+tab\s+to\s+navigate\s+through\s+the\s+menu\s+items\.?|sign\s+in|log\s+in|search\s+for\s+jobs|apply|apply\s+now|save|(?:apply(?:\s+now)?\s+)?share\s+(?:this\s+)?(?:position|job)|accessibility\s+mode|all\s+jobs|careers?\s+homepage|current\s+openings?|terms\s*&\s*policies(?:·cookies)?)$/i.test(t)) return false;
             if (/^.{1,80}\s+page\s+is\s+loaded$/i.test(t)) return false;
             if (/^(?:"?(?:facebook|twitter|linkedin|email|whatsapp)"?\s*\)?\s*){2,}$/i.test(t)) return false;
             return true;
         });
+
+    // Clean top-of-page SPA chrome (e.g. HiBob's "Back <Role Title>", "Overview" / "Application" tabs, "About this job")
+    const TOP_CHROME_TABS = /^(?:overview|application|about\s+this\s+job)$/i;
+    let seenBodyProse = false;
+    let nonEmptySeen = 0;
+    lines = lines.reduce((acc, line) => {
+        let cleanedLine = line;
+        const t = cleanedLine.trim();
+        if (!t) {
+            acc.push(cleanedLine);
+            return acc;
+        }
+        nonEmptySeen += 1;
+        if (!seenBodyProse && nonEmptySeen <= 12) {
+            if (TOP_CHROME_TABS.test(t)) {
+                return acc;
+            }
+            if (nonEmptySeen <= 5) {
+                const backStripped = t.replace(
+                    /^(?:<\s*|←\s*|‹\s*)?Back\s+(?!(?:End|Office|Stage|Up|Log|Bone|Ground|Pack|Track)\b)(?=[A-Z\u0590-\u05FF])/,
+                    ''
+                );
+                if (backStripped !== t) {
+                    cleanedLine = backStripped;
+                }
+            }
+        }
+        if (cleanedLine.trim().length > 100) {
+            seenBodyProse = true;
+        }
+        acc.push(cleanedLine);
+        return acc;
+    }, []);
 
     lines = stripInlineCookieBanners(lines);
 
@@ -488,12 +526,13 @@ const sanitizeMetadataField = (val = '', { isRole = false, isCompany = false } =
     if (!trimmed) return '';
     if (isBlockedTitle(trimmed) || isDomainOnlyLabel(trimmed)) return '';
     if (isRole && GENERIC_NON_ROLE_TITLES.test(trimmed)) return '';
-    if (isCompany && NON_COMPANY_TITLE_SEGMENT.test(trimmed)) return '';
+    if (isCompany && (NON_COMPANY_TITLE_SEGMENT.test(trimmed) || PLACEHOLDER_SITE_NAME.test(trimmed))) return '';
     return trimmed;
 };
 
 module.exports = {
     NON_COMPANY_TITLE_SEGMENT,
+    PLACEHOLDER_SITE_NAME,
     JOB_PROSE_SIGNAL_REGEX,
     GENERIC_NON_ROLE_TITLES,
     decodeHtmlEntities,

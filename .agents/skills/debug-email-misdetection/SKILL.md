@@ -18,6 +18,7 @@ The user usually gives only a symptom (a UI screenshot/text, a username, company
 - Read `.agent/SERVICE_MAP.md`, `.agent/BACKEND_NODE.md` first (project rule). Do not recursively scan directories.
 - Pinpoint the tier (this pipeline is **Node backend** only; the UI only displays results).
 - **Production writes (DELETE/UPDATE on Supabase) require explicit user confirmation.** Investigation is read-only. Never print secrets from `server/.env`.
+- **User privacy & confidentiality (mandatory):** Never commit real user emails, usernames, user IDs, recruiter/contact names, private company/employer names from a user's inbox, real `message_id`s, or real job/application IDs into tests, commits, or PR descriptions. Always replace them with **close, realistic fictional equivalents** that preserve the exact structural pattern (same ATS domain shape, company suffix/ticker shape, recruiter display name shape, and key phrasing).
 - All work goes on a **new branch from `origin/main`** (`git fetch origin main && git checkout -b fix/<short-name> origin/main`). If the current branch is not main-based, do not reuse it.
 
 ## 1. Pipeline map (where bugs live)
@@ -109,7 +110,7 @@ State the root cause as a numbered chain (what each stage decided and why), citi
 ## 4. Fix
 1. New branch from `origin/main` (see ground rules).
 2. Make the **smallest general fix** (extend phrase lists, tighten a guard) rather than special-casing a company. Keep EN + HE parity where relevant. Phrase lists are matched on `normalizeText` output (lowercased, curly quotes → `'`, en/em dash → `-`), so write keywords with straight apostrophes.
-3. Add **regression tests that use the real email text** from the ticket (anonymize only if the user asks):
+3. Add **anonymized regression tests that mirror the real email structure and phrasing** from the ticket while replacing all identifying names (user/candidate name, recruiter name, company name, sender local-part/tenant subdomain, real `message_id`, real job/application IDs) with close, realistic fictional equivalents (e.g. `Solara Renewable Energy Ltd (SLRA)` / `Noa Levy <notifications@solaraenergy.comeet-notifications.com>`):
    - classifier test in `tests/emailClassifier.test.js` (status + matched app + confidence),
    - extractor/guard test if `isFreshApplicationConfirmation`/`extract*` is involved,
    - an end-to-end `pollUserInbox` test in `tests/services/mailPoller.hardening.test.js` asserting the update/notification/log row (and absence of a bogus suggestion).
@@ -128,13 +129,13 @@ Only after the fix is **deployed** (check `git log --oneline -1` on the server c
 If the fix is **not** deployed yet, offer a direct data patch instead (`applicationsService.updateApplication(userId, appId, { status, event_date })` so history stays correct + fix the log row + dismiss/delete the suggestion + create the notification), still with a dry-run first.
 
 ## 6. Write the PR (final deliverable)
-Output the PR as ready-to-paste markdown and, if the branch is pushed, the GitHub compare URL printed by `git push`. Use this template:
+Output the PR as ready-to-paste markdown and, if the branch is pushed, the GitHub compare URL printed by `git push`. **Keep PR text privacy-safe:** never include real usernames, user IDs, recruiter names, real sender addresses, or real company names from private user emails—use the same anonymized close equivalents used in the regression tests (e.g., `Solara Renewable Energy Ltd (SLRA)` / `Noa Levy <notifications@solaraenergy.comeet-notifications.com>`). Use this template:
 
 ```markdown
 **Title:** fix(email): <what is now detected correctly>
 
 ## Problem
-<User-visible symptom, user/company/role, quote the subject and key body sentence>.
+<User-visible symptom with anonymized company/recruiter/role, quote the anonymized subject and key body sentence>.
 Root cause chain (from production PM2 logs + DB):
 1. <stage> — <what it decided and why> (`file:line`)
 2. ...
@@ -144,11 +145,11 @@ Root cause chain (from production PM2 logs + DB):
 **Frontend** – <only if touched>
 
 ## Tests
-- <test file>: <scenario using the real email>
+- <test file>: <scenario using the anonymized email fixture>
 - Validation: backend unit N/N, integration N/N, lint clean, <frontend suites>.
 
 ## Data remediation (production)
-<what was reset/patched for the affected user, or "none needed">
+<what was reset/patched for the affected user without exposing PII/IDs, or "none needed">
 
 Closes #<ticket>
 ```

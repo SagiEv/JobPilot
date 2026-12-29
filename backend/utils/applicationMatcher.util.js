@@ -11,6 +11,8 @@ const INDUSTRY_SUFFIXES = new Set([
     'labs', 'consulting', 'networks', 'analytics', 'digital', 'israel',
     'insurance', 'media', 'interactive', 'ventures', 'capital', 'robotics',
     'games', 'gaming', 'health', 'financial', 'investment', 'house', 'it', 'tech', 'ai',
+    'renewable', 'energy', 'international', 'global', 'corporation', 'solar', 'power',
+    'cyber', 'cybersecurity', 'semiconductors', 'pharmaceuticals', 'communications',
 ]);
 
 const GENERIC_COMPANY_WORDS = new Set([
@@ -85,8 +87,10 @@ function isStaleOrTerminalForFreshConfirmation(app, emailDate, opts = {}) {
 
 function normalizeCompanyName(name) {
     if (!name) return '';
-    return String(name)
-        .toLowerCase()
+    const raw = String(name).toLowerCase();
+    const withoutParens = raw.replace(/\s*\([^)]*\)/g, ' ');
+    const base = withoutParens.replace(/[^a-z0-9\u0590-\u05ff]/g, '').trim() ? withoutParens : raw;
+    return base
         .replace(/\.(ai|io|com|net|org|co)\b/gi, '')
         .replace(COMPANY_SUFFIXES, '')
         .replace(/[^a-z0-9\u0590-\u05ff\s]/g, ' ')

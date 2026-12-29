@@ -379,4 +379,87 @@ describe('Phase 2 Hardening — IMAP Poller & Retention Cleanup', () => {
         updateSpy.mockRestore();
         notifSpy.mockRestore();
     });
+
+    it('pollUserInbox matches Comeet rejection from recruiter display name to "Solara Renewable Energy Ltd (SLRA)" and auto-updates to Rejected without suggesting a duplicate', async () => {
+        const applicationsService = require('../../services/applications.service');
+        const notificationsService = require('../../services/notifications.service');
+        const updateSpy = jest.spyOn(applicationsService, 'updateApplication').mockResolvedValue({});
+        const notifSpy = jest.spyOn(notificationsService, 'createNotification').mockResolvedValue({ data: {} });
+
+        const fakeClient = {
+            connect: jest.fn().mockResolvedValue(undefined),
+            getMailboxLock: jest.fn().mockResolvedValue({ release: jest.fn() }),
+            fetch: jest.fn(async function* () {
+                yield { uid: 1818, size: 1024, source: Buffer.from('solara-reject'), envelope: {} };
+            }),
+            logout: jest.fn().mockResolvedValue(undefined),
+        };
+        ImapFlow.mockImplementation(() => fakeClient);
+        emailLogsRepo.findByMessageId.mockResolvedValue({ data: null });
+        simpleParser.mockResolvedValue({
+            messageId: '<20261229121927.a1b2c3d4e5f60789@comeet-notifications.com>',
+            from: { value: [{ address: 'notifications@solaraenergy.comeet-notifications.com', name: 'Noa Levy' }] },
+            subject: 'Thanks for your recent interest in joining us at Solara',
+            text: [
+                'Reply above to continue the conversation with Noa Levy',
+                '. Sent by Spark Hire Recruit on behalf of Solara',
+                'Hi,',
+                'Thank you for your recent interest in joining us at Solara.',
+                'Unfortunately, the Junior AI Implementation Specialist opportunity for which you were under consideration is no longer open.',
+                'We wish you the best in your job search and invite you to regularly check our careers page for other openings.',
+                'Noa Levy',
+            ].join('\n\n'),
+            date: new Date('2026-12-29T12:19:27Z'),
+        });
+        applicationRepo.findAll.mockResolvedValue({
+            data: [
+                {
+                    id: 901,
+                    company: 'Solara Renewable Energy Ltd (SLRA)',
+                    role_id: 'Junior AI Implementation Specialist',
+                    status: 'Applied',
+                    date: '2026-11-17T00:00:00+00:00',
+                    link: 'https://www.linkedin.com/jobs/view/4400001234/',
+                },
+            ],
+        });
+
+        await pollUserInbox({
+            user_id: 'user-1',
+            smtp_email: 'u@example.com',
+            smtp_host: 'imap.example.com',
+            smtp_port: 993,
+            smtp_password_encrypted: 'enc',
+            smtp_last_uid: '1817',
+            smtp_suggest_missing_apps: true,
+            smtp_auto_create_linkedin: true,
+        });
+
+        expect(updateSpy).toHaveBeenCalledTimes(1);
+        expect(updateSpy).toHaveBeenCalledWith(
+            'user-1',
+            901,
+            expect.objectContaining({ status: 'Rejected' }),
+            expect.anything()
+        );
+        expect(notifSpy).toHaveBeenCalledWith(
+            expect.objectContaining({ type: 'email_sync', application_id: 901 }),
+            expect.anything()
+        );
+        expect(notifSpy).not.toHaveBeenCalledWith(
+            expect.objectContaining({ type: 'email_app_suggestion' }),
+            expect.anything()
+        );
+        expect(emailLogsRepo.bulkInsert.mock.calls[0][0]).toEqual([
+            expect.objectContaining({
+                application_id: 901,
+                matched_company: 'Solara Renewable Energy Ltd (SLRA)',
+                matched_role: 'Junior AI Implementation Specialist',
+                classified_status: 'Rejected',
+            }),
+        ]);
+
+        updateSpy.mockRestore();
+        notifSpy.mockRestore();
+    });
 });

@@ -349,6 +349,8 @@ const INDUSTRY_SUFFIXES = new Set([
     'labs', 'consulting', 'networks', 'analytics', 'digital', 'israel',
     'insurance', 'media', 'interactive', 'ventures', 'capital', 'robotics',
     'games', 'gaming', 'health', 'financial', 'investment', 'house', 'it', 'tech', 'ai',
+    'renewable', 'energy', 'international', 'global', 'corporation', 'solar', 'power',
+    'cyber', 'cybersecurity', 'semiconductors', 'pharmaceuticals', 'communications',
 ]);
 
 const GENERIC_COMPANY_WORDS = new Set([
