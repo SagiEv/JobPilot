@@ -3,6 +3,8 @@
 const { normalizeMultilineText } = require('../textNormalizer');
 const {
     NON_COMPANY_TITLE_SEGMENT,
+    PLACEHOLDER_SITE_NAME,
+    GENERIC_NON_ROLE_TITLES,
     decodeHtmlEntities,
     htmlToReadableText,
     cleanRoleTitlePrefix,
@@ -83,6 +85,18 @@ const NON_LOCATION_INDUSTRY_PATTERN =
 const TRAILING_JOB_BOARD_SUFFIX =
     /\s*[|–—\-]\s*(?:LinkedIn|Glassdoor|Indeed|Greenhouse|Lever|Workday|Comeet|Ashby|ZipRecruiter|Monster|Wellfound|AngelList|Drushim|AllJobs|Careers?|Jobs?|Open\s+Positions?|Hiring)(?:\s+(?:Jobs?|Careers?|Hiring|Portal|Site))?\s*$/i;
 
+const TRAILING_PLACEHOLDER_SITE_SUFFIX =
+    /\s*[|–—\-]\s*(?:(?:My\s+)?(?:Framer|Wix|Webflow|Squarespace|WordPress|Carrd|Notion|Canva|Shopify|Ghost)\s+(?:Site|Website|Page|Blog|Portfolio)|Untitled(?:\s+(?:Site|Page|Document))?)\s*$/i;
+
+const WORK_MODE_OR_EMPLOYMENT_BADGE =
+    /^(?:hybrid|remote|on[- ]?site|in[- ]?office|full[- ]?time|part[- ]?time|contract|temporary|permanent|freelance|internship|intern|היברידי|מהבית|משרה\s+מלאה|משרה\s+חלקית)$/i;
+
+const NON_LOCATION_METADATA_LABEL =
+    /^(?:engineering|r&d|product|design|marketing|sales|operations|finance|legal|people|hr|human\s+resources|security|data|platform|infrastructure|backend|frontend|full[- ]?stack|qa|devops|support|customer\s+success|it|research|developers?|employee|employment\s+type|job\s+description|overview|application|about\s+this\s+job|description|requirements|responsibilities|qualifications|benefits|compensation|senior|junior|mid[- ]?level|staff|lead|principal|associate|entry[- ]?level|home|contact|join\s+us|careers?|jobs?|open\s+positions?|apply|share\s+job)$/i;
+
+const PROSE_COMPANY_STOPWORDS =
+    /^(?:Us|The|This|That|These|Those|Our|Your|My|Role|Job|Position|Company|Team|You|Work|Home|Scale|First|Last|Heart|Times|Present|All|Any|Least|Once|Here|There|Every|Each|Both|Many|Most|Some|More|What|Who|Why|How|When|Where)$/i;
+
 const humanizeSlug = (slug = '') =>
     String(slug || '')
         .replace(/[-_]+/g, ' ')
@@ -124,7 +138,7 @@ const normalizeLocation = (rawLocation = '') => {
     return loc;
 };
 
-const extractLocationFromHeaderLines = (markdown = '') => {
+const extractLocationFromHeaderLines = (markdown = '', { roleTitle = '', company = '' } = {}) => {
     const lines = String(markdown || '')
         .replace(/\r\n?/g, '\n')
         .split('\n')
@@ -133,6 +147,31 @@ const extractLocationFromHeaderLines = (markdown = '') => {
 
     const LOCATION_BADGE_SUFFIX = /\s+(?:(?:entry|mid|mid-senior|senior|staff|lead|principal|junior|associate|intern|full[- ]time|part[- ]time|contract|temporary|hybrid|remote|on[- ]site)\b[\s·|/-]*)+$/i;
 
+    // Pass 1: Explicit "Location: <value>" / "מיקום: <value>" label within the first 30 lines
+    for (let i = 0; i < Math.min(lines.length, 30); i++) {
+        const line = lines[i];
+        if (line.length > 90 || line.length < 5) continue;
+        const explicitMatch = line.match(
+            /^(?:\*{0,2})(?:locations?|office\s+location|work\s+location|מיקום|אזור)(?:\*{0,2})\s*[:\-–—]\s*(.+)$/i
+        );
+        if (!explicitMatch?.[1]) continue;
+        let candidate = explicitMatch[1].replace(/\*{2}/g, '').trim();
+        candidate = candidate.split(/\s*[|·•]\s*/)[0].trim();
+        candidate = candidate.replace(LOCATION_BADGE_SUFFIX, '').trim();
+        candidate = candidate.replace(/,\s*(Israel|United States|United Kingdom|Germany|France|Canada|Australia),\s*[A-Z]{2}$/i, ', $1').trim();
+        if (
+            candidate.length >= 2 &&
+            candidate.length <= 65 &&
+            !/[.!?]/.test(candidate) &&
+            !WORK_MODE_OR_EMPLOYMENT_BADGE.test(candidate) &&
+            !NON_LOCATION_METADATA_LABEL.test(candidate)
+        ) {
+            const normalized = normalizeLocation(candidate);
+            if (normalized) return normalized;
+        }
+    }
+
+    // Pass 2: Comma-separated header location (e.g. "Tel Aviv, Israel", "Ramat Gan, Israel, IL Senior Full-time")
     for (let i = 0; i < Math.min(lines.length, 15); i++) {
         const line = lines[i];
         if (/^#{1,3}\s*(?:description|about|responsibilities|requirements)\b/i.test(line)) break;
@@ -155,6 +194,94 @@ const extractLocationFromHeaderLines = (markdown = '') => {
             const normalized = normalizeLocation(candidate);
             if (normalized) return normalized;
         }
+    }
+
+    // Pass 3: Comma-less header location paired with work-mode / employment badges
+    // (e.g. "Hybrid · Israel", or standalone "Bnei-Brak" immediately adjacent to "Hybrid" / "Full-Time")
+    const normRoleLower = String(roleTitle || '').trim().toLowerCase();
+    const normCompanyLower = String(company || '').trim().toLowerCase();
+    const isValidSingleLocationToken = (val) => {
+        const v = String(val || '').trim();
+        if (v.length < 2 || v.length > 45) return false;
+        if (/[.!?0-9]/.test(v)) return false;
+        if (v.split(/\s+/).length > 4) return false;
+        if (!/^[A-Z\u0590-\u05FF][A-Za-z\u0590-\u05FF\s/'-]+$/.test(v)) return false;
+        if (WORK_MODE_OR_EMPLOYMENT_BADGE.test(v) || NON_LOCATION_METADATA_LABEL.test(v)) return false;
+        const lower = v.toLowerCase();
+        if ((normRoleLower && lower === normRoleLower) || (normCompanyLower && lower === normCompanyLower)) return false;
+        return Boolean(normalizeLocation(v));
+    };
+
+    for (let i = 0; i < Math.min(lines.length, 12); i++) {
+        const line = lines[i];
+        if (/^#{1,3}\s*(?:description|about|responsibilities|requirements)\b/i.test(line)) break;
+        if (line.length > 100) break;
+        if (line.startsWith('#') || line.startsWith('*') || line.startsWith('-')) continue;
+
+        // 3a: Inline delimiter with work-mode badge ("Hybrid · Israel", "Bnei-Brak | Hybrid")
+        if (/[·•|]/.test(line)) {
+            const parts = line.split(/\s*[·•|]\s*/).map((p) => p.trim()).filter(Boolean);
+            const hasBadge = parts.some((p) => WORK_MODE_OR_EMPLOYMENT_BADGE.test(p));
+            if (hasBadge) {
+                for (const part of parts) {
+                    if (isValidSingleLocationToken(part)) {
+                        return normalizeLocation(part);
+                    }
+                }
+            }
+        }
+
+        // 3b: Standalone location badge immediately adjacent to a work-mode / employment badge line
+        const prevLine = i > 0 ? lines[i - 1] : '';
+        const nextLine = i + 1 < lines.length ? lines[i + 1] : '';
+        const adjacentToBadge =
+            WORK_MODE_OR_EMPLOYMENT_BADGE.test(prevLine) || WORK_MODE_OR_EMPLOYMENT_BADGE.test(nextLine);
+        if (adjacentToBadge && isValidSingleLocationToken(line)) {
+            return normalizeLocation(line);
+        }
+    }
+
+    return '';
+};
+
+const extractRoleTitleFromMarkdown = (markdown = '', company = '') => {
+    const lines = String(markdown || '')
+        .replace(/\r\n?/g, '\n')
+        .split('\n')
+        .map((l) => l.trim())
+        .filter(Boolean);
+
+    const companyLower = String(company || '').trim().toLowerCase();
+    const isUsableRole = (raw) => {
+        const cleaned = sanitizeMetadataField(raw, { isRole: true });
+        if (!cleaned || cleaned.length < 3 || cleaned.length > 110) return '';
+        if (/[.!?]$/.test(cleaned)) return '';
+        if (WORK_MODE_OR_EMPLOYMENT_BADGE.test(cleaned) || NON_LOCATION_METADATA_LABEL.test(cleaned)) return '';
+        if (GENERIC_NON_ROLE_TITLES.test(cleaned)) return '';
+        if (/^(?:careers?\s+at|about\s+|join\s+us|locations?\s*:)/i.test(cleaned)) return '';
+        if (companyLower && cleaned.toLowerCase() === companyLower) return '';
+        return cleaned;
+    };
+
+    // 1. Prefer first H1/H2 heading near the top
+    for (let i = 0; i < Math.min(lines.length, 10); i++) {
+        const m = lines[i].match(/^#{1,2}\s+(.+)$/);
+        if (!m?.[1]) continue;
+        const candidate = isUsableRole(m[1].replace(/\s+@\s+.+$/, '').trim());
+        if (candidate) return candidate;
+    }
+
+    // 2. Fallback to first short plain title line near the top (e.g. HiBob SPA without Markdown #)
+    for (let i = 0; i < Math.min(lines.length, 5); i++) {
+        const line = lines[i];
+        if (line.length > 100) break;
+        if (line.startsWith('#') || line.startsWith('*') || line.startsWith('-')) continue;
+        if (/[·•]/.test(line)) {
+            const parts = line.split(/\s*[·•]\s*/).map((p) => p.trim());
+            if (parts.some((p) => WORK_MODE_OR_EMPLOYMENT_BADGE.test(p))) continue;
+        }
+        const candidate = isUsableRole(line);
+        if (candidate) return candidate;
     }
 
     return '';
@@ -272,7 +399,12 @@ const extractHtmlSiteName = (html = '') => {
     const candidate = decodeHtmlEntities(ogSite[1])
         .replace(/\s+(?:careers|jobs|hiring)\s*$/i, '')
         .trim();
-    if (!candidate || NON_COMPANY_TITLE_SEGMENT.test(candidate) || GENERIC_ATS_HOST_STEMS.has(candidate.toLowerCase())) {
+    if (
+        !candidate ||
+        NON_COMPANY_TITLE_SEGMENT.test(candidate) ||
+        PLACEHOLDER_SITE_NAME.test(candidate) ||
+        GENERIC_ATS_HOST_STEMS.has(candidate.toLowerCase())
+    ) {
         return '';
     }
     return candidate;
@@ -300,19 +432,55 @@ const inferCompanyFallback = (cleanUrl = '', markdown = '', htmlSiteName = '') =
         if (cleaned) return cleaned;
     }
 
+    let parsedUrl = null;
     if (cleanUrl) {
         try {
-            const parsed = new URL(cleanUrl);
-            const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
+            parsedUrl = new URL(cleanUrl);
+            const host = parsedUrl.hostname.toLowerCase().replace(/^www\./, '');
             const wdMatch = host.match(/^([a-z0-9-]+)\.wd\d+\.myworkdayjobs\.com$/i);
             if (wdMatch?.[1]) return humanizeSlug(wdMatch[1]);
             if (host === 'amazon.jobs') return 'Amazon';
+            // e.g. sapiens.careers.hibob.com, acme.bamboohr.com, acme.recruitee.com
+            const tenantAtsMatch = host.match(/^([a-z0-9-]+)\.(?:(?:careers?|jobs?)\.)?([a-z0-9-]+)\.[a-z.]+$/i);
+            if (
+                tenantAtsMatch?.[1] &&
+                GENERIC_ATS_HOST_STEMS.has(tenantAtsMatch[2]) &&
+                !GENERIC_ATS_HOST_STEMS.has(tenantAtsMatch[1])
+            ) {
+                return humanizeSlug(tenantAtsMatch[1]);
+            }
             const subMatch = host.match(/^(?:apply\.)?(?:careers?|jobs?|join|makers)\.(?:careers?\.)?([a-z0-9-]+)\.[a-z.]+$/i);
             if (subMatch?.[1] && !GENERIC_ATS_HOST_STEMS.has(subMatch[1])) {
                 return humanizeSlug(subMatch[1]);
             }
         } catch {
             // ignore
+        }
+    }
+
+    // Prose intro fallback: "At <Company>, we're on a mission..." / "About <Company>:"
+    const atWeMatch = raw.match(
+        /(?:^|\n)At\s+([A-Z][A-Za-z0-9&.'-]*(?:\s+[A-Z][A-Za-z0-9&.'-]*){0,2}),\s+we(?:'re|’re|'ve|’ve|\s+(?:are|build|believe|help|create|develop|empower|strive|work|value|focus|aim|bring|design|make|seek|offer|combine|deliver))\b/m
+    );
+    if (atWeMatch?.[1] && !PROSE_COMPANY_STOPWORDS.test(atWeMatch[1].trim())) {
+        const cleaned = sanitizeMetadataField(atWeMatch[1], { isCompany: true });
+        if (cleaned) return cleaned;
+    }
+
+    const aboutColonMatch = raw.match(
+        /(?:^|\n)(?:#{1,4}\s*|\*{2})?About\s+([A-Z][A-Za-z0-9&.'-]*(?:\s+[A-Z][A-Za-z0-9&.'-]*){0,2})(?:\*{2})?\s*:/m
+    );
+    if (aboutColonMatch?.[1] && !PROSE_COMPANY_STOPWORDS.test(aboutColonMatch[1].trim().split(/\s+/)[0])) {
+        const cleaned = sanitizeMetadataField(aboutColonMatch[1], { isCompany: true });
+        if (cleaned) return cleaned;
+    }
+
+    // Custom company domain fallback for direct career paths (e.g. https://norman-ai.com/join-us/...)
+    if (parsedUrl && /\/(?:join-us|careers?|jobs?|open-positions?|positions?|openings?)(?:\/|$)/i.test(parsedUrl.pathname)) {
+        const labels = parsedUrl.hostname.toLowerCase().replace(/^www\./, '').split('.');
+        const stem = labels.length >= 2 ? labels[labels.length - 2] : '';
+        if (stem && stem.length >= 2 && !GENERIC_ATS_HOST_STEMS.has(stem)) {
+            return humanizeSlug(stem);
         }
     }
 
@@ -335,7 +503,10 @@ const parseRoleAndCompanyFromTitle = (pageTitle = '', cleanUrl = '', knownCompan
     if (!pageTitle || isBlockedTitle(pageTitle)) return { roleTitle: '', company: '', location: '' };
     let cleaned = String(pageTitle).replace(/\u00a0/g, ' ').trim();
     for (let i = 0; i < 2; i++) {
-        const stripped = cleaned.replace(TRAILING_JOB_BOARD_SUFFIX, '').trim();
+        const stripped = cleaned
+            .replace(TRAILING_JOB_BOARD_SUFFIX, '')
+            .replace(TRAILING_PLACEHOLDER_SITE_SUFFIX, '')
+            .trim();
         if (stripped === cleaned) break;
         cleaned = stripped;
     }
@@ -429,6 +600,7 @@ module.exports = {
     humanizeSlug,
     normalizeLocation,
     extractLocationFromHeaderLines,
+    extractRoleTitleFromMarkdown,
     validateExtractedJob,
     extractLocationFromJsonLd,
     extractJobPostingJsonLd,

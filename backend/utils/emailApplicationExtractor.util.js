@@ -369,6 +369,7 @@ function extractCompanyFromText(subject, bodyText) {
     const subjectPatterns = [
         /thank(?:s| you)\s+for\s+applying\s+to\s+(?:the\s+.+?\s+(?:role|position)\s+at\s+)?([^.!?\n,@]+?)(?:\s*[-–—|]|$)/i,
         /thank(?:s| you)\s+for\s+applying\s+(?:for|to)\s+.+?\s+(?:at|@)\s+([^.!?\n,]+)/i,
+        /thank(?:s| you)\s+(?:so much\s+)?for\s+(?:your\s+(?:recent\s+)?)?interest\s+in\s+(?:joining\s+(?:us\s+(?:at|@)\s+)?)?([^.!?\n,]+?)(?:\s+(?:and|for|to|[-–—])|$)/i,
         /your application to\s+([^.!?\n,–—\-|]+?)\s*[–—\-|]/i,
         /your application for\s+.+?\s+(?:at|@)\s+([^.!?\n,\-–—]+)/i,
         /application(?:\s+for\s+.+?)?\s+(?:at|@)\s+([^.!?\n,]+)/i,
@@ -387,6 +388,7 @@ function extractCompanyFromText(subject, bodyText) {
     const trustedBodyPatterns = [
         /your update from\s+([^.!?\n\-–—]+)/i,
         /your application was sent to\s+([^.!?\n]+)/i,
+        /sent\s+by\s+[^.!?\n]{2,50}\s+on\s+behalf\s+of\s+([^.!?\n,]+)/i,
     ];
 
     for (const re of trustedBodyPatterns) {
@@ -399,7 +401,7 @@ function extractCompanyFromText(subject, bodyText) {
 
     const bodyPatterns = [
         /applying for (?:a |the )?(?:.+?\s+)?(?:position|role)\s+(?:here\s+)?(?:at|@)\s+([^.!?\n,]+)/i,
-        /thank(?:s| you)\s+(?:so much\s+)?for (?:your interest in|applying to)\s+(?:joining\s+)?([^.!?\n,]+?)(?:\s+(?:and|for|to|[-–—])|$)/i,
+        /thank(?:s| you)\s+(?:so much\s+)?for\s+(?:your\s+(?:recent\s+)?)?(?:interest in|applying to)\s+(?:joining\s+(?:us\s+(?:at|@)\s+)?)?([^.!?\n,]+?)(?:\s+(?:and|for|to|[-–—])|$)/i,
         /לקריירה ב([^\n.!?,]+)/,
         /למשרה ב([^\n.!?,]+)/,
     ];
@@ -442,6 +444,7 @@ function extractRoleFromText(subject, bodyText, company = '') {
     const bodyPatterns = [
         /(?:applying|applied|received your application|submitted your (?:application|resume)|interest in [^\n.!?]{2,60}? and)\s+(?:for|to)\s+(?:the\s+)?(?:position of\s+)?([^\n.!?,]{3,140}?)(?:\s+(?:position|role|opportunity|here at|at|@)\b|[.!?\n])/i,
         /interest in [^\n.!?]{2,60}?\s+and\s+(?:the\s+)?(?!your\b|our\b|this\b|that\b|other\b|future\b)([^\n.!?,]{3,140}?)\s+(?:position|role|opportunity)\b/i,
+        /(?:unfortunately,?\s+)?the\s+([^\n.!?,]{3,120}?)\s+(?:position|role|opportunity)\s+(?:for\s+which\s+you|you\s+applied|is\s+no\s+longer|has\s+been\s+(?:filled|closed))/i,
         /(?:for the\s+)([^\n.!?,]{3,140}?)\s+(?:position|role)\b/i,
     ];
 

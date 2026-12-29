@@ -112,8 +112,12 @@ function isNoiseEmail(email) {
 
 function normalizeCompany(name) {
     if (!name) return '';
-    return name
-        .toLowerCase()
+    const raw = String(name).toLowerCase();
+    // Strip parenthetical annotations such as stock tickers "(ENLT)" or region tags "(Israel)"
+    // when non-empty company text remains outside parentheses.
+    const withoutParens = raw.replace(/\s*\([^)]*\)/g, ' ');
+    const base = withoutParens.replace(/[^a-z0-9]/g, '').trim() ? withoutParens : raw;
+    return base
         .replace(/\.(ai|io|com|net|org|co)\b/gi, '')
         .replace(COMPANY_SUFFIXES, '')
         .replace(/[^a-z0-9\s]/g, '')

@@ -183,16 +183,29 @@ function classifyEmail(email, applications) {
                 !GENERIC_COMPANY_WORDS.has(normDomain) &&
                 new RegExp(`\\b${escapeRegex(normDomain)}\\b`).test(normCompany);
 
+            // Handle concatenated company+industry domains (e.g. "solaraenergy" for "Solara Renewable Energy Ltd (SLRA)")
+            let domainStartsWithCore = false;
+            if (!isShortOrGeneric && compactCore.length >= 5 && compactDomain.startsWith(compactCore)) {
+                const remainder = compactDomain.slice(compactCore.length);
+                const companyTokens = normCompany.split(' ');
+                if (
+                    remainder &&
+                    (INDUSTRY_SUFFIXES.has(remainder) || companyTokens.includes(remainder) || inSubject)
+                ) {
+                    domainStartsWithCore = true;
+                }
+            }
+
             const substringMatch = companyRegex.test(text);
 
             if (effectiveDomainSim >= 0.8 || inDisplayName) {
                 score += 0.75;
-            } else if (domainTokenInCompany) {
+            } else if (domainTokenInCompany || domainStartsWithCore) {
                 score += 0.70;
             } else if (isShortOrGeneric) {
                 if (!inSubject) continue;
                 score += 0.55;
-            } else if (substringMatch) {
+            } else if (substringMatch || inSubject) {
                 score += 0.55;
                 if (effectiveDomainSim >= 0.5) {
                     score += 0.15;

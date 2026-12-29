@@ -1424,5 +1424,39 @@ Noa Maman`;
             expect(res.confidence).toBeGreaterThanOrEqual(0.7);
             expect(res.ambiguous).toBe(false);
         });
+
+        test('[Comeet / Ticker Company Name] Noa Levy <notifications@solaraenergy.comeet-notifications.com> matches "Solara Renewable Energy Ltd (SLRA)" → Rejected', () => {
+            const apps = [
+                {
+                    id: 901,
+                    company: 'Solara Renewable Energy Ltd (SLRA)',
+                    role_id: 'Junior AI Implementation Specialist',
+                    status: 'Applied',
+                    date: '2026-11-17T00:00:00+00:00',
+                    link: 'https://www.linkedin.com/jobs/view/4400001234/',
+                },
+            ];
+            const res = classifyEmail({
+                from: 'Noa Levy <notifications@solaraenergy.comeet-notifications.com>',
+                subject: 'Thanks for your recent interest in joining us at Solara',
+                bodySnippet: [
+                    'Reply above to continue the conversation with Noa Levy',
+                    '. Sent by Spark Hire Recruit on behalf of Solara',
+                    'Hi,',
+                    'Thank you for your recent interest in joining us at Solara.',
+                    'Unfortunately, the Junior AI Implementation Specialist opportunity for which you were under consideration is no longer open.',
+                    'We wish you the best in your job search and invite you to regularly check our careers page for other openings.',
+                    'Noa Levy',
+                ].join('\n\n'),
+            }, apps);
+
+            expect(res.applicationId).toBe(901);
+            expect(res.matchedCompany).toBe('Solara Renewable Energy Ltd (SLRA)');
+            expect(res.matchedRole).toBe('Junior AI Implementation Specialist');
+            expect(res.classifiedStatus).toBe('Rejected');
+            expect(res.confidence).toBeGreaterThanOrEqual(0.85);
+            expect(res.ambiguous).toBe(false);
+            expect(res.hasDisambiguator).toBe(true);
+        });
     });
 });
