@@ -1,6 +1,6 @@
 /* ── Sidebar Tier Labels (Core vs Power Tools) ──────────────────────────── */
 .nav-section-label {
-  padding: clamp(7px, 1.1vh, 11px) 16px clamp(3px, 0.55vh, 5px);
+  padding: clamp(6px, 1.0vh, 11px) 16px clamp(3px, 0.5vh, 5px);
   font-size: 10.5px;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -26,8 +26,8 @@
 }
 
 .nav-section-label--power {
-  margin-top: clamp(5px, 0.9vh, 10px);
-  padding-top: clamp(8px, 1.2vh, 12px);
+  margin-top: clamp(4px, 0.8vh, 10px);
+  padding-top: clamp(7px, 1.1vh, 12px);
   border-top: 1px solid var(--border);
   color: #0f6e56;
 }

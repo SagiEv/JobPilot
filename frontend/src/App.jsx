@@ -12,7 +12,7 @@ const TutorialsPage = lazy(() => import('./pages/TutorialsPage'));
 
 const ALLOWED_DEEP_LINK_TABS = new Set([
     'dashboard', 'cv-editor', 'candidate-data', 'applications',
-    'network', 'search', 'tailor', 'interview', 'analytics', 'settings'
+    'network', 'search', 'tailor', 'recon', 'interview', 'analytics', 'settings'
 ]);
 const ALLOWED_SETTINGS_TABS = new Set(['general', 'ai', 'mail', 'extensions', 'about']);
 
@@ -49,6 +49,7 @@ import ApplicationsPage from './pages/ApplicationsPage';
 import NetworkPage from './pages/NetworkPage';
 import SearchPage from './pages/SearchPage';
 import TailorPage from './pages/TailorPage';
+import ReconPage from './pages/ReconPage';
 import InterviewInsightsPage from './pages/InterviewInsightsPage';
 import AnalyticsPage from './pages/AnalyticsPage';
 import SettingsPage from './pages/SettingsPage';
@@ -67,6 +68,7 @@ function WorkspaceApp() {
     const [pendingSettingsProvider, setPendingSettingsProvider] = useState(null);
     const [pendingOpenNewModalTab, setPendingOpenNewModalTab] = useState(null);
     const [pendingNewAppDraft, setPendingNewAppDraft] = useState(null);
+    const [pendingReconDraft, setPendingReconDraft] = useState(null);
     const { addToast } = useToast();
     const health = useBackendHealth({
         onRecovered: () => addToast('Connection restored — welcome back!', 'success'),
@@ -105,6 +107,7 @@ function WorkspaceApp() {
             setPendingSettingsProvider(null);
             setPendingOpenNewModalTab(null);
             setPendingNewAppDraft(null);
+            setPendingReconDraft(null);
         }
     }
 
@@ -121,6 +124,7 @@ function WorkspaceApp() {
             const nextSettingsProvider = typeof detail === 'object' ? (detail?.settingsProvider ?? null) : null;
             const nextOpenNewModalTab = typeof detail === 'object' && detail?.openNewModal ? nextTab : null;
             const nextNewAppDraft = typeof detail === 'object' ? (detail?.newAppDraft ?? null) : null;
+            const nextReconDraft = typeof detail === 'object' ? (detail?.reconDraft ?? null) : null;
             if (!nextTab) return;
             setActiveTab(nextTab);
             setPendingAppId(nextAppId);
@@ -132,6 +136,7 @@ function WorkspaceApp() {
             setPendingSettingsProvider(nextSettingsProvider);
             setPendingOpenNewModalTab(nextOpenNewModalTab);
             setPendingNewAppDraft(nextTab === 'applications' ? nextNewAppDraft : null);
+            setPendingReconDraft(nextTab === 'recon' ? nextReconDraft : null);
             if (nextTab !== 'login') {
                 setIsAuthenticated(true);
             }
@@ -186,6 +191,13 @@ function WorkspaceApp() {
                 />
             );
             case 'tailor': return <TailorPage key={contentKey} />;
+            case 'recon': return (
+                <ReconPage
+                    key={contentKey}
+                    initialReconDraft={pendingReconDraft}
+                    onInitialReconDraftConsumed={() => setPendingReconDraft(null)}
+                />
+            );
             case 'interview': return (
                 <InterviewInsightsPage
                     key={contentKey}

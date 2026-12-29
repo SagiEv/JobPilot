@@ -9,6 +9,7 @@ const Topbar = ({ activeTab, onMenuClick }) => {
         network: 'Network Edge',
         search: 'Automated Job Search',
         tailor: 'CV Tailoring',
+        recon: 'Company Intel',
         settings: 'Settings',
         interview: 'Interview Insights',
         analytics: 'Analytics'

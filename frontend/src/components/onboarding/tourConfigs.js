@@ -85,7 +85,7 @@ export const TOURS = {
             {
                 target: '[data-tour="sidebar-power"]',
                 title: 'Power Tools & Automations',
-                body: 'Optional superchargers: AI CV Tailoring, Auto Job Search, and your Candidate Data profile used by Role-Fit and AI tools.',
+                body: 'Optional superchargers: AI CV Tailoring, Company Intel for reported interview questions, Auto Job Search, and your Candidate Data profile used by Role-Fit and AI tools.',
                 placement: 'right',
             },
             {
@@ -378,6 +378,51 @@ export const TOURS = {
                 target: '[data-tour="tailor-engine"]',
                 title: 'AI Engine, Token Estimate & Run',
                 body: 'Check which provider is active, review estimated context tokens, and click "Run AI Tailor". Finished runs stay in your Recent (last 5) cache — open the Studio to inspect ATS scores, edit sections, export PDF designs, or save as a new CV version.',
+                placement: 'top',
+            },
+        ],
+    },
+    recon: {
+        id: 'recon',
+        tab: 'recon',
+        tier: 'power',
+        title: 'Company Intel',
+        shortDesc: 'Search company interview questions, rank by role relevance, curate & copy for prep',
+        steps: [
+            {
+                target: '[data-tour="recon-header"]',
+                title: 'Prepare Before Your Interview',
+                body: 'Company Intel gathers real candidate-reported interview questions and process details before you walk in — complementing Interview Insights (where you log your own rounds afterward). Use "Recent" right beside the title to reopen your last 5 searches anytime.',
+                placement: 'bottom',
+            },
+            {
+                target: '[data-tour="recon-company-box"]',
+                title: 'Search & Combine Company Listings',
+                body: 'Type any company name (English or Hebrew) to browse instant suggestions. Click one or more listings to combine Hebrew & English variants inside the same search box — click × or press Backspace to remove chips.',
+                placement: 'bottom',
+            },
+            {
+                target: '[data-tour="recon-app-picker"]',
+                title: 'Link a Tracked Application (Optional)',
+                body: 'Select one of your tracked applications to automatically pull its Role Title and Job Description keywords — unlocking live relevance badges and "Most Relevant" sorting. Leave blank anytime to browse all reports without scoring.',
+                placement: 'bottom',
+            },
+            {
+                target: '[data-tour="recon-scoring-btn"]',
+                title: 'Customize Scoring Role & Keyword Tags',
+                body: 'Click "Scoring" to expand the Role Title & Keywords drawer. Add custom skill tags by pressing Enter, or click × on any auto-detected keyword to exclude it — results re-rank live in milliseconds with no extra scan.',
+                placement: 'bottom',
+            },
+            {
+                target: '[data-tour="recon-run-btn"]',
+                title: 'Fetch Reported Questions (Get Intel)',
+                body: 'Click "Get Intel" to gather all reported interview questions for your selected company listings. Results stay cached locally per user in your Recent menu.',
+                placement: 'bottom',
+            },
+            {
+                target: '[data-tour="recon-feed-area"]',
+                title: 'Star, Hide, Multi-Select & Copy for AI Prep',
+                body: 'Star (★) high-value reports, Hide unrelated roles, switch between Active / Starred / All / Hidden, select multiple cards (Shift+Click for ranges) for bulk actions, and click Copy or Copy Starred to paste clean Markdown straight into an LLM for mock-interview prep.',
                 placement: 'top',
             },
         ],

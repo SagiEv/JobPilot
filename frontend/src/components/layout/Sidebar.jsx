@@ -6,6 +6,19 @@ import { prefetchTabData } from '../../services/prefetchService';
 import SetupGateIndicator from '../SetupGateIndicator';
 import { navigateToSettings } from '../AiHealthProvider';
 import SidebarHelpMenu from '../onboarding/SidebarHelpMenu';
+import {
+    GridIcon,
+    BriefcaseIcon,
+    FileTextIcon,
+    LightbulbIcon,
+    UsersIcon,
+    BarChartIcon,
+    SparklesIcon,
+    RadarIcon,
+    SearchIcon,
+    UserIcon,
+    SettingsIcon,
+} from '../Icons';
 
 const HOVER_PREFETCH_DELAY_MS = 180;
 
@@ -37,28 +50,30 @@ const Sidebar = ({ activeTab, setActiveTab, backendStatus, isOpen, onClose }) =>
 
     useEffect(() => cancelHoverPrefetch, [cancelHoverPrefetch]);
     const coreTabs = [
-        { id: 'dashboard', label: 'Dashboard' },
-        { id: 'applications', label: 'Applications' },
-        { id: 'cv-editor', label: 'CV Editor' },
-        { id: 'interview', label: 'Interview Insights' },
-        { id: 'network', label: 'Network Edge' },
-        { id: 'analytics', label: 'Analytics' },
+        { id: 'dashboard', label: 'Dashboard', Icon: GridIcon },
+        { id: 'applications', label: 'Applications', Icon: BriefcaseIcon },
+        { id: 'cv-editor', label: 'CV Editor', Icon: FileTextIcon },
+        { id: 'interview', label: 'Interview Insights', Icon: LightbulbIcon },
+        { id: 'network', label: 'Network Edge', Icon: UsersIcon },
+        { id: 'analytics', label: 'Analytics', Icon: BarChartIcon },
     ];
 
     const powerTabs = [
-        { id: 'tailor', label: 'CV Tailoring' },
-        { id: 'search', label: 'Auto Search' },
-        { id: 'candidate-data', label: 'Candidate Data' },
+        { id: 'tailor', label: 'CV Tailoring', Icon: SparklesIcon },
+        { id: 'recon', label: 'Company Intel', Icon: RadarIcon },
+        { id: 'search', label: 'Auto Search', Icon: SearchIcon },
+        { id: 'candidate-data', label: 'Candidate Data', Icon: UserIcon },
     ];
 
     const bottomTabs = [
-        { id: 'settings', label: 'Settings' },
+        { id: 'settings', label: 'Settings', Icon: SettingsIcon },
     ];
 
     const renderNavItem = (tab) => {
         const needsAiSetup = tab.id === 'tailor' && !settingsLoading && !hasAnyAiKey;
         const hasOnlyInvalidAi = tab.id === 'tailor' && !settingsLoading && hasAnyAiKey && !hasAnyUsableAiKey;
         const showTailorGate = needsAiSetup || hasOnlyInvalidAi;
+        const NavIcon = tab.Icon;
         return (
             <div
                 key={tab.id}
@@ -72,6 +87,11 @@ const Sidebar = ({ activeTab, setActiveTab, backendStatus, isOpen, onClose }) =>
                 onFocus={() => scheduleHoverPrefetch(tab.id)}
                 onBlur={cancelHoverPrefetch}
             >
+                {NavIcon && (
+                    <span className="nav-item__icon" aria-hidden="true">
+                        <NavIcon size={15} />
+                    </span>
+                )}
                 <span>{tab.label}</span>
                 {tab.id === 'dashboard' && unreadCount > 0 && (
                     <span style={{ 
@@ -142,24 +162,11 @@ const Sidebar = ({ activeTab, setActiveTab, backendStatus, isOpen, onClose }) =>
                     <div className="nav-section-label nav-section-label--power">Power Tools</div>
                     {powerTabs.map(renderNavItem)}
                 </div>
-                <div className="nav-divider" />
-                {bottomTabs.map((tab) => (
-                    <div
-                        key={tab.id}
-                        className={`nav-item ${activeTab === tab.id ? 'active' : ''}`}
-                        onClick={() => {
-                            cancelHoverPrefetch();
-                            setActiveTab(tab.id);
-                        }}
-                        onMouseEnter={() => scheduleHoverPrefetch(tab.id)}
-                        onMouseLeave={cancelHoverPrefetch}
-                        onFocus={() => scheduleHoverPrefetch(tab.id)}
-                        onBlur={cancelHoverPrefetch}
-                    >
-                        <span>{tab.label}</span>
-                    </div>
-                ))}
             </nav>
+
+            <div className="sidebar-bottom-nav">
+                {bottomTabs.map(renderNavItem)}
+            </div>
 
             <div className="sidebar-footer sidebar-footer--with-help">
                 <div>

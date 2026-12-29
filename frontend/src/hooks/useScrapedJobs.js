@@ -141,7 +141,7 @@ export function useScrapedJobs() {
         );
         const succeeded = results.filter((r) => r.status === 'fulfilled').length;
         if (succeeded > 0) {
-            addToast?.(`Bookmarked ${succeeded} job${succeeded === 1 ? '' : 's'}`, 'success');
+            addToast?.(`Starred ${succeeded} job${succeeded === 1 ? '' : 's'}`, 'success');
         }
     };
 

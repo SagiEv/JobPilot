@@ -23,5 +23,8 @@ test-results/
 .eslintcache
 lint-results.txt
 
+# Local recon catalog cache
+backend/.cache/
+
 # Local one-off refactoring scripts (root-only; backend/scripts/ holds tracked ops scripts)
 /scripts/

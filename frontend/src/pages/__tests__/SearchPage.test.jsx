@@ -106,7 +106,7 @@ describe('SearchPage (Auto Search Overhaul)', () => {
         const statusTabs = Array.from(statusTablist.querySelectorAll('[role="tab"]'));
         expect(statusTabs.map(t => t.textContent.replace(/\s+/g, ' ').trim())).toEqual([
             'Unseen (2)',
-            '★ Bookmarked (1)',
+            '★ Starred (1)',
             'All (3)',
         ]);
         expect(statusTabs[0]).toHaveAttribute('aria-selected', 'true');
@@ -172,7 +172,7 @@ describe('SearchPage (Auto Search Overhaul)', () => {
         // Default Unseen tab with 0 unseen jobs shows Inbox Zero state
         expect(screen.getByText('All caught up!')).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'View All (3)' })).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: /View Bookmarked \(1\)/i })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /View Starred \(1\)/i })).toBeInTheDocument();
 
         // Click View All (3)
         fireEvent.click(screen.getByRole('button', { name: 'View All (3)' }));
@@ -311,7 +311,7 @@ describe('SearchPage (Auto Search Overhaul)', () => {
         expect(screen.getByRole('status', { name: 'Loading active sources count' })).toBeInTheDocument();
         expect(screen.getByRole('status', { name: 'Loading all jobs count' })).toBeInTheDocument();
         expect(screen.getByRole('status', { name: 'Loading unseen jobs count' })).toBeInTheDocument();
-        expect(screen.getByRole('status', { name: 'Loading bookmarked jobs count' })).toBeInTheDocument();
+        expect(screen.getByRole('status', { name: 'Loading starred jobs count' })).toBeInTheDocument();
 
         fireEvent.click(screen.getByRole('tab', { name: /Configure/i }));
         expect(screen.getByRole('status', { name: 'Loading target sites count' })).toBeInTheDocument();
@@ -406,8 +406,8 @@ describe('SearchPage (Auto Search Overhaul)', () => {
         fireEvent.change(screen.getByLabelText('Filter by source'), { target: { value: 'rss' } });
         expect(getTitles()).toEqual(['RSS Node Engineer']);
 
-        // Bookmark, Mark Seen, and Delete route to useRss handlers with raw sourceId=1
-        fireEvent.click(screen.getByLabelText('Bookmark Job'));
+        // Star, Mark Seen, and Delete route to useRss handlers with raw sourceId=1
+        fireEvent.click(screen.getByLabelText('Star Job'));
         expect(mockToggleRssJobBookmark).toHaveBeenCalledWith(1, false);
 
         fireEvent.click(screen.getByTitle('Mark as seen'));

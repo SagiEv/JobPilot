@@ -29,6 +29,8 @@ export const getCurrentUserId = () => {
 export const USER_SCOPED_STORAGE_BASE_KEYS = [
     'jobpilot_message_history_v1',
     'jobpilot_tailor_history_v1',
+    'jobpilot_recon_curation_v1',
+    'jobpilot_recon_history_v1',
     'dismissedGhostings',
     'dismissedRejectionReasonPrompts',
     'jobpilot_onboarding_state_v1',

@@ -735,7 +735,7 @@ describe('ApplicationDetailPage', () => {
         expect(mockReanalyze).toHaveBeenCalledWith('1');
     });
 
-    it('renders top nav action buttons left-to-right as Delete, Edit Details, View Insight, View Job Posting', () => {
+    it('renders top nav action buttons left-to-right as Delete, Edit Details, Company Intel, View Insight, View Job Posting', () => {
         useInterviews.mockReturnValue({
             interviews: [{ id: 7, application_id: 1, date: '2026-06-01' }],
         });
@@ -753,7 +753,24 @@ describe('ApplicationDetailPage', () => {
         const labels = Array.from(container.querySelectorAll('.adp-nav__actions > *')).map((el) =>
             el.textContent.trim()
         );
-        expect(labels).toEqual(['Delete', 'Edit Details', 'View Insight', 'View Job Posting']);
+        expect(labels).toEqual(['Delete', 'Edit Details', 'Company Intel', 'View Insight', 'View Job Posting']);
+
+        const navSpy = vi.fn();
+        window.addEventListener('jobpilot:navigate', navSpy);
+        try {
+            fireEvent.click(screen.getByRole('button', { name: 'Company Intel' }));
+            expect(navSpy).toHaveBeenCalledTimes(1);
+            expect(navSpy.mock.calls[0][0].detail).toEqual({
+                tab: 'recon',
+                reconDraft: {
+                    appId: 1,
+                    company: mockApp.COMPANY,
+                    role: mockApp.ROLE_ID,
+                },
+            });
+        } finally {
+            window.removeEventListener('jobpilot:navigate', navSpy);
+        }
     });
 
     it('renders distinct icons for Edit Details vs Update status and uses modal--wide in Edit Application modal', () => {

@@ -1,5 +1,5 @@
 ### Orchestrator Role
-**Responsibility:** Primary API Gateway, Background Workers (Cron), PDF upload validation & HTML sanitization (`cvInputGuard.util.js`, Multer 5 MB cap, `pdf-parse`), CV versioning (`cvVersions.service.js`, max 10/user), Web Scraping (`scraper.util.js` Jina Reader + JSON-LD/HTML fallback; Puppeteer), standard CRUD, routing to FastAPI.
+**Responsibility:** Primary API Gateway, Background Workers (Cron), PDF upload validation & HTML sanitization (`cvInputGuard.util.js`, Multer 5 MB cap, `pdf-parse`), CV versioning (`cvVersions.service.js`, max 10/user), Web Scraping (`scraper.util.js` Jina Reader + JSON-LD/HTML fallback; Puppeteer; `utils/recon/` Company Intel TheWorker catalog/scraper + `recon_item_states` DB curation sync with per-user rate limits & strict Zod guards), standard CRUD, routing to FastAPI.
 **Framework:** Node.js / Express.
 **Architecture:** MVC (`/routes`, `/controllers`, `/services`, `/repositories`).
 
@@ -18,4 +18,4 @@
 **Admin Actions:** `adminSupabase` client (Service Role Key) bypasses RLS for automated background workers and async job completion updates.
 
 ### Background Workers
-**Cron Jobs:** Utilizes `node-cron` to orchestrate background tasks (IMAP polling, RSS feed ingestion, automated career scraping) continuously alongside the main Express API.
+**Cron Jobs:** Utilizes `node-cron` to orchestrate background tasks (IMAP polling, RSS feed ingestion, automated career scraping, weekly Recon company catalog refresh via `reconCatalogCron.js`) continuously alongside the main Express API.
