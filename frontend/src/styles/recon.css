@@ -1504,6 +1504,11 @@
     width: 100%;
   }
 
+  .recon-input,
+  .recon-sort-select {
+    height: 38px;
+  }
+
   .recon-card__checkbox {
     opacity: 0.85;
   }
