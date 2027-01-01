@@ -3,8 +3,11 @@
 const reconService = require('../services/recon.service');
 
 const getSources = async (req, res) => {
-    const sources = reconService.getAvailableSources();
-    res.json({ sources });
+    const result = await reconService.getAvailableSources({
+        userId: req.user.id,
+        supabase: req.supabase,
+    });
+    res.json(result);
 };
 
 const suggest = async (req, res) => {
@@ -23,6 +26,8 @@ const suggest = async (req, res) => {
     }
 
     const result = await reconService.suggestCompanies({
+        userId: req.user.id,
+        supabase: req.supabase,
         query: q,
         sources: rawSources,
         limit,

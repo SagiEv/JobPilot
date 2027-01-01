@@ -1395,6 +1395,63 @@
   background: rgba(220, 38, 38, 0.05);
 }
 
+.recon-unavailable-card {
+  max-width: 540px;
+  margin: 48px auto 0;
+  padding: 36px 28px;
+  gap: 12px;
+}
+
+.recon-unavailable-card__badge {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(26, 108, 245, 0.1);
+  color: var(--accent);
+  border: 1px solid rgba(26, 108, 245, 0.22);
+}
+
+.recon-unavailable-card p {
+  max-width: 460px;
+  line-height: 1.55;
+}
+
+.recon-unavailable-card code {
+  font-size: 12px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  color: var(--t1);
+}
+
+.recon-unavailable-card__tz {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--t2);
+}
+
+.recon-unavailable-card__tz strong {
+  color: var(--t1);
+  font-weight: 600;
+}
+
+.recon-unavailable-card__actions {
+  margin-top: 8px;
+  display: flex;
+  justify-content: center;
+}
+
 .recon-quick-examples {
   display: flex;
   align-items: center;

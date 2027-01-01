@@ -1,25 +1,25 @@
 import { test, expect } from '@playwright/test';
 
 const MOCK_SUGGEST_RESPONSE = {
-  query: 'IBI',
+  query: 'ACME',
   sources: {
     theworker: { status: 'ok', count: 2, catalogCount: 11530, catalogAgeMs: 1000, error: null },
   },
   suggestions: [
     {
       source: 'theworker',
-      sourceId: '/company/interviews/IBI בית השקעות/IBI investment house',
-      displayName: 'IBI בית השקעות',
-      englishAlias: 'IBI investment house',
-      url: 'https://www.theworker.co.il/company/interviews/IBI',
+      sourceId: '/company/interviews/ACME מערכות/ACME Systems',
+      displayName: 'ACME מערכות',
+      englishAlias: 'ACME Systems',
+      url: 'https://www.theworker.co.il/company/interviews/ACME',
       matchScore: 0.95,
     },
     {
       source: 'theworker',
-      sourceId: '/company/interviews/אי.בי.אי בית השקעות/Ibi',
-      displayName: 'אי.בי.אי בית השקעות',
-      englishAlias: 'Ibi',
-      url: 'https://www.theworker.co.il/company/interviews/Ibi',
+      sourceId: '/company/interviews/א.ק.מ.י מערכות/Acme',
+      displayName: 'א.ק.מ.י מערכות',
+      englishAlias: 'Acme',
+      url: 'https://www.theworker.co.il/company/interviews/Acme',
       matchScore: 1,
     },
   ],
@@ -42,8 +42,8 @@ const MOCK_GATHER_RESPONSE = {
   targetResults: [
     {
       source: 'theworker',
-      sourceId: '/company/interviews/IBI בית השקעות/IBI investment house',
-      displayName: 'IBI בית השקעות',
+      sourceId: '/company/interviews/ACME מערכות/ACME Systems',
+      displayName: 'ACME מערכות',
       status: 'ok',
       count: 2,
       pagesFetched: 5,
@@ -57,28 +57,28 @@ const MOCK_GATHER_RESPONSE = {
   items: [
     {
       source: 'theworker',
-      externalId: '66342',
-      companyDisplay: 'IBI בית השקעות',
+      externalId: '1001',
+      companyDisplay: 'ACME מערכות',
       role: 'מפתח C#',
-      interviewDate: 'יולי 2024',
-      postedDate: '01.05.2026',
-      processDetails: '- ראיון טלפוני טכני\n- ראיון טכני בזום',
-      questions: 'שאלות על פיצ׳רים של השפה C# ושאלות 2sum מליטקוד',
-      answers: ['להסביר על Garbage Collector'],
-      sourceUrl: 'https://www.theworker.co.il/company/interviews/IBI',
+      interviewDate: 'מרץ 2025',
+      postedDate: '10.04.2026',
+      processDetails: '- שיחת היכרות\n- ראיון טכני',
+      questions: 'שאלות טכניות על C# ותרגיל מליטקוד',
+      answers: ['תשובה לדוגמה על ניהול זיכרון'],
+      sourceUrl: 'https://www.theworker.co.il/company/interviews/ACME',
       relevance: null,
     },
     {
       source: 'theworker',
-      externalId: '65127',
-      companyDisplay: 'IBI בית השקעות',
-      role: 'מתפעל',
-      interviewDate: 'אוקטובר 2025',
-      postedDate: '14.11.2025',
-      processDetails: 'מבחני פסיפס לאחר ראיון HR',
-      questions: 'ספר על עצמך',
+      externalId: '1002',
+      companyDisplay: 'ACME מערכות',
+      role: 'מתאם תפעול',
+      interviewDate: 'נובמבר 2025',
+      postedDate: '18.12.2025',
+      processDetails: 'שיחת היכרות כללית',
+      questions: 'שאלות רקע כלליות',
       answers: [],
-      sourceUrl: 'https://www.theworker.co.il/company/interviews/IBI',
+      sourceUrl: 'https://www.theworker.co.il/company/interviews/ACME',
       relevance: null,
     },
   ],
@@ -106,11 +106,11 @@ test.describe('Interview Recon Journeys', () => {
     await page.locator('.sidebar .nav-item', { hasText: 'Company Intel' }).click();
     await expect(page.getByRole('heading', { name: 'Company Intel' })).toBeVisible({ timeout: 10000 });
 
-    // Type IBI and select a suggested variant
+    // Type ACME and select a suggested variant
     const companyInput = page.locator('#recon-company-input');
-    await companyInput.fill('IBI');
+    await companyInput.fill('ACME');
 
-    const firstOption = page.getByRole('option', { name: /IBI בית השקעות/i });
+    const firstOption = page.getByRole('option', { name: /ACME מערכות/i });
     await expect(firstOption).toBeVisible();
     await firstOption.click();
 
@@ -122,16 +122,16 @@ test.describe('Interview Recon Journeys', () => {
     const gatherRes = await gatherResponsePromise;
     expect(gatherRes.ok()).toBeTruthy();
 
-    const devCard = page.getByTestId('recon-card-66342');
-    const opsCard = page.getByTestId('recon-card-65127');
+    const devCard = page.getByTestId('recon-card-1001');
+    const opsCard = page.getByTestId('recon-card-1002');
     await expect(devCard).toBeVisible();
     await expect(opsCard).toBeVisible();
-    await expect(page.getByTestId('recon-score-66342')).not.toBeVisible();
+    await expect(page.getByTestId('recon-score-1001')).not.toBeVisible();
 
     // Open Scoring drawer and type target role -> instant live relevance scoring without re-scraping
     await page.getByRole('button', { name: /Scoring/i }).click();
     await page.locator('#recon-role-input').fill('C# Backend Developer');
-    await expect(page.getByTestId('recon-score-66342')).toContainText(/Strong Match/i);
+    await expect(page.getByTestId('recon-score-1001')).toContainText(/Strong Match/i);
 
     // Star the C# card and verify Starred tab
     await devCard.getByRole('button', { name: 'Star interview' }).click();

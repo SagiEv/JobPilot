@@ -18,9 +18,11 @@ export const TIMEZONE_OPTIONS = [
     { value: 'Europe/Paris', label: 'Central Europe (CET/CEST)' },
 ];
 
+const ISRAEL_TIMEZONES = new Set(['asia/jerusalem', 'asia/tel_aviv', 'israel']);
+
 export const isIsraelTimezone = (tz) => {
-    const normalized = String(tz || '').trim();
-    return normalized === 'Asia/Jerusalem' || normalized === 'Asia/Tel_Aviv';
+    const normalized = String(tz || '').trim().toLowerCase();
+    return ISRAEL_TIMEZONES.has(normalized);
 };
 
 export const detectBrowserTimezoneOption = () => {

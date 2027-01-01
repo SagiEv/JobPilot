@@ -508,6 +508,12 @@ export const TUTORIAL_SECTIONS = [
                     },
                 ],
             },
+            {
+                type: 'callout',
+                tone: 'tip',
+                title: 'Regional Availability',
+                body: 'Company Intel is currently powered by TheWorker and enabled for users configured in the Israel timezone (Asia/Jerusalem). Global interview sources are planned for a future update. You can update your timezone anytime under Settings → General.',
+            },
         ],
     },
 

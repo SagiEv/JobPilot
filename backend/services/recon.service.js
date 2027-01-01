@@ -1,25 +1,87 @@
 'use strict';
 
-const { getAdapter, listAdapters } = require('../utils/recon/reconRegistry');
+const { getAdapter, listAdapters, isAdapterAvailable, listAvailableAdapters } = require('../utils/recon/reconRegistry');
 const { scoreReconItems } = require('../utils/recon/relevanceScorer');
+const { DEFAULT_TIMEZONE, sanitizeTimezone } = require('../utils/timezone.util');
 const applicationService = require('./applications.service');
+const settingsRepository = require('../repositories/settings.repository');
 const reconRepository = require('../repositories/recon.repository');
 const AppError = require('../utils/AppError');
 
-const getAvailableSources = (registry) => {
-    const adapters = listAdapters(null, registry);
-    return adapters.map((adapter) => ({
-        name: adapter.name,
-        label: adapter.label || adapter.name,
-        catalog: typeof adapter.getCatalogMeta === 'function' ? adapter.getCatalogMeta() : null,
-    }));
+const RECON_UNAVAILABLE_CODE = 'RECON_SOURCE_UNAVAILABLE';
+const DEFAULT_UNAVAILABLE_MESSAGE =
+    'Company Intel search is currently only available for Israel timezone users. Global sources are coming soon.';
+
+const resolveUserTimezone = async (
+    { userId, supabase, timezone } = {},
+    { settingsRepo = settingsRepository } = {}
+) => {
+    if (typeof timezone === 'string' && timezone.trim()) {
+        return sanitizeTimezone(timezone, DEFAULT_TIMEZONE);
+    }
+    if (!userId || !supabase || !settingsRepo || typeof settingsRepo.findSettings !== 'function') {
+        return DEFAULT_TIMEZONE;
+    }
+    try {
+        const { data } = await settingsRepo.findSettings(userId, supabase);
+        return sanitizeTimezone(data?.timezone, DEFAULT_TIMEZONE);
+    } catch {
+        return DEFAULT_TIMEZONE;
+    }
 };
 
-const suggestCompanies = async ({ query, sources = null, limit = 10 } = {}, { registry } = {}) => {
+const getAvailableSources = async (
+    { userId, supabase, timezone } = {},
+    { registry, settingsRepo = settingsRepository } = {}
+) => {
+    const resolvedTimezone = await resolveUserTimezone({ userId, supabase, timezone }, { settingsRepo });
+    const context = { timezone: resolvedTimezone };
+    const allAdapters = listAdapters(null, registry);
+
+    const sources = [];
+    const unavailableSources = [];
+
+    for (const adapter of allAdapters) {
+        if (isAdapterAvailable(adapter, context)) {
+            sources.push({
+                name: adapter.name,
+                label: adapter.label || adapter.name,
+                region: adapter.region || 'global',
+                catalog: typeof adapter.getCatalogMeta === 'function' ? adapter.getCatalogMeta() : null,
+            });
+        } else {
+            unavailableSources.push({
+                name: adapter.name,
+                label: adapter.label || adapter.name,
+                region: adapter.region || 'regional',
+                reason: adapter.unavailableReason || DEFAULT_UNAVAILABLE_MESSAGE,
+            });
+        }
+    }
+
+    return {
+        timezone: resolvedTimezone,
+        hasAvailableSources: sources.length > 0,
+        sources,
+        unavailableSources,
+    };
+};
+
+const suggestCompanies = async (
+    { userId, supabase, timezone, query, sources = null, limit = 10 } = {},
+    { registry, settingsRepo = settingsRepository } = {}
+) => {
     const cleanQuery = String(query || '').trim();
     const safeLimit = Math.max(1, Math.min(25, Number(limit) || 10));
 
-    const adapters = listAdapters(sources, registry);
+    const resolvedTimezone = await resolveUserTimezone({ userId, supabase, timezone }, { settingsRepo });
+    const allRequestedAdapters = listAdapters(sources, registry);
+    const adapters = listAvailableAdapters(sources, { timezone: resolvedTimezone }, registry);
+
+    if (allRequestedAdapters.length > 0 && adapters.length === 0) {
+        throw new AppError(DEFAULT_UNAVAILABLE_MESSAGE, 403, RECON_UNAVAILABLE_CODE);
+    }
+
     if (!cleanQuery || cleanQuery.length < 1 || adapters.length === 0) {
         return {
             query: cleanQuery,
@@ -72,6 +134,7 @@ const gatherInterviews = async (
     {
         userId,
         supabase,
+        timezone,
         applicationId = null,
         roleTitle = '',
         jobInfo = '',
@@ -80,8 +143,25 @@ const gatherInterviews = async (
         startPage = 1,
         maxPages = 20,
     } = {},
-    { registry, appService = applicationService } = {}
+    { registry, appService = applicationService, settingsRepo = settingsRepository } = {}
 ) => {
+    const resolvedTimezone = await resolveUserTimezone({ userId, supabase, timezone }, { settingsRepo });
+    const availabilityContext = { timezone: resolvedTimezone };
+
+    for (const target of targets) {
+        const adapter = getAdapter(target.source || 'theworker', registry);
+        if (!adapter) {
+            throw new AppError(`Unsupported recon source: ${target.source}`, 400);
+        }
+        if (!isAdapterAvailable(adapter, availabilityContext)) {
+            throw new AppError(
+                adapter.unavailableReason || DEFAULT_UNAVAILABLE_MESSAGE,
+                403,
+                RECON_UNAVAILABLE_CODE
+            );
+        }
+    }
+
     let resolvedRoleTitle = String(roleTitle || '').trim();
     let resolvedJobInfo = String(jobInfo || '').trim();
     let linkedApplication = null;
@@ -299,6 +379,8 @@ const updateCurationState = async (
 };
 
 module.exports = {
+    RECON_UNAVAILABLE_CODE,
+    resolveUserTimezone,
     getAvailableSources,
     suggestCompanies,
     gatherInterviews,

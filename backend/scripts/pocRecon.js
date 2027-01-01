@@ -1,12 +1,12 @@
 'use strict';
 
 /**
- * Standalone POC CLI runner for Interview Recon.
+ * Standalone POC CLI runner for Company Intel.
  *
  * Usage:
- *   node backend/scripts/pocRecon.js "IBI"
- *   node backend/scripts/pocRecon.js "IBI" --role "C# Backend Developer" --info "C# .NET SQL Microservices"
- *   node backend/scripts/pocRecon.js "IBI" --refresh-catalog --force-refresh --save-json
+ *   node backend/scripts/pocRecon.js "ExampleCorp"
+ *   node backend/scripts/pocRecon.js "ExampleCorp" --role "C# Backend Developer" --info "C# .NET SQL Microservices"
+ *   node backend/scripts/pocRecon.js "ExampleCorp" --refresh-catalog --force-refresh --save-json
  */
 const fs = require('fs');
 const path = require('path');
@@ -51,7 +51,11 @@ const parseArgs = (argv) => {
 
 const run = async () => {
     const args = parseArgs(process.argv.slice(2));
-    const query = args.query || 'IBI';
+    const query = args.query;
+    if (!query) {
+        console.error('Usage: node backend/scripts/pocRecon.js "<CompanyName>" [--role "..."] [--info "..."]');
+        process.exit(1);
+    }
 
     const tSuggest0 = Date.now();
     const suggestions = await theworkerAdapter.suggestCompanies(query, {

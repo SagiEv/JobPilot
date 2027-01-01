@@ -735,7 +735,8 @@ describe('ApplicationDetailPage', () => {
         expect(mockReanalyze).toHaveBeenCalledWith('1');
     });
 
-    it('renders top nav action buttons left-to-right as Delete, Edit Details, Company Intel, View Insight, View Job Posting', () => {
+    it('renders top nav action buttons left-to-right as Delete, Edit Details, Company Intel, View Insight, View Job Posting for Israel timezone users', () => {
+        useSettings.mockReturnValue({ settings: { timezone: 'Asia/Jerusalem' } });
         useInterviews.mockReturnValue({
             interviews: [{ id: 7, application_id: 1, date: '2026-06-01' }],
         });
@@ -771,6 +772,29 @@ describe('ApplicationDetailPage', () => {
         } finally {
             window.removeEventListener('jobpilot:navigate', navSpy);
         }
+    });
+
+    it('hides the Company Intel shortcut button for non-Israel timezone users', () => {
+        useSettings.mockReturnValue({ settings: { timezone: 'America/New_York' } });
+        useInterviews.mockReturnValue({
+            interviews: [{ id: 7, application_id: 1, date: '2026-06-01' }],
+        });
+
+        const { container } = render(
+            <ApplicationDetailPage
+                app={{ ...mockApp, id: 1 }}
+                onBack={mockOnBack}
+                onUpdate={mockOnUpdate}
+                onUpdateDetails={vi.fn()}
+                onDelete={vi.fn()}
+            />
+        );
+
+        const labels = Array.from(container.querySelectorAll('.adp-nav__actions > *')).map((el) =>
+            el.textContent.trim()
+        );
+        expect(labels).toEqual(['Delete', 'Edit Details', 'View Insight', 'View Job Posting']);
+        expect(screen.queryByRole('button', { name: 'Company Intel' })).toBeNull();
     });
 
     it('renders distinct icons for Edit Details vs Update status and uses modal--wide in Edit Application modal', () => {

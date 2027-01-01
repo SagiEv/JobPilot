@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useApplications } from '../hooks/useApplications';
+import { useSettings } from '../hooks/useSettings';
 import { useToast } from '../components/ToastProvider';
+import { navigateToSettings } from '../components/AiHealthProvider';
 import ApplicationSearchPicker from '../components/ApplicationSearchPicker';
 import InlineSpinner from '../components/InlineSpinner';
 import { RadarIcon } from '../components/Icons';
@@ -18,7 +20,7 @@ import {
     IconSliders,
 } from '../components/recon/ReconIcons';
 import apiClient from '../services/apiClient';
-import { isArchivedStatus, statusBadgeClass } from '../utils/helpers';
+import { isArchivedStatus, statusBadgeClass, isIsraelTimezone, TIMEZONE_OPTIONS } from '../utils/helpers';
 import { suggestReconCompanies, gatherReconInterviews } from '../services/reconService';
 import { scoreReconItemsClient } from '../utils/reconRelevance';
 import { formatReconItemsAsMarkdown, copyTextToClipboard } from '../utils/reconClipboard';
@@ -65,7 +67,15 @@ const formatRelativeTime = (timestamp) => {
 
 const ReconPage = ({ initialReconDraft = null, onInitialReconDraftConsumed }) => {
     const { applications = [], loading: appsLoading } = useApplications();
+    const { settings, loading: settingsLoading } = useSettings();
     const { addToast } = useToast();
+
+    const currentTimezone = settings?.timezone || 'Asia/Jerusalem';
+    const isReconAvailable = isIsraelTimezone(currentTimezone);
+    const currentTimezoneLabel = useMemo(() => {
+        const match = TIMEZONE_OPTIONS.find((opt) => opt.value === currentTimezone);
+        return match ? match.label : currentTimezone;
+    }, [currentTimezone]);
 
     // Load per-user cached recent intel runs once on mount
     const [historyRuns, setHistoryRuns] = useState(() => readReconHistory());
@@ -294,6 +304,9 @@ const ReconPage = ({ initialReconDraft = null, onInitialReconDraftConsumed }) =>
     }, [recentMenuOpen]);
 
     useEffect(() => {
+        if (settingsLoading || !isReconAvailable) {
+            return undefined;
+        }
         const trimmed = companyQuery.trim();
         if (trimmed.length < 2) {
             return undefined;
@@ -327,7 +340,7 @@ const ReconPage = ({ initialReconDraft = null, onInitialReconDraftConsumed }) =>
         }, 220);
 
         return () => clearTimeout(timer);
-    }, [companyQuery]);
+    }, [companyQuery, settingsLoading, isReconAvailable]);
 
     // ── Keyword Tag Handlers ──────────────────────────────────────────────────
 
@@ -545,6 +558,9 @@ const ReconPage = ({ initialReconDraft = null, onInitialReconDraftConsumed }) =>
 
     const runGather = useCallback(
         async ({ targetsOverride = null, forceRefresh = false } = {}) => {
+            if (settingsLoading || !isReconAvailable) {
+                return;
+            }
             let targetsToRun = targetsOverride || selectedTargets;
 
             if (targetsToRun.length === 0 && suggestions.length > 0) {
@@ -611,6 +627,8 @@ const ReconPage = ({ initialReconDraft = null, onInitialReconDraftConsumed }) =>
             excludedKeywords,
             roleInput,
             addToast,
+            settingsLoading,
+            isReconAvailable,
             persistRunToHistory,
         ]
     );
@@ -943,7 +961,7 @@ const ReconPage = ({ initialReconDraft = null, onInitialReconDraftConsumed }) =>
                             <h2 className="section-title">Company Intel</h2>
                         </div>
 
-                        {historyRuns.length > 0 && (
+                        {!settingsLoading && isReconAvailable && historyRuns.length > 0 && (
                             <div className="recon-recent-wrap" ref={recentMenuRef}>
                                 <button
                                     type="button"
@@ -1013,6 +1031,45 @@ const ReconPage = ({ initialReconDraft = null, onInitialReconDraftConsumed }) =>
                 </div>
             </div>
 
+            {settingsLoading ? (
+                <div className="page-scroll-body recon-scroll-body">
+                    <div className="recon-empty-card recon-unavailable-card">
+                        <InlineSpinner size={18} />
+                        <p>Checking regional availability…</p>
+                    </div>
+                </div>
+            ) : !isReconAvailable ? (
+                <div className="page-scroll-body recon-scroll-body">
+                    <div
+                        className="recon-empty-card recon-unavailable-card"
+                        data-testid="recon-region-unavailable"
+                    >
+                        <div className="recon-unavailable-card__badge" aria-hidden="true">
+                            <RadarIcon size={26} />
+                        </div>
+                        <h3>Company Intel isn&apos;t available in your region yet</h3>
+                        <p>
+                            Interview reports are currently powered by <strong>TheWorker</strong> (Israel
+                            market) and enabled for users configured in the Israel timezone (
+                            <code>Asia/Jerusalem</code>). Global interview sources are coming soon.
+                        </p>
+                        <div className="recon-unavailable-card__tz">
+                            <span>Current timezone:</span>
+                            <strong>{currentTimezoneLabel}</strong>
+                        </div>
+                        <div className="recon-unavailable-card__actions">
+                            <button
+                                type="button"
+                                className="btn btn-primary"
+                                onClick={() => navigateToSettings('general')}
+                            >
+                                Change Timezone in Settings
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            ) : (
+            <>
             {/* ── Sleek Single-Row Query Bar + Smooth Animated Scoring Drawer ── */}
             <div className="recon-query-bar">
                 <div className="recon-query-row">
@@ -1642,6 +1699,8 @@ const ReconPage = ({ initialReconDraft = null, onInitialReconDraftConsumed }) =>
                     )}
                 </div>
             </div>
+            </>
+            )}
         </div>
     );
 };

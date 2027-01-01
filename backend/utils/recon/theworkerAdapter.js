@@ -2,6 +2,7 @@
 
 const axios = require('axios');
 const AppError = require('../AppError');
+const { isIsraelTimezone } = require('../timezone.util');
 const {
     THEWORKER_ORIGIN,
     toInterviewPath,
@@ -238,6 +239,9 @@ const createTheWorkerAdapter = ({
     return {
         name: 'theworker',
         label: 'TheWorker',
+        region: 'IL',
+        unavailableReason: 'TheWorker is currently available for users in the Israel timezone (Asia/Jerusalem).',
+        isAvailableForContext: ({ timezone } = {}) => isIsraelTimezone(timezone),
         suggestCompanies,
         fetchInterviews,
         refreshCatalog: (opts) => catalogStore.refreshCatalog(opts),

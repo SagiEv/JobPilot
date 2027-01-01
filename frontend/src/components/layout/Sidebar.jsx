@@ -2,6 +2,8 @@ import React, { useRef, useEffect, useCallback } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNotifications } from '../../hooks/useNotifications';
 import { useIntegrationStatus } from '../../hooks/useIntegrationStatus';
+import { useSettings } from '../../hooks/useSettings';
+import { isIsraelTimezone } from '../../utils/helpers';
 import { prefetchTabData } from '../../services/prefetchService';
 import SetupGateIndicator from '../SetupGateIndicator';
 import { navigateToSettings } from '../AiHealthProvider';
@@ -31,6 +33,8 @@ const Sidebar = ({ activeTab, setActiveTab, backendStatus, isOpen, onClose }) =>
         firstInvalidProvider,
         loading: settingsLoading,
     } = useIntegrationStatus();
+    const { settings } = useSettings();
+    const isReconRegionAvailable = isIsraelTimezone(settings?.timezone);
     const hoverTimerRef = useRef(null);
 
     const cancelHoverPrefetch = useCallback(() => {
@@ -73,6 +77,7 @@ const Sidebar = ({ activeTab, setActiveTab, backendStatus, isOpen, onClose }) =>
         const needsAiSetup = tab.id === 'tailor' && !settingsLoading && !hasAnyAiKey;
         const hasOnlyInvalidAi = tab.id === 'tailor' && !settingsLoading && hasAnyAiKey && !hasAnyUsableAiKey;
         const showTailorGate = needsAiSetup || hasOnlyInvalidAi;
+        const showReconRegionPill = tab.id === 'recon' && !settingsLoading && !isReconRegionAvailable;
         const NavIcon = tab.Icon;
         return (
             <div
@@ -100,6 +105,14 @@ const Sidebar = ({ activeTab, setActiveTab, backendStatus, isOpen, onClose }) =>
                         fontWeight: 'bold'
                     }}>
                         {unreadCount}
+                    </span>
+                )}
+                {showReconRegionPill && (
+                    <span
+                        className="nav-item__pill-soon"
+                        title="Company Intel is currently available for Israel timezone users. Global sources coming soon."
+                    >
+                        Soon
                     </span>
                 )}
                 {showTailorGate && (

@@ -175,6 +175,19 @@ body {
   opacity: 1;
 }
 
+.nav-item__pill-soon {
+  margin-left: auto;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--bg2);
+  color: var(--t3);
+  border: 1px solid var(--border);
+  letter-spacing: 0.02em;
+}
+
 .sidebar-bottom-nav {
   flex-shrink: 0;
   border-top: 1px solid var(--border);

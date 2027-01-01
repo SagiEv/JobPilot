@@ -8,7 +8,7 @@ import ContactAutocompleteInput from '../components/ContactAutocompleteInput';
 import SnapJobFallbackCallout from '../components/SnapJobFallbackCallout';
 import { useToast } from '../components/ToastProvider';
 import { useConfirm } from '../components/ConfirmProvider';
-import { statusBadgeClass, formatDate, getTodayInTimezone, calculateCalendarDaysDiff, isActiveStatus, isArchivedStatus, getTextDirection } from '../utils/helpers';
+import { statusBadgeClass, formatDate, getTodayInTimezone, calculateCalendarDaysDiff, isActiveStatus, isArchivedStatus, getTextDirection, isIsraelTimezone } from '../utils/helpers';
 import { normalizeMultilineText } from '../utils/textNormalizer';
 import { fetchJobFromUrl } from '../services/dataService';
 import { parseApplicationJson } from '../utils/applicationJsonParser';
@@ -893,7 +893,7 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, onUpdateDetails, onDelet
                             <EditIcon size={14} /> <span className="adp-btn-text">Edit Details</span>
                         </button>
                     )}
-                    {app.COMPANY && (
+                    {app.COMPANY && isIsraelTimezone(settings?.timezone) && (
                         <button
                             type="button"
                             className="adp-btn-insight-link"
