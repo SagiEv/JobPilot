@@ -104,7 +104,7 @@ test.describe('Interview Recon Journeys', () => {
 
     await page.goto('/');
     await page.locator('.sidebar .nav-item', { hasText: 'Company Intel' }).click();
-    await expect(page.getByRole('heading', { name: 'Company Intel' })).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole('heading', { name: 'Company Intel', exact: true })).toBeVisible({ timeout: 10000 });
 
     // Type ACME and select a suggested variant
     const companyInput = page.locator('#recon-company-input');
@@ -139,8 +139,9 @@ test.describe('Interview Recon Journeys', () => {
 
     // Multi-select the Operations card and bulk Hide
     await opsCard.getByRole('checkbox').click();
-    await expect(page.getByRole('region', { name: 'Bulk actions' })).toBeVisible();
-    await page.getByRole('button', { name: 'Hide (1)' }).click();
+    const bulkBar = page.getByRole('region', { name: 'Bulk actions' });
+    await expect(bulkBar).toBeVisible();
+    await bulkBar.getByRole('button', { name: 'Hide (1)', exact: true }).click();
     await expect(opsCard).not.toBeVisible();
 
     // All tab shows both cards and allows Unhide
