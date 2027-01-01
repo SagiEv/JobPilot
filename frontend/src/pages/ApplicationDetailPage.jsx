@@ -8,7 +8,7 @@ import ContactAutocompleteInput from '../components/ContactAutocompleteInput';
 import SnapJobFallbackCallout from '../components/SnapJobFallbackCallout';
 import { useToast } from '../components/ToastProvider';
 import { useConfirm } from '../components/ConfirmProvider';
-import { statusBadgeClass, formatDate, getTodayInTimezone, calculateCalendarDaysDiff, isActiveStatus, isArchivedStatus, getTextDirection } from '../utils/helpers';
+import { statusBadgeClass, formatDate, getTodayInTimezone, calculateCalendarDaysDiff, isActiveStatus, isArchivedStatus, getTextDirection, isIsraelTimezone } from '../utils/helpers';
 import { normalizeMultilineText } from '../utils/textNormalizer';
 import { fetchJobFromUrl } from '../services/dataService';
 import { parseApplicationJson } from '../utils/applicationJsonParser';
@@ -891,6 +891,29 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, onUpdateDetails, onDelet
                             aria-label="Edit Details"
                         >
                             <EditIcon size={14} /> <span className="adp-btn-text">Edit Details</span>
+                        </button>
+                    )}
+                    {app.COMPANY && isIsraelTimezone(settings?.timezone) && (
+                        <button
+                            type="button"
+                            className="adp-btn-insight-link"
+                            onClick={() => window.dispatchEvent(new CustomEvent('jobpilot:navigate', {
+                                detail: {
+                                    tab: 'recon',
+                                    reconDraft: {
+                                        appId: app.id,
+                                        company: app.COMPANY,
+                                        role: app.ROLE_ID || '',
+                                    },
+                                }
+                            }))}
+                            title={`Open Company Intel for ${app.COMPANY}`}
+                        >
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="14" height="14" aria-hidden="true">
+                                <circle cx="11" cy="11" r="8" />
+                                <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                            </svg>
+                            Company Intel
                         </button>
                     )}
                     {linkedInsights.length > 0 && (

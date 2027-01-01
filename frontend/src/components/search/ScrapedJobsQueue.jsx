@@ -376,8 +376,8 @@ const ScrapedJobsQueue = ({
                             className={`sp-pill ${statusFilter === 'bookmarked' ? 'sp-pill--active' : ''}`}
                             onClick={() => handleStatusFilterChange('bookmarked')}
                         >
-                            ★ Bookmarked ({loading ? (
-                                <InlineSpinner size="xs" tone={statusFilter === 'bookmarked' ? 'light' : 'inherit'} label="Loading bookmarked jobs count" />
+                            ★ Starred ({loading ? (
+                                <InlineSpinner size="xs" tone={statusFilter === 'bookmarked' ? 'light' : 'inherit'} label="Loading starred jobs count" />
                             ) : bookmarkedCount})
                         </button>
                         <button
@@ -440,7 +440,7 @@ const ScrapedJobsQueue = ({
                         <option value="date">Sort by Date</option>
                         <option value="company">Sort by Company</option>
                         <option value="title">Sort by Title</option>
-                        <option value="bookmarked">Sort by Bookmarked</option>
+                        <option value="bookmarked">Sort by Starred</option>
                     </select>
 
                     <button
@@ -497,7 +497,7 @@ const ScrapedJobsQueue = ({
                         <div className="sp-bulk-actions">
                             <span className="sp-bulk-count">{visibleSelectedIds.length} selected</span>
                             <button type="button" className="btn btn-sm" onClick={handleBulkBookmark}>
-                                ★ Bookmark
+                                ★ Star
                             </button>
                             <button type="button" className="btn btn-sm" onClick={handleBulkMarkSeen}>
                                 ✓ Mark Seen
@@ -560,14 +560,14 @@ const ScrapedJobsQueue = ({
                                     className="btn btn-sm"
                                     onClick={() => handleStatusFilterChange('bookmarked')}
                                 >
-                                    ★ View Bookmarked ({bookmarkedCount})
+                                    ★ View Starred ({bookmarkedCount})
                                 </button>
                             )}
                         </div>
                     </div>
                 ) : isEmptyBookmarked ? (
                     <div className="sp-queue-empty sp-queue-empty--inbox-zero">
-                        <div className="sp-inbox-zero-title">No bookmarked matches yet</div>
+                        <div className="sp-inbox-zero-title">No starred matches yet</div>
                         <p className="sp-inbox-zero-sub">
                             Star any job match to save it here for quick follow-up.
                         </p>
@@ -668,8 +668,8 @@ const ScrapedJobsQueue = ({
                                         className={`sp-icon-action sp-icon-action--bookmark ${job.bookmarked ? 'sp-icon-action--bookmarked' : ''}`}
                                         onClick={() => handleToggleBookmarkSingle(itemKey, job)}
                                         disabled={isExiting}
-                                        title={job.bookmarked ? 'Remove Bookmark' : 'Bookmark Job'}
-                                        aria-label={job.bookmarked ? 'Remove Bookmark' : 'Bookmark Job'}
+                                        title={job.bookmarked ? 'Unstar Job' : 'Star Job'}
+                                        aria-label={job.bookmarked ? 'Unstar Job' : 'Star Job'}
                                     >
                                         <StarIcon size={14} filled={Boolean(job.bookmarked)} />
                                     </button>

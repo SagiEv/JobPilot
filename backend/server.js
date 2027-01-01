@@ -68,6 +68,8 @@ const { startRssPolling } = require('./cron/rssPollCron');
 const { startSearchScrapeCron } = require('./cron/searchScrapeCron');
 const rolesRoutes = require('./routes/roles.routes');
 const exportRoutes = require('./routes/export.routes');
+const reconRoutes = require('./routes/recon.routes');
+const { startReconCatalogCron } = require('./cron/reconCatalogCron');
 
 // --- Mount Routes ---
 app.use('/auth', userRoutes);
@@ -88,6 +90,7 @@ app.use('/api/notifications', notificationsRoutes);
 app.use('/api/rss-feeds', rssRoutes);
 app.use('/api/roles-bank', rolesRoutes);
 app.use('/api/export', exportRoutes);
+app.use('/api/recon', reconRoutes);
 
 // Health check
 app.get('/api/health', (req, res) => {
@@ -112,6 +115,7 @@ if (process.env.NODE_ENV !== 'test') {
       startMailPolling();
       startRssPolling();
       startSearchScrapeCron();
+      startReconCatalogCron();
     }
   };
   if (HOST) {

@@ -480,6 +480,44 @@ export const TUTORIAL_SECTIONS = [
     },
 
     {
+        id: 'company-intel',
+        chapterId: 'power-tools',
+        title: 'Company Intel',
+        shortTitle: 'Company Intel',
+        badge: 'Power',
+        capabilityTag: 'No AI Needed',
+        summary: 'Research candidate-reported interview questions and hiring processes before you interview, rank them by role relevance, curate a Starred prep list, and copy clean Markdown for AI practice.',
+        appLink: { tab: 'recon', label: 'Open Company Intel' },
+        keywords: ['company intel', 'recon', 'interview questions', 'theworker', 'relevance score', 'starred', 'copy markdown', 'prep', 'hebrew', 'variants'],
+        blocks: [
+            {
+                type: 'steps',
+                title: 'How to Prepare with Company Intel',
+                items: [
+                    {
+                        title: '1. Search & select one or more company listings',
+                        body: 'Type a company name in English or Hebrew. Pick one or multiple matching listings (e.g. Hebrew & English spellings of the same company) inside the company tag box.',
+                    },
+                    {
+                        title: '2. (Optional) Link an application or customize Scoring tags',
+                        body: 'Link any tracked application to automatically pull its Role Title and job-description keywords, or open the Scoring drawer to enter a role and press Enter to add/remove skill tags. Leave unlinked to browse all reports without scoring.',
+                    },
+                    {
+                        title: '3. Click Get Intel, curate, and Copy Starred for LLM prep',
+                        body: 'Star (★) the most relevant questions, Hide unrelated roles, use multi-select checkboxes (Shift+Click for ranges) for bulk actions, and click Copy Starred to export clean Markdown straight into your favorite AI assistant.',
+                    },
+                ],
+            },
+            {
+                type: 'callout',
+                tone: 'tip',
+                title: 'Regional Availability',
+                body: 'Company Intel is currently powered by TheWorker and enabled for users configured in the Israel timezone (Asia/Jerusalem). Global interview sources are planned for a future update. You can update your timezone anytime under Settings → General.',
+            },
+        ],
+    },
+
+    {
         id: 'ai-tailoring',
         chapterId: 'power-tools',
         title: 'AI CV Tailoring Studio',

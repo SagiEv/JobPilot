@@ -8,6 +8,7 @@ dayjs.extend(utc);
 dayjs.extend(timezone);
 
 const DEFAULT_TIMEZONE = 'Asia/Jerusalem';
+const ISRAEL_TIMEZONES = new Set(['asia/jerusalem', 'asia/tel_aviv', 'israel']);
 const HAS_TIME_COMPONENT_REGEX = /(?:T|\s)\d{1,2}:\d{2}/;
 const PURE_ISO_DAY_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -40,6 +41,11 @@ const sanitizeTimezone = (tz, fallback = DEFAULT_TIMEZONE) => {
 };
 
 const isUsTimezone = (tz) => String(tz || '').startsWith('America/');
+
+const isIsraelTimezone = (tz) => {
+    const normalized = String(tz || '').trim().toLowerCase();
+    return ISRAEL_TIMEZONES.has(normalized);
+};
 
 const getDateFormatsForTimezone = (tz = DEFAULT_TIMEZONE) => {
     return isUsTimezone(tz) ? MONTH_FIRST_FORMATS : DAY_FIRST_FORMATS;
@@ -181,6 +187,7 @@ module.exports = {
     PURE_ISO_DAY_REGEX,
     sanitizeTimezone,
     isUsTimezone,
+    isIsraelTimezone,
     getDateFormatsForTimezone,
     getTodayInTimezone,
     formatDayInTimezone,

@@ -145,8 +145,8 @@ describe('TutorialsPage', () => {
         expect(document.getElementById('imap-auth-failed')).toBeNull();
     });
 
-    it('contains all 16 tutorial sections, comprehensive FAQs, and error reference catalog', () => {
-        expect(TUTORIAL_SECTIONS.length).toBe(16);
+    it('contains all 17 tutorial sections, comprehensive FAQs, and error reference catalog', () => {
+        expect(TUTORIAL_SECTIONS.length).toBe(17);
         expect(TUTORIAL_FAQS.length).toBeGreaterThanOrEqual(16);
         expect(TUTORIAL_ERRORS.length).toBeGreaterThanOrEqual(20);
     });

@@ -115,7 +115,7 @@ export function useRss() {
         onError: (err, _vars, ctx) => {
             if (ctx?.previousJobs) queryClient.setQueryData(QUERY_KEYS.RSS_JOBS, ctx.previousJobs);
             queryClient.invalidateQueries({ queryKey: QUERY_KEYS.RSS_JOBS });
-            addToast?.(getFriendlyApiError(err, 'Failed to update bookmark.'), 'error');
+            addToast?.(getFriendlyApiError(err, 'Failed to update star status.'), 'error');
         },
     });
 
