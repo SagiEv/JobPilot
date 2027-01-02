@@ -48,6 +48,7 @@ import {
     AwardIcon,
     TrophyIcon,
     UndoIcon,
+    ArrowLeftIcon,
     ArrowLeftRightIcon,
     AlertTriangleIcon,
     GhostIcon,
@@ -863,10 +864,14 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, onUpdateDetails, onDelet
             <div className="adp-sticky-header">
             {/* ── Top navigation ── */}
             <div className="adp-nav">
-                <button className="adp-btn-back" onClick={onBack} aria-label={backLabel}>
-                    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" width="14" height="14">
-                        <path d="M13 4l-6 6 6 6" />
-                    </svg>
+                <button
+                    type="button"
+                    className="adp-btn-back"
+                    onClick={onBack}
+                    aria-label={backLabel}
+                    title={backLabel}
+                >
+                    <ArrowLeftIcon size={15} className="adp-btn-back-icon" />
                     <span className="adp-btn-back-label">{backLabel}</span>
                 </button>
                 <div className="adp-nav__actions">

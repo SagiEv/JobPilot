@@ -8341,3 +8341,23 @@ td:nth-child(3) {
     display: none !important;
   }
 }
+
+/* ==========================================================================
+   PREVENT iOS SAFARI / MOBILE WEBKIT AUTO-ZOOM ON INPUT FOCUS
+   iOS zooms any focused form control with computed font-size < 16px and does
+   not reset visualViewport.scale on blur. Enforce >= 16px across portrait,
+   landscape touch devices, and narrow mobile viewports without disabling
+   pinch-to-zoom accessibility.
+   ========================================================================== */
+@media (max-width: 768px), (hover: none) and (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="file"]):not([type="color"]):not([type="image"]):not([type="hidden"]),
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    font-size: 14px;
+  }
+}

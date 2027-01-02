@@ -2090,7 +2090,7 @@
   .sp-add-bar__input--url {
     flex: none;
     width: 100%;
-    height: 34px;
+    height: 38px;
     background: var(--bg);
     border: 1px solid var(--border);
     border-radius: 7px;
@@ -2324,11 +2324,11 @@
   .sp-source-search {
     max-width: none;
     flex: 1;
-    height: 32px;
+    height: 36px;
   }
 
   .sp-bulk-toggle-btn {
-    height: 32px;
+    height: 36px;
   }
 
   .sp-sites-grid .site-row-actions {
