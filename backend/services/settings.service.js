@@ -15,7 +15,9 @@ const isMissingOptionalSettingsColError = (error) => {
         code === 'PGRST204' ||
         msg.includes('onboarding_state') ||
         msg.includes('smtp_auto_create_linkedin') ||
-        msg.includes('smtp_suggest_missing_apps')
+        msg.includes('smtp_suggest_missing_apps') ||
+        msg.includes('smtp_auto_create_interviews') ||
+        msg.includes('smtp_suggest_calendar_events')
     );
 };
 
@@ -76,6 +78,8 @@ const getSettings = async (userId, supabaseClient) => {
         smtp_poll_interval_min: settings.smtp_poll_interval_min || 15,
         smtp_auto_create_linkedin: settings.smtp_auto_create_linkedin !== false,
         smtp_suggest_missing_apps: settings.smtp_suggest_missing_apps !== false,
+        smtp_auto_create_interviews: settings.smtp_auto_create_interviews !== false,
+        smtp_suggest_calendar_events: settings.smtp_suggest_calendar_events !== false,
         smtp_password_set: !!settings.smtp_password_encrypted,
         smtp_last_polled_at: settings.smtp_last_polled_at || null,
         onboarding_state: settings.onboarding_state && typeof settings.onboarding_state === 'object'
@@ -121,6 +125,8 @@ const saveSettings = async (userId, payload, supabaseClient) => {
     if ('smtp_poll_interval_min' in payload) updateData.smtp_poll_interval_min = payload.smtp_poll_interval_min;
     if ('smtp_auto_create_linkedin' in payload) updateData.smtp_auto_create_linkedin = Boolean(payload.smtp_auto_create_linkedin);
     if ('smtp_suggest_missing_apps' in payload) updateData.smtp_suggest_missing_apps = Boolean(payload.smtp_suggest_missing_apps);
+    if ('smtp_auto_create_interviews' in payload) updateData.smtp_auto_create_interviews = Boolean(payload.smtp_auto_create_interviews);
+    if ('smtp_suggest_calendar_events' in payload) updateData.smtp_suggest_calendar_events = Boolean(payload.smtp_suggest_calendar_events);
     if ('smtp_password' in payload) {
         updateData.smtp_password_encrypted = payload.smtp_password
             ? encrypt(payload.smtp_password)
@@ -137,12 +143,16 @@ const saveSettings = async (userId, payload, supabaseClient) => {
     const hasOptionalCol =
         'onboarding_state' in updateData ||
         'smtp_auto_create_linkedin' in updateData ||
-        'smtp_suggest_missing_apps' in updateData;
+        'smtp_suggest_missing_apps' in updateData ||
+        'smtp_auto_create_interviews' in updateData ||
+        'smtp_suggest_calendar_events' in updateData;
     if (error && hasOptionalCol && isMissingOptionalSettingsColError(error)) {
         const {
             onboarding_state: _droppedOnboarding,
             smtp_auto_create_linkedin: _droppedAutoCreate,
             smtp_suggest_missing_apps: _droppedSuggest,
+            smtp_auto_create_interviews: _droppedAutoInterviews,
+            smtp_suggest_calendar_events: _droppedSuggestEvents,
             ...fallbackUpdate
         } = updateData;
         if (Object.keys(fallbackUpdate).length > 0) {
@@ -175,6 +185,14 @@ const saveSettings = async (userId, payload, supabaseClient) => {
             data?.smtp_suggest_missing_apps !== undefined
                 ? Boolean(data.smtp_suggest_missing_apps)
                 : (updateData.smtp_suggest_missing_apps !== undefined ? updateData.smtp_suggest_missing_apps : true),
+        smtp_auto_create_interviews:
+            data?.smtp_auto_create_interviews !== undefined
+                ? Boolean(data.smtp_auto_create_interviews)
+                : (updateData.smtp_auto_create_interviews !== undefined ? updateData.smtp_auto_create_interviews : true),
+        smtp_suggest_calendar_events:
+            data?.smtp_suggest_calendar_events !== undefined
+                ? Boolean(data.smtp_suggest_calendar_events)
+                : (updateData.smtp_suggest_calendar_events !== undefined ? updateData.smtp_suggest_calendar_events : true),
         smtp_password_set: !!data?.smtp_password_encrypted,
         smtp_last_polled_at: data?.smtp_last_polled_at || null,
         onboarding_state: data?.onboarding_state && typeof data.onboarding_state === 'object'

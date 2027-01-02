@@ -28,11 +28,19 @@ const getSyncState = (queryClient) => {
     return state;
 };
 
+const INTERVIEW_MUTATING_TYPES = new Set([
+    'email_interview_added',
+    'email_interview_updated',
+    'email_interview_canceled',
+]);
+
 const isActiveMutatingNotification = (notif) => {
-    if (!notif || !notif.application_id) return false;
+    if (!notif) return false;
     if (notif.reverted || notif.metadata?.reverted || notif.title?.startsWith('[Reverted]')) {
         return false;
     }
+    if (INTERVIEW_MUTATING_TYPES.has(notif.type)) return true;
+    if (!notif.application_id) return false;
     return (
         notif.type === 'email_app_created' ||
         notif.type === 'email_sync' ||
@@ -46,14 +54,18 @@ const syncMutatingNotificationsToCache = (queryClient, notifications) => {
     const mutating = notifications.filter(isActiveMutatingNotification);
     const cachedApps = queryClient.getQueryData(QUERY_KEYS.APPLICATIONS);
     const appIdsToSync = new Set();
+    let shouldInvalidateEvents = false;
 
     if (!state.initialized) {
         state.initialized = true;
         for (const n of mutating) {
             state.seenIds.add(n.id);
+            if (!n.read && INTERVIEW_MUTATING_TYPES.has(n.type)) {
+                shouldInvalidateEvents = true;
+            }
             // If APPLICATIONS was already cached before notifications loaded, detect drift
             // for unread auto-added apps or status updates without reloading the full list.
-            if (!n.read && Array.isArray(cachedApps)) {
+            if (!n.read && n.application_id && Array.isArray(cachedApps)) {
                 const cached = cachedApps.find((a) => a.id === n.application_id);
                 if (n.type === 'email_app_created' && !cached) {
                     appIdsToSync.add(n.application_id);
@@ -64,6 +76,13 @@ const syncMutatingNotificationsToCache = (queryClient, notifications) => {
                     cached.STATUS !== n.metadata.new_status
                 ) {
                     appIdsToSync.add(n.application_id);
+                } else if (
+                    n.type === 'email_interview_added' &&
+                    n.metadata?.status_changed?.new_status &&
+                    cached &&
+                    cached.STATUS !== n.metadata.status_changed.new_status
+                ) {
+                    appIdsToSync.add(n.application_id);
                 }
             }
         }
@@ -71,12 +90,26 @@ const syncMutatingNotificationsToCache = (queryClient, notifications) => {
         for (const n of mutating) {
             if (!state.seenIds.has(n.id)) {
                 state.seenIds.add(n.id);
-                appIdsToSync.add(n.application_id);
+                if (INTERVIEW_MUTATING_TYPES.has(n.type)) {
+                    shouldInvalidateEvents = true;
+                }
+                if (n.application_id) {
+                    appIdsToSync.add(n.application_id);
+                }
             }
         }
     }
 
-    if (appIdsToSync.size === 0) return;
+    if (shouldInvalidateEvents) {
+        queryClient.invalidateQueries({ queryKey: QUERY_KEYS.EVENTS });
+    }
+
+    if (appIdsToSync.size === 0) {
+        if (shouldInvalidateEvents) {
+            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.ANALYTICS_METRICS });
+        }
+        return;
+    }
 
     if (appIdsToSync.size > MAX_SINGLE_APP_PATCHES) {
         queryClient.invalidateQueries({ queryKey: QUERY_KEYS.APPLICATIONS });
@@ -156,8 +189,11 @@ export function useNotifications({ includeList = true } = {}) {
     const markAllRead = () => markAllReadMutation.mutate();
 
     const revertMutation = useMutation({
-        mutationFn: async (id) => {
-            const res = await apiClient.post(`/api/notifications/${id}/revert`);
+        mutationFn: async (arg) => {
+            const id = typeof arg === 'object' && arg !== null ? arg.id : arg;
+            const scope = typeof arg === 'object' && arg !== null ? arg.scope : undefined;
+            const body = scope ? { scope } : {};
+            const res = await apiClient.post(`/api/notifications/${id}/revert`, body);
             return res.data;
         },
         onSuccess: (res) => {
@@ -166,6 +202,9 @@ export function useNotifications({ includeList = true } = {}) {
                 removeApplicationFromCache(queryClient, res.applicationId);
             } else if (res?.applicationId != null) {
                 refreshSingleApplicationInCache(queryClient, res.applicationId);
+            }
+            if (res?.eventId != null || String(res?.action || '').startsWith('interview_')) {
+                queryClient.invalidateQueries({ queryKey: QUERY_KEYS.EVENTS });
             }
             queryClient.invalidateQueries({ queryKey: QUERY_KEYS.DAILY_STATS, refetchType: 'all' });
             queryClient.invalidateQueries({ queryKey: QUERY_KEYS.ANALYTICS_METRICS });
@@ -181,6 +220,9 @@ export function useNotifications({ includeList = true } = {}) {
             queryClient.invalidateQueries({ queryKey: QUERY_KEYS.NOTIFICATIONS });
             if (res?.applicationId != null) {
                 refreshSingleApplicationInCache(queryClient, res.applicationId);
+            }
+            if (res?.eventId != null || String(res?.action || '').startsWith('interview_')) {
+                queryClient.invalidateQueries({ queryKey: QUERY_KEYS.EVENTS });
             }
             queryClient.invalidateQueries({ queryKey: QUERY_KEYS.DAILY_STATS, refetchType: 'all' });
             queryClient.invalidateQueries({ queryKey: QUERY_KEYS.ANALYTICS_METRICS });
@@ -198,19 +240,22 @@ export function useNotifications({ includeList = true } = {}) {
     });
 
     const acceptMutation = useMutation({
-        mutationFn: async ({ id, applicationId }) => {
-            const res = await apiClient.post(`/api/notifications/${id}/accept`, { applicationId });
+        mutationFn: async ({ id, applicationId, updateStatus }) => {
+            const payload = { applicationId };
+            if (updateStatus !== undefined) payload.updateStatus = updateStatus;
+            const res = await apiClient.post(`/api/notifications/${id}/accept`, payload);
             return res.data;
         },
-        onSuccess: (_res, variables) => {
+        onSuccess: (res, variables) => {
             queryClient.invalidateQueries({ queryKey: QUERY_KEYS.NOTIFICATIONS });
-            const appId = variables?.applicationId;
+            if (res?.eventId != null || res?.event) {
+                queryClient.invalidateQueries({ queryKey: QUERY_KEYS.EVENTS });
+                queryClient.invalidateQueries({ queryKey: QUERY_KEYS.DAILY_STATS, refetchType: 'all' });
+                queryClient.invalidateQueries({ queryKey: QUERY_KEYS.ANALYTICS_METRICS });
+            }
+            const appId = res?.applicationId ?? variables?.applicationId;
             if (appId != null) {
-                const cachedApps = queryClient.getQueryData(QUERY_KEYS.APPLICATIONS);
-                const existsInCache = Array.isArray(cachedApps) && cachedApps.some((a) => a.id === appId);
-                if (!existsInCache) {
-                    refreshSingleApplicationInCache(queryClient, appId);
-                }
+                refreshSingleApplicationInCache(queryClient, appId);
             }
         },
     });
@@ -224,7 +269,8 @@ export function useNotifications({ includeList = true } = {}) {
         }
     }, [queryClient]);
 
-    const revertNotification = (id) => revertMutation.mutateAsync(id);
+    const revertNotification = (id, options) =>
+        revertMutation.mutateAsync(options?.scope ? { id, scope: options.scope } : id);
     const unrevertNotification = (id) => unrevertMutation.mutateAsync(id);
     const dismissSuggestion = (id) => dismissMutation.mutateAsync(id);
     const acceptSuggestion = (payload) => acceptMutation.mutateAsync(payload);

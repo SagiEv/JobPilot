@@ -4,15 +4,19 @@ jest.mock('../../repositories/notifications.repository');
 jest.mock('../../repositories/applications.repository');
 jest.mock('../../repositories/applicationHistory.repository');
 jest.mock('../../repositories/emailLogs.repository');
+jest.mock('../../repositories/events.repository');
 jest.mock('../../services/applicationHistory.service');
 jest.mock('../../services/applications.service');
+jest.mock('../../services/events.service');
 
 const notificationsRepo = require('../../repositories/notifications.repository');
 const applicationRepo = require('../../repositories/applications.repository');
 const applicationHistoryRepo = require('../../repositories/applicationHistory.repository');
 const emailLogsRepo = require('../../repositories/emailLogs.repository');
+const eventsRepo = require('../../repositories/events.repository');
 const applicationHistoryService = require('../../services/applicationHistory.service');
 const applicationsService = require('../../services/applications.service');
+const eventsService = require('../../services/events.service');
 const notificationsService = require('../../services/notifications.service');
 
 describe('notifications.service', () => {
@@ -466,6 +470,278 @@ describe('notifications.service', () => {
                 'Junior C# Software Developer',
                 expect.anything()
             );
+        });
+    });
+
+    describe('email interview notifications (revert, unrevert, ambiguous suggestion)', () => {
+        it('reverts email_interview_added with scope="interview_only" without rolling back app status, and unrevert recreates it', async () => {
+            const notif = {
+                id: 80,
+                user_id: 'user-1',
+                type: 'email_interview_added',
+                application_id: 10,
+                title: 'Interview Added: Nimbus Cloud — Zoom Interview',
+                reverted: false,
+                metadata: {
+                    event_id: 501,
+                    company: 'Nimbus Cloud',
+                    event_title: 'Zoom Interview',
+                    status_changed: { previous_status: 'Applied', new_status: 'Interviewing', previous_date: '2026-12-20T00:00:00.000Z' },
+                },
+            };
+            const existingEv = {
+                id: 501,
+                title: 'Zoom Interview',
+                company: 'Nimbus Cloud',
+                date: '2027-01-10T10:00:00.000Z',
+                type: 'interview',
+                details: 'Link: https://zoom.us/j/123456789',
+                interviewers: ['Omer Levi'],
+                application_id: 10,
+                allDay: false,
+                status: 'scheduled',
+                source: 'email_auto',
+                external_uid: 'gcal-uid-12345678',
+            };
+
+            notificationsRepo.findById.mockResolvedValueOnce({ data: notif, error: null });
+            eventsRepo.findById.mockResolvedValueOnce({ data: existingEv, error: null });
+            eventsService.deleteEvent.mockResolvedValueOnce({ success: true });
+            notificationsRepo.update.mockResolvedValueOnce({ data: { ...notif, reverted: true }, error: null });
+
+            const res = await notificationsService.revertNotification('user-1', 80, {}, { scope: 'interview_only' });
+            expect(res).toMatchObject({ success: true, action: 'interview_deleted', scope: 'interview_only', statusReverted: false });
+            expect(eventsService.deleteEvent).toHaveBeenCalledWith('user-1', 501, expect.anything());
+            expect(applicationRepo.update).not.toHaveBeenCalled();
+
+            // Unrevert restores the event from deleted_event_snapshot
+            const savedMeta = notificationsRepo.update.mock.calls[0][2].metadata;
+            notificationsRepo.findById.mockResolvedValueOnce({ data: { ...notif, reverted: true, metadata: savedMeta }, error: null });
+            eventsService.createEvent.mockResolvedValueOnce({ ...existingEv, id: 502 });
+            notificationsRepo.update.mockResolvedValueOnce({ data: { ...notif, reverted: false }, error: null });
+
+            const unrev = await notificationsService.unrevertNotification('user-1', 80, {});
+            expect(unrev).toMatchObject({ success: true, action: 'interview_recreated', eventId: 502 });
+            expect(eventsService.createEvent).toHaveBeenCalledWith(
+                'user-1',
+                expect.objectContaining({ title: 'Zoom Interview', external_uid: 'gcal-uid-12345678' }),
+                expect.anything()
+            );
+        });
+
+        it('reverts email_interview_added with scope="both" to delete interview AND revert app status', async () => {
+            const notif = {
+                id: 81,
+                user_id: 'user-1',
+                type: 'email_interview_added',
+                application_id: 10,
+                title: 'Interview Added: Nimbus Cloud — Zoom Interview',
+                reverted: false,
+                metadata: {
+                    event_id: 501,
+                    company: 'Nimbus Cloud',
+                    status_changed: { previous_status: 'Applied', new_status: 'Interviewing', previous_date: '2026-12-20T00:00:00.000Z' },
+                },
+            };
+
+            notificationsRepo.findById.mockResolvedValueOnce({ data: notif, error: null });
+            eventsRepo.findById.mockResolvedValueOnce({
+                data: { id: 501, title: 'Zoom Interview', company: 'Nimbus Cloud', date: '2027-01-10T10:00:00.000Z', type: 'interview', application_id: 10 },
+                error: null,
+            });
+            eventsService.deleteEvent.mockResolvedValueOnce({ success: true });
+            applicationRepo.findById.mockResolvedValueOnce({ data: { id: 10, status: 'Interviewing', date: '2027-01-01T10:00:00.000Z' }, error: null });
+            applicationHistoryService.getHistoryByApplicationId.mockResolvedValueOnce([]);
+            applicationRepo.update.mockResolvedValueOnce({ data: { id: 10, status: 'Applied' }, error: null });
+            notificationsRepo.update.mockResolvedValueOnce({ data: { ...notif, reverted: true }, error: null });
+
+            const res = await notificationsService.revertNotification('user-1', 81, {}, { scope: 'both' });
+            expect(res).toMatchObject({ success: true, action: 'interview_deleted', statusReverted: true, previousStatus: 'Applied' });
+            expect(applicationRepo.update).toHaveBeenCalledWith('user-1', 10, expect.objectContaining({ status: 'Applied' }), expect.anything());
+        });
+
+        it('reverts email_interview_updated and email_interview_canceled cleanly', async () => {
+            const updNotif = {
+                id: 82,
+                user_id: 'user-1',
+                type: 'email_interview_updated',
+                application_id: 10,
+                reverted: false,
+                metadata: {
+                    event_id: 501,
+                    previous_snapshot: { title: 'Old Title', date: '2027-01-10T10:00:00.000Z', details: 'Room A', interviewers: ['Omer Levi'], status: 'scheduled' },
+                    new_snapshot: { title: 'New Title', date: '2027-01-11T12:00:00.000Z', details: 'Room B', interviewers: ['Maya Golan'], status: 'scheduled' },
+                },
+            };
+            notificationsRepo.findById.mockResolvedValueOnce({ data: updNotif, error: null });
+            eventsService.updateEvent.mockResolvedValueOnce({ id: 501 });
+            notificationsRepo.update.mockResolvedValueOnce({ data: { ...updNotif, reverted: true }, error: null });
+
+            const updRes = await notificationsService.revertNotification('user-1', 82, {});
+            expect(updRes).toMatchObject({ success: true, action: 'interview_restored', eventId: 501 });
+            expect(eventsService.updateEvent).toHaveBeenCalledWith('user-1', 501, expect.objectContaining({ date: '2027-01-10T10:00:00.000Z', title: 'Old Title' }), expect.anything());
+
+            const cancelNotif = {
+                id: 83,
+                user_id: 'user-1',
+                type: 'email_interview_canceled',
+                application_id: 10,
+                reverted: false,
+                metadata: { event_id: 501, cancel_reason: 'Canceled via calendar invite' },
+            };
+            notificationsRepo.findById.mockResolvedValueOnce({ data: cancelNotif, error: null });
+            eventsService.updateEvent.mockResolvedValueOnce({ id: 501, status: 'scheduled' });
+            notificationsRepo.update.mockResolvedValueOnce({ data: { ...cancelNotif, reverted: true }, error: null });
+
+            const cancelRes = await notificationsService.revertNotification('user-1', 83, {});
+            expect(cancelRes).toMatchObject({ success: true, action: 'interview_uncanceled', eventId: 501 });
+            expect(eventsService.updateEvent).toHaveBeenCalledWith('user-1', 501, { status: 'scheduled', cancelReason: '' }, expect.anything());
+        });
+
+        it('accepts email_interview_suggestion with ownership check, creates event, updates status, and rejects foreign applicationId (IDOR)', async () => {
+            const suggNotif = {
+                id: 90,
+                user_id: 'user-1',
+                type: 'email_interview_suggestion',
+                metadata: {
+                    suggestion_status: 'pending',
+                    company: 'Nimbus Cloud',
+                    timezone: 'Asia/Jerusalem',
+                    message_id: '<ambig-msg@nimbuscloud.com>',
+                    from_address: 'noa@nimbuscloud.com',
+                    interview_candidate: {
+                        title: 'Phone Interview',
+                        company: 'Nimbus Cloud',
+                        date: '2027-01-10T10:00:00.000Z',
+                        details: 'Short call',
+                        interviewers: ['Noa Levy'],
+                        external_uid: 'gcal-ambig-123456@google.com',
+                    },
+                },
+            };
+
+            // IDOR: foreign/non-existent applicationId returns 404
+            notificationsRepo.findById.mockResolvedValueOnce({ data: suggNotif, error: null });
+            applicationRepo.findById.mockResolvedValueOnce({ data: null, error: null });
+            await expect(
+                notificationsService.acceptSuggestion('user-1', 90, { applicationId: 9999 }, {})
+            ).rejects.toThrow('Selected application not found');
+            expect(eventsService.createEvent).not.toHaveBeenCalled();
+
+            // Valid owned applicationId creates event, updates Applied -> Interviewing, retro-links email_logs
+            notificationsRepo.findById.mockResolvedValueOnce({ data: suggNotif, error: null });
+            applicationRepo.findById.mockResolvedValueOnce({ data: { id: 10, company: 'Nimbus Cloud', role_id: 'Backend Engineer', status: 'Applied' }, error: null });
+            eventsRepo.findAll.mockResolvedValueOnce({ data: [], error: null });
+            eventsService.createEvent.mockResolvedValueOnce({ id: 700, title: 'Phone Interview', application_id: 10 });
+            applicationsService.updateApplication.mockResolvedValueOnce({ id: 10, status: 'Interviewing' });
+            notificationsRepo.update.mockResolvedValueOnce({ data: { id: 90 }, error: null });
+            emailLogsRepo.updateApplicationByMessageId.mockResolvedValueOnce({ data: [], error: null });
+
+            const res = await notificationsService.acceptSuggestion('user-1', 90, { applicationId: 10, updateStatus: true }, {});
+            expect(res).toMatchObject({ success: true, status: 'accepted', applicationId: 10, eventId: 700, statusUpdated: true });
+            expect(eventsService.createEvent).toHaveBeenCalledWith(
+                'user-1',
+                expect.objectContaining({ application_id: 10, source: 'email_auto', external_uid: 'gcal-ambig-123456@google.com' }),
+                expect.anything()
+            );
+            expect(applicationsService.updateApplication).toHaveBeenCalledWith(
+                'user-1',
+                10,
+                expect.objectContaining({ status: 'Interviewing' }),
+                expect.anything()
+            );
+        });
+
+        it('auto-resolves pending email_interview_suggestion when user manually creates matching interview', async () => {
+            notificationsRepo.findRecentByType.mockResolvedValueOnce({
+                data: [{
+                    id: 95,
+                    type: 'email_interview_suggestion',
+                    read: false,
+                    reverted: false,
+                    metadata: {
+                        suggestion_status: 'pending',
+                        timezone: 'Asia/Jerusalem',
+                        candidate_applications: [{ id: 10 }, { id: 11 }],
+                        interview_candidate: {
+                            title: 'Phone Interview',
+                            company: 'Nimbus Cloud',
+                            date: '2027-01-10T10:00:00.000Z',
+                            interviewers: ['Noa Levy'],
+                        },
+                    },
+                }],
+                error: null,
+            });
+            notificationsRepo.update.mockResolvedValueOnce({ data: { id: 95 }, error: null });
+
+            const res = await notificationsService.resolveMatchingInterviewSuggestionsForEvent(
+                'user-1',
+                { id: 701, type: 'interview', company: 'Nimbus Cloud', date: '2027-01-10T10:15:00.000Z', application_id: 10, status: 'scheduled' },
+                {}
+            );
+            expect(res).toEqual({ resolvedIds: [95] });
+            expect(notificationsRepo.update).toHaveBeenCalledWith(
+                'user-1',
+                95,
+                expect.objectContaining({
+                    read: true,
+                    application_id: 10,
+                    metadata: expect.objectContaining({ suggestion_status: 'accepted', auto_resolved_on_manual_add: true }),
+                }),
+                expect.anything()
+            );
+        });
+
+        it('accepts, dismisses, and auto-resolves email_event_suggestion notifications', async () => {
+            const evSugg = {
+                id: 96,
+                user_id: 'user-1',
+                type: 'email_event_suggestion',
+                metadata: {
+                    suggestion_status: 'pending',
+                    timezone: 'Asia/Jerusalem',
+                    message_id: '<msg-ticket@lu.ma>',
+                    event_candidate: {
+                        title: 'Builders Meetup Tel Aviv',
+                        date: '2027-01-13T15:00:00.000Z',
+                        allDay: false,
+                        type: 'generic',
+                        details: 'Location: 14 Maskit St',
+                        external_uid: 'luma-event-12345678',
+                    },
+                },
+            };
+
+            // Accept -> creates generic event
+            notificationsRepo.findById.mockResolvedValueOnce({ data: evSugg, error: null });
+            eventsRepo.findAll.mockResolvedValueOnce({ data: [], error: null });
+            eventsService.createEvent.mockResolvedValueOnce({ id: 800, title: 'Builders Meetup Tel Aviv', type: 'generic' });
+            notificationsRepo.update.mockResolvedValueOnce({ data: { id: 96 }, error: null });
+
+            const acceptRes = await notificationsService.acceptSuggestion('user-1', 96, {}, {});
+            expect(acceptRes).toMatchObject({ success: true, status: 'accepted', eventId: 800, deduplicated: false });
+            expect(eventsService.createEvent).toHaveBeenCalledWith(
+                'user-1',
+                expect.objectContaining({ type: 'generic', title: 'Builders Meetup Tel Aviv', external_uid: 'luma-event-12345678' }),
+                expect.anything()
+            );
+
+            // Dismiss -> marks dismissed
+            notificationsRepo.findById.mockResolvedValueOnce({ data: evSugg, error: null });
+            notificationsRepo.update.mockResolvedValueOnce({ data: { id: 96 }, error: null });
+            const dismissRes = await notificationsService.dismissSuggestion('user-1', 96, {});
+            expect(dismissRes).toMatchObject({ success: true, status: 'dismissed' });
+
+            // Auto-resolve when user manually adds the same generic event
+            notificationsRepo.findRecentByType.mockResolvedValueOnce({ data: [evSugg], error: null });
+            notificationsRepo.update.mockResolvedValueOnce({ data: { id: 96 }, error: null });
+            const autoRes = await notificationsService.resolveMatchingEventSuggestionsForEvent(
+                'user-1',
+                { id: 801, type: 'generic', title: 'Builders Meetup Tel Aviv', date: '2027-01-13T15:00:00.000Z', status: 'scheduled' },
+                {}
+            );
+            expect(autoRes).toEqual({ resolvedIds: [96] });
         });
     });
 });

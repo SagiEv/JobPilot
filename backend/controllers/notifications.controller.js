@@ -21,7 +21,12 @@ const markAllRead = async (req, res) => {
 };
 
 const revertNotification = async (req, res) => {
-    const result = await notificationsService.revertNotification(req.user.id, req.params.id, req.supabase);
+    const result = await notificationsService.revertNotification(
+        req.user.id,
+        req.params.id,
+        req.supabase,
+        { scope: req.body?.scope }
+    );
     res.json(result);
 };
 
@@ -39,7 +44,10 @@ const acceptSuggestion = async (req, res) => {
     const result = await notificationsService.acceptSuggestion(
         req.user.id,
         req.params.id,
-        { applicationId: req.body?.applicationId },
+        {
+            applicationId: req.body?.applicationId,
+            updateStatus: req.body?.updateStatus,
+        },
         req.supabase
     );
     res.json(result);
