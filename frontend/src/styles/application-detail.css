@@ -59,84 +59,6 @@
   flex-shrink: 0;
 }
 
-@media (max-width: 700px) {
-  .content:has(> .adp-root) {
-    padding-bottom: 0;
-  }
-
-  .adp-sticky-header {
-    padding: 10px 12px;
-  }
-
-  .adp-sticky-header .adp-nav {
-    flex-wrap: nowrap;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 8px;
-    margin-bottom: 10px;
-  }
-
-  .adp-btn-back {
-    width: 32px;
-    height: 32px;
-    padding: 0;
-    justify-content: center;
-    flex-shrink: 0;
-    background: var(--bg);
-    color: var(--t1);
-  }
-
-  .adp-btn-back-icon,
-  .adp-btn-back svg {
-    width: 16px;
-    height: 16px;
-  }
-
-  .adp-btn-back-label {
-    display: none;
-  }
-
-  .adp-nav__actions {
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: 6px;
-    flex: 1 1 auto;
-    min-width: 0;
-  }
-
-  .adp-btn-delete .adp-btn-text,
-  .adp-btn-edit-details .adp-btn-text {
-    display: none;
-  }
-
-  .adp-btn-delete,
-  .adp-btn-edit-details {
-    width: 32px;
-    height: 32px;
-    padding: 0;
-    justify-content: center;
-    flex-shrink: 0;
-  }
-
-  .adp-btn-job-link,
-  .adp-btn-insight-link {
-    min-height: 32px;
-    padding: 5px 10px;
-    font-size: 11.5px;
-    white-space: nowrap;
-    gap: 5px;
-  }
-
-  .adp-sticky-header .adp-hero {
-    padding: 11px 13px;
-    gap: 9px;
-  }
-
-  .adp-scroll-body {
-    padding: 12px 12px 32px;
-  }
-}
-
 .adp-btn-insight-link {
   display: inline-flex;
   align-items: center;
@@ -205,6 +127,108 @@
 .adp-btn-delete:disabled {
   opacity: 0.6;
   cursor: not-allowed;
+}
+
+@media (max-width: 768px) {
+  .content:has(> .adp-root) {
+    padding-bottom: 0;
+  }
+
+  .adp-sticky-header {
+    padding: 10px 12px;
+  }
+
+  .adp-sticky-header .adp-nav {
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+
+  .adp-btn-back {
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    justify-content: center;
+    flex-shrink: 0;
+    background: var(--bg);
+    color: var(--t1);
+    box-sizing: border-box;
+  }
+
+  .adp-btn-back-icon,
+  .adp-btn-back svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .adp-btn-back-label {
+    display: none;
+  }
+
+  .adp-nav__actions {
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  .adp-nav__actions::-webkit-scrollbar {
+    display: none;
+  }
+
+  .adp-btn-delete .adp-btn-text,
+  .adp-btn-edit-details .adp-btn-text {
+    display: none;
+  }
+
+  .adp-btn-delete,
+  .adp-btn-edit-details {
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    justify-content: center;
+    flex-shrink: 0;
+    box-sizing: border-box;
+  }
+
+  .adp-btn-job-link,
+  .adp-btn-insight-link {
+    height: 32px;
+    padding: 0 9px;
+    font-size: 11.5px;
+    white-space: nowrap;
+    gap: 4px;
+    flex-shrink: 0;
+    box-sizing: border-box;
+  }
+
+  .adp-sticky-header .adp-hero {
+    padding: 11px 13px;
+    gap: 9px;
+  }
+
+  .adp-scroll-body {
+    padding: 12px 12px 32px;
+  }
+}
+
+@media (max-width: 560px) {
+  .adp-btn-job-link .adp-btn-text,
+  .adp-btn-insight-link .adp-btn-text {
+    display: none;
+  }
+
+  .adp-btn-job-link[data-short-label]::after,
+  .adp-btn-insight-link[data-short-label]::after {
+    content: attr(data-short-label);
+  }
 }
 
 /* ════════════════════════════════════════════════════════════════

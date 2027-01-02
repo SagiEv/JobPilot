@@ -827,7 +827,7 @@ const ApplicationsPage = ({
                                             <td>
                                                 <div className="apps-status-cell">
                                                     <select
-                                                        className={`status-select-table ${statusBadgeClass(app.STATUS)}`}
+                                                        className={`status-select-table apps-status-select ${statusBadgeClass(app.STATUS)}`}
                                                         value={
                                                             APPLICATION_STATUSES
                                                                 .find(opt => opt.toLowerCase() === app.STATUS?.toLowerCase()) || app.STATUS || 'Applied'
@@ -841,7 +841,6 @@ const ApplicationsPage = ({
                                                             }
                                                         }}
                                                         onClick={(e) => e.stopPropagation()}
-                                                        style={{ margin: 0, width: '130px' }}
                                                     >
                                                         {APPLICATION_STATUSES.map(statusOpt => (
                                                             <option key={statusOpt} value={statusOpt}>{statusOpt}</option>
@@ -849,23 +848,12 @@ const ApplicationsPage = ({
                                                     </select>
                                                     {isGhosting && (
                                                         <button
+                                                            type="button"
+                                                            className="apps-row-action-btn apps-row-action-btn--ghost"
                                                             title={`No updates in ${daysSinceActivity} days. Consider marking as Ignored.`}
                                                             onClick={(e) => {
                                                                 e.stopPropagation();
                                                                 updateApplication(app.id, 'Ignored', app.STAGE);
-                                                            }}
-                                                            style={{
-                                                                background: 'var(--neutral-c)',
-                                                                border: 'none',
-                                                                color: '#fff',
-                                                                cursor: 'pointer',
-                                                                width: '24px',
-                                                                height: '24px',
-                                                                borderRadius: '4px',
-                                                                display: 'flex',
-                                                                alignItems: 'center',
-                                                                justifyContent: 'center',
-                                                                padding: 0
                                                             }}
                                                         >
                                                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="14" height="14">
@@ -875,25 +863,12 @@ const ApplicationsPage = ({
                                                     )}
                                                     {!isArchivedStatus(app.STATUS) && (
                                                         <button
+                                                            type="button"
+                                                            className="apps-row-action-btn apps-row-action-btn--reject"
                                                             title="Quick Reject"
                                                             onClick={(e) => {
                                                                 e.stopPropagation();
                                                                 setRejectModalApp(app);
-                                                            }}
-                                                            style={{
-                                                                background: 'var(--danger-c)',
-                                                                border: 'none',
-                                                                color: '#fff',
-                                                                cursor: 'pointer',
-                                                                fontSize: '12px',
-                                                                width: '24px',
-                                                                height: '24px',
-                                                                borderRadius: '4px',
-                                                                display: 'flex',
-                                                                alignItems: 'center',
-                                                                justifyContent: 'center',
-                                                                lineHeight: 1,
-                                                                padding: 0
                                                             }}
                                                         >
                                                             ✕
@@ -924,9 +899,10 @@ const ApplicationsPage = ({
                                                     )}
                                                 </td>
                                             )}
-                                            <td style={{ textAlign: 'center', fontWeight: 'bold' }}>
+                                            <td className="apps-fit-cell">
                                                 {fitScore != null ? (
                                                     <span
+                                                        className="apps-fit-score"
                                                         title={`Fit Score: ${fitScore}`}
                                                         style={{
                                                             color: fitScore >= 80 ? 'var(--success-c)' : (fitScore >= 50 ? 'var(--warning-c)' : 'var(--danger-c)')

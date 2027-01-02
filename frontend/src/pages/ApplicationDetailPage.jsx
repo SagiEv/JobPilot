@@ -913,12 +913,14 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, onUpdateDetails, onDelet
                                 }
                             }))}
                             title={`Open Company Intel for ${app.COMPANY}`}
+                            aria-label="Company Intel"
+                            data-short-label="Intel"
                         >
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="14" height="14" aria-hidden="true">
                                 <circle cx="11" cy="11" r="8" />
                                 <line x1="21" y1="21" x2="16.65" y2="16.65" />
                             </svg>
-                            Company Intel
+                            <span className="adp-btn-text">Company Intel</span>
                         </button>
                     )}
                     {linkedInsights.length > 0 && (
@@ -931,18 +933,28 @@ const ApplicationDetailPage = ({ app, onBack, onUpdate, onUpdateDetails, onDelet
                             title={linkedInsights.length === 1
                                 ? 'Open linked interview insight'
                                 : `Open ${linkedInsights.length} linked interview insights`}
+                            aria-label={linkedInsights.length === 1 ? 'View Insight' : `View Insights (${linkedInsights.length})`}
+                            data-short-label={linkedInsights.length === 1 ? 'Insight' : `Insights (${linkedInsights.length})`}
                         >
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="14" height="14" aria-hidden="true">
                                 <path d="M9 18h6" />
                                 <path d="M10 22h4" />
                                 <path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z" />
                             </svg>
-                            {linkedInsights.length === 1 ? 'View Insight' : `View Insights (${linkedInsights.length})`}
+                            <span className="adp-btn-text">{linkedInsights.length === 1 ? 'View Insight' : `View Insights (${linkedInsights.length})`}</span>
                         </button>
                     )}
                     {jobLink && (
-                        <a href={jobLink} target="_blank" rel="noopener noreferrer" className="adp-btn-job-link">
-                            <IconLink /> View Job Posting
+                        <a
+                            href={jobLink}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="adp-btn-job-link"
+                            title="View Job Posting"
+                            aria-label="View Job Posting"
+                            data-short-label="Job"
+                        >
+                            <IconLink /> <span className="adp-btn-text">View Job Posting</span>
                         </a>
                     )}
                 </div>

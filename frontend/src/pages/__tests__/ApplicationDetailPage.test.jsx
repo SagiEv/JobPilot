@@ -756,6 +756,10 @@ describe('ApplicationDetailPage', () => {
         );
         expect(labels).toEqual(['Delete', 'Edit Details', 'Company Intel', 'View Insight', 'View Job Posting']);
 
+        expect(screen.getByRole('button', { name: 'Company Intel' })).toHaveAttribute('data-short-label', 'Intel');
+        expect(screen.getByRole('button', { name: 'View Insight' })).toHaveAttribute('data-short-label', 'Insight');
+        expect(screen.getByRole('link', { name: 'View Job Posting' })).toHaveAttribute('data-short-label', 'Job');
+
         const navSpy = vi.fn();
         window.addEventListener('jobpilot:navigate', navSpy);
         try {
@@ -845,7 +849,10 @@ describe('ApplicationDetailPage', () => {
 
         const deleteBtn = screen.getByRole('button', { name: /^Delete$/i });
         const editBtn = screen.getByRole('button', { name: /^Edit Details$/i });
+        const jobLink = screen.getByRole('link', { name: /^View Job Posting$/i });
         expect(deleteBtn.querySelector('.adp-btn-text')).toHaveTextContent('Delete');
         expect(editBtn.querySelector('.adp-btn-text')).toHaveTextContent('Edit Details');
+        expect(jobLink.querySelector('.adp-btn-text')).toHaveTextContent('View Job Posting');
+        expect(jobLink).toHaveAttribute('data-short-label', 'Job');
     });
 });
