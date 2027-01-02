@@ -153,7 +153,9 @@ const DashboardPage = () => {
 
     // Quick Application View state
     const [viewingAppId, setViewingAppId] = useState(null);
-    const { notifications, isLoading: notifLoading, markAllRead, markRead, revertNotification, unrevertNotification, dismissSuggestion, ensureApplicationCached } = useNotifications();
+    const { notifications, isLoading: notifLoading, markAllRead, markRead, revertNotification, unrevertNotification, dismissSuggestion, acceptSuggestion, ensureApplicationCached } = useNotifications();
+    const [selectedInterviewAppByNotif, setSelectedInterviewAppByNotif] = useState({});
+    const [acceptingInterviewNotifId, setAcceptingInterviewNotifId] = useState(null);
     const [revertedEphemeral, setRevertedEphemeral] = useState({});
     const revertTimersRef = useRef({});
     const [now, setNow] = useState(() => new Date());
@@ -180,7 +182,7 @@ const DashboardPage = () => {
     const visibleNotifications = useMemo(() => {
         const isRevertedFlag = (n) => Boolean(n?.reverted || n?.metadata?.reverted || n?.title?.startsWith('[Reverted]'));
         const isResolvedSuggestion = (n) =>
-            n?.type === 'email_app_suggestion' &&
+            (n?.type === 'email_app_suggestion' || n?.type === 'email_interview_suggestion' || n?.type === 'email_event_suggestion') &&
             ['dismissed', 'accepted'].includes(n?.metadata?.suggestion_status);
         const activeFromServer = (notifications || []).filter(
             (n) => !isRevertedFlag(n) && !isResolvedSuggestion(n) && !revertedEphemeral[n.id]
@@ -300,6 +302,12 @@ const DashboardPage = () => {
             const res = await unrevertNotification(notifId);
             if (res.action === 'restored') {
                 addToast('Undo cancelled. Auto-added application restored.', 'success');
+            } else if (res.action === 'interview_recreated') {
+                addToast('Undo cancelled. Scheduled interview restored.', 'success');
+            } else if (res.action === 'interview_update_reapplied') {
+                addToast('Undo cancelled. Interview update reapplied.', 'success');
+            } else if (res.action === 'interview_recanceled') {
+                addToast('Undo cancelled. Interview marked canceled again.', 'success');
             } else {
                 const restored = res.restoredStatus || 'previous status';
                 addToast(`Revert undone. Status restored to ${restored}.`, 'success');
@@ -335,6 +343,117 @@ const DashboardPage = () => {
             gap: '4px',
             color: 'var(--t2, #5a6073)',
         };
+
+        if (update?.type === 'email_interview_added') {
+            const company = meta.company || matchedApp?.COMPANY || '';
+            const eventTitle = meta.event_title || 'Scheduled Interview';
+            const statusChanged = meta.status_changed || null;
+            const prevStatus = statusChanged?.previous_status || 'Applied';
+            const newStatus = statusChanged?.new_status || 'Interviewing';
+            const whenFormatted = meta.event_date
+                ? `${formatDate(meta.event_date, settings?.timezone)} at ${formatTimeInTimezone(meta.event_date, settings?.timezone)}`
+                : '';
+
+            return {
+                message: (
+                    <div>
+                        <div>
+                            Interview: <strong>{eventTitle}</strong>{company ? ` (${company})` : ''}
+                        </div>
+                        {whenFormatted && (
+                            <div style={{ fontSize: '12.5px', color: 'var(--t2, #5a6073)', marginTop: '2px' }}>
+                                {whenFormatted}
+                            </div>
+                        )}
+                        <div style={previewBoxStyle}>
+                            <div style={{ fontWeight: 600 }}>What will happen:</div>
+                            <ul style={listStyle}>
+                                <li><strong>Delete</strong> this auto-added interview from Upcoming Interviews & Calendar (and its Activity Log entry).</li>
+                                {statusChanged && (
+                                    <li>
+                                        <strong>Status (if Undo Both):</strong>{' '}
+                                        <strong>{newStatus}</strong> → <strong>{prevStatus}</strong>
+                                    </li>
+                                )}
+                                <li>Remove this notification from your panel.</li>
+                            </ul>
+                        </div>
+                    </div>
+                ),
+                options: {
+                    title: 'Undo Auto-Added Interview?',
+                    buttons: statusChanged
+                        ? [
+                            { text: 'Cancel', value: false, style: 'secondary' },
+                            { text: 'Remove Interview Only', value: 'interview_only', style: 'secondary' },
+                            { text: 'Undo Both', value: 'both', style: 'danger' },
+                        ]
+                        : [
+                            { text: 'Cancel', value: false, style: 'secondary' },
+                            { text: 'Remove Interview', value: 'interview_only', style: 'danger' },
+                        ],
+                },
+            };
+        }
+
+        if (update?.type === 'email_interview_updated') {
+            const prev = meta.previous_snapshot || {};
+            const prevWhen = prev.date
+                ? `${formatDate(prev.date, settings?.timezone)} at ${formatTimeInTimezone(prev.date, settings?.timezone)}`
+                : '';
+            return {
+                message: (
+                    <div>
+                        <div>
+                            Interview: <strong>{meta.event_title || prev.title || 'Scheduled Interview'}</strong>
+                        </div>
+                        <div style={previewBoxStyle}>
+                            <div style={{ fontWeight: 600 }}>What will happen:</div>
+                            <ul style={listStyle}>
+                                <li>
+                                    Restore previous interview details
+                                    {prevWhen ? <> (<strong>{prevWhen}</strong>)</> : ''}.
+                                </li>
+                                <li>Remove this notification from your panel.</li>
+                            </ul>
+                        </div>
+                    </div>
+                ),
+                options: {
+                    title: 'Undo Interview Update?',
+                    buttons: [
+                        { text: 'Cancel', value: false, style: 'secondary' },
+                        { text: 'Restore Previous', value: true, style: 'danger' },
+                    ],
+                },
+            };
+        }
+
+        if (update?.type === 'email_interview_canceled') {
+            return {
+                message: (
+                    <div>
+                        <div>
+                            Interview: <strong>{meta.event_title || 'Scheduled Interview'}</strong>
+                        </div>
+                        <div style={previewBoxStyle}>
+                            <div style={{ fontWeight: 600 }}>What will happen:</div>
+                            <ul style={listStyle}>
+                                <li>Mark this interview back as <strong>Scheduled</strong> on your calendar.</li>
+                                <li>Remove this notification from your panel.</li>
+                            </ul>
+                        </div>
+                    </div>
+                ),
+                options: {
+                    title: 'Undo Interview Cancellation?',
+                    buttons: [
+                        { text: 'Cancel', value: false, style: 'secondary' },
+                        { text: 'Restore Scheduled', value: true, style: 'danger' },
+                    ],
+                },
+            };
+        }
 
         if (isAutoCreated) {
             const company = meta.company || matchedApp?.COMPANY || '';
@@ -433,8 +552,14 @@ const DashboardPage = () => {
         if (!confirmed) return;
 
         try {
-            const res = await revertNotification(update.id);
+            const revertScope = confirmed === 'interview_only' || confirmed === 'both' ? confirmed : undefined;
+            const res = revertScope
+                ? await revertNotification(update.id, { scope: revertScope })
+                : await revertNotification(update.id);
             const isAutoCreatedUndo = res.action === 'deleted' || update.type === 'email_app_created';
+            const isInterviewDeletedUndo = res.action === 'interview_deleted' || update.type === 'email_interview_added';
+            const isInterviewRestoredUndo = res.action === 'interview_restored' || update.type === 'email_interview_updated';
+            const isInterviewUncanceledUndo = res.action === 'interview_uncanceled' || update.type === 'email_interview_canceled';
             const prevStatus = res.previousStatus || 'previous status';
             const toastId = Date.now();
 
@@ -471,6 +596,15 @@ const DashboardPage = () => {
                 <span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                     {isAutoCreatedUndo ? (
                         <span>Removed auto-added application <strong>{res.deletedCompany || update.metadata?.company || ''}</strong>.</span>
+                    ) : isInterviewDeletedUndo ? (
+                        <span>
+                            Removed auto-added interview
+                            {res.statusReverted ? <> and reverted status to <strong>{prevStatus}</strong></> : ''}.
+                        </span>
+                    ) : isInterviewRestoredUndo ? (
+                        <span>Restored previous interview details.</span>
+                    ) : isInterviewUncanceledUndo ? (
+                        <span>Interview restored to <strong>Scheduled</strong>.</span>
                     ) : (
                         <span>Status reverted to <strong>{prevStatus}</strong>.</span>
                     )}
@@ -500,14 +634,70 @@ const DashboardPage = () => {
             );
         } catch (err) {
             console.error(err);
-            addToast(extractApiValidationError(err, 'Failed to revert status.'), 'error');
+            addToast(extractApiValidationError(err, 'Failed to revert update.'), 'error');
+        }
+    };
+
+    const handleAcceptInterviewSuggestion = async (update) => {
+        if (acceptingInterviewNotifId === update.id) return;
+        const candidates = update.metadata?.candidate_applications || [];
+        const rawSelection = selectedInterviewAppByNotif[update.id] ?? (candidates[0]?.id != null ? String(candidates[0].id) : '__none__');
+        const applicationId = rawSelection === '__none__' || !rawSelection ? null : Number(rawSelection);
+
+        setAcceptingInterviewNotifId(update.id);
+        try {
+            const res = await acceptSuggestion({
+                id: update.id,
+                applicationId,
+                updateStatus: true,
+            });
+            if (res?.deduplicated) {
+                addToast('Interview was already on your calendar — suggestion cleared.', 'info');
+            } else {
+                addToast(
+                    res?.statusUpdated
+                        ? 'Interview added to your calendar and application updated to Interviewing.'
+                        : 'Interview added to your calendar.',
+                    'success'
+                );
+            }
+        } catch (err) {
+            console.error(err);
+            addToast(extractApiValidationError(err, 'Failed to add interview.'), 'error');
+        } finally {
+            setAcceptingInterviewNotifId(null);
+        }
+    };
+
+    const handleAcceptEventSuggestion = async (update) => {
+        if (acceptingInterviewNotifId === update.id) return;
+        setAcceptingInterviewNotifId(update.id);
+        try {
+            const res = await acceptSuggestion({ id: update.id });
+            if (res?.deduplicated) {
+                addToast('Event was already on your calendar — suggestion cleared.', 'info');
+            } else {
+                addToast('Event added to your calendar.', 'success');
+            }
+        } catch (err) {
+            console.error(err);
+            addToast(extractApiValidationError(err, 'Failed to add event.'), 'error');
+        } finally {
+            setAcceptingInterviewNotifId(null);
         }
     };
 
     const handleDismissSuggestion = async (update) => {
         try {
             await dismissSuggestion(update.id);
-            addToast('Application suggestion dismissed.', 'info');
+            addToast(
+                update.type === 'email_interview_suggestion'
+                    ? 'Interview suggestion dismissed.'
+                    : update.type === 'email_event_suggestion'
+                        ? 'Event suggestion dismissed.'
+                        : 'Application suggestion dismissed.',
+                'info'
+            );
         } catch (err) {
             console.error(err);
             addToast(extractApiValidationError(err, 'Failed to dismiss suggestion.'), 'error');
@@ -1029,14 +1219,24 @@ const DashboardPage = () => {
                         ) : visibleNotifications.map(update => {
                             const isAutoCreated = update.type === 'email_app_created' && Boolean(update.application_id);
                             const isSuggestion = update.type === 'email_app_suggestion';
-                            const canViewApp = !isSuggestion && Boolean(update.application_id);
+                            const isInterviewSuggestion = update.type === 'email_interview_suggestion';
+                            const isEventSuggestion = update.type === 'email_event_suggestion';
+                            const isInterviewEventNotif =
+                                update.type === 'email_interview_added' ||
+                                update.type === 'email_interview_updated' ||
+                                update.type === 'email_interview_canceled';
+                            const isAnySuggestion = isSuggestion || isInterviewSuggestion || isEventSuggestion;
+                            const canViewApp = !isAnySuggestion && Boolean(update.application_id);
                             const displayTitle = isAutoCreated && typeof update.title === 'string'
                                 ? update.title.replace(/^Auto-Added:\s*/i, 'Application Added: ')
                                 : update.title;
-                            const isRevertible = !isSuggestion && update.application_id && (
-                                isAutoCreated ||
-                                update.type === 'email_sync' ||
-                                update.body?.includes('Status updated to')
+                            const isRevertible = !isAnySuggestion && (
+                                isInterviewEventNotif ||
+                                (update.application_id && (
+                                    isAutoCreated ||
+                                    update.type === 'email_sync' ||
+                                    update.body?.includes('Status updated to')
+                                ))
                             );
                             const isReverted = Boolean(update.reverted || update.metadata?.reverted || update.title?.startsWith('[Reverted]'));
                             const isFading = update._ephemeralPhase === 'fading';
@@ -1044,14 +1244,35 @@ const DashboardPage = () => {
                                 ? '#94a3b8'
                                 : update.read
                                     ? '#ccc'
-                                    : isSuggestion
+                                    : isAnySuggestion
                                         ? '#d97706'
-                                        : '#0f6e56';
+                                        : update.type === 'email_interview_canceled'
+                                            ? '#dc2626'
+                                            : isInterviewEventNotif
+                                                ? '#1a6cf5'
+                                                : '#0f6e56';
                             const bgColor = update.read
                                 ? '#f8f9fa'
-                                : isSuggestion
+                                : isAnySuggestion
                                     ? '#fffbeb'
-                                    : '#f0fdf4';
+                                    : update.type === 'email_interview_canceled'
+                                        ? '#fef2f2'
+                                        : isInterviewEventNotif
+                                            ? '#eff6ff'
+                                            : '#f0fdf4';
+                            const interviewBadgeLabel = update.type === 'email_interview_added'
+                                ? 'Interview'
+                                : update.type === 'email_interview_updated'
+                                    ? 'Updated'
+                                    : update.type === 'email_interview_canceled'
+                                        ? 'Canceled'
+                                        : null;
+                            const interviewCandidates = isInterviewSuggestion
+                                ? (update.metadata?.candidate_applications || [])
+                                : [];
+                            const selectedInterviewAppVal = isInterviewSuggestion
+                                ? (selectedInterviewAppByNotif[update.id] ?? (interviewCandidates[0]?.id != null ? String(interviewCandidates[0].id) : '__none__'))
+                                : '';
 
                             return (
                                 <div
@@ -1069,7 +1290,7 @@ const DashboardPage = () => {
                                     <div style={{ flex: 1 }}>
                                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.5rem' }}>
                                             <div style={{ fontSize: '0.95rem', fontWeight: update.read ? 400 : 600, color: '#333', lineHeight: '1.4', display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
-                                                {isSuggestion && (
+                                                {isAnySuggestion && (
                                                     <span style={{
                                                         fontSize: '0.68rem',
                                                         padding: '1px 6px',
@@ -1079,7 +1300,20 @@ const DashboardPage = () => {
                                                         fontWeight: 600,
                                                         whiteSpace: 'nowrap',
                                                     }}>
-                                                        Suggested
+                                                        {isInterviewSuggestion ? 'Choose App' : isEventSuggestion ? 'Event' : 'Suggested'}
+                                                    </span>
+                                                )}
+                                                {interviewBadgeLabel && (
+                                                    <span style={{
+                                                        fontSize: '0.68rem',
+                                                        padding: '1px 6px',
+                                                        borderRadius: '10px',
+                                                        backgroundColor: update.type === 'email_interview_canceled' ? '#fee2e2' : '#dbeafe',
+                                                        color: update.type === 'email_interview_canceled' ? '#991b1b' : '#1e40af',
+                                                        fontWeight: 600,
+                                                        whiteSpace: 'nowrap',
+                                                    }}>
+                                                        {interviewBadgeLabel}
                                                     </span>
                                                 )}
                                                 <span>{displayTitle}</span>
@@ -1158,6 +1392,56 @@ const DashboardPage = () => {
                                                         </button>
                                                     </>
                                                 )}
+                                                {isEventSuggestion && (
+                                                    <>
+                                                        <button
+                                                            type="button"
+                                                            className="btn btn-sm"
+                                                            disabled={acceptingInterviewNotifId === update.id}
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                handleAcceptEventSuggestion(update);
+                                                            }}
+                                                            style={{
+                                                                fontSize: '0.75rem',
+                                                                padding: '2px 8px',
+                                                                backgroundColor: '#0f6e56',
+                                                                border: '1px solid #0f6e56',
+                                                                color: '#fff',
+                                                                borderRadius: '6px',
+                                                                cursor: 'pointer',
+                                                                fontWeight: 500,
+                                                                whiteSpace: 'nowrap',
+                                                            }}
+                                                            title="Add this event to your JobPilot calendar"
+                                                        >
+                                                            {acceptingInterviewNotifId === update.id ? 'Adding…' : 'Add to Calendar'}
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            className="btn btn-sm"
+                                                            disabled={acceptingInterviewNotifId === update.id}
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                handleDismissSuggestion(update);
+                                                            }}
+                                                            style={{
+                                                                fontSize: '0.75rem',
+                                                                padding: '2px 8px',
+                                                                backgroundColor: '#fff',
+                                                                border: '1px solid #cbd5e1',
+                                                                color: '#64748b',
+                                                                borderRadius: '6px',
+                                                                cursor: 'pointer',
+                                                                fontWeight: 500,
+                                                                whiteSpace: 'nowrap',
+                                                            }}
+                                                            title="Dismiss if unrelated to your job search"
+                                                        >
+                                                            Dismiss
+                                                        </button>
+                                                    </>
+                                                )}
                                                 {isRevertible && (
                                                     isReverted ? (
                                                         <span style={{
@@ -1170,7 +1454,7 @@ const DashboardPage = () => {
                                                             whiteSpace: 'nowrap',
                                                             flexShrink: 0
                                                         }}>
-                                                            ✓ {isAutoCreated ? 'Removed' : 'Reverted'}
+                                                            ✓ {isAutoCreated || update.type === 'email_interview_added' ? 'Removed' : 'Reverted'}
                                                         </span>
                                                     ) : (
                                                         <button
@@ -1204,7 +1488,17 @@ const DashboardPage = () => {
                                                                 e.currentTarget.style.backgroundColor = '#fff';
                                                                 e.currentTarget.style.borderColor = '#fca5a5';
                                                             }}
-                                                            title={isAutoCreated ? 'Delete this added application' : 'Revert status change to previous status'}
+                                                            title={
+                                                                isAutoCreated
+                                                                    ? 'Delete this added application'
+                                                                    : update.type === 'email_interview_added'
+                                                                        ? 'Remove this auto-added interview'
+                                                                        : update.type === 'email_interview_updated'
+                                                                            ? 'Restore previous interview details'
+                                                                            : update.type === 'email_interview_canceled'
+                                                                                ? 'Restore interview as scheduled'
+                                                                                : 'Revert status change to previous status'
+                                                            }
                                                         >
                                                             <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                                                                 <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
@@ -1217,6 +1511,87 @@ const DashboardPage = () => {
                                             </div>
                                         </div>
                                         {update.body && <div style={{ fontSize: '0.8rem', color: '#666', marginTop: '0.25rem' }}>{update.body}</div>}
+                                        {isInterviewSuggestion && (
+                                            <div
+                                                onClick={(e) => e.stopPropagation()}
+                                                style={{
+                                                    display: 'flex',
+                                                    flexWrap: 'wrap',
+                                                    alignItems: 'center',
+                                                    gap: '0.4rem',
+                                                    marginTop: '0.5rem',
+                                                }}
+                                            >
+                                                <select
+                                                    aria-label="Select application for interview"
+                                                    value={selectedInterviewAppVal}
+                                                    onChange={(e) => {
+                                                        const val = e.target.value;
+                                                        setSelectedInterviewAppByNotif((prev) => ({
+                                                            ...prev,
+                                                            [update.id]: val,
+                                                        }));
+                                                    }}
+                                                    style={{
+                                                        flex: '1 1 180px',
+                                                        minWidth: '160px',
+                                                        fontSize: '0.78rem',
+                                                        padding: '4px 8px',
+                                                        borderRadius: '6px',
+                                                        border: '1px solid #d97706',
+                                                        backgroundColor: '#fff',
+                                                        color: '#1f2937',
+                                                    }}
+                                                >
+                                                    {interviewCandidates.map((cand) => (
+                                                        <option key={cand.id} value={String(cand.id)}>
+                                                            {cand.role_id || 'Untitled Role'} ({cand.status || 'Applied'})
+                                                        </option>
+                                                    ))}
+                                                    <option value="__none__">Add without linking to an application</option>
+                                                </select>
+                                                <button
+                                                    type="button"
+                                                    className="btn btn-sm"
+                                                    disabled={acceptingInterviewNotifId === update.id}
+                                                    onClick={() => handleAcceptInterviewSuggestion(update)}
+                                                    style={{
+                                                        fontSize: '0.75rem',
+                                                        padding: '4px 10px',
+                                                        backgroundColor: '#0f6e56',
+                                                        border: '1px solid #0f6e56',
+                                                        color: '#fff',
+                                                        borderRadius: '6px',
+                                                        cursor: 'pointer',
+                                                        fontWeight: 500,
+                                                        whiteSpace: 'nowrap',
+                                                    }}
+                                                    title="Add this interview to your calendar and link to the selected application"
+                                                >
+                                                    {acceptingInterviewNotifId === update.id ? 'Adding…' : 'Confirm & Add'}
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    className="btn btn-sm"
+                                                    disabled={acceptingInterviewNotifId === update.id}
+                                                    onClick={() => handleDismissSuggestion(update)}
+                                                    style={{
+                                                        fontSize: '0.75rem',
+                                                        padding: '4px 8px',
+                                                        backgroundColor: '#fff',
+                                                        border: '1px solid #cbd5e1',
+                                                        color: '#64748b',
+                                                        borderRadius: '6px',
+                                                        cursor: 'pointer',
+                                                        fontWeight: 500,
+                                                        whiteSpace: 'nowrap',
+                                                    }}
+                                                    title="Dismiss this interview suggestion"
+                                                >
+                                                    Dismiss
+                                                </button>
+                                            </div>
+                                        )}
                                         <div style={{ fontSize: '0.75rem', color: '#888', marginTop: '0.25rem' }}>{timeAgo(update.created_at)}</div>
                                     </div>
                                 </div>

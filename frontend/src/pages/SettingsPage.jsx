@@ -252,7 +252,7 @@ const SettingsPage = ({
     const [smtpForm, setSmtpForm] = useState({
         smtp_email: '', smtp_host: '', smtp_port: 993,
         smtp_password: '', smtp_poll_interval_min: 15, smtp_enabled: false,
-        smtp_auto_create_linkedin: true, smtp_suggest_missing_apps: true,
+        smtp_auto_create_linkedin: true, smtp_suggest_missing_apps: true, smtp_auto_create_interviews: true, smtp_suggest_calendar_events: true,
     });
     const [smtpDirty, setSmtpDirty]     = useState(false);
     const [showPassword, setShowPassword] = useState(false);
@@ -442,6 +442,8 @@ const SettingsPage = ({
             smtp_enabled:          rawSettings.smtp_enabled || false,
             smtp_auto_create_linkedin: rawSettings.smtp_auto_create_linkedin !== false,
             smtp_suggest_missing_apps: rawSettings.smtp_suggest_missing_apps !== false,
+            smtp_auto_create_interviews: rawSettings.smtp_auto_create_interviews !== false,
+            smtp_suggest_calendar_events: rawSettings.smtp_suggest_calendar_events !== false,
         }));
         // Auto-expand if already configured
         if (rawSettings.smtp_email) setSmtpExpanded(true);
@@ -504,6 +506,8 @@ const SettingsPage = ({
                 smtp_enabled:           smtpForm.smtp_enabled,
                 smtp_auto_create_linkedin: Boolean(smtpForm.smtp_auto_create_linkedin),
                 smtp_suggest_missing_apps: Boolean(smtpForm.smtp_suggest_missing_apps),
+                smtp_auto_create_interviews: Boolean(smtpForm.smtp_auto_create_interviews),
+                smtp_suggest_calendar_events: Boolean(smtpForm.smtp_suggest_calendar_events),
             };
             if (smtpForm.smtp_password) payload.smtp_password = smtpForm.smtp_password;
             await saveSmtpSettings(payload);
@@ -1559,6 +1563,42 @@ const SettingsPage = ({
                                                     type="checkbox"
                                                     checked={smtpForm.smtp_suggest_missing_apps}
                                                     onChange={e => setSmtpField('smtp_suggest_missing_apps', e.target.checked)}
+                                                />
+                                                <span className="smtp-toggle-track" />
+                                            </label>
+                                        </div>
+
+                                        <div className="smtp-toggle-row">
+                                            <div className="smtp-polling-bar__text">
+                                                <span className="field-label" style={{ marginBottom: 0 }}>Auto-Add Interviews from Calendar Invites</span>
+                                                <span className="token-input-hint" style={{ marginTop: 0 }}>
+                                                    Automatically schedules interviews from .ics calendar invites with one-click undo.
+                                                </span>
+                                            </div>
+                                            <label className="smtp-toggle" htmlFor="smtp-auto-create-interviews-toggle">
+                                                <input
+                                                    id="smtp-auto-create-interviews-toggle"
+                                                    type="checkbox"
+                                                    checked={smtpForm.smtp_auto_create_interviews}
+                                                    onChange={e => setSmtpField('smtp_auto_create_interviews', e.target.checked)}
+                                                />
+                                                <span className="smtp-toggle-track" />
+                                            </label>
+                                        </div>
+
+                                        <div className="smtp-toggle-row">
+                                            <div className="smtp-polling-bar__text">
+                                                <span className="field-label" style={{ marginBottom: 0 }}>Suggest Non-Interview Calendar Events</span>
+                                                <span className="token-input-hint" style={{ marginTop: 0 }}>
+                                                    Suggest adding career workshops, meetups, timed assessments, or invites to your calendar with one-click dismiss.
+                                                </span>
+                                            </div>
+                                            <label className="smtp-toggle" htmlFor="smtp-suggest-calendar-events-toggle">
+                                                <input
+                                                    id="smtp-suggest-calendar-events-toggle"
+                                                    type="checkbox"
+                                                    checked={smtpForm.smtp_suggest_calendar_events}
+                                                    onChange={e => setSmtpField('smtp_suggest_calendar_events', e.target.checked)}
                                                 />
                                                 <span className="smtp-toggle-track" />
                                             </label>

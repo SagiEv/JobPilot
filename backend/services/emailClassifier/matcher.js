@@ -328,6 +328,30 @@ function classifyEmail(email, applications) {
     );
     const ambiguous = !winner.isTerminal && !winner.hasDisambiguator && tiedActiveSiblings.length >= 2;
 
+    let ambiguousCandidates;
+    if (ambiguous) {
+        const statusRank = (status) => {
+            const s = String(status || '').toLowerCase();
+            if (s === 'interviewing') return 3;
+            if (s === 'screening' || s === 'assessment') return 2;
+            return 1;
+        };
+        ambiguousCandidates = [...tiedActiveSiblings]
+            .sort((a, b) => {
+                const rankDiff = statusRank(b.app.status) - statusRank(a.app.status);
+                if (rankDiff !== 0) return rankDiff;
+                if (b.dateMs !== a.dateMs) return b.dateMs - a.dateMs;
+                return (Number(b.app.id) || 0) - (Number(a.app.id) || 0);
+            })
+            .map((c) => ({
+                id: c.app.id,
+                company: c.app.company,
+                role_id: c.roleTitle || '',
+                status: c.app.status || 'Applied',
+                date: c.app.date || null,
+            }));
+    }
+
     return {
         applicationId: winner.app.id,
         matchedCompany: winner.app.company,
@@ -336,6 +360,7 @@ function classifyEmail(email, applications) {
         confidence: Math.min(winner.score, 1.0),
         ambiguous,
         hasDisambiguator: Boolean(winner.hasDisambiguator),
+        ...(ambiguousCandidates ? { ambiguousCandidates } : {}),
     };
 }
 

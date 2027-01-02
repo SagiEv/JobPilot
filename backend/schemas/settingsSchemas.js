@@ -19,6 +19,8 @@ const updateSettingsSchema = z.object({
     smtp_poll_interval_min: z.number().int().min(1).max(1440).optional(),
     smtp_auto_create_linkedin: z.boolean().optional(),
     smtp_suggest_missing_apps: z.boolean().optional(),
+    smtp_auto_create_interviews: z.boolean().optional(),
+    smtp_suggest_calendar_events: z.boolean().optional(),
     openai_token: z.string().optional().or(z.literal('')),
     anthropic_token: z.string().optional().or(z.literal('')),
     gemini_token: z.string().optional().or(z.literal('')),

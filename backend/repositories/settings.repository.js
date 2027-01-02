@@ -31,7 +31,7 @@ const upsertSettings = async (userId, data, client) => {
 };
 
 const SMTP_POLL_COLUMNS_WITH_DISCOVERY =
-    'user_id, smtp_email, smtp_host, smtp_port, smtp_password_encrypted, smtp_last_uid, smtp_poll_interval_min, smtp_last_polled_at, smtp_auto_create_linkedin, smtp_suggest_missing_apps';
+    'user_id, timezone, smtp_email, smtp_host, smtp_port, smtp_password_encrypted, smtp_last_uid, smtp_poll_interval_min, smtp_last_polled_at, smtp_auto_create_linkedin, smtp_suggest_missing_apps, smtp_auto_create_interviews, smtp_suggest_calendar_events';
 const SMTP_POLL_COLUMNS_BASE =
     'user_id, smtp_email, smtp_host, smtp_port, smtp_password_encrypted, smtp_last_uid, smtp_poll_interval_min, smtp_last_polled_at';
 
@@ -48,7 +48,10 @@ const findSmtpEnabledUsers = async (client) => {
         error &&
         (error.code === '42703' ||
             String(error.message || '').includes('smtp_auto_create_linkedin') ||
-            String(error.message || '').includes('smtp_suggest_missing_apps'))
+            String(error.message || '').includes('smtp_suggest_missing_apps') ||
+            String(error.message || '').includes('smtp_auto_create_interviews') ||
+            String(error.message || '').includes('smtp_suggest_calendar_events') ||
+            String(error.message || '').includes('timezone'))
     ) {
         ({ data, error } = await client
             .from(TABLE)

@@ -61,6 +61,21 @@ const createEvent = async (userId, data, supabaseClient) => {
         }
     }
 
+    // Best-effort auto-resolve any pending email suggestions when a user manually adds an event
+    if (newEvent && newEvent.source !== 'email_auto') {
+        try {
+            const notificationsService = require('./notifications.service');
+            if (newEvent.type === 'interview' && typeof notificationsService.resolveMatchingInterviewSuggestionsForEvent === 'function') {
+                await notificationsService.resolveMatchingInterviewSuggestionsForEvent(userId, newEvent, supabaseClient);
+            }
+            if (typeof notificationsService.resolveMatchingEventSuggestionsForEvent === 'function') {
+                await notificationsService.resolveMatchingEventSuggestionsForEvent(userId, newEvent, supabaseClient);
+            }
+        } catch (resolveErr) {
+            logger.warn({ err: resolveErr.message, userId, eventId: newEvent.id }, '[events.service] Failed to auto-resolve matching event suggestions');
+        }
+    }
+
     analyticsCache.invalidate(userId);
     return newEvent;
 };
@@ -123,8 +138,32 @@ const updateEvent = async (userId, id, data, supabaseClient) => {
 };
 
 const deleteEvent = async (userId, id, supabaseClient) => {
+    let existingEvent = null;
+    if (supabaseClient && typeof eventsRepository.findById === 'function') {
+        try {
+            const res = await eventsRepository.findById(userId, id, supabaseClient);
+            existingEvent = res?.data || null;
+        } catch {
+            // Best-effort lookup for history cleanup
+        }
+    }
+
     const { error } = await eventsRepository.remove(userId, id, supabaseClient);
     if (error) throw new AppError(error.message, error.status || 400, error.code);
+
+    if (existingEvent?.application_id && existingEvent?.type === 'interview') {
+        try {
+            const autoNote = `Scheduled interview: ${existingEvent.title || 'Interview'}`;
+            await applicationHistoryService.removeInterviewEventByNote(
+                existingEvent.application_id,
+                autoNote,
+                supabaseClient
+            );
+        } catch (histErr) {
+            logger.warn({ err: histErr.message, userId, eventId: id }, '[events.service] Failed to clean up application_history on event delete');
+        }
+    }
+
     analyticsCache.invalidate(userId);
     return { success: true };
 };
