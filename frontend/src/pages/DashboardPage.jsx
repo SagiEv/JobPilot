@@ -553,7 +553,9 @@ const DashboardPage = () => {
 
         try {
             const revertScope = confirmed === 'interview_only' || confirmed === 'both' ? confirmed : undefined;
-            const res = await revertNotification(update.id, revertScope ? { scope: revertScope } : undefined);
+            const res = revertScope
+                ? await revertNotification(update.id, { scope: revertScope })
+                : await revertNotification(update.id);
             const isAutoCreatedUndo = res.action === 'deleted' || update.type === 'email_app_created';
             const isInterviewDeletedUndo = res.action === 'interview_deleted' || update.type === 'email_interview_added';
             const isInterviewRestoredUndo = res.action === 'interview_restored' || update.type === 'email_interview_updated';
