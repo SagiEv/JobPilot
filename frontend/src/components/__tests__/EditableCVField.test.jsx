@@ -53,4 +53,24 @@ describe('EditableCVField validation', () => {
 
         expect(onChange).toHaveBeenCalledWith('<p>SQL, Node.js</p>');
     });
+
+    it('renders persistent action-btn Save (floppy SVG) and Cancel (✕) icon buttons in edit mode and cancels cleanly', () => {
+        const onChange = vi.fn();
+        render(<EditableCVField title="Experience" value="<p>Existing text</p>" onChange={onChange} />);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Edit Experience' }));
+
+        const saveBtn = screen.getByRole('button', { name: 'Save' });
+        const cancelBtn = screen.getByRole('button', { name: 'Cancel' });
+        expect(saveBtn).toHaveClass('action-btn', 'save');
+        expect(saveBtn.querySelector('svg')).not.toBeNull();
+        expect(cancelBtn).toHaveClass('action-btn', 'cancel');
+        expect(cancelBtn).toHaveTextContent('✕');
+
+        fireEvent.change(screen.getByLabelText('Quill editor'), { target: { value: '<p>Unsaved edit</p>' } });
+        fireEvent.click(cancelBtn);
+
+        expect(onChange).not.toHaveBeenCalled();
+        expect(screen.getByRole('button', { name: 'Edit Experience' })).toBeInTheDocument();
+    });
 });

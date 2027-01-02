@@ -929,4 +929,42 @@ describe('ApplicationsPage Integration Test', () => {
             expect(screen.getByText('Build modern React and TypeScript web applications.')).toBeInTheDocument();
         });
     });
+
+    it('renders non-wrapping 100% Fit Score and consistent non-squishing ghosting + quick-reject action classes', async () => {
+        const staleDate = new Date(Date.now() - 45 * 24 * 60 * 60 * 1000).toISOString();
+        server.use(
+            http.get(`${API_URL}/api/applications`, () =>
+                HttpResponse.json([
+                    {
+                        id: 10,
+                        company: 'Acme Cloud',
+                        role_id: 'Backend Engineer',
+                        status: 'Applied',
+                        date: staleDate,
+                        last_activity_date: staleDate,
+                        fit_score_deterministic: 100,
+                    },
+                ])
+            )
+        );
+
+        const { container } = renderWithProviders(<ApplicationsPage />);
+        await waitFor(() => {
+            expect(screen.getByText('Acme Cloud')).toBeInTheDocument();
+        });
+
+        const fitSpan = screen.getByText('100%');
+        expect(fitSpan).toHaveClass('apps-fit-score');
+        expect(fitSpan.closest('td')).toHaveClass('apps-fit-cell');
+
+        const statusSelect = container.querySelector('.apps-status-select');
+        expect(statusSelect).toBeInTheDocument();
+        expect(statusSelect).toHaveClass('status-select-table');
+
+        const ghostBtn = container.querySelector('.apps-row-action-btn--ghost');
+        const rejectBtn = container.querySelector('.apps-row-action-btn--reject');
+        expect(ghostBtn).toHaveClass('apps-row-action-btn');
+        expect(rejectBtn).toHaveClass('apps-row-action-btn');
+        expect(rejectBtn).toHaveAttribute('title', 'Quick Reject');
+    });
 });

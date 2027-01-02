@@ -69,11 +69,41 @@ const EditableCVField = ({
     if (isEditing) {
         return (
             <div className={`card profile-span ${compact ? 'cv-field-compact' : ''}`}>
-                <div className="card-title" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div className="card-title" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
                     <span>{title}</span>
-                    <div className="btn-group">
-                        <button type="button" className="btn btn-primary btn-sm" onClick={handleSave}>Save</button>
-                        <button type="button" className="btn btn-sm" onClick={() => { setValidationError(null); setIsEditing(false); }}>Cancel</button>
+                    <div className="tile-actions" style={{ position: 'static', opacity: 1, display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <button
+                            type="button"
+                            className="action-btn save"
+                            title={`Save ${title}`}
+                            aria-label="Save"
+                            onClick={handleSave}
+                        >
+                            <svg
+                                width="14"
+                                height="14"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="2"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                aria-hidden="true"
+                            >
+                                <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
+                                <polyline points="17 21 17 13 7 13 7 21" />
+                                <polyline points="7 3 7 8 15 8" />
+                            </svg>
+                        </button>
+                        <button
+                            type="button"
+                            className="action-btn cancel"
+                            title={`Cancel editing ${title}`}
+                            aria-label="Cancel"
+                            onClick={() => { setValidationError(null); setIsEditing(false); }}
+                        >
+                            ✕
+                        </button>
                     </div>
                 </div>
                 {validationError && (
